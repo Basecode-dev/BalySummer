@@ -37,11 +37,12 @@ select results_eq(
       where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated', 'service_role')
       group by 1, 2
       order by 1, 2 $$,
-  $$ values ('admin_roles',   'authenticated', 'SELECT'),
-            ('audit_log',     'authenticated', 'SELECT'),
-            ('notifications', 'authenticated', 'SELECT'),
-            ('settings',      'authenticated', 'SELECT'),
-            ('settings',      'service_role',  'SELECT') $$,
+  $$ values ('admin_roles',            'authenticated', 'SELECT'),
+            ('audit_log',              'authenticated', 'SELECT'),
+            ('notifications',          'authenticated', 'SELECT'),
+            ('product_points_history', 'authenticated', 'SELECT'),
+            ('settings',               'authenticated', 'SELECT'),
+            ('settings',               'service_role',  'SELECT') $$,
   'tabelas de public: GRANTs de tabela inteira exatamente como previsto (anon não lê nada)');
 
 -- Só algumas colunas: nas tabelas com dado interno, o participante lê apenas o que está listado.
@@ -56,9 +57,14 @@ select results_eq(
       where c.relnamespace = 'public'::regnamespace and a.attacl is not null
       group by 1, 2, 3
       order by 1, 2, 3 $$,
-  $$ values ('consents',      'authenticated', 'SELECT', 'id,user_id,tipo,versao,concedido,at'),
-            ('lgpd_requests', 'authenticated', 'SELECT', 'id,user_id,tipo,status,executado_em,at'),
-            ('profiles',      'authenticated', 'SELECT', 'id,nome,cpf_enc,nascimento,telefone_enc,uf,created_at') $$,
+  $$ values ('consents',          'authenticated', 'SELECT', 'id,user_id,tipo,versao,concedido,at'),
+            ('lgpd_requests',     'authenticated', 'SELECT', 'id,user_id,tipo,status,executado_em,at'),
+            ('products',          'anon',          'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
+            ('products',          'authenticated', 'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
+            ('profiles',          'authenticated', 'SELECT', 'id,nome,cpf_enc,nascimento,telefone_enc,uf,created_at'),
+            ('rejection_reasons', 'authenticated', 'SELECT', 'id,texto,permite_reenvio,ativo,ordem'),
+            ('reward_products',   'anon',          'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,estado'),
+            ('reward_products',   'authenticated', 'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,disponivel,estado') $$,
   'tabelas de public: GRANTs por coluna exatamente como previsto');
 
 select is_empty(
@@ -80,6 +86,7 @@ select results_eq(
       order by 1, 2 $$,
   $$ values ('log_access',              'authenticated'),
             ('mark_notifications_read', 'authenticated'),
+            ('set_product_points',      'authenticated'),
             ('set_setting',             'authenticated') $$,
   'funções de public: só as previstas são executáveis pela API');
 
