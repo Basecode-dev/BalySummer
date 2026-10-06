@@ -129,6 +129,7 @@ packages/core/src/config/        variáveis de ambiente: validação com Zod, nu
 packages/core/src/diagnostico/   serviço do `pnpm cli diagnostico` (ferramentas, .env.local, Supabase, MCP)
 apps/cli/src/main.ts             entrada da CLI: carrega o .env.local e despacha `<área> [<ação>]`
 apps/cli/src/comandos/           um arquivo por comando; registrar em COMANDOS no main.ts
+apps/cli/src/ataques/            cenários de ataque do portão de cada fase (`fase0.ts`…); registrar em comandos/ataque.ts
 apps/cli/src/saida.ts            único ponto de escrita no terminal (o lint proíbe `console`)
 scripts/supabase.ts              atalho `pnpm supabase …`: repassa à CLI só o token e a senha do banco
 supabase/config.toml             configuração da Supabase CLI
@@ -163,6 +164,7 @@ e2e/ · k6/             (Fases 9–10) Playwright · carga
 
 ```bash
 pnpm cli diagnostico    # confere versões, .env.local, Supabase e MCP (--json para testes)
+pnpm cli ataque fase0   # portão da fase: cada cenário precisa sair "bloqueado" (rodar antes de todo push)
 pnpm cli <área> <ação>  # ver plano §4.3 (conta, cupom, sefaz, moderacao, resgate, exportar, job, ataque…)
 pnpm typecheck          # tsc --noEmit
 pnpm lint               # ESLint (typescript-eslint, regras estritas com tipos)
@@ -170,6 +172,6 @@ pnpm format:check       # Prettier (pnpm format corrige)
 pnpm test               # Vitest
 pnpm audit --prod --audit-level high   # vulnerabilidades; `pnpm audit signatures` confere as assinaturas
 pnpm supabase <args>    # Supabase CLI do projeto com as credenciais do .env.local
-pnpm supabase test db   # pgTAP (no projeto ligado) — confirmar as opções depois do `supabase link`
-pnpm supabase db lint   # linter do banco (segurança e performance) — idem
+pnpm supabase db lint --linked          # linter do banco no projeto ligado
+pnpm supabase test db --linked          # pgTAP no projeto ligado (a partir da Fase 1)
 ```

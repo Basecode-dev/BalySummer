@@ -36,6 +36,8 @@ interface DefinicaoVariavel {
   readonly fase: number
   /** Quem preenche: o responsável (painéis dos serviços) ou a própria CLI (chaves geradas). */
   readonly origem: OrigemVariavel
+  /** Verdadeiro para credenciais: o valor nunca pode aparecer em arquivo versionado, log ou saída. */
+  readonly secreta: boolean
   /** Dica exibida quando o formato não confere. Nunca contém o valor. */
   readonly formato: string
   readonly esquema: z.ZodType<string>
@@ -45,48 +47,56 @@ const DEFINICOES = {
   SUPABASE_PROJECT_REF: {
     fase: 0,
     origem: 'responsavel',
+    secreta: false,
     formato: '20 letras minúsculas ou números',
     esquema: z.string().regex(/^[a-z0-9]{20}$/),
   },
   SUPABASE_URL: {
     fase: 0,
     origem: 'responsavel',
+    secreta: false,
     formato: 'https://<project-ref>.supabase.co',
     esquema: z.string().regex(/^https:\/\/[a-z0-9]{20}\.supabase\.co$/),
   },
   SUPABASE_PUBLISHABLE_KEY: {
     fase: 0,
     origem: 'responsavel',
+    secreta: false,
     formato: 'começa com sb_publishable_',
     esquema: z.string().regex(/^sb_publishable_\S{10,}$/),
   },
   SUPABASE_SECRET_KEY: {
     fase: 0,
     origem: 'responsavel',
+    secreta: true,
     formato: 'começa com sb_secret_',
     esquema: z.string().regex(/^sb_secret_\S{10,}$/),
   },
   SUPABASE_DB_PASSWORD: {
     fase: 0,
     origem: 'responsavel',
+    secreta: true,
     formato: 'senha do banco, sem espaços',
     esquema: z.string().regex(/^\S+$/),
   },
   SUPABASE_ACCESS_TOKEN: {
     fase: 0,
     origem: 'responsavel',
+    secreta: true,
     formato: 'começa com sbp_',
     esquema: z.string().regex(/^sbp_\S{10,}$/),
   },
   APP_ENCRYPTION_KEY: {
     fase: 0,
     origem: 'gerada',
+    secreta: true,
     formato: 'v1:<32 bytes em base64>',
     esquema: z.string().refine(ehChaveiro),
   },
   CPF_HMAC_PEPPER: {
     fase: 0,
     origem: 'gerada',
+    secreta: true,
     formato: '32 bytes em base64',
     esquema: z.string().refine(ehChaveDe32Bytes),
   },
@@ -135,6 +145,26 @@ export function conferirEnv(fonte: FonteDeEnv, ateFase = 0): ConferenciaVariavel
   }
 
   return resultado
+}
+
+export interface SegredoPresente {
+  readonly nome: NomeVariavel
+  /** Trechos que identificam o segredo. No chaveiro, um por versão (só a chave, sem o prefixo `vN:`). */
+  readonly trechos: readonly string[]
+}
+
+/**
+ * Credenciais preenchidas na fonte, para quem precisa garantir que elas não vazaram (varredura do Git, testes de
+ * saída da CLI). Quem chama não pode exibir os trechos: só o nome.
+ */
+export function segredosPresentes(fonte: FonteDeEnv): SegredoPresente[] {
+  return NOMES.filter((nome) => DEFINICOES[nome].secreta).flatMap((nome) => {
+    const valor = fonte[nome]?.trim() ?? ''
+    const partes = nome === 'APP_ENCRYPTION_KEY' ? valor.split(',').map((v) => v.replace(/^v\d+:/, '')) : [valor]
+    // Trechos curtos demais casariam com texto comum e gerariam alarme falso.
+    const trechos = partes.filter((trecho) => trecho.length >= 8)
+    return trechos.length === 0 ? [] : [{ nome, trechos }]
+  })
 }
 
 export class EnvInvalidoError extends Error {
