@@ -2,16 +2,18 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(14);
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- RLS ligada em toda tabela de public
+-- RLS
 -- ---------------------------------------------------------------------------------------------------------------------
 select is_empty(
-  $$ select c.relname::text
+  $$ select c.relnamespace::regnamespace::text || '.' || c.relname
        from pg_class c
-      where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity $$,
-  'toda tabela de public tem RLS ligada');
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
+        and c.relkind in ('r', 'p')
+        and not c.relrowsecurity $$,
+  'toda tabela de public e de private tem RLS ligada');
 
 -- Duas políticas permissivas para o mesmo papel e a mesma ação são avaliadas em toda consulta: "dono OU equipe" fica
 -- numa política só (Performance Advisor, lint 0006).
@@ -24,10 +26,10 @@ select is_empty(
   'no máximo uma política permissiva por tabela, papel e ação');
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Matriz de GRANTs das tabelas: só o que está escrito aqui pode existir
+-- Matriz de GRANTs: só o que está escrito aqui pode existir
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Tabela inteira. Os catálogos usam a ordenação "C"; `collate "default"` iguala as colunas às da lista esperada.
 select results_eq(
-  -- Os catálogos usam a ordenação "C"; `collate "default"` iguala as colunas às da lista esperada.
   $$ select g.table_name::text collate "default",
             g.grantee::text collate "default",
             string_agg(g.privilege_type::text, ',' order by g.privilege_type) collate "default"
@@ -35,11 +37,37 @@ select results_eq(
       where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated', 'service_role')
       group by 1, 2
       order by 1, 2 $$,
-  $$ values ('admin_roles', 'authenticated', 'SELECT'),
-            ('audit_log',   'authenticated', 'SELECT'),
-            ('settings',    'authenticated', 'SELECT'),
-            ('settings',    'service_role',  'SELECT') $$,
-  'tabelas de public: GRANTs exatamente como previsto (anon não lê nada)');
+  $$ values ('admin_roles',   'authenticated', 'SELECT'),
+            ('audit_log',     'authenticated', 'SELECT'),
+            ('notifications', 'authenticated', 'SELECT'),
+            ('settings',      'authenticated', 'SELECT'),
+            ('settings',      'service_role',  'SELECT') $$,
+  'tabelas de public: GRANTs de tabela inteira exatamente como previsto (anon não lê nada)');
+
+-- Só algumas colunas: nas tabelas com dado interno, o participante lê apenas o que está listado.
+select results_eq(
+  $$ select c.relname::text collate "default",
+            acl.grantee::regrole::text collate "default",
+            acl.privilege_type collate "default",
+            string_agg(a.attname::text, ',' order by a.attnum) collate "default"
+       from pg_attribute a
+       join pg_class c on c.oid = a.attrelid
+      cross join lateral aclexplode(a.attacl) as acl
+      where c.relnamespace = 'public'::regnamespace and a.attacl is not null
+      group by 1, 2, 3
+      order by 1, 2, 3 $$,
+  $$ values ('consents',      'authenticated', 'SELECT', 'id,user_id,tipo,versao,concedido,at'),
+            ('lgpd_requests', 'authenticated', 'SELECT', 'id,user_id,tipo,status,executado_em,at'),
+            ('profiles',      'authenticated', 'SELECT', 'id,nome,cpf_enc,nascimento,telefone_enc,uf,created_at') $$,
+  'tabelas de public: GRANTs por coluna exatamente como previsto');
+
+select is_empty(
+  $$ select c.relname::text
+       from pg_class c
+      cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      where c.relnamespace = 'private'::regnamespace and c.relkind in ('r', 'p')
+        and has_any_column_privilege(r.papel, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') $$,
+  'tabelas de private: nenhum papel da API tem privilégio');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Matriz de funções que a API pode chamar
@@ -50,8 +78,19 @@ select results_eq(
       cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
       where p.pronamespace = 'public'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
       order by 1, 2 $$,
-  $$ values ('set_setting', 'authenticated') $$,
+  $$ values ('log_access',              'authenticated'),
+            ('mark_notifications_read', 'authenticated'),
+            ('set_setting',             'authenticated') $$,
   'funções de public: só as previstas são executáveis pela API');
+
+select results_eq(
+  $$ select p.proname::text collate "default", r.papel
+       from pg_proc p
+      cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      where p.pronamespace = 'private'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
+      order by 1, 2 $$,
+  $$ values ('has_role', 'authenticated') $$,
+  'funções de private: só has_role (usada pelas políticas) é executável por quem está logado');
 
 select is_empty(
   $$ select p.proname::text
@@ -74,9 +113,13 @@ create table public._sonda_tabela (id integer);
 create sequence public._sonda_sequencia;
 create function public._sonda_funcao() returns integer language sql as 'select 1';
 
-select table_privs_are('public', '_sonda_tabela', 'anon', array[]::text[], 'tabela nova: nada para anon');
+select is_empty(
+  $$ select r.papel
+       from (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      where has_any_column_privilege(r.papel, 'public._sonda_tabela', 'SELECT, INSERT, UPDATE, REFERENCES')
+         or has_table_privilege(r.papel, 'public._sonda_tabela', 'DELETE, TRUNCATE, TRIGGER') $$,
+  'tabela nova: nenhum papel da API tem privilégio');
 select table_privs_are('public', '_sonda_tabela', 'authenticated', array[]::text[], 'tabela nova: nada para authenticated');
-select table_privs_are('public', '_sonda_tabela', 'service_role', array[]::text[], 'tabela nova: nada para service_role');
 select sequence_privs_are('public', '_sonda_sequencia', 'authenticated', array[]::text[], 'sequência nova: nada para authenticated');
 select is_empty(
   $$ select r.papel
