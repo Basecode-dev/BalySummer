@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@baly/core": "workspace:*"
+    "@baly/core": "workspace:*",
+    "postgres": "3.4.9"
   }
 }

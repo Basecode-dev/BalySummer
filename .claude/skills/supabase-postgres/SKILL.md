@@ -94,8 +94,12 @@ Modelos prontos (RLS, função RPC, papéis, livro-razão, resgate, fila, rate l
 
 ## 6. Migrações
 
-- `supabase migration new <nome>` → SQL → `supabase db reset` → `supabase test db` → commit. Nunca edite migração já
-  aplicada em algum ambiente.
+- `pnpm supabase migration new <nome>` → SQL + teste pgTAP → `pnpm cli banco testar --ensaiar` (aplica as migrações
+  pendentes e os testes numa transação que é desfeita) → `pnpm supabase db push --linked --yes` →
+  `pnpm cli banco testar` → Advisors → commit. A máquina do responsável não tem Docker: `supabase db reset` e
+  `supabase test db` rodam só no CI, num banco novo. Nunca edite migração já aplicada em algum ambiente.
+- **Uma só política permissiva por tabela, papel e ação** ("dono OU equipe" na mesma política): duas políticas são
+  avaliadas em toda consulta (lint 0006). O teste `000_invariantes` barra a repetição.
 - Uma migração = um assunto, com RLS, índices, `grant`/`revoke` e comentários no mesmo arquivo.
 - Mudança incompatível em etapas: **expandir** (coluna nova, opcional) → código usa as duas → **migrar dados** →
   **contrair** (remover a antiga) em outra migração.

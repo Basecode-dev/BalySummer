@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
 import { ataque } from './comandos/ataque.ts'
+import { banco } from './comandos/banco.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { ErroDeUso, escrever, escreverErro } from './saida.ts'
 
@@ -11,6 +12,7 @@ const RAIZ = resolve(import.meta.dirname, '..', '..', '..')
 const COMANDOS: Readonly<Record<string, Comando>> = {
   diagnostico,
   ataque,
+  'banco testar': banco.testar,
 }
 
 function ajuda(): string {

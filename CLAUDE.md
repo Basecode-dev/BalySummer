@@ -131,8 +131,12 @@ apps/cli/src/main.ts             entrada da CLI: carrega o .env.local e despacha
 apps/cli/src/comandos/           um arquivo por comando; registrar em COMANDOS no main.ts
 apps/cli/src/ataques/            cenários de ataque do portão de cada fase (`fase0.ts`…); registrar em comandos/ataque.ts
 apps/cli/src/saida.ts            único ponto de escrita no terminal (o lint proíbe `console`)
+apps/cli/src/banco/              executor de pgTAP sem Docker (conexão com TLS conferido, leitura de TAP, ensaio de migração)
 scripts/supabase.ts              atalho `pnpm supabase …`: repassa à CLI só o token e a senha do banco
 supabase/config.toml             configuração da Supabase CLI
+supabase/migrations/             migrações (aplicadas são imutáveis)
+supabase/tests/                  pgTAP: `000_invariantes` (RLS, matriz de GRANTs e de funções) + um arquivo por assunto
+supabase/certs/                  autoridade certificadora da Supabase (pública), usada para conferir o TLS do banco
 .github/                         CI (Actions por SHA), CODEOWNERS, Dependabot
 ```
 
@@ -173,5 +177,13 @@ pnpm test               # Vitest
 pnpm audit --prod --audit-level high   # vulnerabilidades; `pnpm audit signatures` confere as assinaturas
 pnpm supabase <args>    # Supabase CLI do projeto com as credenciais do .env.local
 pnpm supabase db lint --linked          # linter do banco no projeto ligado
-pnpm supabase test db --linked          # pgTAP no projeto ligado (a partir da Fase 1)
+pnpm cli banco testar                   # pgTAP no projeto ligado (cada arquivo roda numa transação e é desfeito)
+pnpm cli banco testar --ensaiar         # idem, aplicando antes as migrações pendentes dentro da mesma transação
+pnpm supabase db push --linked --yes    # aplica as migrações pendentes de verdade (só depois do ensaio verde)
 ```
+
+**Ciclo de uma migração** (esta máquina não tem Docker; `supabase test db` e `supabase db reset` só rodam no CI):
+`pnpm supabase migration new <nome>` → SQL + teste pgTAP → `pnpm cli banco testar --ensaiar` até ficar verde →
+`pnpm supabase db push --linked --yes` → `pnpm cli banco testar` → Security e Performance Advisor (MCP) →
+atualizar as matrizes de `supabase/tests/000_invariantes.test.sql`. O Security Advisor acusa o lint 0029 para toda
+função `security definer` chamável por `authenticated`: é esperado **só** para as funções listadas na matriz.
