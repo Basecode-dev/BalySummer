@@ -1,0 +1,6 @@
+# Mudanças no CI e na cadeia de pacotes exigem revisão do responsável (BRIEFING D24 e V31).
+/.github/             @jay15963
+/scripts/             @jay15963
+/package.json         @jay15963
+/pnpm-lock.yaml       @jay15963
+/pnpm-workspace.yaml  @jay15963

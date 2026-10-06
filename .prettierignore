@@ -1,0 +1,12 @@
+# Documentos e protótipo: escritos à mão, não reformatar
+*.md
+*.html
+.claude/
+assets/
+
+# Gerados
+pnpm-lock.yaml
+supabase/.temp/
+supabase/.branches/
+coverage/
+dist/

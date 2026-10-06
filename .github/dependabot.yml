@@ -1,0 +1,34 @@
+# Atualizações agrupadas e revisadas uma vez por semana (skill dependencias-seguras §2).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    groups:
+      dependencias:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Versões principais travadas até o fim da campanha (BRIEFING §4.3).
+      - dependency-name: '@types/node' # acompanha o Node 24
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript # o typescript-eslint ainda não aceita a linha 7
+        update-types: [version-update:semver-major]
+      - dependency-name: '@supabase/supabase-js'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: America/Sao_Paulo
+    groups:
+      actions:
+        patterns: ['*']

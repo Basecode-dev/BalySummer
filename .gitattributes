@@ -1,0 +1,3 @@
+# Fim de linha sempre LF, no repositório e na pasta de trabalho (Windows inclusive): evita diferenças falsas
+# e falha do Prettier depois de um checkout.
+* text=auto eol=lf

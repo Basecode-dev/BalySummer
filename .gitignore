@@ -1,0 +1,36 @@
+# Segredos: nunca versionar (CLAUDE.md, regra 5)
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Documentos internos da equipe: não entram neste repositório (podem conter condições comerciais)
+/BRIEFING.md
+/PLANO-DESENVOLVIMENTO.md
+/briefing-baly.html
+
+# Dependências e saídas de build
+node_modules/
+dist/
+coverage/
+.next/
+.vercel/
+*.tsbuildinfo
+
+# Supabase CLI (estado local)
+supabase/.temp/
+supabase/.branches/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Claude Code: configurações locais da máquina
+.claude/settings.local.json

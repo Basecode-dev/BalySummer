@@ -1,0 +1,23 @@
+packages:
+  - packages/*
+  - apps/*
+
+# ===== Cadeia de pacotes (BRIEFING D24 e V31; skill dependencias-seguras) =====
+
+# Versões publicadas há menos de 24 h não são instaladas. Declarado de forma explícita, o pnpm 11 passa a
+# falhar (em vez de afrouxar) quando nenhuma versão madura atende ao intervalo pedido.
+minimumReleaseAge: 1440
+
+# Subdependências só do registro: nada de git ou tarball por URL em dependência transitiva.
+blockExoticSubdeps: true
+
+# Recusa versão cuja evidência de publicação (publicador confiável, proveniência) piorou em relação às anteriores.
+trustPolicy: no-downgrade
+
+# Scripts de instalação bloqueados. Só roda o que estiver aqui como `true`; pacote com script não revisado
+# faz a instalação falhar (strictDepBuilds).
+strictDepBuilds: true
+allowBuilds: {}
+
+# Versões exatas no package.json (sem ^ ou ~).
+savePrefix: ''
