@@ -2,7 +2,7 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(15);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- RLS
@@ -41,6 +41,7 @@ select results_eq(
             ('audit_log',              'authenticated', 'SELECT'),
             ('notifications',          'authenticated', 'SELECT'),
             ('product_points_history', 'authenticated', 'SELECT'),
+            ('receipt_items',          'authenticated', 'SELECT'),
             ('settings',               'authenticated', 'SELECT'),
             ('settings',               'service_role',  'SELECT') $$,
   'tabelas de public: GRANTs de tabela inteira exatamente como previsto (anon não lê nada)');
@@ -62,6 +63,7 @@ select results_eq(
             ('products',          'anon',          'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
             ('products',          'authenticated', 'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
             ('profiles',          'authenticated', 'SELECT', 'id,nome,cpf_enc,nascimento,telefone_enc,uf,created_at'),
+            ('receipts',          'authenticated', 'SELECT', 'id,user_id,access_key,cnpj,uf,emitido_aamm,status,pontos_declarados,pontos_aprovados,corrigido,reviewed_at,rejection_reason_id,created_at'),
             ('rejection_reasons', 'authenticated', 'SELECT', 'id,texto,permite_reenvio,ativo,ordem'),
             ('reward_products',   'anon',          'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,estado'),
             ('reward_products',   'authenticated', 'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,disponivel,estado') $$,
@@ -84,10 +86,13 @@ select results_eq(
       cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
       where p.pronamespace = 'public'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
       order by 1, 2 $$,
-  $$ values ('log_access',              'authenticated'),
+  $$ values ('check_receipt_key',       'authenticated'),
+            ('log_access',              'authenticated'),
             ('mark_notifications_read', 'authenticated'),
+            ('register_receipt_photo',  'service_role'),
             ('set_product_points',      'authenticated'),
-            ('set_setting',             'authenticated') $$,
+            ('set_setting',             'authenticated'),
+            ('submit_receipt',          'authenticated') $$,
   'funções de public: só as previstas são executáveis pela API');
 
 select results_eq(
@@ -106,6 +111,27 @@ select is_empty(
         and p.prosecdef
         and not coalesce(p.proconfig, '{}') @> array['search_path=""'] $$,
   'toda função security definer fixa search_path vazio');
+
+-- O mesmo conferidor que o `supabase db lint` usa, aqui dentro dos testes: assim ele roda também no ensaio, antes de
+-- a migração ser aplicada (e ficar imutável).
+create extension if not exists plpgsql_check with schema extensions;
+select is_empty(
+  $$ select p.pronamespace::regnamespace::text || '.' || p.proname || ': ' || c.message
+       from pg_proc p
+      cross join lateral extensions.plpgsql_check_function_tb(p.oid) as c
+      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+        and p.prolang = (select l.oid from pg_language l where l.lanname = 'plpgsql')
+        and p.prorettype <> 'trigger'::regtype
+        and c.level in ('error', 'warning')
+      union all
+     select p.pronamespace::regnamespace::text || '.' || p.proname || ' (gatilho): ' || c.message
+       from pg_trigger t
+       join pg_proc p on p.oid = t.tgfoid
+      cross join lateral extensions.plpgsql_check_function_tb(p.oid, t.tgrelid) as c
+      where not t.tgisinternal
+        and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+        and c.level in ('error', 'warning') $$,
+  'plpgsql_check: nenhuma função com erro ou aviso');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Schema privado fora do alcance de anon
