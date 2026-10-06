@@ -1,0 +1,1580 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vai de Baly · Protótipo</title>
+<meta name="description" content="Protótipo navegável do hotsite de pontos Vai de Baly: site, área do participante e painel administrativo.">
+<meta name="theme-color" content="#FFD200">
+<meta name="color-scheme" content="only light">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -6 54 45'%3E%3Crect x='-4' y='-6' width='54' height='45' rx='10' fill='%23FFD200'/%3E%3Cpath fill='%232C2A29' d='M19.8 30.1l-.6 1.9h11.5c4.7 0 9.7-3.5 11-7.8.9-2.9.3-5.2-1.7-6.5 2.3-1.3 4.2-3.5 4.9-5.8 1.3-4-1.2-7-5.9-7h-8l-7.8 23.3z'/%3E%3Cpath fill='%232C2A29' d='M30.7 0H8.5L0 27.1h21.6l1.2-3.7L7.4 13.3 28.9 5.2z'/%3E%3C/svg%3E">
+<style>
+:root{
+  --y:#FFD200; --y2:#FFE15A; --y-deep:#F2C200; --y-soft:#FFF5C4;
+  --ink:#2C2A29; --ink-2:#363433; --ink-3:#45423F; --ink-4:#5B5853;
+  --paper:#FFFFFF; --stage:#F3F2EE; --stage-2:#E9E7E1;
+  --muted:#6B6762; --line:rgba(44,42,41,.12); --line-2:rgba(44,42,41,.2);
+  --ok:#17803D; --ok-bg:#D3F5DF; --hi:#C8302F; --hi-bg:#FFE0DD; --mid:#8A5A00; --mid-bg:#FFE9A6; --lo:#57534E; --lo-bg:#ECEAE4;
+  --r-lg:22px; --r-md:16px; --r-sm:10px;
+  --shadow:0 24px 48px -28px rgba(44,42,41,.45), 0 2px 6px -2px rgba(44,42,41,.12);
+  --shadow-sm:0 10px 24px -16px rgba(44,42,41,.45);
+  --ease:cubic-bezier(.2,.75,.2,1); --spring:cubic-bezier(.34,1.56,.64,1);
+  --bar:52px;
+  color-scheme:only light;
+}
+html,body{color-scheme:only light}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#1d1c1b;color:var(--ink);font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow:hidden}
+img,svg{display:block}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,h3,h4{margin:0;line-height:1.1;letter-spacing:-.02em}
+p{margin:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px;border-radius:8px}
+.dk :focus-visible,.demo :focus-visible,.aside :focus-visible{outline-color:var(--y)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ===== barra de demonstração ===== */
+.demo{position:fixed;top:0;left:0;right:0;height:var(--bar);z-index:100;background:#141312;color:#EDEAE4;display:flex;align-items:center;gap:14px;padding:0 14px;border-bottom:1px solid rgba(255,255,255,.08)}
+.demo-brand{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.demo-brand svg{width:26px;height:auto;color:var(--y)}
+.demo-brand span{opacity:.7;font-weight:500}
+.seg{display:inline-flex;background:#2a2826;border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:#BDB8B0;font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:999px;display:flex;align-items:center;gap:7px;white-space:nowrap;transition:background .25s,color .25s}
+.seg button svg{width:15px;height:15px}
+.seg button[aria-pressed="true"]{background:var(--y);color:var(--ink)}
+.demo-mid{display:flex;gap:10px;margin:0 auto;align-items:center}
+.demo-r{display:flex;gap:8px;align-items:center}
+.dbtn{border:1px solid rgba(255,255,255,.14);background:transparent;color:#EDEAE4;font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:999px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.dbtn:hover{background:rgba(255,255,255,.08)}
+.dbtn svg{width:15px;height:15px}
+@media (max-width:760px){.demo-brand span,.demo-brand{display:none}.seg button span{display:none}.seg button{padding:7px 11px}#segDev{display:none}.dbtn span{display:none}.demo-mid{margin:0}.demo{justify-content:space-between}}
+.guide{position:fixed;top:calc(var(--bar) + 10px);right:14px;z-index:101;width:min(360px,calc(100vw - 28px));background:#141312;color:#EDEAE4;border-radius:18px;padding:18px;box-shadow:0 30px 60px -20px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08);opacity:0;transform:translateY(-8px) scale(.98);pointer-events:none;transition:all .35s var(--spring)}
+.guide.open{opacity:1;transform:none;pointer-events:auto}
+.guide h4{font-size:15px;margin-bottom:10px}
+.guide ol{margin:0;padding:0;list-style:none;display:grid;gap:6px;counter-reset:g}
+.guide li{counter-increment:g}
+.guide li button{width:100%;text-align:left;border:0;background:#22201f;border-radius:12px;padding:10px 12px 10px 44px;position:relative;color:#EDEAE4;font-size:13px;line-height:1.35}
+.guide li button::before{content:counter(g);position:absolute;left:12px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:7px;background:var(--y);color:var(--ink);font-weight:800;font-size:12px;display:grid;place-items:center}
+.guide li button:hover{background:#2c2a28}
+.guide li small{display:block;color:#A9A49C;font-size:11.5px}
+
+/* ===== palco / moldura ===== */
+.stage{position:fixed;top:var(--bar);left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center}
+.frame{position:relative;width:100%;height:100%;overflow:hidden;background:var(--y);transform:translateZ(0)}
+#app{position:absolute;inset:0;overflow:auto;overflow-x:hidden;container-type:inline-size;container-name:app;background:var(--y)}
+#app.admin-bg{background:#F1EFEA}
+#app:focus{outline:none}
+.layer{position:absolute;inset:0;pointer-events:none;z-index:40}
+body.phone .stage{background:radial-gradient(900px 600px at 50% 0%, #3a3734, #141312);padding:22px}
+body.phone .frame{width:390px;height:min(844px,100%);border-radius:46px;box-shadow:0 0 0 11px #0d0c0c,0 0 0 13px #3a3734,0 40px 80px -20px rgba(0,0,0,.7)}
+body.phone .frame::before{content:"";position:absolute;top:10px;left:50%;transform:translateX(-50%);width:110px;height:30px;border-radius:20px;background:#0d0c0c;z-index:60}
+body.phone #app{scrollbar-width:none}
+body.phone #app::-webkit-scrollbar{display:none}
+
+/* ===== comuns ===== */
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+@container app (max-width:640px){.wrap{padding:0 16px}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:0;text-decoration:none;font-weight:700;letter-spacing:.05em;text-transform:uppercase;font-size:13px;padding:14px 22px;border-radius:10px;transition:transform .3s var(--spring),box-shadow .3s,background .25s,opacity .25s;white-space:nowrap}
+.btn svg{width:17px;height:17px}
+.btn:active{transform:scale(.97)}
+.btn-dark{background:var(--ink);color:var(--y);box-shadow:0 14px 28px -14px rgba(44,42,41,.8)}
+.btn-dark:hover{transform:translateY(-2px)}
+.btn-y{background:var(--y);color:var(--ink)}
+.btn-y:hover{background:var(--y2);transform:translateY(-2px)}
+.btn-ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn-ghost:hover{background:rgba(44,42,41,.06)}
+.btn-ok{background:var(--ok);color:#fff}
+.btn-hi{background:var(--paper);color:var(--hi);box-shadow:inset 0 0 0 1.5px var(--hi)}
+.btn.sm{font-size:11.5px;padding:10px 14px}
+.btn.block{width:100%}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none!important}
+.link{background:none;border:0;padding:4px 0;font-weight:600;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
+.card{background:var(--paper);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:24px}
+.dk{background:var(--ink);color:#F4F2EE;border-radius:var(--r-lg);box-shadow:var(--shadow);padding:24px}
+.muted{color:var(--muted)}
+.dk .muted{color:#B9B5AE}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;line-height:1.4}
+.pill .ico{width:13px;height:13px}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.hi{background:var(--hi-bg);color:var(--hi)}
+.pill.mid{background:var(--mid-bg);color:var(--mid)}
+.pill.lo{background:var(--lo-bg);color:var(--lo)}
+.pill.y{background:var(--y);color:var(--ink)}
+.pill.ink{background:var(--ink);color:var(--y)}
+.pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.3}}
+.ico{width:18px;height:18px;flex-shrink:0;display:inline-block;vertical-align:-3px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;background:var(--ink);color:var(--y);padding:6px 14px;border-radius:999px}
+.fade-in{animation:fadeUp .55s var(--ease) both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.float{animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-10px)}}
+.sparkle{animation:tw 1.8s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+.sparkle:nth-of-type(2){animation-delay:.6s}.sparkle:nth-of-type(3){animation-delay:1.2s}
+@keyframes tw{0%,100%{opacity:.2;transform:scale(.6)}50%{opacity:1;transform:scale(1.1)}}
+
+/* formulários */
+.fld{display:grid;gap:6px}
+.fld label{font-size:13px;font-weight:600}
+.inp{width:100%;font:inherit;font-size:15px;padding:13px 14px;border-radius:12px;border:1.5px solid var(--line-2);background:var(--paper);color:var(--ink);transition:border-color .2s,box-shadow .2s}
+.inp:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 4px rgba(255,210,0,.6)}
+.inp.err{border-color:var(--hi);box-shadow:0 0 0 4px rgba(200,48,47,.12)}
+.inp.okv{border-color:var(--ok)}
+.fld .msg{font-size:12px;color:var(--hi)}
+.chk{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;font-size:13.5px;line-height:1.45;cursor:pointer}
+.chk input{appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line-2);background:var(--paper);margin:0;display:grid;place-items:center;cursor:pointer;transition:all .2s}
+.chk input:checked{background:var(--ink);border-color:var(--ink)}
+.chk input:checked::after{content:"";width:10px;height:6px;border:2.5px solid var(--y);border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.switch{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:999px;background:rgba(44,42,41,.25);position:relative;cursor:pointer;transition:background .3s;flex-shrink:0;margin:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .35s var(--spring)}
+.switch:checked{background:var(--ink)}
+.switch:checked::after{transform:translateX(18px);background:var(--y)}
+
+/* ===== SITE ===== */
+.snav{position:sticky;top:0;z-index:20;background:rgba(255,210,0,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.snav .wrap{display:flex;align-items:center;gap:18px;height:70px}
+body.phone .snav .wrap{height:88px;padding-top:22px}
+.logo{display:flex;align-items:center;text-decoration:none;flex-shrink:0}
+.logo svg{height:28px;width:auto;color:var(--ink)}
+.snav nav{display:flex;gap:4px;margin-left:auto}
+.snav nav a{font-size:13.5px;font-weight:500;text-decoration:none;padding:8px 12px;border-radius:999px}
+.snav nav a:hover{background:rgba(44,42,41,.08)}
+.snav .acts{display:flex;gap:8px}
+@container app (max-width:900px){.snav nav{display:none}.snav .acts{margin-left:auto}}
+@container app (max-width:460px){.snav .acts .btn-ghost{display:none}.logo svg{height:24px}}
+
+.hero{position:relative;overflow:hidden;padding:56px 0 70px}
+.hero::before{content:"";position:absolute;right:-180px;top:-160px;width:720px;height:720px;border-radius:50%;border:1.5px solid rgba(44,42,41,.12);box-shadow:inset 0 0 0 80px rgba(255,255,255,.12)}
+.hero-g{display:grid;grid-template-columns:1.05fr .95fr;gap:30px;align-items:center;position:relative}
+.hero h1{font-size:clamp(3.2rem,9cqi,6.6rem);font-weight:900;letter-spacing:-.05em;line-height:.88}
+.hero h1 em{font-style:normal;display:block;font-size:.4em;letter-spacing:-.02em;font-weight:800;margin-top:.35em}
+.hero p.lead{font-size:clamp(1rem,1.6cqi,1.2rem);max-width:520px;margin-top:22px;color:var(--ink-2)}
+.hero .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+.hero .meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:30px;font-size:13px;font-weight:600}
+.hero .meta span{display:flex;align-items:center;gap:7px}
+.cans{position:relative;height:440px}
+.cans .c{position:absolute;bottom:40px;width:110px;transform-origin:50% 100%;filter:drop-shadow(0 22px 24px rgba(44,42,41,.35))}
+.cans .c svg{width:100%;height:auto}
+.cans .yo{position:absolute;top:10px;right:6%;width:130px}
+.cans .yo svg{width:100%;height:auto}
+.badge-rot{position:absolute;left:2%;top:24px;width:118px;height:118px;animation:spin 18s linear infinite}
+.badge-rot text{font-size:11.2px;font-weight:700;letter-spacing:2.6px;fill:var(--ink);font-family:Poppins,sans-serif}
+@keyframes spin{to{transform:rotate(360deg)}}
+@container app (max-width:820px){.hero-g{grid-template-columns:1fr}.cans{height:320px;margin-top:10px}.cans .c{width:84px}.cans .yo{width:96px}.badge-rot{width:92px;height:92px}.hero{padding:30px 0 40px}}
+
+.sec{padding:80px 0}
+.sec-h{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:30px}
+.sec-h h2{font-size:clamp(2rem,5cqi,3.2rem);font-weight:800;margin-top:14px;max-width:700px}
+.sec-h p{max-width:420px;color:var(--ink-3)}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.how .card{position:relative;overflow:hidden}
+.how .n{font-size:90px;font-weight:900;letter-spacing:-.06em;line-height:.8;color:var(--y);-webkit-text-stroke:2px var(--ink);position:absolute;right:16px;top:14px}
+.how .ic{width:52px;height:52px;border-radius:16px;background:var(--ink);color:var(--y);display:grid;place-items:center;margin-bottom:40px}
+.how .ic svg{width:24px;height:24px}
+.how h3{font-size:21px;font-weight:800;margin-bottom:6px}
+.how p{color:var(--muted);font-size:14px}
+@container app (max-width:760px){.how{grid-template-columns:1fr}.how .ic{margin-bottom:22px}}
+.tiers{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,1fr);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 4px 18px;margin:0 -4px;scrollbar-width:thin}
+.tier{scroll-snap-align:start;background:var(--paper);border-radius:var(--r-lg);padding:18px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:8px;transition:transform .35s var(--ease)}
+.tier:hover{transform:translateY(-6px)}
+.tier .art{background:var(--stage);border-radius:16px;aspect-ratio:1.15;display:grid;place-items:center;padding:12px}
+.tier .art>svg{width:82%;height:auto}
+.tier b.p{font-size:38px;font-weight:900;letter-spacing:-.05em;line-height:1}
+.tier b.p small{font-size:12px;font-weight:700;letter-spacing:.1em;margin-left:4px}
+.tier .nm{font-weight:600;font-size:14px;line-height:1.3}
+.tier .pill{align-self:flex-start}
+.prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+.prod{background:var(--paper);border-radius:var(--r-md);padding:16px;display:grid;justify-items:center;text-align:center;gap:6px;box-shadow:var(--shadow-sm);position:relative}
+.prod svg.can{width:56px;height:auto;filter:drop-shadow(0 10px 10px rgba(44,42,41,.25))}
+.prod b{font-size:14px;line-height:1.25}
+.prod small{font-size:12px;color:var(--muted)}
+.prod .pts{font-size:12px;font-weight:700;background:var(--y);padding:3px 10px;border-radius:999px}
+.prod .acc{position:absolute;top:10px;right:10px}
+.cta-band{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;padding:36px}
+.cta-band h3{font-size:clamp(1.5rem,3.4cqi,2.3rem);font-weight:800;max-width:560px}
+.faq{display:grid;gap:10px;max-width:860px}
+.faq details{background:var(--paper);border-radius:var(--r-md);padding:4px 20px;box-shadow:var(--shadow-sm)}
+.faq summary{list-style:none;cursor:pointer;font-weight:600;padding:16px 0;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:22px;font-weight:500;transition:transform .3s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{padding:0 0 18px;color:var(--ink-3);font-size:14.5px}
+.sfoot{background:var(--ink);color:#D9D5CE;padding:50px 0 34px;margin-top:40px}
+.sfoot .g{display:flex;justify-content:space-between;gap:30px;flex-wrap:wrap}
+.sfoot svg.lg{height:28px;width:auto;color:var(--y)}
+.sfoot a{font-size:13.5px;text-decoration:none;display:block;padding:3px 0;color:#D9D5CE}
+.sfoot a:hover{color:var(--y)}
+.sfoot h5{margin:0 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#A9A49C}
+.sfoot .legal{border-top:1px solid rgba(255,255,255,.1);margin-top:30px;padding-top:18px;font-size:12px;color:#A9A49C}
+
+/* auth */
+.auth{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - var(--bar) - 70px)}
+.auth-side{background:var(--ink);color:#F4F2EE;padding:56px;display:flex;flex-direction:column;justify-content:space-between;gap:30px;position:relative;overflow:hidden}
+.auth-side h2{font-size:clamp(2rem,4cqi,3rem);font-weight:900;letter-spacing:-.04em;line-height:.95}
+.auth-side .mini{display:flex}
+.auth-side .mini svg{width:70px;height:auto;margin-right:-18px;filter:drop-shadow(0 12px 14px rgba(0,0,0,.45))}
+.auth-side ul{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:10px;font-size:14px;color:#D9D5CE}
+.auth-side li{display:flex;gap:10px;align-items:center}
+.auth-side li svg{color:var(--y)}
+.auth-main{padding:48px 24px;display:flex;justify-content:center;align-items:flex-start}
+.auth-card{width:100%;max-width:520px}
+.auth-card h1{font-size:30px;font-weight:800;margin-bottom:6px}
+.form{display:grid;gap:14px;margin-top:22px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.strength{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:2px}
+.strength i{height:5px;border-radius:5px;background:var(--stage-2);transition:background .3s}
+.captcha{display:flex;align-items:center;gap:12px;background:var(--stage);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}
+.captcha .sp{width:22px;height:22px;border-radius:50%;border:3px solid var(--stage-2);border-top-color:var(--ink);animation:spin .8s linear infinite;flex-shrink:0;position:relative}
+.captcha.ok .sp{animation:none;border-color:var(--ok);background:var(--ok)}
+.captcha.ok .sp::after{content:"";position:absolute;left:4px;top:1px;width:6px;height:10px;border:2.5px solid #fff;border-top:0;border-left:0;transform:rotate(45deg)}
+.captcha small{margin-left:auto;color:var(--muted);font-size:11px;text-align:right;line-height:1.25}
+.otp{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:20px}
+.otp input{text-align:center;font-size:24px;font-weight:700;padding:14px 0}
+.demo-hint{display:flex;gap:10px;align-items:center;background:var(--y-soft);border:1.5px dashed var(--y-deep);border-radius:12px;padding:10px 14px;font-size:13px;margin-top:14px;color:var(--ink)}
+.demo-hint svg{flex-shrink:0}
+@container app (max-width:860px){.auth{grid-template-columns:1fr}.auth-side{display:none}.auth-main{padding:28px 16px 40px}}
+@container app (max-width:420px){.row2{grid-template-columns:1fr}}
+
+/* ===== APP DO PARTICIPANTE ===== */
+.ahead{position:sticky;top:0;z-index:20;background:rgba(255,210,0,.9);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.ahead .wrap{display:flex;align-items:center;gap:14px;height:66px}
+body.phone .ahead .wrap{padding-top:22px;height:88px}
+.atabs{display:flex;gap:4px;margin-left:24px}
+.atabs a{font-size:13.5px;font-weight:600;text-decoration:none;padding:8px 14px;border-radius:999px;display:flex;align-items:center;gap:7px}
+.atabs a.on{background:var(--ink);color:var(--y)}
+.atabs a:not(.on):hover{background:rgba(44,42,41,.08)}
+.ahead .right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.saldo{display:flex;align-items:center;gap:8px;background:var(--paper);border-radius:999px;padding:6px 14px 6px 6px;font-size:13px;font-weight:700;box-shadow:var(--shadow-sm);white-space:nowrap}
+.saldo i{width:26px;height:26px;border-radius:50%;background:var(--y);display:grid;place-items:center}
+.saldo i svg{width:15px;height:15px}
+.bell{position:relative;width:40px;height:40px;border-radius:50%;border:0;background:var(--paper);display:grid;place-items:center;box-shadow:var(--shadow-sm)}
+.bell b{position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;border-radius:9px;background:var(--hi);color:#fff;font-size:10.5px;display:grid;place-items:center;padding:0 4px;animation:pop .5s var(--spring)}
+@keyframes pop{from{transform:scale(0)}}
+.avatar{width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--y);display:grid;place-items:center;font-weight:800;font-size:14px;text-decoration:none}
+.amain{padding:26px 0 120px}
+.tabbar{display:none}
+@container app (max-width:860px){
+  .atabs{display:none}
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:sticky;bottom:0;z-index:20;background:rgba(255,255,255,.95);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:8px 6px 10px;margin-top:-90px}
+  .tabbar a{display:grid;justify-items:center;gap:3px;font-size:10.5px;font-weight:600;text-decoration:none;color:var(--muted);padding:4px 0}
+  .tabbar a .ico{width:22px;height:22px}
+  .tabbar a.on{color:var(--ink)}
+  .tabbar a.plus{position:relative;top:-16px}
+  .tabbar a.plus span.b{width:56px;height:56px;border-radius:18px;background:var(--ink);color:var(--y);display:grid;place-items:center;box-shadow:0 14px 24px -10px rgba(44,42,41,.8)}
+  .amain{padding:18px 0 110px}
+  .saldo span.t{display:none}
+}
+body.phone .tabbar{padding-bottom:24px}
+.hello{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.hello h1{font-size:clamp(1.6rem,4cqi,2.4rem);font-weight:800}
+.grid-app{display:grid;grid-template-columns:1.25fr .75fr;gap:18px;align-items:start}
+@container app (max-width:860px){.grid-app{grid-template-columns:1fr}}
+.balance{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center}
+.balance .big{font-size:72px;font-weight:900;letter-spacing:-.06em;line-height:.8;color:var(--y)}
+.balance .big small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-top:12px;color:#B9B5AE}
+.balance .sub{display:flex;gap:6px;flex-wrap:wrap}
+@container app (max-width:460px){.balance{grid-template-columns:1fr;gap:14px}}
+.prog{margin-top:12px}
+.prog .t{display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px;gap:10px}
+.bar{height:10px;border-radius:999px;background:var(--ink-3);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--y);border-radius:inherit;transition:width 1s var(--ease)}
+.cartela{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+@container app (max-width:460px){.cartela{gap:4px}}
+.st{aspect-ratio:1;border-radius:9px;display:grid;place-items:center;font-size:clamp(8.5px,1.6cqi,11.5px);font-weight:600;color:#A29E97;background:var(--stage);position:relative}
+@container app (max-width:460px){.st{border-radius:6px}}
+.st svg{position:absolute;width:62%;height:auto;opacity:0;transform:scale(.3) rotate(-25deg);transition:all .45s var(--spring)}
+.st.on{background:var(--y);color:transparent}
+.st.on svg{opacity:1;transform:none;color:var(--ink)}
+.st.used{background:var(--ink);color:transparent}
+.st.used svg{opacity:.9;transform:none;color:var(--y)}
+.st.pend{background:var(--y-soft);color:var(--mid);box-shadow:inset 0 0 0 2px var(--y-deep);animation:pend 1.1s ease-in-out infinite}
+.st.new{animation:stampIn .6s var(--spring) both}
+@keyframes stampIn{0%{transform:scale(.3) rotate(-14deg)}60%{transform:scale(1.18) rotate(4deg)}100%{transform:none}}
+@keyframes pend{50%{transform:scale(.9)}}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:14px}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend i{width:14px;height:14px;border-radius:4px;display:block}
+.c-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.c-head h3{font-size:18px;font-weight:700}
+.nextp{display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:center}
+.nextp .art{background:var(--stage);border-radius:16px;aspect-ratio:1;display:grid;place-items:center}
+.nextp .art>svg{width:86%;height:auto}
+.feed{display:grid;gap:4px}
+.feed .it{display:grid;grid-template-columns:38px 1fr auto;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.feed .it:last-child{border:0}
+.feed .ic{width:38px;height:38px;border-radius:12px;background:var(--stage);display:grid;place-items:center}
+.feed b{font-size:14px;font-weight:600;display:block;line-height:1.3}
+.feed small{font-size:12px;color:var(--muted)}
+.feed .pts{font-weight:800;font-size:14px;white-space:nowrap}
+
+/* wizard */
+.wiz{max-width:760px;margin:0 auto}
+.steps{display:flex;gap:6px;margin:6px 0 22px}
+.steps i{flex:1;height:6px;border-radius:6px;background:rgba(44,42,41,.15);overflow:hidden;position:relative}
+.steps i::after{content:"";position:absolute;inset:0;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .6s var(--ease)}
+.steps i.on::after{transform:none}
+.wiz h2{font-size:clamp(1.5rem,4cqi,2.1rem);font-weight:800}
+.wiz .sub{color:var(--ink-3);margin-top:6px}
+.cam{position:relative;margin-top:20px;height:min(420px,70cqi);width:100%;border-radius:24px;overflow:hidden;background:radial-gradient(circle at 50% 40%, #4a4643, #1b1a19);display:grid;place-items:center}
+.cam .rc{position:relative;width:min(240px,58%);transform:rotate(-4deg) translateY(-18%);filter:brightness(.95)}
+.cam .box{position:absolute;left:50%;top:50%;width:min(190px,46%);aspect-ratio:1;transform:translate(-50%,-50%)}
+.cam .box i{position:absolute;width:34px;height:34px;border:4px solid var(--y)}
+.cam .box i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
+.cam .box i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.cam .box i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.cam .box i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.cam .scan{position:absolute;left:8%;right:8%;height:3px;background:var(--y);box-shadow:0 0 18px 4px rgba(255,210,0,.7);animation:scan 2s ease-in-out infinite}
+@keyframes scan{0%,100%{top:6%}50%{top:92%}}
+.cam .tip{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;font-size:12.5px;padding:6px 14px;border-radius:999px;white-space:nowrap}
+.cam.done .scan{display:none}
+.cam.done .box i{border-color:#4ADE80}
+.cam.done::after{content:"";position:absolute;inset:0;background:rgba(23,128,61,.18);animation:flash .6s ease-out}
+@keyframes flash{from{background:rgba(255,255,255,.7)}}
+.checks{display:grid;gap:8px;margin-top:16px}
+.checks div{display:flex;gap:10px;align-items:center;font-size:14px;opacity:0;transform:translateX(-10px);animation:chk .45s var(--ease) forwards}
+.checks div svg{width:20px;height:20px;padding:3px;border-radius:50%;background:var(--ok);color:#fff;flex-shrink:0}
+.checks div.bad{color:var(--hi);font-weight:600}
+.checks div.bad svg{background:var(--hi)}
+@keyframes chk{to{opacity:1;transform:none}}
+.keybox{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;letter-spacing:.04em;background:var(--stage);padding:10px 12px;border-radius:10px;word-break:break-all;margin-top:8px}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.kv div{background:var(--stage);border-radius:12px;padding:10px 12px;min-width:0}
+.kv span{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kv b{font-size:14px;overflow-wrap:anywhere}
+@container app (max-width:560px){.kv{grid-template-columns:1fr 1fr}}
+.wiz-act{display:flex;justify-content:space-between;gap:10px;margin-top:22px;flex-wrap:wrap;align-items:center}
+.drop{margin-top:20px;border:2px dashed var(--line-2);border-radius:20px;background:rgba(255,255,255,.55);padding:30px 20px;display:grid;justify-items:center;text-align:center;gap:10px}
+.drop .big{width:44px;height:44px}
+.photo{display:grid;grid-template-columns:240px 1fr;gap:20px;align-items:center;margin-top:20px}
+.photo .rcw{background:var(--stage);border-radius:16px;padding:14px;display:grid;place-items:center}
+@container app (max-width:560px){.photo{grid-template-columns:1fr}}
+.sku-list{display:grid;gap:10px;margin-top:18px}
+.sku{display:grid;grid-template-columns:44px 1fr auto;gap:14px;align-items:center;background:var(--paper);border-radius:16px;padding:10px 14px;box-shadow:var(--shadow-sm);transition:box-shadow .3s}
+.sku.has{box-shadow:0 0 0 2px var(--ink),var(--shadow-sm)}
+.sku svg.can{width:30px;height:auto;margin:0 auto}
+.sku b{font-size:14px;display:block;line-height:1.25}
+.sku small{font-size:12px;color:var(--muted)}
+.stepper{display:flex;align-items:center;gap:4px;background:var(--stage);border-radius:12px;padding:3px}
+.stepper button{width:34px;height:34px;border-radius:10px;border:0;background:var(--paper);font-size:18px;font-weight:700;line-height:1;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.stepper button:disabled{opacity:.35}
+.stepper output{min-width:26px;text-align:center;font-weight:800}
+.sum-bar{position:sticky;bottom:12px;margin-top:16px;background:var(--ink);color:#fff;border-radius:18px;padding:12px 12px 12px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;box-shadow:0 20px 40px -18px rgba(0,0,0,.6);z-index:5;flex-wrap:wrap}
+@container app (max-width:860px){.sum-bar{bottom:92px}}
+.sum-bar b{font-size:26px;font-weight:900;color:var(--y);letter-spacing:-.03em}
+.sum-bar small{display:block;font-size:11.5px;color:#BDB8B0}
+.rv-table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+.rv-table td{padding:10px 4px;border-bottom:1px solid var(--line)}
+.rv-table td:last-child{text-align:right;font-weight:700;white-space:nowrap}
+.success{text-align:center;max-width:540px;margin:20px auto 0}
+.ok-ic{width:86px;height:86px;border-radius:28px;background:var(--ink);color:var(--y);display:grid;place-items:center;margin:0 auto 18px;animation:stampIn .7s var(--spring)}
+.ok-ic svg{width:42px;height:42px}
+.success h2{font-size:clamp(1.6rem,5cqi,2.3rem);font-weight:900}
+.mini-stamps{display:flex;justify-content:center;gap:6px;margin:20px 0;flex-wrap:wrap}
+.mini-stamps .st{width:38px}
+
+/* recibo */
+.rcpt{background:#FFFEF8;color:#333;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;line-height:1.35;padding:14px 12px 18px;width:100%;max-width:240px;box-shadow:0 10px 24px -10px rgba(0,0,0,.35);text-transform:uppercase}
+.rcpt .c{text-align:center}
+.rcpt hr{border:0;border-top:1px dashed #999;margin:6px 0}
+.rcpt .l{display:flex;justify-content:space-between;gap:6px}
+.rcpt .qr{width:76px;margin:8px auto 4px}
+.rcpt .k{font-size:7.5px;text-align:center;word-break:break-all}
+
+/* prêmios do participante */
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.pcard{background:var(--paper);border-radius:var(--r-lg);padding:16px;box-shadow:var(--shadow-sm);display:grid;gap:10px;align-content:start;transition:transform .35s var(--ease)}
+.pcard:hover{transform:translateY(-4px)}
+.pcard .art{background:var(--stage);border-radius:16px;aspect-ratio:1.4;display:grid;place-items:center}
+.pcard .art>svg{width:58%;height:auto}
+.pcard .row{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.pcard b.p{font-size:34px;font-weight:900;letter-spacing:-.05em;line-height:.9}
+.pcard b.p small{font-size:11px;letter-spacing:.1em;margin-left:3px}
+.pcard .nm{font-weight:600;font-size:14px;line-height:1.3}
+.pcard.lock .art{opacity:.8}
+.pcard .bar{background:var(--stage-2);height:8px}
+.pcard .bar i{background:var(--ink)}
+.pcard .need{font-size:12px;color:var(--muted);margin-top:6px}
+/* histórico */
+.seg-l{display:inline-flex;background:rgba(255,255,255,.6);border-radius:999px;padding:4px;gap:2px}
+.seg-l button{border:0;background:transparent;font-size:13px;font-weight:600;padding:8px 16px;border-radius:999px;color:var(--muted)}
+.seg-l button[aria-pressed="true"]{background:var(--ink);color:var(--y)}
+.hlist{display:grid;gap:10px;margin-top:6px}
+.hrow{background:var(--paper);border-radius:var(--r-md);box-shadow:var(--shadow-sm);overflow:hidden}
+.hrow summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:42px 1fr auto;gap:14px;align-items:center;padding:14px 16px}
+.hrow summary::-webkit-details-marker{display:none}
+.hrow .ic{width:42px;height:42px;border-radius:12px;background:var(--stage);display:grid;place-items:center}
+.hrow b{font-size:14.5px;display:block;line-height:1.3}
+.hrow small{font-size:12px;color:var(--muted)}
+.hrow .r{text-align:right;display:grid;justify-items:end;gap:4px}
+.hrow .body{padding:0 16px 16px 72px;font-size:13.5px;color:var(--ink-3)}
+@container app (max-width:560px){.hrow .body{padding-left:16px}.hrow summary{grid-template-columns:1fr auto}.hrow summary .ic{display:none}}
+.tl{display:grid;margin-top:12px}
+.tl div{display:grid;grid-template-columns:22px 1fr;gap:12px;padding-bottom:14px;position:relative;font-size:13.5px;text-align:left}
+.tl div::before{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:var(--stage-2)}
+.tl div:last-child::before{display:none}
+.tl i{width:22px;height:22px;border-radius:50%;background:var(--stage-2);display:grid;place-items:center;position:relative;z-index:1}
+.tl div.done i{background:var(--ok)}
+.tl div.done i::after{content:"";width:6px;height:10px;border:2.5px solid #fff;border-top:0;border-left:0;transform:rotate(45deg) translate(-1px,-1px)}
+.tl div.cur i{background:var(--y);box-shadow:0 0 0 4px rgba(255,210,0,.35)}
+.tl div.done::before{background:var(--ok)}
+.tl small{display:block;color:var(--muted);font-size:12px}
+/* perfil */
+.prof{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+@container app (max-width:760px){.prof{grid-template-columns:1fr}}
+.dl div{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.dl div span:first-child{color:var(--muted)}
+.dl div b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.opt-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.opt-row small{display:block;color:var(--muted);font-size:12px}
+
+/* modal (sheet) */
+.sheet-bg{position:absolute;inset:0;background:rgba(20,19,18,.5);backdrop-filter:blur(3px);opacity:0;transition:opacity .3s;pointer-events:auto}
+.sheet-bg.in{opacity:1}
+.sheet{position:absolute;left:50%;top:50%;width:min(560px,calc(100% - 28px));max-height:calc(100% - 40px);overflow:auto;background:var(--paper);border-radius:26px;padding:24px;box-shadow:0 40px 80px -20px rgba(0,0,0,.5);transform:translate(-50%,-46%) scale(.96);opacity:0;transition:all .4s var(--spring);pointer-events:auto}
+.sheet.in{transform:translate(-50%,-50%);opacity:1}
+body.phone .sheet,.sheet.bottom{top:auto;bottom:0;left:0;width:100%;border-radius:26px 26px 0 0;transform:translateY(40px);max-height:90%;padding-bottom:30px}
+body.phone .sheet.in,.sheet.bottom.in{transform:none}
+.sheet-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.sheet-h h3{font-size:20px;font-weight:800}
+.x{width:38px;height:38px;border-radius:12px;border:0;background:var(--stage);display:grid;place-items:center;flex-shrink:0}
+.radio{display:grid;gap:8px}
+.radio label{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:start;padding:14px;border-radius:14px;border:1.5px solid var(--line-2);cursor:pointer;font-size:14px;transition:all .2s}
+.radio label:has(input:checked){border-color:var(--ink);background:var(--y-soft)}
+.radio input{appearance:none;-webkit-appearance:none;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-2);margin:1px 0 0}
+.radio input:checked{border:6px solid var(--ink)}
+.radio small{display:block;color:var(--muted);font-size:12px}
+
+/* toast */
+.toasts{position:absolute;right:16px;bottom:16px;display:grid;gap:8px;justify-items:end;z-index:50;pointer-events:none;max-width:calc(100% - 32px)}
+body.phone .toasts{left:16px;right:16px;bottom:100px;justify-items:center}
+.toast{background:var(--ink);color:#fff;border-radius:14px;padding:12px 16px;font-size:13.5px;display:flex;gap:10px;align-items:center;box-shadow:0 20px 40px -14px rgba(0,0,0,.6);animation:tIn .5s var(--spring);pointer-events:auto;max-width:440px}
+.toast svg{width:20px;height:20px;color:var(--y);flex-shrink:0}
+.toast.out{animation:tOut .35s var(--ease) forwards}
+@keyframes tIn{from{opacity:0;transform:translateY(16px) scale(.95)}}
+@keyframes tOut{to{opacity:0;transform:translateY(10px)}}
+.confetti{position:absolute;width:9px;height:9px;border-radius:2px;pointer-events:none;z-index:45;animation:conf 1.4s var(--ease) forwards}
+@keyframes conf{to{transform:translate(var(--bx),var(--by)) rotate(var(--br));opacity:0}}
+
+/* ===== ADMIN ===== */
+.adm{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:calc(100vh - var(--bar))}
+.adm>*{min-width:0}
+.aside{background:var(--ink);color:#EDEAE4;padding:22px 14px;display:flex;flex-direction:column;gap:6px}
+.aside-in{position:sticky;top:22px;display:flex;flex-direction:column;gap:6px;min-height:calc(100vh - var(--bar) - 44px)}
+.aside .lg{display:flex;align-items:center;gap:10px;padding:4px 10px 22px}
+.aside .lg svg{height:22px;width:auto;color:var(--y)}
+.aside .lg span{font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#A9A49C;border:1px solid rgba(255,255,255,.2);padding:2px 8px;border-radius:999px}
+.aside a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;text-decoration:none;font-size:14px;font-weight:500;color:#D9D5CE}
+.aside a:hover{background:rgba(255,255,255,.06)}
+.aside a.on{background:var(--y);color:var(--ink);font-weight:700}
+.aside a .cnt{margin-left:auto;background:var(--hi);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px}
+.aside a.on .cnt{background:var(--ink);color:var(--y)}
+.aside .me{margin-top:auto;display:flex;gap:10px;align-items:center;padding:12px;border-radius:14px;background:#363433;font-size:12.5px;line-height:1.3}
+.aside .me i{width:34px;height:34px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-style:normal;font-weight:800;flex-shrink:0}
+.aside .me small{color:#8FD9A8}
+.amn{padding:26px 28px 60px;min-width:0}
+.ah{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.ah h1{font-size:26px;font-weight:800}
+.ah p{color:var(--muted);font-size:13.5px;max-width:720px}
+@container app (max-width:900px){
+  .adm{grid-template-columns:minmax(0,1fr);min-height:0}
+  .aside{position:sticky;top:0;padding:10px;z-index:20}
+  .aside-in{position:static;flex-direction:row;overflow-x:auto;min-height:0;gap:4px;scrollbar-width:none}
+  .aside .lg,.aside .me{display:none}
+  .aside a{flex-shrink:0;padding:9px 12px;font-size:13px}
+  .amn{padding:18px 14px 50px}
+}
+body.phone .aside{padding-top:44px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.kpi{background:var(--paper);border-radius:var(--r-md);padding:16px;box-shadow:var(--shadow-sm);min-width:0}
+.kpi span{font-size:12px;color:var(--muted);font-weight:500;display:flex;align-items:center;gap:6px}
+.kpi span .ico{width:15px;height:15px}
+.kpi b{display:block;font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:6px;font-variant-numeric:tabular-nums}
+.kpi em{font-style:normal;font-size:12px;font-weight:600;color:var(--ok)}
+.kpi.dkk{background:var(--ink);color:#fff}
+.kpi.dkk span{color:#B9B5AE}
+.kpi.dkk b{color:var(--y)}
+@container app (max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}
+@container app (max-width:560px){.kpis{grid-template-columns:1fr 1fr}.kpi b{font-size:21px}}
+.ag{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:14px}
+.ag3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:14px}
+@container app (max-width:1000px){.ag,.ag3{grid-template-columns:1fr}}
+.ag .card,.ag3 .card{padding:20px;box-shadow:var(--shadow-sm)}
+.chart svg{width:100%;height:auto}
+@keyframes dash{to{stroke-dashoffset:0}}
+.hbar{display:grid;grid-template-columns:34px 1fr 44px;gap:10px;align-items:center;font-size:13px;margin-bottom:9px}
+.hbar b{font-weight:700}
+.hbar .t{height:10px;border-radius:999px;background:var(--stage-2);overflow:hidden}
+.hbar .t i{display:block;height:100%;background:var(--ink);border-radius:inherit;animation:grow 1s var(--ease) both}
+.hbar .t i.y{background:var(--y-deep)}
+@keyframes grow{from{width:0}}
+.hbar span{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.funnel{display:grid;gap:8px}
+.funnel div{border-radius:12px;background:var(--ink);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;gap:10px;font-size:13px;animation:grow 1s var(--ease) both}
+.funnel div b{color:var(--y)}
+/* moderação */
+.mod{display:grid;grid-template-columns:320px 1fr;gap:14px;align-items:start}
+@container app (max-width:1000px){.mod{grid-template-columns:1fr}}
+.queue{display:grid;gap:8px}
+.qi{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-align:left;border:0;background:var(--paper);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow-sm);transition:box-shadow .25s,transform .25s}
+.qi:hover{transform:translateX(3px)}
+.qi.on{box-shadow:0 0 0 2px var(--ink),var(--shadow-sm)}
+.qi b{font-size:13.5px;display:block}
+.qi small{font-size:11.5px;color:var(--muted)}
+.risk{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:14px;flex-shrink:0}
+.risk.lo{background:var(--ok-bg);color:var(--ok)}
+.risk.md{background:var(--mid-bg);color:var(--mid)}
+.risk.hi{background:var(--hi-bg);color:var(--hi)}
+.qnew{font-size:10px;font-weight:800;background:var(--y);padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:middle}
+.mdet{display:grid;grid-template-columns:250px 1fr;gap:18px}
+@container app (max-width:640px){.mdet{grid-template-columns:1fr}}
+.mdet .rcw{background:var(--stage);border-radius:16px;padding:14px;display:grid;place-items:center;align-self:start}
+.sig{display:grid;gap:6px;margin-top:10px}
+.sig div{display:flex;gap:8px;align-items:center;font-size:13px;padding:8px 10px;border-radius:10px;background:var(--stage)}
+.sig div .ico{width:16px;height:16px}
+.sig div.bad{background:var(--hi-bg);color:var(--hi)}
+.sig div.good{background:var(--ok-bg);color:var(--ok)}
+.itbl{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+.itbl th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line)}
+.itbl td{padding:9px 4px;border-bottom:1px solid var(--line)}
+.itbl td.n,.itbl th.n{text-align:right;font-variant-numeric:tabular-nums}
+.mact{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.empty{text-align:center;padding:40px 20px;color:var(--muted);display:grid;justify-items:center;gap:8px}
+.empty .ico{width:42px;height:42px;color:var(--ok)}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr:last-child td{border:0}
+.tbl td.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr.hl td{background:var(--y-soft)}
+.tscroll{overflow-x:auto}
+.sbar{height:8px;border-radius:8px;background:var(--stage-2);overflow:hidden;min-width:90px}
+.sbar i{display:block;height:100%;border-radius:inherit;background:var(--ok)}
+.sbar i.mid{background:var(--y-deep)}
+.sbar i.hi{background:var(--hi)}
+.audit div{display:grid;grid-template-columns:160px 160px 1fr;gap:14px;padding:12px 4px;border-bottom:1px solid var(--line);font-size:13.5px;align-items:center}
+.audit div.new{animation:fadeUp .5s var(--ease);background:var(--y-soft)}
+.audit time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px}
+@container app (max-width:700px){.audit div{grid-template-columns:1fr;gap:2px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <symbol id="baly-mark" viewBox="0 0 46 33"><path fill="currentColor" d="M19.8046 30.1353L19.233 32.0211H30.7015C35.4237 32.0211 40.3687 28.538 41.7553 24.2041C42.6839 21.3015 42.0337 18.9793 40.0819 17.7027H40.0805C42.3971 16.3871 44.2515 14.2195 44.9949 11.8974C46.2701 7.91162 43.7405 4.931 39.0573 4.931L31.0536 4.93148L23.2576 28.2074L19.8046 30.1353Z"/><path fill="currentColor" d="M30.6731 0H8.46576L0 27.0901H21.5995L22.849 23.3597L7.37783 13.2844L28.9381 5.17996L30.6731 0Z"/><path fill="currentColor" d="M26.3411 8.65345C22.8193 8.65345 19.9644 11.4124 19.9644 14.8157C19.9644 17.3511 21.5489 19.5288 23.8131 20.4747L27.7264 8.79929C27.2804 8.7038 26.8168 8.65345 26.3411 8.65345Z"/></symbol>
+  <symbol id="baly-logo" viewBox="0 0 171 33"><use href="#baly-mark" width="46" height="33"/><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M158.138 23.7721C158.007 23.7721 157.909 23.7346 157.843 23.6596C157.787 23.5846 157.773 23.4909 157.801 23.3784L159.882 10.3002C159.901 10.1783 159.938 10.094 159.995 10.0471C160.06 9.99085 160.149 9.96272 160.262 9.96272H163.257C163.388 9.96272 163.482 10.0002 163.538 10.0752C163.604 10.1408 163.627 10.2346 163.609 10.3565L161.527 23.4346C161.499 23.5471 161.452 23.6315 161.387 23.6878C161.331 23.744 161.246 23.7721 161.134 23.7721H158.138ZM162.273 7.7549C161.86 7.7549 161.495 7.66584 161.176 7.48771C160.857 7.30959 160.609 7.06584 160.431 6.75646C160.262 6.43771 160.177 6.08146 160.177 5.68771C160.177 5.26583 160.285 4.86739 160.501 4.49239C160.726 4.10801 161.031 3.79864 161.415 3.56426C161.809 3.32989 162.24 3.2127 162.709 3.2127C163.121 3.2127 163.487 3.30176 163.806 3.47989C164.124 3.65801 164.368 3.90176 164.537 4.21114C164.715 4.52052 164.804 4.87208 164.804 5.26583C164.804 5.69708 164.691 6.1049 164.466 6.48927C164.251 6.86427 163.946 7.16896 163.552 7.40334C163.168 7.63771 162.741 7.7549 162.273 7.7549ZM164.203 23.6602C164.268 23.7352 164.367 23.7727 164.498 23.7727H167.493C167.606 23.7727 167.69 23.7446 167.746 23.6884C167.812 23.6321 167.854 23.5477 167.873 23.4352L170.995 3.83205C171.023 3.71955 171.004 3.6258 170.939 3.5508C170.882 3.4758 170.789 3.4383 170.657 3.4383H167.662C167.549 3.4383 167.46 3.46642 167.395 3.52268C167.339 3.57893 167.296 3.6633 167.268 3.7758L164.146 23.379C164.128 23.4915 164.146 23.5852 164.203 23.6602ZM83.2372 23.2974C83.252 23.4752 83.4075 23.6197 83.5853 23.6197H86.5966C86.817 23.6197 86.9522 23.4271 86.9429 23.2067C86.9337 22.9863 86.9152 22.7993 86.8985 22.6493C86.8763 22.4715 86.7651 21.4233 86.8966 20.1973C87.1207 18.1138 89.482 3.92223 89.482 3.92223C89.5097 3.80926 89.4912 3.72037 89.4264 3.64444C89.3708 3.56851 89.2801 3.53146 89.1486 3.53146H86.1984C86.0855 3.53146 85.9984 3.55924 85.9355 3.6148C85.8799 3.67036 85.8373 3.75369 85.8114 3.86666C85.8114 3.86666 83.8002 16.397 83.3983 19.062C83.1446 20.7343 83.0427 22.2863 83.239 23.2993L83.2372 23.2974ZM90.9561 28.8978C92.6673 28.8978 93.9693 28.3014 94.9601 26.7088L103.953 10.4189C104.037 10.2893 104.055 10.1837 104.009 10.1022C103.964 10.0189 103.868 9.97813 103.718 9.97813H100.631C100.501 9.97813 100.397 10.0059 100.314 10.0615C100.231 10.1078 100.16 10.1856 100.107 10.2985L95.7842 18.9101L93.4729 10.3245C93.4267 10.1948 93.3711 10.1078 93.3063 10.0615C93.2396 10.0059 93.1433 9.97813 93.0155 9.97813H89.7875C89.6579 9.97813 89.5653 10.0152 89.5098 10.0911C89.4635 10.167 89.4542 10.2652 89.482 10.3837L93.2896 22.853L92.1173 25.0438C91.8173 25.6124 91.3876 25.6624 90.6987 25.6939C90.1172 25.718 89.5227 25.718 89.0023 25.7161H88.7208C88.4819 25.7161 88.2856 25.9106 88.2856 26.1513V28.4885C88.2856 28.7274 88.5004 28.9181 88.7171 28.9237C89.7857 28.9478 90.2153 28.9385 90.9543 28.9015H90.9487L90.9561 28.8978ZM73.5736 23.8827C68.4529 23.8827 68.3566 19.1194 68.3566 17.699C68.3566 15.434 69.2771 9.63182 75.5219 9.63182C76.8738 9.63182 78.0313 10.1448 79.0388 10.8338L79.1221 10.3282C79.1499 10.2078 79.1906 10.1189 79.2462 10.0652C79.3091 10.0096 79.3943 9.98184 79.4943 9.98184H82.2223C82.3427 9.98184 82.4297 10.0189 82.4853 10.0948C82.5482 10.1578 82.5723 10.2504 82.5538 10.3726L81.1259 19.3472C81.0259 20.0602 80.9648 20.701 80.9444 21.264C80.9352 21.8177 80.9666 22.5641 81.0426 23.1956C81.0518 23.316 81.0278 23.4123 80.974 23.4882C80.9277 23.5641 80.8444 23.6086 80.7259 23.6271H77.9405C77.8239 23.6271 77.7183 23.6271 77.635 23.5715C77.5609 23.5252 77.5109 23.4419 77.4812 23.3197C77.4384 23.1238 77.4286 22.9004 77.4204 22.7133C77.418 22.658 77.4157 22.6058 77.4127 22.5585C75.7682 23.6864 74.2477 23.8901 73.5681 23.8901V23.8845L73.5736 23.8827ZM78.5072 13.6784L77.5628 19.5913C76.1715 20.7415 74.5074 20.7135 74.3242 20.7104L74.3107 20.7102C73.0477 20.6899 71.9328 19.6213 71.9328 17.3934C71.9328 15.1655 73.0014 12.8209 75.22 12.6431C76.5868 12.5357 77.4776 12.9228 78.5072 13.6784ZM52.4224 23.5049C52.4891 23.5808 52.5853 23.6178 52.7131 23.6178H59.6858C61.1914 23.616 62.5063 23.3215 63.6341 22.7381C64.7694 22.1474 65.638 21.3677 66.238 20.4047C66.838 19.4417 67.1381 18.4194 67.1381 17.3341C67.1381 16.7508 67.0399 16.2063 66.8455 15.6951C66.651 15.184 66.3602 14.7358 65.9713 14.3469C65.5935 13.9562 65.1324 13.6524 64.586 13.4283C65.2324 13.132 65.7861 12.7524 66.2473 12.2894C66.7084 11.8171 67.0603 11.2856 67.2992 10.6911C67.5381 10.1004 67.6585 9.48181 67.6585 8.84474C67.6585 7.94653 67.4344 7.13723 66.9806 6.41496C66.538 5.68529 65.8732 5.10748 64.9861 4.69264C64.1008 4.26484 63.0248 4.05186 61.76 4.05186H55.7207C55.6077 4.05186 55.5207 4.07964 55.4578 4.1352C55.4022 4.19076 55.3652 4.28336 55.3448 4.41299L52.3816 23.2234C52.352 23.3363 52.3668 23.4289 52.4224 23.5012V23.5049ZM61.8118 19.8824C61.2951 20.1213 60.6821 20.2436 59.9691 20.2436H56.5578L57.3486 15.2025H60.6877C61.2803 15.2025 61.7785 15.2896 62.1841 15.4655C62.5896 15.6414 62.8971 15.897 63.0989 16.2304C63.3119 16.5619 63.4193 16.9563 63.4193 17.4101C63.4193 17.9564 63.2823 18.4434 63.0045 18.8675C62.7285 19.2916 62.3304 19.6287 61.8137 19.8806L61.8118 19.8824ZM62.6989 11.6875C62.2378 11.9097 61.6785 12.019 61.0247 12.019H57.8634L58.5839 7.43354H61.6303C62.1581 7.43354 62.6045 7.52059 62.9749 7.69653C63.3452 7.8632 63.6212 8.10025 63.8064 8.40397C63.9916 8.70028 64.0842 9.04661 64.0842 9.44478C64.0842 9.93555 63.9694 10.3745 63.7379 10.7634C63.5064 11.1541 63.1619 11.4579 62.7008 11.6819H62.6989V11.6875ZM136.446 23.9823C131.326 23.9823 131.229 19.219 131.229 17.7986C131.229 15.5336 132.15 9.73145 138.395 9.73145C139.747 9.73145 140.904 10.2445 141.912 10.9334L141.995 10.4278C142.023 10.3074 142.063 10.2185 142.119 10.1648C142.182 10.1093 142.267 10.0815 142.367 10.0815H145.095C145.215 10.0815 145.303 10.1185 145.358 10.1944C145.421 10.2574 145.445 10.35 145.427 10.4722L143.999 19.4468C143.899 20.1598 143.838 20.8006 143.817 21.3636C143.808 21.9174 143.839 22.6637 143.915 23.2952C143.925 23.4156 143.901 23.5119 143.847 23.5878C143.801 23.6638 143.717 23.7082 143.599 23.7267H140.813C140.697 23.7267 140.591 23.7267 140.508 23.6712C140.434 23.6249 140.384 23.5415 140.354 23.4193C140.311 23.2235 140.301 23 140.293 22.8129C140.291 22.7576 140.288 22.7055 140.286 22.6581C138.641 23.786 137.121 23.9897 136.441 23.9897V23.9841L136.446 23.9823ZM141.38 13.778L140.436 19.6909C139.044 20.8411 137.38 20.8131 137.197 20.8101L137.184 20.8099C135.92 20.7895 134.806 19.7209 134.806 17.493C134.806 15.2651 135.874 12.9205 138.093 12.7427C139.46 12.6353 140.35 13.0224 141.38 13.778ZM148.356 23.6873C149.265 23.9685 150.207 24.1091 151.182 24.1091C152.251 24.1091 153.193 23.9029 154.009 23.4904C154.834 23.0685 155.471 22.506 155.921 21.8029C156.371 21.0904 156.596 20.3169 156.596 19.4826C156.596 18.6763 156.39 17.9966 155.978 17.4435C155.575 16.8904 155.092 16.4591 154.529 16.1497C153.976 15.831 153.282 15.5029 152.448 15.1654C151.96 14.9591 151.581 14.7904 151.309 14.6591C151.037 14.5185 150.812 14.3638 150.634 14.1951C150.465 14.0263 150.381 13.8294 150.381 13.6044C150.381 13.3888 150.446 13.1966 150.578 13.0279C150.718 12.8591 150.92 12.7325 151.182 12.6482C151.454 12.5544 151.768 12.5075 152.125 12.5075C152.678 12.5075 153.245 12.6294 153.826 12.8732C154.417 13.1169 154.956 13.4404 155.443 13.8435C155.556 13.9279 155.659 13.9701 155.753 13.9701C155.846 13.9701 155.935 13.9185 156.02 13.8154L157.468 11.8747C157.562 11.7716 157.604 11.6732 157.595 11.5794C157.595 11.4763 157.543 11.3872 157.44 11.3122C156.775 10.7779 156.015 10.3607 155.162 10.0607C154.309 9.76066 153.376 9.61066 152.364 9.61066C151.351 9.61066 150.423 9.80754 149.579 10.2013C148.735 10.5857 148.065 11.1294 147.568 11.8325C147.081 12.5357 146.837 13.3279 146.837 14.2091C146.837 14.9779 147.029 15.6294 147.414 16.1638C147.807 16.6888 148.271 17.106 148.806 17.4154C149.35 17.7154 150.029 18.0341 150.845 18.3716C151.351 18.5779 151.745 18.756 152.026 18.906C152.317 19.056 152.556 19.2294 152.743 19.4263C152.931 19.6138 153.025 19.8294 153.025 20.0732C153.025 20.3263 152.954 20.5513 152.814 20.7482C152.673 20.9357 152.462 21.081 152.181 21.1841C151.909 21.2873 151.581 21.3388 151.196 21.3388C150.503 21.3388 149.739 21.1701 148.904 20.8326C148.07 20.4857 147.235 19.9888 146.401 19.3419C146.27 19.2388 146.153 19.206 146.049 19.2435C145.956 19.281 145.899 19.3794 145.881 19.5388L145.67 21.9576C145.651 22.0701 145.665 22.1732 145.712 22.267C145.759 22.3513 145.834 22.431 145.937 22.506C146.64 23.0123 147.446 23.406 148.356 23.6873ZM121.007 23.7717C120.875 23.7717 120.777 23.7342 120.711 23.6592C120.655 23.5842 120.641 23.4904 120.669 23.3779L122.75 10.2997C122.769 10.1779 122.807 10.0935 122.863 10.0466C122.929 9.99035 123.018 9.96223 123.13 9.96223H125.858C125.99 9.96223 126.083 9.99973 126.14 10.0747C126.205 10.1404 126.229 10.2341 126.21 10.356L125.844 12.6904C126.369 11.6404 126.988 10.8669 127.7 10.37C128.422 9.86379 129.168 9.61066 129.936 9.61066C130.293 9.61066 130.625 9.65285 130.935 9.73723C131.244 9.8216 131.516 9.93879 131.75 10.0888C131.844 10.1638 131.905 10.2435 131.933 10.3279C131.961 10.4122 131.952 10.5154 131.905 10.6372L130.752 13.4216C130.705 13.5435 130.63 13.6185 130.527 13.6466C130.424 13.6747 130.307 13.6513 130.175 13.5763C129.96 13.4638 129.73 13.3747 129.486 13.3091C129.252 13.2341 128.994 13.1966 128.713 13.1966C128.169 13.1966 127.625 13.4029 127.082 13.8154C126.547 14.2185 126.069 14.7951 125.647 15.5451L124.396 23.4342C124.368 23.5466 124.321 23.631 124.255 23.6873C124.199 23.7435 124.115 23.7717 124.002 23.7717H121.007ZM105.073 23.66C105.139 23.735 105.237 23.7725 105.369 23.7725H112.442C113.97 23.7725 115.306 23.4771 116.45 22.8865C117.603 22.2865 118.484 21.499 119.094 20.524C119.703 19.549 120.008 18.5131 120.008 17.4162C120.008 16.8256 119.909 16.2724 119.712 15.7568C119.516 15.2412 119.22 14.7865 118.827 14.3927C118.442 13.999 117.973 13.6896 117.42 13.4646C118.077 13.1646 118.639 12.7802 119.108 12.3115C119.577 11.8334 119.933 11.2943 120.177 10.6943C120.42 10.0943 120.542 9.47085 120.542 8.82397C120.542 7.91459 120.312 7.09427 119.853 6.36302C119.403 5.62239 118.728 5.04114 117.828 4.61927C116.928 4.18801 115.836 3.97239 114.552 3.97239H108.42C108.308 3.97239 108.219 4.00051 108.153 4.05676C108.097 4.11301 108.059 4.20676 108.041 4.33801L105.031 23.3787C105.003 23.4912 105.017 23.585 105.073 23.66ZM114.608 19.9896C114.083 20.2334 113.459 20.3553 112.737 20.3553H109.278L110.08 15.2506H113.469C114.069 15.2506 114.575 15.3396 114.987 15.5177C115.4 15.6959 115.709 15.9537 115.916 16.2912C116.131 16.6287 116.239 17.0271 116.239 17.4865C116.239 18.0396 116.098 18.5318 115.817 18.9631C115.536 19.3943 115.133 19.7365 114.608 19.9896ZM115.508 11.6927C115.039 11.9177 114.472 12.0302 113.806 12.0302H110.6L111.331 7.38959H114.425C114.959 7.38959 115.414 7.47865 115.789 7.65678C116.164 7.82553 116.445 8.06459 116.633 8.37397C116.82 8.67397 116.914 9.02553 116.914 9.42866C116.914 9.92553 116.797 10.3708 116.562 10.7646C116.328 11.1584 115.977 11.4677 115.508 11.6927Z"/></symbol>
+  <linearGradient id="canSh" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".22" stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></linearGradient>
+  <linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD200" stop-opacity=".7"/><stop offset="1" stop-color="#FFD200" stop-opacity="0"/></linearGradient>
+  <symbol id="i-qr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20.5h.01M17.5 20.5H21V17"/></g></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></g></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></g></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></g></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C10 4 6 4 6 6.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/></g></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h12v10H2zM14 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></g></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></g></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></g></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></g></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-3.5 3.8-5.5 7-5.5s6 2 7 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.4 2.4 4 5.5"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></g></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></g></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></g></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></g></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></g></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></g></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></g></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></g></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></g></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></g></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></g></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></g></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></g></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/></g></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></g></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3"/></g></symbol>
+</defs>
+</svg>
+
+<div class="demo" role="toolbar" aria-label="Controles da demonstração">
+  <div class="demo-brand"><svg viewBox="0 0 46 33" aria-hidden="true"><use href="#baly-mark"/></svg>Protótipo <span>· dados fictícios</span></div>
+  <div class="demo-mid">
+    <div class="seg" id="segView">
+      <button type="button" data-go="#/" aria-pressed="true"><svg><use href="#i-home"/></svg><span>Site</span></button>
+      <button type="button" data-go="#/app" aria-pressed="false"><svg><use href="#i-user"/></svg><span>Participante</span></button>
+      <button type="button" data-go="#/admin" aria-pressed="false"><svg><use href="#i-chart"/></svg><span>Painel Baly</span></button>
+    </div>
+    <div class="seg" id="segDev">
+      <button type="button" data-dev="desk" aria-pressed="true" aria-label="Ver em desktop"><svg><use href="#i-monitor"/></svg></button>
+      <button type="button" data-dev="phone" aria-pressed="false" aria-label="Ver em celular"><svg><use href="#i-phone"/></svg></button>
+    </div>
+  </div>
+  <div class="demo-r">
+    <button class="dbtn" type="button" id="btnGuide" aria-expanded="false"><svg><use href="#i-play"/></svg><span>Roteiro</span></button>
+    <button class="dbtn" type="button" id="btnReset" aria-label="Reiniciar demonstração"><svg><use href="#i-refresh"/></svg></button>
+  </div>
+</div>
+<div class="guide" id="guide" role="dialog" aria-label="Roteiro da apresentação">
+  <h4>Roteiro sugerido (≈ 8 min)</h4>
+  <ol>
+    <li><button type="button" data-g="#/">Site da campanha<small>Como funciona, prêmios, produtos, dúvidas</small></button></li>
+    <li><button type="button" data-g="#/cadastro">Cadastro seguro<small>CPF validado, anti-robô, consentimentos LGPD, código por SMS</small></button></li>
+    <li><button type="button" data-g="#/app/cupom">Cadastrar cupom<small>QR da NFC-e → foto → produtos → pontos em análise</small></button></li>
+    <li><button type="button" data-g="#/admin/moderacao">Painel: moderação<small>Score de risco, sinais de fraude, aprovar o cupom</small></button></li>
+    <li><button type="button" data-g="#/app">Cartela atualizada<small>Selos confirmados e notificação</small></button></li>
+    <li><button type="button" data-g="#/app/premios">Resgatar prêmio<small>Estoque em tempo real, endereço, protocolo</small></button></li>
+    <li><button type="button" data-g="#/admin">Dashboard e auditoria<small>KPIs ao vivo, estoque, resgates, trilha de auditoria</small></button></li>
+  </ol>
+</div>
+
+<div class="stage">
+  <div class="frame" id="frame">
+    <div id="app" tabindex="-1"></div>
+    <noscript><div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;z-index:80;background:var(--y)"><div style="max-width:420px;background:#2C2A29;color:#fff;border-radius:22px;padding:26px;text-align:center;font-size:15px;line-height:1.5"><b style="display:block;font-size:19px;color:#FFD200;margin-bottom:8px">Abra no navegador</b>Este protótipo é interativo e precisa de JavaScript. A pré-visualização de arquivos do iPhone/WhatsApp não executa scripts: abra o link no Safari ou o arquivo no Chrome do computador.</div></div></noscript>
+    <div class="layer" id="layer"><div class="toasts" id="toasts" role="status" aria-live="polite"></div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ic = (id, cls = "ico") => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const fmt = n => Math.round(n).toLocaleString("pt-BR");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const app = $("#app"), layer = $("#layer");
+
+/* ================= ILUSTRAÇÕES (SVG) ================= */
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1), 16); let r = (n >> 16) + amt, g = (n >> 8 & 255) + amt, b = (n & 255) + amt;
+  r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
+  return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+const sparkles = `<path class="sparkle" d="M40 50l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#2C2A29"/><path class="sparkle" d="M200 40l2.4 7 7 2.4-7 2.4-2.4 7-2.4-7-7-2.4 7-2.4z" fill="#2C2A29"/><path class="sparkle" d="M196 170l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#2C2A29"/>`;
+function artYoyo(c, rare){
+  const light = c.toUpperCase() === "#FFFFFF", dark = c === "#2C2A29";
+  const edge = light ? "#CFCBC3" : shade(c, -45);
+  const inner = dark ? "#FFD200" : (light ? "#2C2A29" : "#FFFFFF");
+  const mark = dark ? "#2C2A29" : (light ? "#FFD200" : c);
+  return `<svg viewBox="0 0 240 240" aria-hidden="true"><ellipse cx="120" cy="218" rx="62" ry="9" fill="rgba(44,42,41,.18)"/>
+  <path d="M120 6 C 112 30, 128 52, 120 80" stroke="#2C2A29" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <g class="float"><circle cx="120" cy="128" r="82" fill="${edge}"/><circle cx="120" cy="122" r="80" fill="${c}" stroke="${edge}" stroke-width="3"/>
+  <circle cx="120" cy="122" r="64" fill="none" stroke="${light ? "rgba(44,42,41,.12)" : "rgba(255,255,255,.35)"}" stroke-width="3" stroke-dasharray="3 9"/>
+  <circle cx="120" cy="122" r="38" fill="${inner}"/>
+  <svg x="98" y="107" width="44" height="31.5" viewBox="0 0 46 33" style="color:${mark}"><use href="#baly-mark"/></svg>
+  <path d="M66 82 A 66 66 0 0 1 116 52" stroke="rgba(255,255,255,.6)" stroke-width="9" stroke-linecap="round" fill="none"/></g>
+  ${rare ? sparkles : ""}</svg>`;
+}
+function miniCan(x, y, w, h, body, band){
+  return `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${body}" stroke="#2C2A29" stroke-width="2.5"/>
+  <rect x="${x+3}" y="${y-5}" width="${w-6}" height="8" rx="3" fill="#D8D5CE" stroke="#2C2A29" stroke-width="2"/>
+  <rect x="${x}" y="${y+h*0.38}" width="${w}" height="${h*0.26}" fill="${band}"/>
+  <svg x="${x+w*0.2}" y="${y+h*0.41}" width="${w*0.6}" height="${h*0.2}" viewBox="0 0 46 33" style="color:#2C2A29"><use href="#baly-mark"/></svg></g>`;
+}
+function artMascot(){
+  return `<svg viewBox="0 0 240 240" aria-hidden="true"><ellipse cx="120" cy="220" rx="90" ry="9" fill="rgba(44,42,41,.18)"/>
+  ${miniCan(28,92,36,104,"#9BD13C","#FFD200")}${miniCan(68,84,36,112,"#9BD13C","#FFD200")}${miniCan(150,90,36,106,"#9BD13C","#FFD200")}
+  <g class="float"><path d="M118 70 C 122 52, 140 46, 150 50 C 144 60, 132 68, 118 70z" fill="#24A148" stroke="#2C2A29" stroke-width="2.5"/>
+  <ellipse cx="72" cy="150" rx="9" ry="7" fill="#B5E04A" stroke="#2C2A29" stroke-width="2.5"/><ellipse cx="168" cy="150" rx="9" ry="7" fill="#B5E04A" stroke="#2C2A29" stroke-width="2.5"/>
+  <ellipse cx="120" cy="150" rx="50" ry="56" fill="#C6EA5A" stroke="#2C2A29" stroke-width="3"/>
+  <ellipse cx="104" cy="122" rx="12" ry="7" fill="rgba(255,255,255,.55)"/>
+  <circle cx="102" cy="146" r="14" fill="#fff" stroke="#2C2A29" stroke-width="4"/><circle cx="138" cy="146" r="14" fill="#fff" stroke="#2C2A29" stroke-width="4"/>
+  <path d="M116 146h8" stroke="#2C2A29" stroke-width="4"/><circle cx="105" cy="148" r="5" fill="#2C2A29"/><circle cx="141" cy="148" r="5" fill="#2C2A29"/>
+  <path d="M106 174 Q 120 186 134 174" stroke="#2C2A29" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M86 196 l-6 14 M154 196 l6 14" stroke="#2C2A29" stroke-width="4" stroke-linecap="round"/></g></svg>`;
+}
+function artCooler(){
+  return `<svg viewBox="0 0 240 240" aria-hidden="true"><ellipse cx="120" cy="220" rx="96" ry="9" fill="rgba(44,42,41,.18)"/>
+  ${miniCan(176,120,34,94,"#2C2A29","#FFD200")}
+  <g class="float"><path d="M64 70 C 64 40, 156 40, 156 70" stroke="#2C2A29" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <rect x="30" y="92" width="160" height="116" rx="16" fill="#FFD200" stroke="#2C2A29" stroke-width="3"/>
+  <rect x="24" y="70" width="172" height="30" rx="11" fill="#2C2A29"/>
+  <rect x="30" y="182" width="160" height="12" fill="rgba(44,42,41,.12)"/>
+  <svg x="52" y="128" width="116" height="22.4" viewBox="0 0 171 33" style="color:#2C2A29"><use href="#baly-logo"/></svg>
+  <path d="M44 112 h40" stroke="rgba(255,255,255,.7)" stroke-width="6" stroke-linecap="round"/></g></svg>`;
+}
+function artBox(){
+  const mini = (x, c) => `<circle cx="${x}" cy="74" r="20" fill="${c}" stroke="#2C2A29" stroke-width="2.5"/><circle cx="${x}" cy="74" r="8" fill="#fff" stroke="#2C2A29" stroke-width="2"/>`;
+  return `<svg viewBox="0 0 240 240" aria-hidden="true"><ellipse cx="120" cy="222" rx="100" ry="9" fill="rgba(44,42,41,.18)"/>
+  <g class="float">${mini(74,"#E5303B")}${mini(120,"#FFD200")}${mini(166,"#24A148")}
+  <rect x="26" y="100" width="188" height="112" rx="10" fill="#2C2A29"/>
+  <rect x="18" y="86" width="204" height="30" rx="8" fill="#FFD200" stroke="#2C2A29" stroke-width="3"/>
+  <rect x="26" y="150" width="188" height="16" fill="#FFD200"/>
+  <svg x="58" y="124" width="124" height="24" viewBox="0 0 171 33" style="color:#FFD200"><use href="#baly-logo"/></svg>
+  <text x="120" y="194" text-anchor="middle" font-family="Poppins, sans-serif" font-weight="800" font-size="15" fill="#FFD200" letter-spacing="3">VERÃO</text></g>
+  ${sparkles}</svg>`;
+}
+function canArt(c, band, label, txt){
+  const light = ["#FFFFFF","#F4F2EE"].includes(c.toUpperCase());
+  return `<svg class="can" viewBox="0 0 64 150" aria-hidden="true">
+    <rect x="9" y="3" width="46" height="12" rx="5" fill="#CFCBC3" stroke="rgba(0,0,0,.15)"/>
+    <rect x="5" y="11" width="54" height="134" rx="10" fill="${c}" ${light ? 'stroke="#D9D5CE"' : ""}/>
+    <rect x="5" y="22" width="54" height="5" fill="${band}" opacity=".9"/>
+    <text x="32" y="82" transform="rotate(-90 32 82)" text-anchor="middle" font-family="Poppins,sans-serif" font-weight="900" font-size="30" letter-spacing="-1" fill="${txt || band}">BALY</text>
+    <text x="32" y="134" text-anchor="middle" font-family="Poppins,sans-serif" font-weight="700" font-size="6.4" letter-spacing=".6" fill="${txt || band}">${label}</text>
+    <rect x="5" y="11" width="54" height="134" rx="10" fill="url(#canSh)"/></svg>`;
+}
+function qrSvg(seed){
+  let s = (seed % 2147483646) + 1; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const N = 21, cells = [];
+  const finder = (x, y) => (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!finder(x, y) && rnd() > .52) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
+  const f = (x, y) => `<rect x="${x}" y="${y}" width="7" height="7"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3"/>`;
+  return `<svg class="qr" viewBox="-1 -1 23 23" fill="#222" aria-hidden="true"><rect x="-1" y="-1" width="23" height="23" fill="#fff"/>${f(0,0)}${f(14,0)}${f(0,14)}${cells.join("")}</svg>`;
+}
+
+/* ================= DADOS ================= */
+const SKUS = [
+  {id:"trad", name:"Baly Tradicional", size:"473 ml", pts:1, price:7.99, c:"#2C2A29", band:"#FFD200", lab:"TRADICIONAL"},
+  {id:"trad2", name:"Baly Tradicional", size:"2 L", pts:3, price:14.99, c:"#2C2A29", band:"#FFD200", lab:"2 LITROS"},
+  {id:"trop", name:"Baly Tropical", size:"473 ml", pts:1, price:7.99, c:"#FFD200", band:"#2C2A29", lab:"TROPICAL"},
+  {id:"limao", name:"Baly Limão", size:"473 ml", pts:2, price:7.99, c:"#8DC63F", band:"#FFD200", lab:"LIMÃO", txt:"#1f3d0c", acc:true},
+  {id:"mel", name:"Baly Melancia", size:"473 ml", pts:1, price:7.99, c:"#E5303B", band:"#FFFFFF", lab:"MELANCIA"},
+  {id:"cer", name:"Baly Cereja", size:"473 ml", pts:1, price:7.99, c:"#F4F2EE", band:"#E5303B", lab:"CEREJA"},
+  {id:"zero", name:"Baly Zero Açúcar", size:"473 ml", pts:1, price:7.99, c:"#3A3836", band:"#FFFFFF", lab:"ZERO AÇÚCAR", txt:"#FFFFFF"},
+  {id:"kids", name:"Baly Kids", size:"200 ml", pts:1, price:3.99, c:"#5BC0EB", band:"#FFD200", lab:"KIDS", txt:"#123b4f"},
+  {id:"fardo", name:"Fardo Baly Tradicional", size:"6 × 473 ml", pts:6, price:44.90, c:"#2C2A29", band:"#FFD200", lab:"FARDO 6UN"}
+];
+const SK = Object.fromEntries(SKUS.map(s => [s.id, s]));
+const canOf = s => canArt(s.c, s.band, s.lab, s.txt);
+const MAX_PTS = 30;
+const TIERS = [
+  {p:30,  kind:"yoyo",  name:"Ioiô Baly Amarelo", color:"#FFD200", model:"Ioiô Amarelo"},
+  {p:45,  kind:"mascot",name:"Fardo Baly Limão + Mascote", model:"Mascote Limão"},
+  {p:60,  kind:"yoyo",  name:"Ioiô Baly Vermelho", color:"#E5303B", model:"Ioiô Vermelho"},
+  {p:75,  kind:"cooler",name:"Fardo Baly + Cooler Verão", model:"Cooler Verão"},
+  {p:90,  kind:"yoyo",  name:"Ioiô Baly Preto", color:"#2C2A29", model:"Ioiô Preto"},
+  {p:120, kind:"yoyo",  name:"Ioiô Baly Verde · raro", color:"#24A148", rare:true, model:"Ioiô Verde (raro)"},
+  {p:150, kind:"yoyo",  name:"Ioiô Baly Branco · raro", color:"#FFFFFF", rare:true, model:"Ioiô Branco (raro)"},
+  {p:200, kind:"box",   name:"Kit Caixa Baly Verão", model:"Kit Caixa Verão"}
+];
+const TT = p => TIERS.find(t => t.p === p);
+const art = t => t.kind === "yoyo" ? artYoyo(t.color, t.rare) : t.kind === "mascot" ? artMascot() : t.kind === "cooler" ? artCooler() : artBox();
+const STORES = [
+  {n:"SUPERMERCADO BOA VIAGEM LTDA", short:"Supermercado Boa Viagem", cnpj:"12345678000190", city:"São Paulo", uf:"SP", cuf:"35"},
+  {n:"ATACADÃO LITORAL COMÉRCIO LTDA", short:"Atacadão Litoral", cnpj:"23456789000101", city:"Florianópolis", uf:"SC", cuf:"42"},
+  {n:"MERCADO SÃO JORGE EIRELI", short:"Mercado São Jorge", cnpj:"34567890000112", city:"Belo Horizonte", uf:"MG", cuf:"31"},
+  {n:"REDE TROPICAL SUPERMERCADOS SA", short:"Rede Tropical", cnpj:"45678901000123", city:"Curitiba", uf:"PR", cuf:"41"},
+  {n:"CONVENIÊNCIA AVENIDA LTDA", short:"Conveniência Avenida", cnpj:"56789012000134", city:"Salvador", uf:"BA", cuf:"29"}
+];
+const STATUS_R = ["Solicitado","Aprovado","Separado","Enviado","Entregue"];
+
+/* chave de acesso NFC-e: 44 dígitos com DV módulo 11 */
+function dvKey(base){ let sum = 0, w = 2; for (let i = base.length - 1; i >= 0; i--) { sum += +base[i] * w; w = w === 9 ? 2 : w + 1; } const r = sum % 11; return r < 2 ? 0 : 11 - r; }
+function makeKey(store, date, n){
+  const aamm = String(date.getFullYear()).slice(2) + String(date.getMonth() + 1).padStart(2, "0");
+  const base = store.cuf + aamm + store.cnpj + "65" + "001" + String(n).padStart(9, "0") + "1" + String(10000000 + (n * 7919) % 89999999).slice(0, 8);
+  return base + dvKey(base);
+}
+const validKey = k => /^\d{44}$/.test(k) && dvKey(k.slice(0, 43)) === +k[43];
+const keyFmt = k => k.replace(/(\d{4})/g, "$1 ").trim();
+const cnpjFmt = c => c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+const rawPts = items => items.reduce((a, it) => a + SK[it.sku].pts * it.qty, 0);
+const ptsOf = items => Math.min(MAX_PTS, rawPts(items));
+const dt = d => new Date(d).toLocaleDateString("pt-BR", {day:"2-digit", month:"2-digit"});
+const hm = d => new Date(d).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"});
+const dth = d => dt(d) + " " + hm(d);
+
+function cpfDv(arr){ let s = 0; arr.forEach((x, i) => s += x * (arr.length + 1 - i)); const r = (s * 10) % 11; return r === 10 ? 0 : r; }
+function cpfValid(v){ const c = v.replace(/\D/g, ""); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false; const d = c.split("").map(Number); return cpfDv(d.slice(0, 9)) === d[9] && cpfDv(d.slice(0, 10)) === d[10]; }
+function cpfGen(){ const n = Array.from({length:9}, () => Math.floor(Math.random() * 10)); n.push(cpfDv(n)); n.push(cpfDv(n)); return n.join("").replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4"); }
+
+/* ================= ESTADO ================= */
+const KEY = "baly-proto-v2";
+const DAY = 864e5;
+let uid = Math.floor(Math.random() * 400);
+function seed(){
+  const NOW = Date.now();
+  const r = (n, store, daysAgo, items, status, reason) => {
+    const d = new Date(NOW - daysAgo * DAY);
+    return {id:"C-" + (4800 + n), owner:"me", store, date:d.getTime(), key:makeKey(STORES[store], d, 50210 + n), items, status, reason:reason || "", risk: status === "reprovado" ? 64 : 12, signals:["Conta verificada há 41 dias","Histórico sem ocorrências"]};
+  };
+  const receipts = [
+    r(1, 0, 34, [{sku:"trad", qty:6}], "aprovado"),
+    r(2, 1, 28, [{sku:"limao", qty:5}], "aprovado"),
+    r(3, 0, 21, [{sku:"fardo", qty:2}], "aprovado"),
+    r(4, 2, 17, [{sku:"trad2", qty:4}], "aprovado"),
+    r(5, 0, 12, [{sku:"trop", qty:6}, {sku:"mel", qty:6}], "aprovado"),
+    r(6, 3, 6, [{sku:"cer", qty:4}], "reprovado", "Foto ilegível: o valor total e os itens não aparecem. Envie uma nova foto."),
+    r(7, 0, 4, [{sku:"trad", qty:10}, {sku:"cer", qty:10}, {sku:"kids", qty:10}], "aprovado"),
+    r(8, 0, .1, [{sku:"limao", qty:3}], "analise")
+  ];
+  const others = [
+    {id:"C-8841", owner:"Carlos M.", ocpf:"***.312.448-**", store:2, ago:.02, items:[{sku:"trad", qty:4}, {sku:"limao", qty:2}], risk:8, signals:["Conta verificada há 4 meses","Histórico sem ocorrências"]},
+    {id:"C-8838", owner:"Fernanda R.", ocpf:"***.774.120-**", store:3, ago:.04, items:[{sku:"fardo", qty:1}, {sku:"trop", qty:2}], risk:22, signals:["Primeiro cupom da conta","Celular verificado por SMS"]},
+    {id:"C-8835", owner:"Lucas T.", ocpf:"***.905.663-**", store:0, ago:.06, items:[{sku:"trad2", qty:12}], risk:71, signals:["!Conta criada há 2 dias","!3 cupons na última hora","!Quantidade 4× acima da média"]},
+    {id:"C-8829", owner:"Patrícia L.", ocpf:"***.218.507-**", store:4, ago:.09, items:[{sku:"mel", qty:3}], risk:91, signals:["!Foto 98% idêntica ao cupom C-8102","!Mesmo aparelho usado por 3 contas"]},
+    {id:"C-8826", owner:"Rafael S.", ocpf:"***.661.034-**", store:1, ago:.12, items:[{sku:"cer", qty:2}, {sku:"kids", qty:4}], risk:34, signals:["!UF do cupom (SC) diferente do endereço (RS)","Conta verificada há 2 meses"]}
+  ].map((o, i) => { const d = new Date(NOW - o.ago * DAY); return {...o, date:d.getTime(), key:makeKey(STORES[o.store], d, 61000 + i * 37), status:"analise", reason:""}; });
+  return {
+    user:{name:"Mariana Souza", first:"Mariana", email:"mariana.souza@exemplo.com", cpf:"***.456.789-**", phone:"(11) 9****-4821", birth:"14/03/1994", mkt:true, demo:true},
+    receipts:[...receipts, ...others],
+    red:[
+      {id:"R-2204", owner:"me", tier:30, date:NOW - 9 * DAY, st:3, proto:"BALY-2026-002204", ship:"Correios · AB123456789BR"},
+      {id:"R-3310", owner:"Juliana P.", tier:60, date:NOW - .3 * DAY, st:0, proto:"BALY-2026-003310"},
+      {id:"R-3307", owner:"Marcos A.", tier:45, date:NOW - .5 * DAY, st:1, proto:"BALY-2026-003307"},
+      {id:"R-3299", owner:"Beatriz C.", tier:30, date:NOW - 1.2 * DAY, st:2, proto:"BALY-2026-003299"},
+      {id:"R-3288", owner:"Diego F.", tier:90, date:NOW - 2 * DAY, st:3, proto:"BALY-2026-003288", ship:"Correios · AB998877665BR"},
+      {id:"R-3270", owner:"Camila N.", tier:75, date:NOW - 3.4 * DAY, st:4, proto:"BALY-2026-003270", ship:"Correios · AB554433221BR"}
+    ],
+    stock:{30:{total:8333, left:6912}, 45:{total:667, left:412}, 60:{total:8333, left:7540}, 75:{total:286, left:231}, 90:{total:8333, left:8010}, 120:{total:833, left:701}, 150:{total:834, left:38}, 200:{total:500, left:489}},
+    audit:[
+      {t:NOW - .02 * DAY, who:"sistema", a:"Cupom C-8836 aprovado automaticamente (risco 9)"},
+      {t:NOW - .05 * DAY, who:"Ana (moderação)", a:"Reprovou C-8812: imagem repetida"},
+      {t:NOW - .2 * DAY, who:"Bruno (logística)", a:"Resgate R-3288 marcado como Enviado"},
+      {t:NOW - .4 * DAY, who:"sistema", a:"Alerta: estoque do Ioiô Branco abaixo de 5%"},
+      {t:NOW - .8 * DAY, who:"Carla (gestão)", a:"Exportou relatório de cupons (CSV) · 112.904 linhas"}
+    ],
+    notes:[], kpi:{part:48312, cup:112904, pts:1874220, res:6210, fraud:3482}, newStamps:0
+  };
+}
+let S = null;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (!S || !S.receipts || !S.kpi) S = seed();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const mine = () => S.receipts.filter(r => r.owner === "me");
+const myRed = () => S.red.filter(r => r.owner === "me");
+function points(){
+  const conf = mine().filter(r => r.status === "aprovado").reduce((a, r) => a + ptsOf(r.items), 0);
+  const pend = mine().filter(r => r.status === "analise").reduce((a, r) => a + ptsOf(r.items), 0);
+  const used = myRed().reduce((a, r) => a + r.tier, 0);
+  return {conf, pend, used, avail:conf - used};
+}
+const nextTier = avail => TIERS.find(t => t.p > avail) || null;
+const stockState = p => { const s = S.stock[p], pct = s.left / s.total; return s.left <= 0 ? ["Esgotado","hi"] : pct < .08 ? ["Últimas unidades","mid"] : ["Disponível","ok"]; };
+const audit = (who, a) => S.audit.unshift({t:Date.now(), who, a, fresh:true});
+const meName = () => S.user ? S.user.name.split(" ")[0] + " " + S.user.name.split(" ").slice(-1)[0][0] + "." : "Participante";
+
+/* ================= UI: toast, sheet, confete ================= */
+function toast(msg, icon = "i-check"){
+  const t = document.createElement("div"); t.className = "toast"; t.innerHTML = ic(icon) + `<span>${msg}</span>`;
+  $("#toasts").appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, 3800);
+}
+function confetti(){
+  if (reduce) return;
+  const cols = ["#2C2A29","#FFD200","#24A148","#E5303B","#ffffff"], W = layer.clientWidth, H = layer.clientHeight;
+  for (let i = 0; i < 70; i++){
+    const c = document.createElement("i"); c.className = "confetti";
+    const a = -Math.PI / 2 + (Math.random() - .5) * 2.2, d = 160 + Math.random() * 320;
+    c.style.cssText = `left:${W/2}px;top:${H*.55}px;background:${cols[i%5]};--bx:${Math.cos(a)*d}px;--by:${Math.sin(a)*d + 260}px;--br:${Math.random()*720}deg;animation-delay:${Math.random()*.15}s`;
+    layer.appendChild(c); setTimeout(() => c.remove(), 1800);
+  }
+}
+let sheetClose = null;
+function openSheet(html, onMount){
+  closeSheet(true);
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  const sh = document.createElement("div"); sh.className = "sheet" + (app.clientWidth < 560 ? " bottom" : ""); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
+  sh.innerHTML = html; layer.append(bg, sh);
+  requestAnimationFrame(() => { bg.classList.add("in"); sh.classList.add("in"); });
+  const close = () => { bg.classList.remove("in"); sh.classList.remove("in"); setTimeout(() => { bg.remove(); sh.remove(); }, 350); sheetClose = null; };
+  sheetClose = close; bg.addEventListener("click", close);
+  $$("[data-close]", sh).forEach(b => b.addEventListener("click", close));
+  onMount && onMount(sh, close);
+  const f = $("button, input", sh); f && f.focus({preventScroll:true});
+  return sh;
+}
+function closeSheet(instant){ if (instant) { $$(".sheet,.sheet-bg", layer).forEach(e => e.remove()); sheetClose = null; } else if (sheetClose) sheetClose(); }
+addEventListener("keydown", e => { if (e.key === "Escape") { closeSheet(); guideOpen(false); } });
+
+/* ================= RECIBO ================= */
+function receiptHtml(r){
+  const st = STORES[r.store], tot = r.items.reduce((a, it) => a + SK[it.sku].price * it.qty, 0), m = n => n.toFixed(2).replace(".", ",");
+  return `<div class="rcpt" role="img" aria-label="Imagem do cupom fiscal">
+    <div class="c"><b>${st.n}</b><br>CNPJ ${cnpjFmt(st.cnpj)}<br>${st.city.toUpperCase()}/${st.uf}</div><hr>
+    <div class="c">DOCUMENTO AUXILIAR DA NOTA FISCAL DE CONSUMIDOR ELETRÔNICA</div><hr>
+    ${r.items.map(it => { const s = SK[it.sku]; return `<div>${esc(s.name)} ${esc(s.size)}</div><div class="l"><span>${it.qty} UN X ${m(s.price)}</span><span>${m(s.price * it.qty)}</span></div>`; }).join("")}
+    <hr><div class="l"><b>QTD. TOTAL DE ITENS</b><b>${r.items.reduce((a, i) => a + i.qty, 0)}</b></div>
+    <div class="l"><b>VALOR TOTAL R$</b><b>${m(tot)}</b></div><hr>
+    <div class="c">EMISSÃO ${new Date(r.date).toLocaleString("pt-BR")}</div>
+    ${qrSvg(parseInt(r.key.slice(-9), 10))}
+    <div class="k">${keyFmt(r.key)}</div></div>`;
+}
+
+/* ================= ROTEADOR ================= */
+let liveTimer = null;
+const routes = [];
+const route = (re, fn, mode) => routes.push({re, fn, mode});
+function render(keepScroll){
+  clearInterval(liveTimer); clearTimeout(liveTimer); liveTimer = null; closeSheet(true);
+  const h = location.hash.slice(1) || "/";
+  const r = routes.find(x => x.re.test(h)) || routes[0];
+  if (r.mode === "app" && !S.user) { location.hash = "#/entrar"; return; }
+  const y = app.scrollTop;
+  app.classList.toggle("admin-bg", r.mode === "admin");
+  app.innerHTML = r.fn();
+  app.scrollTop = keepScroll ? y : 0;
+  r.fn.after && r.fn.after();
+  $$("#segView button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.go === {site:"#/", app:"#/app", admin:"#/admin"}[r.mode])));
+  save();
+}
+addEventListener("hashchange", () => render());
+
+/* ================= SITE ================= */
+const siteNav = () => `<header class="snav"><div class="wrap">
+  <a class="logo" href="#/" aria-label="Baly Brasil, início"><svg viewBox="0 0 171 33"><use href="#baly-logo"/></svg></a>
+  <nav aria-label="Seções"><a href="#/#como">Como funciona</a><a href="#/#premios">Prêmios</a><a href="#/#produtos">Produtos</a><a href="#/#faq">Dúvidas</a><a href="#/regulamento">Regulamento</a></nav>
+  <div class="acts">${S.user ? `<a class="btn btn-dark sm" href="#/app">${ic("i-star")} Minha cartela</a>` : `<a class="btn btn-ghost sm" href="#/entrar">Entrar</a><a class="btn btn-dark sm" href="#/cadastro">Participar</a>`}</div>
+</div></header>`;
+const siteFoot = () => `<footer class="sfoot"><div class="wrap">
+  <div class="g">
+    <div><svg class="lg" viewBox="0 0 171 33"><use href="#baly-logo"/></svg><p style="margin-top:12px;font-size:13px;max-width:280px;color:#A9A49C">Campanha Vai de Baly · Energia boa sempre volta.</p></div>
+    <div><h5>Campanha</h5><a href="#/regulamento">Regulamento</a><a href="#/#faq">Dúvidas frequentes</a><a href="#/#produtos">Produtos participantes</a></div>
+    <div><h5>Privacidade</h5><a href="#/regulamento">Política de privacidade</a><a href="#/regulamento">Termos de uso</a><a href="#/regulamento">Canal do encarregado (DPO)</a></div>
+    <div><h5>Atendimento</h5><a href="#/regulamento">SAC Baly</a><a href="#/regulamento">sac@exemplo.com.br</a></div>
+  </div>
+  <p class="legal">Protótipo ilustrativo com dados fictícios. Promoção válida durante o período da campanha ou enquanto durarem os estoques. Imagens meramente ilustrativas. Consulte o regulamento.</p>
+</div></footer>`;
+const ctaHref = () => S.user ? "#/app/cupom" : "#/cadastro";
+function viewHome(){
+  const fan = [{s:SK.mel, x:"0%", r:-22, z:3, y:40}, {s:SK.trop, x:"15%", r:-12, z:4, y:16}, {s:SK.trad, x:"34%", r:-3, z:5, y:0}, {s:SK.limao, x:"53%", r:10, z:4, y:12}, {s:SK.cer, x:"70%", r:20, z:3, y:38}];
+  return siteNav() + `
+  <section class="hero"><div class="wrap hero-g">
+    <div class="fade-in">
+      <span class="eyebrow">Campanha de verão</span>
+      <h1 style="margin-top:20px">Vai de<br>Baly.<em>Energia boa sempre volta.</em></h1>
+      <p class="lead">Compre produtos Baly, cadastre o cupom fiscal e acumule pontos para trocar por <b>ioiôs colecionáveis, cooler, mascote</b> e muito mais.</p>
+      <div class="cta"><a class="btn btn-dark" href="${ctaHref()}">${S.user ? "Cadastrar cupom" : "Quero participar"} ${ic("i-arrow")}</a><a class="btn btn-ghost" href="#/#como">Como funciona</a></div>
+      <div class="meta"><span>${ic("i-gift")} 8 faixas de prêmios</span><span>${ic("i-shield")} Dados protegidos (LGPD)</span><span>${ic("i-bolt")} Pontos no celular</span></div>
+    </div>
+    <div class="cans" aria-hidden="true">
+      <svg class="badge-rot" viewBox="0 0 120 120"><defs><path id="circ" d="M60 60 m-46 0 a46 46 0 1 1 92 0 a46 46 0 1 1 -92 0"/></defs><circle cx="60" cy="60" r="58" fill="#fff"/><text><textPath href="#circ">ENERGIA BOA SEMPRE VOLTA • VAI DE BALY • </textPath></text><svg x="40" y="45" width="40" height="29" viewBox="0 0 46 33" style="color:#2C2A29"><use href="#baly-mark"/></svg></svg>
+      <div class="yo float" style="animation-delay:.6s">${artYoyo("#E5303B")}</div>
+      ${fan.map((f, i) => `<div class="c" style="left:${f.x};z-index:${f.z};transform:translateY(${f.y}px) rotate(${f.r}deg)"><div style="animation:fadeUp .8s var(--ease) ${.1 + i * .08}s both">${canOf(f.s)}</div></div>`).join("")}
+    </div>
+  </div></section>
+
+  <section class="sec" id="como" style="padding-top:30px"><div class="wrap">
+    <div class="sec-h"><div><span class="eyebrow">Como funciona</span><h2>Três passos até o seu prêmio.</h2></div><p>Cada produto Baly vale pontos. Eles viram selos na sua cartela digital, que se preenche sozinha.</p></div>
+    <div class="how">
+      <div class="card"><span class="n">1</span><div class="ic">${ic("i-gift")}</div><h3>Compre Baly</h3><p>Em qualquer loja do Brasil. Sabores participantes valem pontos, e o <b>Baly Limão vale em dobro</b>.</p></div>
+      <div class="card"><span class="n">2</span><div class="ic">${ic("i-qr")}</div><h3>Cadastre o cupom</h3><p>Aponte a câmera para o QR code da nota, tire uma foto e marque o que comprou. Leva menos de 1 minuto.</p></div>
+      <div class="card"><span class="n">3</span><div class="ic">${ic("i-star")}</div><h3>Troque por prêmios</h3><p>Com os pontos confirmados, escolha seu prêmio e receba em casa. Acompanhe tudo pelo celular.</p></div>
+    </div>
+  </div></section>
+
+  <section class="sec" id="premios" style="padding-top:10px"><div class="wrap">
+    <div class="sec-h"><div><span class="eyebrow">Prêmios</span><h2>Quanto mais Baly, mais energia boa volta.</h2></div><p>Estoque atualizado em tempo real. Deslize para ver todas as faixas.</p></div>
+    <div class="tiers">${TIERS.map(t => { const [l, c] = stockState(t.p); return `<article class="tier"><div class="art">${art(t)}</div><b class="p">${t.p}<small>PTS</small></b><span class="nm">${t.name}</span><span class="pill ${c}">${l}</span></article>`; }).join("")}</div>
+  </div></section>
+
+  <section class="sec" id="produtos" style="padding-top:10px"><div class="wrap">
+    <div class="sec-h"><div><span class="eyebrow">Produtos participantes</span><h2>Cada lata é ponto na cartela.</h2></div><p>Pontuação de exemplo para o protótipo. A tabela oficial vem da Baly.</p></div>
+    <div class="prods">${SKUS.map(s => `<div class="prod">${s.acc ? '<span class="pill ink acc">2× pontos</span>' : ""}${canOf(s)}<b>${s.name}</b><small>${s.size}</small><span class="pts">${s.pts} ${s.pts > 1 ? "pontos" : "ponto"}</span></div>`).join("")}</div>
+  </div></section>
+
+  <section class="sec" style="padding-top:10px"><div class="wrap">
+    <div class="dk cta-band"><h3>Sua cartela começa no primeiro cupom. Bora encher de selos?</h3><a class="btn btn-y" href="${ctaHref()}">${S.user ? "Cadastrar cupom" : "Criar minha conta"} ${ic("i-arrow")}</a></div>
+  </div></section>
+
+  <section class="sec" id="faq" style="padding-top:10px"><div class="wrap">
+    <div class="sec-h"><div><span class="eyebrow">Dúvidas</span><h2>Perguntas frequentes.</h2></div></div>
+    <div class="faq">
+      <details open><summary>Quais cupons valem?</summary><p>Cupons fiscais eletrônicos (NFC-e) com QR code, emitidos durante o período da campanha, com produtos Baly participantes. Cada cupom só pode ser cadastrado uma vez.</p></details>
+      <details><summary>Quando meus pontos ficam disponíveis?</summary><p>Assim que o cupom é validado. Na maioria dos casos é na hora; alguns passam por uma conferência de até 48 horas. Você acompanha o status no histórico.</p></details>
+      <details><summary>Existe limite de pontos?</summary><p>Sim, até ${MAX_PTS} pontos por cupom. Os limites completos estão no regulamento.</p></details>
+      <details><summary>Como recebo meu prêmio?</summary><p>Você escolhe o prêmio na área do participante, confirma o endereço e acompanha a entrega pelo código de rastreio.</p></details>
+      <details><summary>Meus dados estão seguros?</summary><p>Sim. Coletamos só o necessário, os dados ficam criptografados e você pode baixar ou excluir seus dados a qualquer momento em “Meus dados”.</p></details>
+    </div>
+  </div></section>` + siteFoot();
+}
+viewHome.after = () => {
+  const h = location.hash.split("#")[2];
+  if (h) { const el = document.getElementById(h); if (el) setTimeout(() => app.scrollTo({top:el.offsetTop - 80, behavior:reduce ? "auto" : "smooth"}), 60); }
+};
+function viewReg(){
+  const items = [["1. Empresa promotora","Razão social, CNPJ e endereço da empresa promotora da campanha."],["2. Período","Datas de compra, cadastro de cupons e prazo final de resgate."],["3. Como participar","Pessoas físicas, maiores de 18 anos, com CPF regular e residentes no Brasil. Cadastro no site e aceite deste regulamento e da política de privacidade."],["4. Pontuação","Tabela de pontos por produto participante, produtos aceleradores e limite de " + MAX_PTS + " pontos por cupom."],["5. Validação","Cupons validados pela chave de acesso da NFC-e. Cupons duplicados, ilegíveis ou fora do período são reprovados."],["6. Prêmios e entrega","Faixas, estoque, regra de substituição em caso de esgotamento e prazo de entrega."],["7. Privacidade (LGPD)","Dados tratados apenas para a campanha, com base legal definida, prazo de retenção e canal do encarregado."]];
+  return siteNav() + `<section class="sec" style="padding-top:40px"><div class="wrap" style="max-width:860px">
+    <span class="eyebrow">Regulamento</span><h2 style="font-size:clamp(2rem,5cqi,3rem);font-weight:800;margin:14px 0 8px">Regulamento da campanha</h2>
+    <p class="muted">Estrutura ilustrativa. O texto oficial será redigido e aprovado pelo jurídico da Baly. No site real, o regulamento é uma página pesquisável e acessível, com o PDF oficial para download.</p>
+    <div class="card" style="margin-top:22px;display:grid;gap:18px">${items.map(([h, p]) => `<div><h3 style="font-size:17px;font-weight:700;margin-bottom:4px">${h}</h3><p class="muted" style="font-size:14px">${p}</p></div>`).join("")}
+      <div><button class="btn btn-dark sm" type="button" onclick="return false">${ic("i-dl")} Baixar PDF oficial</button></div></div>
+  </div></section>` + siteFoot();
+}
+
+/* ---------- cadastro / verificação / login ---------- */
+const authSide = title => `<aside class="auth-side"><div><span class="pill y">Vai de Baly</span><h2 style="margin-top:22px">${title}</h2>
+  <ul><li>${ic("i-shield")}Dados criptografados e protegidos pela LGPD</li><li>${ic("i-lock")}Você controla seus dados: baixe ou exclua quando quiser</li><li>${ic("i-bolt")}Pontos e cartela direto no celular</li></ul></div>
+  <div class="mini">${[SK.trad, SK.trop, SK.limao, SK.mel].map(canOf).join("")}</div></aside>`;
+const mask = {
+  cpf: v => v.replace(/\D/g, "").slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2"),
+  date: v => v.replace(/\D/g, "").slice(0, 8).replace(/(\d{2})(\d)/, "$1/$2").replace(/(\d{2})(\d)/, "$1/$2"),
+  cel: v => v.replace(/\D/g, "").slice(0, 11).replace(/^(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d{1,4})$/, "$1-$2"),
+  cep: v => v.replace(/\D/g, "").slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2")
+};
+function setErr(inp, msg){ const m = inp.closest(".fld")?.querySelector(".msg"); inp.classList.toggle("err", !!msg); inp.classList.toggle("okv", !msg && !!inp.value); if (m && m.id !== "passMsg") m.textContent = msg || ""; }
+function age(d){ const [dd, mm, yy] = d.split("/").map(Number); if (!yy || yy < 1900) return -1; const b = new Date(yy, mm - 1, dd); if (b.getDate() !== dd || b.getMonth() !== mm - 1) return -1; return (Date.now() - b) / (365.25 * DAY); }
+function viewCadastro(){
+  return siteNav() + `<div class="auth">${authSide("Crie sua conta e comece a juntar selos.")}
+  <div class="auth-main"><div class="auth-card fade-in">
+    <h1>Criar conta</h1><p class="muted">Leva 1 minuto. Já tem conta? <a class="link" href="#/entrar">Entrar</a></p>
+    <button type="button" class="demo-hint" id="fillDemo" style="width:100%;text-align:left;cursor:pointer;font:inherit;font-size:13px">${ic("i-bulb")}<span><b>Demonstração:</b> toque aqui para preencher com dados de exemplo (CPF fictício válido).</span></button>
+    <form class="form" id="fCad" novalidate>
+      <div class="fld"><label for="cNome">Nome completo</label><input class="inp" id="cNome" autocomplete="name"><span class="msg"></span></div>
+      <div class="row2">
+        <div class="fld"><label for="cCpf">CPF</label><input class="inp" id="cCpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"><span class="msg"></span></div>
+        <div class="fld"><label for="cNasc">Data de nascimento</label><input class="inp" id="cNasc" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="bday"><span class="msg"></span></div>
+      </div>
+      <div class="row2">
+        <div class="fld"><label for="cMail">E-mail</label><input class="inp" id="cMail" type="email" autocomplete="email"><span class="msg"></span></div>
+        <div class="fld"><label for="cCel">Celular</label><input class="inp" id="cCel" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" maxlength="15"><span class="msg"></span></div>
+      </div>
+      <div class="fld"><label for="cPass">Senha</label><input class="inp" id="cPass" type="password" autocomplete="new-password"><div class="strength" aria-hidden="true"><i></i><i></i><i></i><i></i></div><span class="msg" id="passMsg" style="color:var(--muted)">Mínimo 8 caracteres, com letras e números.</span></div>
+      <label class="chk"><input type="checkbox" id="cTerms"><span>Li e aceito o <a class="link" href="#/regulamento">Regulamento</a> e a <a class="link" href="#/regulamento">Política de Privacidade</a>. <b>Obrigatório</b></span></label>
+      <label class="chk"><input type="checkbox" id="cMkt"><span>Quero receber novidades da Baly por e-mail e WhatsApp. <span class="muted">(opcional, posso desmarcar quando quiser)</span></span></label>
+      <div class="captcha" id="captcha"><span class="sp"></span><span id="capTxt">Verificando se você é humano…</span><small>Proteção<br>anti-robô</small></div>
+      <button class="btn btn-dark block" type="submit">Criar conta ${ic("i-arrow")}</button>
+    </form>
+  </div></div></div>`;
+}
+viewCadastro.after = () => {
+  const f = $("#fCad"), cpf = $("#cCpf"), nasc = $("#cNasc"), cel = $("#cCel"), pass = $("#cPass");
+  cpf.addEventListener("input", () => { cpf.value = mask.cpf(cpf.value); setErr(cpf, cpf.value.length === 14 && !cpfValid(cpf.value) ? "CPF inválido. Confira os números." : ""); });
+  nasc.addEventListener("input", () => { nasc.value = mask.date(nasc.value); if (nasc.value.length === 10) { const a = age(nasc.value); setErr(nasc, a < 0 ? "Data inválida." : a < 18 ? "A campanha é para maiores de 18 anos." : ""); } else setErr(nasc, ""); });
+  cel.addEventListener("input", () => { cel.value = mask.cel(cel.value); });
+  pass.addEventListener("input", () => {
+    const v = pass.value; let sc = 0; if (v.length >= 8) sc++; if (/[a-z]/i.test(v) && /\d/.test(v)) sc++; if (/[A-Z]/.test(v) && /[a-z]/.test(v)) sc++; if (/[^a-z0-9]/i.test(v) || v.length >= 12) sc++;
+    const cols = ["#C8302F","#F2A900","#9BC53D","#17803D"];
+    $$(".strength i").forEach((b, i) => b.style.background = i < sc ? cols[sc - 1] : "");
+    $("#passMsg").textContent = ["Mínimo 8 caracteres, com letras e números.","Senha fraca","Senha razoável","Senha boa","Senha forte"][sc];
+  });
+  liveTimer = setTimeout(() => { const c = $("#captcha"); if (c) { c.classList.add("ok"); $("#capTxt").textContent = "Verificado. Tudo certo!"; } }, 1600);
+  $("#fillDemo").addEventListener("click", () => {
+    $("#cNome").value = "João Pedro Almeida"; cpf.value = cpfGen(); nasc.value = "22/07/1991"; $("#cMail").value = "joao.almeida@exemplo.com"; cel.value = "(48) 99123-4567"; pass.value = "VaiDeBaly#2026";
+    [cpf, nasc, pass].forEach(i => i.dispatchEvent(new Event("input"))); $("#cTerms").checked = true;
+    $$(".inp", f).forEach(i => setErr(i, ""));
+  });
+  f.addEventListener("submit", e => {
+    e.preventDefault(); let ok = true;
+    const req = (inp, cond, msg) => { if (!cond) { setErr(inp, msg); ok = false; } else setErr(inp, ""); };
+    req($("#cNome"), $("#cNome").value.trim().split(/\s+/).length >= 2, "Informe nome e sobrenome.");
+    req(cpf, cpfValid(cpf.value), "CPF inválido.");
+    const a = age(nasc.value); req(nasc, a >= 18, a < 0 ? "Data inválida." : "A campanha é para maiores de 18 anos.");
+    req($("#cMail"), /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test($("#cMail").value), "E-mail inválido.");
+    req(cel, cel.value.replace(/\D/g, "").length === 11, "Celular inválido.");
+    req(pass, pass.value.length >= 8 && /[a-z]/i.test(pass.value) && /\d/.test(pass.value), "Use 8+ caracteres com letras e números.");
+    if (ok && !$("#cTerms").checked) { ok = false; toast("Aceite o regulamento e a política de privacidade para continuar.", "i-alert"); }
+    if (ok && !$("#captcha").classList.contains("ok")) { ok = false; toast("Aguarde a verificação anti-robô.", "i-alert"); }
+    if (!ok) { const first = $(".inp.err", f); first && first.focus(); return; }
+    const name = $("#cNome").value.trim(), c = cpf.value.replace(/\D/g, ""), ph = cel.value;
+    pendingUser = {name, first:name.split(" ")[0], email:$("#cMail").value.trim(), cpf:`***.${c.slice(3,6)}.${c.slice(6,9)}-**`, phone:ph.slice(0, 6) + "****-" + ph.slice(-4), birth:nasc.value, mkt:$("#cMkt").checked};
+    location.hash = "#/verificar";
+  });
+};
+let pendingUser = null;
+function viewVerificar(){
+  const p = pendingUser || {phone:"(48) 9****-4567"};
+  return siteNav() + `<div class="auth">${authSide("Só falta confirmar que é você.")}<div class="auth-main"><div class="auth-card fade-in">
+    <h1>Confirme seu celular</h1><p class="muted">Enviamos um código de 6 dígitos por SMS para <b style="color:var(--ink)">${esc(p.phone)}</b>.</p>
+    <div class="otp" id="otp">${Array.from({length:6}, (_, i) => `<input class="inp" inputmode="numeric" maxlength="1" aria-label="Dígito ${i + 1}" autocomplete="${i ? "off" : "one-time-code"}">`).join("")}</div>
+    <div class="demo-hint">${ic("i-bulb")}<span>Código de demonstração: <b>482913</b> <button class="link" type="button" id="autoOtp" style="margin-left:6px">preencher</button></span></div>
+    <button class="btn btn-dark block" id="vOk" style="margin-top:18px" type="button">Confirmar ${ic("i-check")}</button>
+    <p class="muted" style="font-size:13px;margin-top:14px">Não recebeu? Reenviar em <span id="cd">30</span>s · O código expira em 10 minutos.</p>
+  </div></div></div>`;
+}
+viewVerificar.after = () => {
+  const ins = $$("#otp input");
+  ins.forEach((inp, i) => {
+    inp.addEventListener("input", () => { inp.value = inp.value.replace(/\D/g, "").slice(-1); inp.classList.remove("err"); if (inp.value && ins[i + 1]) ins[i + 1].focus(); if (ins.every(x => x.value)) $("#vOk").click(); });
+    inp.addEventListener("keydown", e => { if (e.key === "Backspace" && !inp.value && ins[i - 1]) ins[i - 1].focus(); });
+    inp.addEventListener("paste", e => { const t = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6); if (t.length) { e.preventDefault(); t.split("").forEach((d, k) => ins[k] && (ins[k].value = d)); if (t.length === 6) $("#vOk").click(); } });
+  });
+  ins[0].focus({preventScroll:true});
+  let n = 30; liveTimer = setInterval(() => { const cd = $("#cd"); if (cd) cd.textContent = n = Math.max(0, n - 1); }, 1000);
+  $("#autoOtp").addEventListener("click", () => { "482913".split("").forEach((d, k) => ins[k].value = d); $("#vOk").click(); });
+  $("#vOk").addEventListener("click", () => {
+    const code = ins.map(x => x.value).join("");
+    if (code !== "482913") { ins.forEach(x => x.classList.add("err")); toast(code.length < 6 ? "Digite os 6 números do código." : "Código incorreto. Use 482913 na demonstração.", "i-alert"); return; }
+    const p = pendingUser || {name:"João Pedro Almeida", first:"João", email:"joao.almeida@exemplo.com", cpf:"***.123.456-**", phone:"(48) 9****-4567", birth:"22/07/1991", mkt:false};
+    S.user = {...p, demo:false};
+    S.receipts = S.receipts.filter(r => r.owner !== "me"); S.red = S.red.filter(r => r.owner !== "me"); S.notes = []; S.newStamps = 0;
+    S.kpi.part++; audit("sistema", `Novo participante verificado por SMS (${p.cpf})`);
+    pendingUser = null; toast(`Conta criada! Bem-vindo, ${esc(p.first)}.`); location.hash = "#/app";
+  });
+};
+function viewEntrar(){
+  return siteNav() + `<div class="auth">${authSide("Bem-vindo de volta. Sua cartela te espera.")}<div class="auth-main"><div class="auth-card fade-in">
+    <h1>Entrar</h1><p class="muted">Ainda não participa? <a class="link" href="#/cadastro">Criar conta</a></p>
+    <form class="form" id="fLog" novalidate>
+      <div class="fld"><label for="lId">E-mail ou CPF</label><input class="inp" id="lId" value="mariana.souza@exemplo.com" autocomplete="username"></div>
+      <div class="fld"><label for="lPw">Senha</label><input class="inp" id="lPw" type="password" value="demonstracao" autocomplete="current-password"></div>
+      <button class="btn btn-dark block" type="submit">Entrar ${ic("i-arrow")}</button>
+      <div class="demo-hint">${ic("i-bulb")}<span>Conta de demonstração já preenchida: <b>Mariana</b>, com pontos, histórico e um resgate em andamento.</span></div>
+      <p class="muted" style="font-size:12.5px">Após 5 tentativas erradas, o acesso é bloqueado por 15 minutos e enviamos um alerta por e-mail.</p>
+    </form></div></div></div>`;
+}
+function loginDemo(){
+  const fresh = seed(); S.user = fresh.user; S.notes = []; S.newStamps = 0;
+  S.receipts = [...fresh.receipts.filter(r => r.owner === "me"), ...S.receipts.filter(r => r.owner !== "me")];
+  S.red = [...fresh.red.filter(r => r.owner === "me"), ...S.red.filter(r => r.owner !== "me")];
+}
+viewEntrar.after = () => { $("#fLog").addEventListener("submit", e => { e.preventDefault(); loginDemo(); location.hash = "#/app"; }); };
+
+/* ================= APP DO PARTICIPANTE ================= */
+function appShell(active, body){
+  const p = points(), un = S.notes.filter(n => !n.read).length, ini = S.user.name.split(" ").map(w => w[0]).filter(Boolean).slice(0, 2).join("");
+  const tabs = [["#/app","i-grid","Cartela","cartela"],["#/app/premios","i-gift","Prêmios","premios"],["#/app/cupom","i-plus","Cupom","cupom"],["#/app/historico","i-list","Histórico","historico"],["#/app/perfil","i-user","Perfil","perfil"]];
+  const tab = t => `<a href="${t[0]}" class="${active === t[3] ? "on" : ""}">${ic(t[1])}${t[2]}</a>`;
+  return `<header class="ahead"><div class="wrap">
+    <a class="logo" href="#/" aria-label="Ir para o site"><svg viewBox="0 0 171 33"><use href="#baly-logo"/></svg></a>
+    <nav class="atabs" aria-label="Área do participante">${tabs.map(tab).join("")}</nav>
+    <div class="right">
+      <span class="saldo" title="Pontos disponíveis"><i>${ic("i-star")}</i>${p.avail}<span class="t">&nbsp;pontos</span></span>
+      <button class="bell" type="button" id="bell" aria-label="Notificações${un ? ": " + un + " novas" : ""}">${ic("i-bell")}${un ? `<b>${un}</b>` : ""}</button>
+      <a class="avatar" href="#/app/perfil" aria-label="Meu perfil">${esc(ini)}</a>
+    </div></div></header>
+  <main class="amain"><div class="wrap fade-in">${body}</div></main>
+  <nav class="tabbar" aria-label="Navegação">${tabs.slice(0, 2).map(tab).join("")}
+    <a href="#/app/cupom" class="plus ${active === "cupom" ? "on" : ""}" aria-label="Cadastrar cupom"><span class="b">${ic("i-plus")}</span></a>
+    ${tabs.slice(3).map(tab).join("")}</nav>`;
+}
+function bindShell(){
+  const b = $("#bell"); if (!b) return;
+  b.addEventListener("click", () => {
+    const list = S.notes.slice().reverse();
+    openSheet(`<div class="sheet-h"><h3>Notificações</h3><button class="x" data-close aria-label="Fechar">${ic("i-x")}</button></div>
+      ${list.length ? `<div class="feed">${list.map(n => `<div class="it"><span class="ic">${ic(n.icon || "i-bell")}</span><div><b>${esc(n.title)}</b><small>${esc(n.text)}</small></div><small>${hm(n.t)}</small></div>`).join("")}</div>` : `<div class="empty">${ic("i-bell")}<p>Nenhuma notificação por enquanto.</p></div>`}`);
+    S.notes.forEach(n => n.read = true); save(); const bb = $("#bell b"); bb && bb.remove();
+  });
+}
+function cartelaHtml(p, animateFrom){
+  const cells = [];
+  for (let i = 1; i <= 200; i++){
+    let cls = "";
+    if (i <= p.used) cls = "used"; else if (i <= p.conf) cls = "on"; else if (i <= p.conf + p.pend) cls = "pend";
+    const isNew = animateFrom != null && cls === "on" && i > animateFrom;
+    cells.push(`<span class="st ${cls}${isNew ? " new" : ""}"${isNew ? ` style="animation-delay:${(i - animateFrom) * 80 + 250}ms"` : ""}>${String(i).padStart(2, "0")}<svg viewBox="0 0 46 33" aria-hidden="true"><use href="#baly-mark"/></svg></span>`);
+  }
+  return `<div class="cartela" role="img" aria-label="Cartela: ${p.used} selos usados em resgates, ${p.avail} disponíveis e ${p.pend} em análise">${cells.join("")}</div>`;
+}
+function viewApp(){
+  const p = points(), nt = nextTier(p.avail), unlocked = TIERS.filter(t => t.p <= p.avail && S.stock[t.p].left > 0);
+  const anim = S.newStamps ? p.conf - S.newStamps : null;
+  const feed = [
+    ...mine().map(r => ({t:r.date, icon:"i-receipt", title:r.status === "aprovado" ? "Cupom aprovado" : r.status === "analise" ? "Cupom em análise" : "Cupom reprovado", text:`${STORES[r.store].short} · ${dt(r.date)}`, pts:r.status === "reprovado" ? "0" : `+${ptsOf(r.items)}`, st:r.status})),
+    ...myRed().map(r => ({t:r.date, icon:"i-gift", title:"Resgate: " + TT(r.tier).model, text:STATUS_R[r.st] + " · " + dt(r.date), pts:`−${r.tier}`, st:"red"}))
+  ].sort((a, b) => b.t - a.t).slice(0, 5);
+  const col = st => st === "analise" ? "var(--mid)" : st === "reprovado" ? "var(--muted)" : st === "red" ? "var(--hi)" : "var(--ok)";
+  return appShell("cartela", `
+    <div class="hello"><div><p class="muted">Olá, ${esc(S.user.first)} 👋</p><h1>Sua cartela Vai de Baly</h1></div><a class="btn btn-dark" href="#/app/cupom">${ic("i-plus")} Cadastrar cupom</a></div>
+    <div class="grid-app">
+      <div style="display:grid;gap:18px;min-width:0">
+        <div class="dk"><div class="balance">
+          <div class="big">${p.avail}<small>pontos disponíveis</small></div>
+          <div>
+            <div class="sub">${p.pend ? `<span class="pill mid">+${p.pend} em análise</span>` : ""}<span class="pill" style="background:#3a3836;color:#E9E6E0">${p.conf} acumulados</span>${p.used ? `<span class="pill" style="background:#3a3836;color:#E9E6E0">${p.used} usados em resgates</span>` : ""}</div>
+            <div class="prog">${nt ? `<div class="t"><span>Próximo: <b>${esc(nt.name)}</b></span><b style="white-space:nowrap">faltam ${nt.p - p.avail}</b></div><div class="bar"><i style="width:${Math.min(100, p.avail / nt.p * 100)}%"></i></div>` : `<div class="t"><b>Você pode resgatar qualquer prêmio!</b></div>`}</div>
+          </div></div></div>
+        <div class="card">
+          <div class="c-head"><h3>Cartela de selos</h3><span class="muted" style="font-size:12.5px">1 selo = 1 ponto · 200 selos</span></div>
+          ${cartelaHtml(p, anim)}
+          <div class="legend"><span><i style="background:var(--y)"></i>Confirmado</span><span><i style="background:var(--y-soft);box-shadow:inset 0 0 0 2px var(--y-deep)"></i>Em análise</span><span><i style="background:var(--ink)"></i>Usado em resgate</span><span><i style="background:var(--stage)"></i>A conquistar</span></div>
+        </div>
+      </div>
+      <div style="display:grid;gap:18px;min-width:0">
+        ${unlocked.length ? `<div class="card" style="background:var(--y-soft);box-shadow:0 0 0 2px var(--ink),var(--shadow-sm)"><div class="c-head" style="margin-bottom:8px"><h3>🎉 Prêmio liberado!</h3></div><p style="font-size:14px">Com ${p.avail} pontos você já pode resgatar <b>${esc(unlocked[unlocked.length - 1].name)}</b>${unlocked.length > 1 ? ` e mais ${unlocked.length - 1} opç${unlocked.length > 2 ? "ões" : "ão"}` : ""}.</p><a class="btn btn-dark sm" style="margin-top:14px" href="#/app/premios">Resgatar agora</a></div>` : ""}
+        ${nt ? `<div class="card"><div class="c-head"><h3>Próximo prêmio</h3><span class="pill lo">${nt.p} pts</span></div>
+          <div class="nextp"><div class="art">${art(nt)}</div><div><b style="font-size:16px;display:block;line-height:1.3">${esc(nt.name)}</b><p class="muted" style="font-size:13px;margin:6px 0 10px">Faltam ${nt.p - p.avail} pontos. Cada Baly Limão vale 2!</p><a class="link" href="#/app/premios">Ver todos os prêmios</a></div></div></div>` : ""}
+        <div class="card"><div class="c-head"><h3>Atividade recente</h3><a class="link" href="#/app/historico" style="font-size:13px">Ver tudo</a></div>
+          ${feed.length ? `<div class="feed">${feed.map(f => `<div class="it"><span class="ic">${ic(f.icon)}</span><div><b>${f.title}</b><small>${esc(f.text)}</small></div><span class="pts" style="color:${col(f.st)}">${f.pts}</span></div>`).join("")}</div>` : `<div class="empty" style="padding:20px">${ic("i-receipt")}<p>Cadastre seu primeiro cupom para começar a juntar selos.</p><a class="btn btn-dark sm" href="#/app/cupom">Cadastrar cupom</a></div>`}
+        </div>
+      </div>
+    </div>`);
+}
+viewApp.after = () => {
+  bindShell();
+  if (S.newStamps) {
+    const n = S.newStamps; S.newStamps = 0; save();
+    const first = $(".st.new"); if (first) setTimeout(() => first.scrollIntoView({behavior:reduce ? "auto" : "smooth", block:"center"}), 200);
+    setTimeout(() => { toast(`+${n} selos confirmados na sua cartela!`, "i-star"); confetti(); }, 600);
+  }
+};
+
+/* ---------- wizard de cupom ---------- */
+let W = null;
+const newW = () => ({step:1, key:null, store:0, date:Date.now(), scanned:false, photo:null, items:{}, dup:false});
+const itemsW = () => Object.entries(W.items).filter(([, q]) => q > 0).map(([sku, qty]) => ({sku, qty}));
+const demoItems = () => [{sku:"limao", qty:2}, {sku:"trad", qty:3}, {sku:"kids", qty:2}];
+function scanResult(){
+  const st = STORES[W.store];
+  if (W.dup) return `<div class="card" style="margin-top:16px;box-shadow:0 0 0 2px var(--hi),var(--shadow-sm)"><div class="c-head" style="margin-bottom:4px"><h3>Cupom já utilizado</h3><span class="pill hi">Bloqueado</span></div><div class="checks"><div>${ic("i-check")}Chave de acesso válida</div><div class="bad" style="animation-delay:.25s">${ic("i-x")}Este cupom já foi cadastrado em 12/10 por outra conta</div></div><p class="muted" style="font-size:13px;margin-top:10px">Cada cupom vale uma única vez. A tentativa foi registrada para a equipe antifraude.</p><button class="btn btn-dark sm" type="button" id="retry" style="margin-top:12px">Escanear outro cupom</button></div>`;
+  return `<div class="card" style="margin-top:16px"><div class="c-head" style="margin-bottom:6px"><h3>Cupom encontrado</h3><span class="pill ok">NFC-e · ${st.uf}</span></div>
+    <div class="keybox" aria-label="Chave de acesso">${keyFmt(W.key)}</div>
+    <div class="kv"><div><span>Loja</span><b>${esc(st.short)}</b></div><div><span>Emissão</span><b>${dt(W.date)}</b></div><div><span>CNPJ</span><b style="font-size:12.5px">${cnpjFmt(st.cnpj)}</b></div><div><span>Modelo</span><b>65 · NFC-e</b></div></div>
+    <div class="checks"><div style="animation-delay:.1s">${ic("i-check")}Chave válida (dígito verificador conferido)</div><div style="animation-delay:.35s">${ic("i-check")}Emitido dentro do período da campanha</div><div style="animation-delay:.6s">${ic("i-check")}Cupom inédito: nunca cadastrado antes</div></div></div>`;
+}
+function viewCupom(){
+  if (!W) W = newW();
+  const s = W.step, bar = `<div class="steps" aria-label="Passo ${Math.min(s, 4)} de 4">${[1, 2, 3, 4].map(i => `<i class="${i <= s ? "on" : ""}"></i>`).join("")}</div>`;
+  let body = "";
+  if (s === 1) {
+    const camR = {store:W.store, date:W.date, key:W.key || makeKey(STORES[W.store], new Date(W.date), 77001), items:demoItems()};
+    body = `<p class="muted" style="font-weight:600">Passo 1 de 4</p><h2>Escaneie o QR code do cupom</h2><p class="sub">Aponte a câmera para o QR code impresso no rodapé do cupom fiscal.</p>
+      <div class="cam ${W.scanned ? "done" : ""}" aria-label="Câmera (simulação)"><div class="rc">${receiptHtml(camR)}</div><div class="box"><i></i><i></i><i></i><i></i></div><div class="scan"></div><span class="tip">${W.scanned ? (W.dup ? "QR code lido · cupom repetido" : "QR code lido ✓") : "Procurando QR code…"}</span></div>
+      ${W.scanned ? scanResult() : ""}
+      <div class="wiz-act"><span style="font-size:13px"><button class="link" type="button" id="manual">Digitar a chave</button> · <button class="link" type="button" id="dupDemo">Simular cupom repetido</button></span><button class="btn btn-dark" id="next1" ${W.scanned && !W.dup ? "" : "disabled"}>Continuar ${ic("i-arrow")}</button></div>`;
+  } else if (s === 2) {
+    body = `<p class="muted" style="font-weight:600">Passo 2 de 4</p><h2>Tire uma foto do cupom</h2><p class="sub">Precisamos ver os itens e o valor total. A foto fica em área privada e só a equipe de validação acessa.</p>
+      ${W.photo ? `<div class="photo"><div class="rcw">${W.photo === "sample" ? receiptHtml({store:W.store, date:W.date, key:W.key, items:demoItems()}) : `<img src="${W.photo}" alt="Foto do cupom enviada" style="max-width:100%;max-height:340px;border-radius:8px">`}</div>
+        <div><div class="checks"><div style="animation-delay:.05s">${ic("i-check")}Imagem legível</div><div style="animation-delay:.25s">${ic("i-check")}Comprimida no celular: 3,8 MB → 412 KB</div><div style="animation-delay:.45s">${ic("i-check")}Localização (GPS) removida da imagem</div><div style="animation-delay:.65s">${ic("i-check")}Envio criptografado</div></div>
+        <button class="link" type="button" id="rePhoto" style="margin-top:14px">Tirar outra foto</button></div></div>`
+      : `<div class="drop">${ic("i-camera", "ico big")}<b>Enquadre o cupom inteiro, com boa luz</b><span class="muted" style="font-size:13px">JPG ou PNG · até 10 MB</span>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px"><label class="btn btn-dark" style="cursor:pointer">${ic("i-camera")} Tirar foto<input type="file" accept="image/*" capture="environment" id="file" class="sr"></label><button class="btn btn-ghost" type="button" id="sample">${ic("i-img")} Usar foto de exemplo</button></div></div>`}
+      <div class="wiz-act"><button class="btn btn-ghost" id="back">Voltar</button><button class="btn btn-dark" id="next2" ${W.photo ? "" : "disabled"}>Continuar ${ic("i-arrow")}</button></div>`;
+  } else if (s === 3) {
+    const items = itemsW(), raw = rawPts(items), pts = Math.min(MAX_PTS, raw);
+    body = `<p class="muted" style="font-weight:600">Passo 3 de 4</p><h2>O que você comprou?</h2><p class="sub">Marque os produtos Baly do cupom. A equipe confere com a foto.</p>
+      <div class="sku-list">${SKUS.map(sk => { const q = W.items[sk.id] || 0; return `<div class="sku ${q ? "has" : ""}">${canOf(sk)}<div><b>${sk.name}${sk.acc ? ' <span class="pill ink">2×</span>' : ""}</b><small>${sk.size} · ${sk.pts} ${sk.pts > 1 ? "pontos" : "ponto"} cada</small></div>
+        <div class="stepper"><button type="button" data-d="-1" data-s="${sk.id}" aria-label="Remover ${sk.name}" ${q ? "" : "disabled"}>−</button><output aria-live="polite">${q}</output><button type="button" data-d="1" data-s="${sk.id}" aria-label="Adicionar ${sk.name}">+</button></div></div>`; }).join("")}</div>
+      <div class="sum-bar"><div><b>${pts} pts</b><small>${raw > MAX_PTS ? `Limite de ${MAX_PTS} pontos por cupom aplicado` : `${items.reduce((a, i) => a + i.qty, 0)} itens · limite de ${MAX_PTS} por cupom`}</small></div><div style="display:flex;gap:8px"><button class="btn sm" id="back" style="color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4);background:transparent">Voltar</button><button class="btn btn-y sm" id="next3" ${pts ? "" : "disabled"}>Revisar</button></div></div>`;
+  } else if (s === 4) {
+    const items = itemsW(), pts = ptsOf(items), st = STORES[W.store];
+    body = `<p class="muted" style="font-weight:600">Passo 4 de 4</p><h2>Confira e envie</h2><p class="sub">Depois de enviado, este cupom não pode ser cadastrado de novo, nem por outra pessoa.</p>
+      <div class="card" style="margin-top:18px"><div class="kv" style="margin-top:0"><div><span>Loja</span><b>${esc(st.short)}</b></div><div><span>Cidade</span><b>${st.city}/${st.uf}</b></div><div><span>Data</span><b>${dt(W.date)}</b></div><div><span>Foto</span><b>Anexada ✓</b></div></div>
+        <table class="rv-table">${items.map(it => `<tr><td>${it.qty}× ${SK[it.sku].name} ${SK[it.sku].size}</td><td>${SK[it.sku].pts * it.qty} pts</td></tr>`).join("")}<tr><td><b>Total${rawPts(items) > MAX_PTS ? ` (limite de ${MAX_PTS})` : ""}</b></td><td style="font-size:18px">${pts} pts</td></tr></table></div>
+      <div class="wiz-act"><button class="btn btn-ghost" id="back">Voltar</button><button class="btn btn-dark" id="send">${ic("i-check")} Enviar cupom</button></div>`;
+  } else {
+    body = `<div class="success"><div class="ok-ic">${ic("i-check")}</div><h2>Cupom enviado!</h2><p class="muted" style="margin-top:8px">Seus <b style="color:var(--ink)">${W.sentPts} pontos</b> estão em análise. Avisaremos aqui e por e-mail quando forem confirmados (normalmente na hora, no máximo em 48 h).</p>
+      <div class="mini-stamps">${Array.from({length:Math.min(W.sentPts, 10)}, (_, i) => `<span class="st pend" style="animation-delay:${i * 90}ms">+1</span>`).join("")}</div>
+      <p class="muted" style="font-size:12.5px">Protocolo ${W.sentId}</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px"><a class="btn btn-dark" href="#/app">Ver minha cartela</a><button class="btn btn-ghost" id="another">Cadastrar outro</button></div>
+      <div class="demo-hint" style="text-align:left;margin-top:24px">${ic("i-bulb")}<span><b>Na demonstração:</b> abra o <a class="link" href="#/admin/moderacao">Painel Baly › Moderação</a>, aprove este cupom e volte para ver os selos entrando na cartela.</span></div></div>`;
+  }
+  return appShell("cupom", `<div class="wiz">${s <= 4 ? bar : ""}${body}</div>`);
+}
+function doScan(dup){
+  W.scanned = true; W.dup = !!dup; W.store = Math.floor(Math.random() * STORES.length); W.date = Date.now() - Math.floor(Math.random() * 3) * DAY;
+  W.key = makeKey(STORES[W.store], new Date(W.date), 70000 + Math.floor(Math.random() * 29999));
+  render(true);
+}
+viewCupom.after = () => {
+  bindShell();
+  const on = (id, fn) => { const el = $("#" + id); el && el.addEventListener("click", fn); };
+  if (W.step === 1 && !W.scanned) liveTimer = setTimeout(() => { if (W && W.step === 1 && !W.scanned) doScan(false); }, 2600);
+  on("next1", () => { W.step = 2; render(); });
+  on("dupDemo", () => doScan(true));
+  on("retry", () => { W = newW(); render(); });
+  on("manual", () => openSheet(`<div class="sheet-h"><h3>Digitar chave de acesso</h3><button class="x" data-close aria-label="Fechar">${ic("i-x")}</button></div>
+      <p class="muted" style="font-size:13.5px">São os 44 números abaixo do QR code. O dígito verificador é conferido na hora.</p>
+      <div class="fld" style="margin-top:14px"><label for="kIn">Chave de acesso</label><input class="inp" id="kIn" inputmode="numeric" placeholder="0000 0000 0000 …" style="font-family:ui-monospace,monospace;font-size:14px"><span class="msg" id="kMsg"></span></div>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn btn-ghost sm" id="kEx" type="button">Usar chave de exemplo</button><button class="btn btn-ghost sm" id="kBad" type="button">Chave com erro</button><button class="btn btn-dark sm" id="kOk" type="button">Validar</button></div>`, (sh, close) => {
+      const inp = $("#kIn", sh), m = $("#kMsg", sh);
+      inp.addEventListener("input", () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 44).replace(/(\d{4})(?=\d)/g, "$1 "); inp.classList.remove("err"); m.textContent = ""; });
+      $("#kEx", sh).addEventListener("click", () => { inp.value = keyFmt(makeKey(STORES[1], new Date(), 70000 + Math.floor(Math.random() * 29999))); inp.classList.remove("err"); m.textContent = ""; });
+      $("#kBad", sh).addEventListener("click", () => { const k = makeKey(STORES[0], new Date(), 70123); inp.value = keyFmt(k.slice(0, 43) + ((+k[43] + 3) % 10)); });
+      $("#kOk", sh).addEventListener("click", () => {
+        const k = inp.value.replace(/\D/g, "");
+        if (k.length !== 44) { m.textContent = "A chave tem 44 números."; inp.classList.add("err"); return; }
+        if (!validKey(k)) { m.textContent = "Dígito verificador inválido: confira os números."; inp.classList.add("err"); return; }
+        const st = STORES.findIndex(x => x.cuf === k.slice(0, 2)); W.store = st >= 0 ? st : 0; W.key = k; W.scanned = true; W.dup = false; W.date = Date.now(); close(); render(true);
+      });
+    }));
+  on("sample", () => { W.photo = "sample"; render(); });
+  on("rePhoto", () => { W.photo = null; render(); });
+  const file = $("#file"); file && file.addEventListener("change", () => { const f = file.files[0]; if (!f) return; if (!/^image\//.test(f.type)) { toast("Envie uma imagem (JPG ou PNG).", "i-alert"); return; } const rd = new FileReader(); rd.onload = () => { W.photo = rd.result; render(); }; rd.readAsDataURL(f); });
+  on("next2", () => { W.step = 3; if (!itemsW().length) demoItems().forEach(it => W.items[it.sku] = it.qty); render(); });
+  $$(".stepper button").forEach(b => b.addEventListener("click", () => { const id = b.dataset.s; W.items[id] = Math.max(0, Math.min(99, (W.items[id] || 0) + +b.dataset.d)); render(true); }));
+  on("next3", () => { W.step = 4; render(); });
+  on("back", () => { W.step--; render(); });
+  on("send", () => {
+    const items = itemsW(), id = "C-" + (9000 + (++uid % 999));
+    S.receipts.unshift({id, owner:"me", store:W.store, date:W.date, key:W.key, items, status:"analise", reason:"", risk:14, signals:["Celular verificado por SMS","Cupom inédito e dentro do período","Quantidade dentro da média"], fresh:true});
+    S.kpi.cup++; audit("sistema", `Cupom ${id} recebido de ${S.user.cpf} · risco 14 (baixo)`);
+    W.sentPts = ptsOf(items); W.sentId = id; W.step = 5; render(); confetti();
+  });
+  on("another", () => { W = newW(); render(); });
+};
+
+/* ---------- prêmios / resgate ---------- */
+function viewPremios(){
+  const p = points();
+  return appShell("premios", `<div class="hello"><div><p class="muted">Você tem <b style="color:var(--ink)">${p.avail} pontos</b> disponíveis</p><h1>Troque seus pontos</h1></div>${p.pend ? `<span class="pill mid">+${p.pend} pontos em análise</span>` : ""}</div>
+    <div class="plist">${TIERS.map(t => { const [l, c] = stockState(t.p), ok = p.avail >= t.p && S.stock[t.p].left > 0;
+      return `<article class="pcard ${ok ? "" : "lock"}"><div class="art">${art(t)}</div><div class="row"><b class="p">${t.p}<small>PTS</small></b><span class="pill ${c}">${l}</span></div><span class="nm">${esc(t.name)}</span>
+      ${ok ? `<button class="btn btn-dark sm block" data-r="${t.p}">Resgatar</button>` : `<div><div class="bar"><i style="width:${Math.min(100, p.avail / t.p * 100)}%"></i></div><p class="need">${S.stock[t.p].left <= 0 ? "Esgotado" : `Faltam ${t.p - p.avail} pontos`}</p></div>`}</article>`; }).join("")}</div>`);
+}
+viewPremios.after = () => { bindShell(); $$("[data-r]").forEach(b => b.addEventListener("click", () => resgate(+b.dataset.r))); };
+function resgate(pts){
+  const t = TT(pts), p = points();
+  let step = 1, mode = "casa";
+  openSheet(`<div id="rsh"></div>`, (sh, close) => {
+    const box = $("#rsh", sh);
+    const draw = () => {
+      if (step === 1) box.innerHTML = `<div class="sheet-h"><h3>Resgatar prêmio</h3><button class="x" data-c aria-label="Fechar">${ic("i-x")}</button></div>
+        <div style="display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:center"><div style="background:var(--stage);border-radius:16px;aspect-ratio:1;display:grid;place-items:center"><div style="width:84%">${art(t)}</div></div><div><b style="font-size:18px;line-height:1.25;display:block">${esc(t.name)}</b><p class="muted" style="font-size:13px;margin-top:4px">${fmt(S.stock[t.p].left)} em estoque</p></div></div>
+        <table class="rv-table" style="margin-top:14px"><tr><td>Saldo atual</td><td>${p.avail} pts</td></tr><tr><td>Este prêmio</td><td style="color:var(--hi)">−${t.p} pts</td></tr><tr><td><b>Saldo após o resgate</b></td><td>${p.avail - t.p} pts</td></tr></table>
+        <button class="btn btn-dark block" id="r1" style="margin-top:18px">Continuar ${ic("i-arrow")}</button>`;
+      else if (step === 2) box.innerHTML = `<div class="sheet-h"><h3>Como quer receber?</h3><button class="x" data-c aria-label="Fechar">${ic("i-x")}</button></div>
+        <div class="radio"><label><input type="radio" name="m" value="casa" ${mode === "casa" ? "checked" : ""}><span><b>Receber em casa</b><small>Envio pelos Correios com rastreio · até 15 dias úteis</small></span></label><label><input type="radio" name="m" value="loja" ${mode === "loja" ? "checked" : ""}><span><b>Retirar em loja parceira</b><small>Opção a confirmar com a Baly</small></span></label></div>
+        <div id="addr" style="display:${mode === "casa" ? "grid" : "none"};gap:12px;margin-top:14px">
+          <div class="row2"><div class="fld"><label for="aCep">CEP</label><input class="inp" id="aCep" inputmode="numeric" value="${S.user.demo ? "04117-040" : ""}" placeholder="00000-000"></div><div class="fld"><label for="aNum">Número</label><input class="inp" id="aNum" inputmode="numeric" value="${S.user.demo ? "245" : ""}"></div></div>
+          <div class="fld"><label for="aRua">Endereço</label><input class="inp" id="aRua" value="${S.user.demo ? "Rua das Acácias · Vila Mariana · São Paulo/SP" : ""}" placeholder="Preenchido pelo CEP"></div>
+        </div>
+        <p class="muted" style="font-size:12px;margin-top:10px">${ic("i-lock")} O endereço só é pedido agora, no resgate, e é usado apenas para a entrega.</p>
+        <div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-ghost" id="rb">Voltar</button><button class="btn btn-dark" id="r2" style="flex:1">Confirmar resgate</button></div>`;
+      else {
+        const r = myRed()[0];
+        box.innerHTML = `<div class="success" style="margin-top:0"><div class="ok-ic">${ic("i-gift")}</div><h2>Resgate confirmado!</h2><p class="muted" style="margin-top:6px">Protocolo <b style="color:var(--ink)">${r.proto}</b>. Enviamos os detalhes para ${esc(S.user.email)}.</p></div>
+          <div class="tl" style="margin-top:18px">${STATUS_R.map((s, i) => `<div class="${i < 1 ? "done" : i === 1 ? "cur" : ""}"><i></i><span><b>${s}</b><small>${i === 0 ? "Agora" : i === 1 ? "Em até 24 h" : "—"}</small></span></div>`).join("")}</div>
+          <div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-ghost" id="rh">Acompanhar</button><button class="btn btn-dark" data-c style="flex:1">Fechar</button></div>`;
+      }
+      $$("[data-c]", box).forEach(b => b.addEventListener("click", () => { close(); if (step === 3) render(); }));
+      const g = id => $("#" + id, box);
+      g("r1") && g("r1").addEventListener("click", () => { step = 2; draw(); });
+      g("rb") && g("rb").addEventListener("click", () => { step = 1; draw(); });
+      g("rh") && g("rh").addEventListener("click", () => { close(); histTab = "resgates"; location.hash = "#/app/historico"; });
+      $$('input[name="m"]', box).forEach(x => x.addEventListener("change", () => { mode = x.value; g("addr").style.display = mode === "casa" ? "grid" : "none"; }));
+      g("aCep") && g("aCep").addEventListener("input", () => { const c = g("aCep"); c.value = mask.cep(c.value); if (c.value.length === 9) { g("aRua").value = "Rua Exemplo do Verão · Centro · São Paulo/SP"; g("aNum").focus(); } });
+      g("r2") && g("r2").addEventListener("click", () => {
+        if (mode === "casa" && (g("aCep").value.length < 9 || !g("aNum").value)) { toast("Informe CEP e número.", "i-alert"); return; }
+        if (S.stock[t.p].left <= 0) { toast("Ops, este prêmio acabou de esgotar.", "i-alert"); return; }
+        S.stock[t.p].left--; const n = 3400 + (++uid % 500);
+        S.red.unshift({id:"R-" + n, owner:"me", tier:t.p, date:Date.now(), st:0, proto:"BALY-2026-00" + n, fresh:true});
+        S.kpi.res++; audit("sistema", `Resgate R-${n} criado (${t.model}) · estoque reservado`);
+        save(); step = 3; draw(); confetti();
+      });
+    };
+    draw();
+  });
+}
+
+/* ---------- histórico ---------- */
+let histTab = "cupons";
+function viewHist(){
+  const rs = mine().slice().sort((a, b) => b.date - a.date), rd = myRed();
+  const chip = st => st === "aprovado" ? '<span class="pill ok">Aprovado</span>' : st === "analise" ? '<span class="pill mid">Em análise</span>' : '<span class="pill hi">Reprovado</span>';
+  const cupons = rs.length ? rs.map(r => `<details class="hrow" ${r.status === "reprovado" ? "open" : ""}><summary><span class="ic">${ic("i-receipt")}</span><div><b>${esc(STORES[r.store].short)}</b><small>${dt(r.date)} · ${r.items.reduce((a, i) => a + i.qty, 0)} itens · ${r.id}</small></div><div class="r">${chip(r.status)}<b style="font-size:14px">${r.status === "reprovado" ? "0" : "+" + ptsOf(r.items)} pts</b></div></summary>
+      <div class="body">${r.status === "reprovado" ? `<p style="color:var(--hi);font-weight:600">${ic("i-alert")} ${esc(r.reason)}</p><a class="btn btn-dark sm" href="#/app/cupom" style="margin-top:10px">Enviar novamente</a>` : r.status === "analise" ? `<p>Seu cupom está na fila de validação. Prazo máximo: 48 h.</p>` : `<p>Validado e creditado na sua cartela.</p>`}
+      <p style="margin-top:10px">${r.items.map(it => `${it.qty}× ${SK[it.sku].name} ${SK[it.sku].size}`).join(" · ")}</p><div class="keybox">${keyFmt(r.key)}</div></div></details>`).join("") : `<div class="card empty">${ic("i-receipt")}<p>Nenhum cupom ainda.</p></div>`;
+  const resg = rd.length ? rd.map(r => `<details class="hrow" open><summary><span class="ic">${ic("i-gift")}</span><div><b>${esc(TT(r.tier).name)}</b><small>${dt(r.date)} · ${r.proto}</small></div><div class="r"><span class="pill ${r.st >= 4 ? "ok" : "mid"}">${STATUS_R[r.st]}</span><b style="font-size:14px;color:var(--hi)">−${r.tier} pts</b></div></summary>
+      <div class="body"><div class="tl">${STATUS_R.map((s, i) => `<div class="${i < r.st || r.st === 4 ? "done" : i === r.st ? "cur" : ""}"><i></i><span><b>${s}</b><small>${i <= r.st ? dt(r.date + i * DAY) : "—"}</small></span></div>`).join("")}</div>${r.ship ? `<p>${ic("i-truck")} ${esc(r.ship)}</p>` : ""}</div></details>`).join("") : `<div class="card empty">${ic("i-gift")}<p>Nenhum resgate ainda.</p></div>`;
+  return appShell("historico", `<div class="hello"><h1>Histórico</h1><div class="seg-l" role="group" aria-label="Tipo"><button data-h="cupons" aria-pressed="${histTab === "cupons"}">Cupons (${rs.length})</button><button data-h="resgates" aria-pressed="${histTab === "resgates"}">Resgates (${rd.length})</button></div></div>
+    <div class="hlist">${histTab === "cupons" ? cupons : resg}</div>`);
+}
+viewHist.after = () => { bindShell(); $$("[data-h]").forEach(b => b.addEventListener("click", () => { histTab = b.dataset.h; render(true); })); };
+
+/* ---------- perfil / LGPD ---------- */
+function viewPerfil(){
+  const u = S.user;
+  return appShell("perfil", `<div class="hello"><div><p class="muted">Conta verificada ✓</p><h1>Meus dados</h1></div><button class="btn btn-ghost sm" id="logout">${ic("i-out")} Sair</button></div>
+    <div class="prof">
+      <div class="card"><div class="c-head"><h3>Cadastro</h3><span class="pill ok">${ic("i-lock")} Criptografado</span></div>
+        <div class="dl"><div><span>Nome</span><b>${esc(u.name)}</b></div><div><span>CPF</span><b>${esc(u.cpf)}</b></div><div><span>Nascimento</span><b>${esc(u.birth)}</b></div><div><span>E-mail</span><b>${esc(u.email)}</b></div><div><span>Celular</span><b>${esc(u.phone)} ✓</b></div></div>
+        <p class="muted" style="font-size:12px;margin-top:12px">CPF e celular aparecem mascarados até para a equipe da Baly, conforme o nível de acesso.</p></div>
+      <div style="display:grid;gap:18px">
+        <div class="card"><div class="c-head"><h3>Privacidade e consentimentos</h3></div>
+          <div class="opt-row"><span><b>Participação na campanha</b><small>Necessário para pontuar e resgatar (regulamento)</small></span><span class="pill lo">Obrigatório</span></div>
+          <div class="opt-row" style="border:0"><span><b>Novidades da Baly</b><small>E-mail e WhatsApp · você pode mudar quando quiser</small></span><input type="checkbox" class="switch" id="mkt" ${u.mkt ? "checked" : ""} aria-label="Receber novidades da Baly"></div></div>
+        <div class="card"><div class="c-head"><h3>Seus direitos (LGPD)</h3></div>
+          <div style="display:grid;gap:10px"><button class="btn btn-ghost block" id="dlData">${ic("i-dl")} Baixar meus dados (JSON)</button><button class="btn btn-hi block" id="delAcc">${ic("i-trash")} Excluir minha conta</button></div>
+          <p class="muted" style="font-size:12px;margin-top:12px">Dúvidas sobre seus dados? Fale com o encarregado (DPO) da Baly.</p></div>
+      </div></div>`);
+}
+viewPerfil.after = () => {
+  bindShell();
+  $("#logout").addEventListener("click", () => { S.user = null; save(); toast("Você saiu da sua conta."); location.hash = "#/"; });
+  $("#mkt").addEventListener("change", e => { S.user.mkt = e.target.checked; audit("sistema", `Consentimento de marketing ${e.target.checked ? "concedido" : "revogado"} por ${S.user.cpf}`); save(); toast(e.target.checked ? "Consentimento registrado com data e hora." : "Pronto, você não receberá mais novidades."); });
+  $("#dlData").addEventListener("click", () => {
+    const data = {exportado_em:new Date().toISOString(), titular:S.user, cupons:mine().map(r => ({id:r.id, data:new Date(r.date).toISOString(), status:r.status, pontos:ptsOf(r.items), chave:r.key})), resgates:myRed().map(r => ({id:r.id, protocolo:r.proto, pontos:r.tier, status:STATUS_R[r.st]}))};
+    openSheet(`<div class="sheet-h"><h3>Seus dados (LGPD)</h3><button class="x" data-close aria-label="Fechar">${ic("i-x")}</button></div>
+      <p class="muted" style="font-size:13px;margin-bottom:10px">No site real, este conteúdo é baixado como arquivo <b>meus-dados-vai-de-baly.json</b>.</p>
+      <pre style="margin:0;max-height:52vh;overflow:auto;background:var(--stage);border-radius:12px;padding:14px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all">${esc(JSON.stringify(data, null, 2))}</pre>
+      <button class="btn btn-dark block" data-close style="margin-top:14px">Fechar</button>`);
+  });
+  $("#delAcc").addEventListener("click", () => openSheet(`<div class="sheet-h"><h3>Excluir conta?</h3><button class="x" data-close aria-label="Fechar">${ic("i-x")}</button></div>
+    <p style="font-size:14px">Seus dados pessoais serão apagados ou anonimizados. Pontos e resgates pendentes serão perdidos. Guardamos só o mínimo exigido por lei.</p>
+    <div style="display:flex;gap:8px;margin-top:18px"><button class="btn btn-ghost" data-close>Cancelar</button><button class="btn" style="flex:1;background:var(--hi);color:#fff" id="delOk">Excluir definitivamente</button></div>`, (sh, close) => {
+      $("#delOk", sh).addEventListener("click", () => { audit("sistema", `Conta ${S.user.cpf} excluída a pedido do titular (LGPD)`); S.user = null; close(); save(); toast("Conta excluída (demonstração)."); location.hash = "#/"; });
+    }));
+};
+
+/* ================= PAINEL BALY ================= */
+function admShell(active, body){
+  const q = S.receipts.filter(r => r.status === "analise").length;
+  const items = [["#/admin","i-chart","Dashboard","dash"],["#/admin/moderacao","i-search","Moderação","mod",q],["#/admin/resgates","i-truck","Resgates","res"],["#/admin/estoque","i-box","Estoque","est"],["#/admin/auditoria","i-shield","Auditoria","aud"]];
+  return `<div class="adm"><aside class="aside"><div class="aside-in"><div class="lg"><svg viewBox="0 0 171 33"><use href="#baly-logo"/></svg><span>Painel</span></div>
+    ${items.map(i => `<a href="${i[0]}" class="${active === i[3] ? "on" : ""}">${ic(i[1])}${i[2]}${i[4] ? `<span class="cnt">${i[4]}</span>` : ""}</a>`).join("")}
+    <div class="me"><i>A</i><div><b>Ana Ribeiro</b><br><small>Moderadora · MFA ativo</small></div></div></div></aside>
+    <main class="amn fade-in">${body}</main></div>`;
+}
+function series(){ const now = Date.now(); return Array.from({length:14}, (_, i) => { const d = new Date(now - (13 - i) * DAY), wd = d.getDay(); return {d, v:Math.round(5200 + i * 310 + (wd === 5 || wd === 6 ? 2400 : wd === 0 ? 1600 : 0) + Math.sin(i * 1.7) * 600)}; }); }
+function lineChart(days){
+  const W = 640, H = 220, P = 30, max = Math.max(...days.map(x => x.v)) * 1.12;
+  const xs = i => P + i * (W - P * 2) / (days.length - 1), ys = v => H - P - (v / max) * (H - P * 2);
+  const pts = days.map((x, i) => [xs(i), ys(x.v)]);
+  const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  const last = pts[pts.length - 1];
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cupons por dia nos últimos 14 dias">
+    ${[0, .25, .5, .75, 1].map(f => `<line x1="${P}" x2="${W - P}" y1="${P + f * (H - P * 2)}" y2="${P + f * (H - P * 2)}" stroke="rgba(44,42,41,.08)"/>`).join("")}
+    <path d="${d} L ${last[0]} ${H - P} L ${P} ${H - P} Z" fill="url(#ar)"/>
+    <path d="${d}" fill="none" stroke="#2C2A29" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" style="stroke-dasharray:2000;stroke-dashoffset:2000;animation:dash 1.6s var(--ease) forwards"/>
+    ${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 5 : 3}" fill="${i === pts.length - 1 ? "#FFD200" : "#2C2A29"}" stroke="#2C2A29" stroke-width="${i === pts.length - 1 ? 2.5 : 0}"/>`).join("")}
+    ${days.map((x, i) => i % 2 === 1 ? `<text x="${xs(i)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#6B6762" font-family="Poppins">${dt(x.d)}</text>` : "").join("")}
+    <g transform="translate(${last[0] - 70},${last[1] - 40})"><rect width="64" height="26" rx="8" fill="#2C2A29"/><text x="32" y="17" text-anchor="middle" font-size="11.5" font-weight="700" fill="#FFD200" font-family="Poppins">${fmt(days[days.length - 1].v)}</text></g>
+  </svg>`;
+}
+function viewAdmin(){
+  const k = S.kpi, ufs = [["SP",31],["MG",12],["PR",9],["RS",8],["SC",7],["RJ",7],["BA",5]], days = series();
+  const q = S.receipts.filter(r => r.status === "analise");
+  const crit = TIERS.map(t => ({t, s:S.stock[t.p]})).sort((a, b) => a.s.left / a.s.total - b.s.left / b.s.total).slice(0, 4);
+  return admShell("dash", `<div class="ah"><div><h1>Visão geral</h1><p>Campanha Vai de Baly · atualizado em tempo real</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="pill ok live">Ao vivo</span><button class="btn btn-ghost sm" id="exp">${ic("i-dl")} Exportar CSV</button></div></div>
+    <div class="kpis">
+      <div class="kpi"><span>${ic("i-users")} Participantes</span><b id="kPart">${fmt(k.part)}</b><em>+4,2% hoje</em></div>
+      <div class="kpi"><span>${ic("i-receipt")} Cupons válidos</span><b id="kCup">${fmt(k.cup)}</b><em>+${fmt(days[13].v)} hoje</em></div>
+      <div class="kpi"><span>${ic("i-star")} Pontos emitidos</span><b id="kPts">${fmt(k.pts)}</b><em>16,6 por cupom</em></div>
+      <div class="kpi"><span>${ic("i-gift")} Resgates</span><b id="kRes">${fmt(k.res)}</b><em>${fmt(Object.values(S.stock).reduce((a, s) => a + s.total - s.left, 0))} brindes saíram</em></div>
+      <div class="kpi dkk"><span>${ic("i-shield")} Fraudes barradas</span><b id="kFr">${fmt(k.fraud)}</b><em style="color:#8FD9A8">3,1% dos envios</em></div>
+    </div>
+    <div class="ag">
+      <div class="card chart"><div class="c-head"><h3>Cupons por dia</h3><span class="muted" style="font-size:12.5px">últimos 14 dias</span></div>${lineChart(days)}</div>
+      <div class="card"><div class="c-head"><h3>Participação por UF</h3></div>${ufs.map(([u, v], i) => `<div class="hbar"><b>${u}</b><div class="t"><i class="${i ? "" : "y"}" style="width:${v / 31 * 100}%;animation-delay:${i * 80}ms"></i></div><span>${v}%</span></div>`).join("")}<p class="muted" style="font-size:12px;margin-top:6px">Outras 20 UFs somam 21%</p></div>
+    </div>
+    <div class="ag3">
+      <div class="card"><div class="c-head"><h3>Funil</h3></div><div class="funnel">${[["Cadastros", k.part, 100], ["Com 1º cupom", 36904, 88], ["Chegaram a 30 pts", 14220, 74], ["Resgataram", k.res, 62]].map(([l, v, w], i) => `<div style="width:${w}%;animation-delay:${i * 100}ms;${i === 3 ? "background:var(--y);color:var(--ink)" : ""}"><span>${l}</span><b style="${i === 3 ? "color:var(--ink)" : ""}">${fmt(v)}</b></div>`).join("")}</div></div>
+      <div class="card"><div class="c-head"><h3>Estoque crítico</h3><a class="link" href="#/admin/estoque" style="font-size:13px">Ver tudo</a></div>${crit.map(({t, s}) => { const pc = s.left / s.total * 100; return `<div class="hbar" style="grid-template-columns:1fr 80px 42px"><b style="font-weight:600;font-size:12.5px">${t.model}</b><div class="t"><i style="width:${pc}%;background:${pc < 8 ? "var(--hi)" : pc < 30 ? "var(--y-deep)" : "var(--ok)"}"></i></div><span>${pc.toFixed(0)}%</span></div>`; }).join("")}</div>
+      <div class="card"><div class="c-head"><h3>Fila de moderação</h3><span class="pill ${q.length ? "mid" : "ok"}">${q.length} pendentes</span></div>
+        <p class="muted" style="font-size:13px">Tempo médio de análise: <b style="color:var(--ink)">2 min 40 s</b>. 92% dos cupons são aprovados automaticamente (risco baixo).</p>
+        <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap">${q.slice(0, 7).map(r => `<span class="risk ${r.risk >= 70 ? "hi" : r.risk >= 30 ? "md" : "lo"}" style="width:34px;height:34px;font-size:12px">${r.risk}</span>`).join("")}</div>
+        <a class="btn btn-dark sm" href="#/admin/moderacao" style="margin-top:14px">Abrir moderação</a></div>
+    </div>`);
+}
+viewAdmin.after = () => {
+  const bump = (id, key, max) => { S.kpi[key] += 1 + Math.floor(Math.random() * max); const el = $("#" + id); if (el) { el.textContent = fmt(S.kpi[key]); if (el.animate && !reduce) el.animate([{color:"#17803D"}, {color:""}], {duration:900}); } };
+  liveTimer = setInterval(() => { bump("kCup", "cup", 4); bump("kPts", "pts", 60); if (Math.random() > .6) bump("kPart", "part", 2); if (Math.random() > .85) bump("kFr", "fraud", 1); }, 1800);
+  $("#exp").addEventListener("click", () => { audit("Ana (moderação)", "Exportou relatório de cupons (CSV)"); save(); toast("Exportação registrada na trilha de auditoria.", "i-dl"); });
+};
+let modSel = null;
+function viewMod(){
+  const q = S.receipts.filter(r => r.status === "analise").sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || b.risk - a.risk);
+  if (!q.find(r => r.id === modSel)) modSel = q[0] ? q[0].id : null;
+  const r = q.find(x => x.id === modSel);
+  const rk = v => v >= 70 ? "hi" : v >= 30 ? "md" : "lo", rl = v => v >= 70 ? "Risco alto" : v >= 30 ? "Risco médio" : "Risco baixo";
+  const who = x => x.owner === "me" ? meName() : x.owner, cpf = x => x.owner === "me" ? (S.user ? S.user.cpf : "***") : x.ocpf;
+  return admShell("mod", `<div class="ah"><div><h1>Moderação de cupons</h1><p>Ordenado por risco. No modelo híbrido, cupons de risco baixo são aprovados sozinhos; aqui eles ficam na fila para a demonstração.</p></div><span class="pill ${q.length ? "mid" : "ok"}">${q.length} na fila</span></div>
+    ${r ? `<div class="mod">
+      <div class="queue">${q.map(x => `<button class="qi ${x.id === modSel ? "on" : ""}" data-q="${x.id}"><span class="risk ${rk(x.risk)}">${x.risk}</span><span><b>${esc(who(x))}${x.fresh ? '<span class="qnew">NOVO</span>' : ""}</b><small>${x.id} · ${STORES[x.store].uf} · ${ptsOf(x.items)} pts</small></span><small>${hm(x.date)}</small></button>`).join("")}</div>
+      <div class="card">
+        <div class="c-head"><div><h3>${r.id} · ${esc(who(r))}</h3><p class="muted" style="font-size:12.5px">CPF ${esc(cpf(r))} · ${esc(STORES[r.store].short)} · ${STORES[r.store].city}/${STORES[r.store].uf}</p></div><span class="pill ${r.risk >= 70 ? "hi" : r.risk >= 30 ? "mid" : "ok"}">${rl(r.risk)} · ${r.risk}/100</span></div>
+        <div class="mdet"><div class="rcw">${receiptHtml(r)}</div>
+          <div><h4 style="font-size:14px;font-weight:700">Itens declarados × cupom</h4>
+            <table class="itbl"><thead><tr><th>Produto</th><th class="n">Qtd.</th><th class="n">Pts</th><th class="n">Confere</th></tr></thead><tbody>${r.items.map(it => `<tr><td>${SK[it.sku].name} ${SK[it.sku].size}</td><td class="n">${it.qty}</td><td class="n">${SK[it.sku].pts * it.qty}</td><td class="n" style="color:var(--ok);font-weight:700">✓</td></tr>`).join("")}</tbody></table>
+            <p style="font-size:13px;margin-top:8px">Total: <b>${ptsOf(r.items)} pontos</b>${rawPts(r.items) > MAX_PTS ? ` <span class="pill mid">limitado de ${rawPts(r.items)} para ${MAX_PTS}</span>` : ""}</p>
+            <h4 style="font-size:14px;font-weight:700;margin-top:16px">Sinais</h4>
+            <div class="sig"><div class="good">${ic("i-key")}Chave de acesso válida e inédita</div>${r.signals.map(s => s[0] === "!" ? `<div class="bad">${ic("i-alert")}${esc(s.slice(1))}</div>` : `<div class="good">${ic("i-check")}${esc(s)}</div>`).join("")}</div>
+            <div class="mact"><button class="btn btn-ok" id="ap">${ic("i-check")} Aprovar</button><button class="btn btn-hi" id="rp">${ic("i-x")} Reprovar</button><button class="btn btn-ghost sm" id="sef">${ic("i-search")} Consultar SEFAZ</button></div>
+          </div></div>
+      </div></div>` : `<div class="card empty">${ic("i-check")}<h3 style="color:var(--ink);font-size:18px">Fila zerada!</h3><p>Todos os cupons foram analisados. Cadastre um novo cupom na área do participante para testar.</p><a class="btn btn-dark sm" href="#/app/cupom">Ir para o participante</a></div>`}`);
+}
+viewMod.after = () => {
+  $$("[data-q]").forEach(b => b.addEventListener("click", () => { modSel = b.dataset.q; render(true); }));
+  const r = S.receipts.find(x => x.id === modSel && x.status === "analise"); if (!r) return;
+  const finish = (ok, reason) => {
+    r.status = ok ? "aprovado" : "reprovado"; r.reason = reason || ""; delete r.fresh;
+    audit("Ana (moderação)", `${ok ? "Aprovou" : "Reprovou"} ${r.id}${reason ? ": " + reason.split(":")[0].toLowerCase() : ""} · risco ${r.risk}`);
+    if (ok) S.kpi.pts += ptsOf(r.items); else S.kpi.fraud++;
+    if (r.owner === "me" && S.user) {
+      S.notes.push({t:Date.now(), icon:ok ? "i-star" : "i-alert", title:ok ? `+${ptsOf(r.items)} pontos confirmados` : "Cupom reprovado", text:ok ? `Cupom ${r.id} validado. Seus selos já estão na cartela!` : reason});
+      if (ok) S.newStamps = (S.newStamps || 0) + ptsOf(r.items);
+    }
+    save(); toast(ok ? `${r.id} aprovado · ${ptsOf(r.items)} pontos creditados${r.owner === "me" ? ". Veja a cartela do participante." : ""}` : `${r.id} reprovado · participante notificado`, ok ? "i-check" : "i-x");
+    render(true);
+  };
+  $("#ap").addEventListener("click", () => finish(true));
+  $("#sef").addEventListener("click", () => toast("SEFAZ: NFC-e autorizada e itens conferem com o declarado (simulação).", "i-search"));
+  $("#rp").addEventListener("click", () => openSheet(`<div class="sheet-h"><h3>Motivo da reprovação</h3><button class="x" data-close aria-label="Fechar">${ic("i-x")}</button></div>
+    <div class="radio">${["Foto ilegível: envie uma nova foto com o cupom inteiro.","Itens declarados não conferem com o cupom.","Cupom fora do período da campanha.","Suspeita de fraude: imagem repetida ou adulterada."].map((m, i) => `<label><input type="radio" name="mot" value="${esc(m)}" ${i === (r.risk >= 70 ? 3 : 0) ? "checked" : ""}><span>${esc(m)}</span></label>`).join("")}</div>
+    <p class="muted" style="font-size:12px;margin-top:10px">O participante recebe o motivo por e-mail e no app. A decisão fica na trilha de auditoria.</p>
+    <div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-ghost" data-close>Cancelar</button><button class="btn btn-dark" style="flex:1" id="rpOk">Reprovar cupom</button></div>`, (sh, close) => {
+      $("#rpOk", sh).addEventListener("click", () => { const m = $('input[name="mot"]:checked', sh).value; close(); finish(false, m); });
+    }));
+};
+function viewRes(){
+  const who = r => r.owner === "me" ? (S.user ? S.user.name : "Participante") : r.owner;
+  return admShell("res", `<div class="ah"><div><h1>Resgates</h1><p>Logística: avance o status e o participante é avisado automaticamente.</p></div></div>
+    <div class="card" style="padding:8px"><div class="tscroll"><table class="tbl"><thead><tr><th>Protocolo</th><th>Participante</th><th>Prêmio</th><th>Data</th><th>Status</th><th></th></tr></thead><tbody>
+    ${S.red.slice().sort((a, b) => b.date - a.date).map(r => `<tr class="${r.fresh ? "hl" : ""}"><td><b>${r.proto}</b></td><td>${esc(who(r))}</td><td>${TT(r.tier).model}</td><td>${dt(r.date)}</td><td><span class="pill ${r.st >= 4 ? "ok" : r.st === 0 ? "mid" : "lo"}">${STATUS_R[r.st]}</span></td><td class="n">${r.st < 4 ? `<button class="btn btn-dark sm" data-adv="${r.id}">${STATUS_R[r.st + 1]} ${ic("i-arrow")}</button>` : `<span class="muted" style="font-size:12px">Concluído</span>`}</td></tr>`).join("")}
+    </tbody></table></div></div>`);
+}
+viewRes.after = () => $$("[data-adv]").forEach(b => b.addEventListener("click", () => {
+  const r = S.red.find(x => x.id === b.dataset.adv); r.st = Math.min(4, r.st + 1); delete r.fresh;
+  if (r.st === 3 && !r.ship) r.ship = "Correios · AB" + Math.floor(1e8 + Math.random() * 9e8) + "BR";
+  audit("Bruno (logística)", `Resgate ${r.id} → ${STATUS_R[r.st]}`);
+  if (r.owner === "me" && S.user) S.notes.push({t:Date.now(), icon:"i-truck", title:`Seu resgate foi ${STATUS_R[r.st].toLowerCase()}`, text:r.proto + (r.st === 3 ? " · " + r.ship : "")});
+  save(); toast(`${r.proto}: ${STATUS_R[r.st]}`, "i-truck"); render(true);
+}));
+function viewEst(){
+  return admShell("est", `<div class="ah"><div><h1>Estoque de prêmios</h1><p>Baixa automática a cada resgate. Abaixo de 8%, o site mostra “Últimas unidades”; em zero, “Esgotado”.</p></div></div>
+    <div class="card" style="padding:8px"><div class="tscroll"><table class="tbl"><thead><tr><th>Prêmio</th><th>Faixa</th><th class="n">Total</th><th class="n">Restante</th><th style="min-width:120px">Nível</th><th>No site</th><th></th></tr></thead><tbody>
+    ${TIERS.map(t => { const s = S.stock[t.p], pc = s.left / s.total * 100, [l, c] = stockState(t.p); return `<tr><td><div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;background:var(--stage);border-radius:10px;display:grid;place-items:center;flex-shrink:0"><span style="width:32px;display:block">${art(t)}</span></span><b style="white-space:nowrap">${t.model}</b></div></td><td style="white-space:nowrap">${t.p} pts</td><td class="n">${fmt(s.total)}</td><td class="n"><b>${fmt(s.left)}</b></td><td><div class="sbar"><i class="${pc < 8 ? "hi" : pc < 30 ? "mid" : ""}" style="width:${pc}%"></i></div></td><td><span class="pill ${c}">${l}</span></td><td class="n"><button class="btn btn-ghost sm" data-add="${t.p}">+ Repor</button></td></tr>`; }).join("")}
+    </tbody></table></div></div>`);
+}
+viewEst.after = () => $$("[data-add]").forEach(b => b.addEventListener("click", () => {
+  const p = +b.dataset.add, n = Math.max(50, Math.round(S.stock[p].total * .05)); S.stock[p].left += n; S.stock[p].total += n;
+  audit("Carla (gestão)", `Repôs ${n} un. de ${TT(p).model}`); save(); toast(`+${n} unidades de ${TT(p).model}.`, "i-box"); render(true);
+}));
+function viewAud(){
+  return admShell("aud", `<div class="ah"><div><h1>Trilha de auditoria</h1><p>Toda ação administrativa e de segurança fica registrada com autor e horário. Ninguém consegue editar nem apagar.</p></div><span class="pill lo">${S.audit.length} eventos</span></div>
+    <div class="card"><div class="audit">${S.audit.map(a => `<div class="${a.fresh ? "new" : ""}"><time>${new Date(a.t).toLocaleString("pt-BR")}</time><b style="font-size:13px">${esc(a.who)}</b><span>${esc(a.a)}</span></div>`).join("")}</div></div>`);
+}
+viewAud.after = () => { S.audit.forEach(a => delete a.fresh); save(); };
+
+/* ================= ROTAS ================= */
+route(/^\/(#.*)?$/, viewHome, "site");
+route(/^\/cadastro$/, viewCadastro, "site");
+route(/^\/verificar$/, viewVerificar, "site");
+route(/^\/entrar$/, viewEntrar, "site");
+route(/^\/regulamento$/, viewReg, "site");
+route(/^\/app$/, viewApp, "app");
+route(/^\/app\/cupom$/, viewCupom, "app");
+route(/^\/app\/premios$/, viewPremios, "app");
+route(/^\/app\/historico$/, viewHist, "app");
+route(/^\/app\/perfil$/, viewPerfil, "app");
+route(/^\/admin$/, viewAdmin, "admin");
+route(/^\/admin\/moderacao$/, viewMod, "admin");
+route(/^\/admin\/resgates$/, viewRes, "admin");
+route(/^\/admin\/estoque$/, viewEst, "admin");
+route(/^\/admin\/auditoria$/, viewAud, "admin");
+
+/* ================= BARRA DE DEMO ================= */
+const go = h => { if (h === "#/app/cupom") W = null; if (location.hash === h) render(); else location.hash = h; };
+$$("#segView button").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.go === "#/app" && !S.user) { location.hash = "#/entrar"; toast("Entre com a conta de demonstração ou crie uma conta."); return; }
+  go(b.dataset.go);
+}));
+function setDev(d){
+  document.body.classList.toggle("phone", d === "phone");
+  $$("#segDev button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.dev === d)));
+  try { localStorage.setItem(KEY + "-dev", d); } catch (e) {}
+}
+$$("#segDev button").forEach(b => b.addEventListener("click", () => setDev(b.dataset.dev)));
+try { const d = localStorage.getItem(KEY + "-dev"); if (d && innerWidth > 760) setDev(d); } catch (e) {}
+const guide = $("#guide"), gBtn = $("#btnGuide");
+function guideOpen(v){ guide.classList.toggle("open", v); gBtn.setAttribute("aria-expanded", String(v)); }
+gBtn.addEventListener("click", e => { e.stopPropagation(); guideOpen(!guide.classList.contains("open")); });
+document.addEventListener("click", e => { if (!guide.contains(e.target) && !gBtn.contains(e.target)) guideOpen(false); });
+$$("[data-g]", guide).forEach(b => b.addEventListener("click", () => {
+  guideOpen(false); const g = b.dataset.g;
+  if (g.startsWith("#/app") && !S.user) loginDemo();
+  go(g);
+}));
+$("#btnReset").addEventListener("click", () => { S = seed(); W = null; modSel = null; histTab = "cupons"; pendingUser = null; save(); toast("Demonstração reiniciada.", "i-refresh"); if (location.hash === "#/" || !location.hash) render(); else location.hash = "#/"; });
+app.addEventListener("click", e => { const a = e.target.closest('a[href="#/app/cupom"]'); if (a) { W = null; if (location.hash === "#/app/cupom") { e.preventDefault(); render(); } } });
+
+render();
+})();
+</script>
+</body>
+</html>
