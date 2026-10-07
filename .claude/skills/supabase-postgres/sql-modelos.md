@@ -44,13 +44,11 @@ create table public.receipts (
 
 alter table public.receipts enable row level security;
 
-create policy receipts_select_own on public.receipts
+-- Uma só política por papel e ação: "dono OU equipe" juntos (duas políticas seriam avaliadas em toda consulta).
+-- `has_role('auditor')` já vale para auditor sênior e gestão.
+create policy receipts_select on public.receipts
   for select to authenticated
-  using ((select auth.uid()) = user_id);
-
-create policy receipts_select_staff on public.receipts
-  for select to authenticated
-  using ((select private.has_role('auditor')) or (select private.has_role('gestao')));
+  using ((select auth.uid()) = user_id or (select private.has_role('auditor')));
 
 -- O projeto não expõe tabelas automaticamente (Supabase, desde 30/05/2026): conceda só o que o app usa.
 grant select on public.receipts to authenticated;                            -- leitura filtrada pela RLS

@@ -1,0 +1,200 @@
+/**
+ * Ambiente dos ataques que precisam de dados gravados e de sessões simultâneas (corridas).
+ *
+ * Cada "sessão" é uma transação própria que assume o papel e as credenciais de um usuário, do mesmo jeito que a API
+ * do Supabase faz a cada requisição. É no banco que uma corrida se decide, então é ali que ela é atacada.
+ *
+ * Os dados criados ficam marcados como teste (`origem = 'teste'`, e-mail `@teste.local`, nome `[teste]`) para a
+ * limpeza da Fase 11 (D28). No CI, o alvo é um Postgres descartável.
+ */
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
+import postgres from 'postgres'
+import { carregarEnv } from '@baly/core/config'
+import { criarClienteAdmin } from '@baly/core/db'
+import { conectar } from '../banco/executor.ts'
+import type { Sql } from '../banco/executor.ts'
+import type { ContextoDeAtaque } from './tipos.ts'
+
+const CIFRA_FICTICIA = 'v1:aXY=:Y2lmcmE=:dGFn'
+
+export type Tentativa<T> = { readonly ok: true; readonly valor: T } | { readonly ok: false; readonly erro: string }
+
+export interface Sessao {
+  readonly sub?: string
+  readonly papel: 'authenticated' | 'service_role'
+  readonly aal?: 'aal1' | 'aal2'
+}
+
+/** Dígito verificador da chave NFC-e (módulo 11, valor = ASCII − 48). Só para gerar chaves de teste. */
+function dvDaChave(base: string): number {
+  let soma = 0
+  let peso = 2
+  for (let i = base.length - 1; i >= 0; i--) {
+    soma += (base.charCodeAt(i) - 48) * peso
+    peso = peso === 9 ? 2 : peso + 1
+  }
+  const resto = soma % 11
+  return resto < 2 ? 0 : 11 - resto
+}
+
+export class Ambiente {
+  /** Identificador da execução: separa os dados de uma rodada dos de outra. */
+  readonly execucao = randomBytes(4).toString('hex')
+  readonly sql: Sql
+  private readonly local: boolean
+  private readonly ctx: ContextoDeAtaque
+  private aamm = ''
+
+  private constructor(sql: Sql, local: boolean, ctx: ContextoDeAtaque) {
+    this.sql = sql
+    this.local = local
+    this.ctx = ctx
+  }
+
+  static async abrir(ctx: ContextoDeAtaque, conexoes: number): Promise<Ambiente> {
+    const urlLocal = ctx.env.BALY_DB_URL
+    const senha = urlLocal === undefined ? carregarEnv(ctx.env).SUPABASE_DB_PASSWORD : ''
+    const sql = await conectar(ctx.raiz, senha, { conexoes, urlLocal })
+    return new Ambiente(sql, urlLocal !== undefined, ctx)
+  }
+
+  async encerrar(): Promise<void> {
+    await this.sql.end({ timeout: 5 })
+  }
+
+  /** Roda `acao` numa transação própria, com o papel e as credenciais da sessão. Erro do banco vira resultado. */
+  async como<T>(sessao: Sessao, acao: (tx: postgres.TransactionSql) => Promise<T>): Promise<Tentativa<T>> {
+    const credenciais = JSON.stringify({ sub: sessao.sub, role: sessao.papel, aal: sessao.aal ?? 'aal1' })
+    try {
+      const valor = await this.sql.begin(async (tx) => {
+        await tx`select set_config('request.jwt.claims', ${credenciais}, true)`
+        await tx.unsafe(`set local role ${sessao.papel}`)
+        return acao(tx)
+      })
+      return { ok: true, valor: valor as T }
+    } catch (erro) {
+      return { ok: false, erro: erro instanceof postgres.PostgresError ? erro.message : 'erro_de_conexao' }
+    }
+  }
+
+  /** Chave NFC-e válida e inédita, dentro do período da campanha. */
+  async chave(): Promise<string> {
+    if (this.aamm === '') {
+      const [linha] = await this.sql<{ inicio: string }[]>`
+        select valor #>> '{}' as inicio from public.settings where chave = 'compras_inicio'`
+      const inicio = linha?.inicio ?? ''
+      this.aamm = inicio.slice(2, 4) + inicio.slice(5, 7)
+    }
+    const numero = String(randomInt(1, 999_999_999)).padStart(9, '0')
+    const codigo = String(randomInt(0, 99_999_999)).padStart(8, '0')
+    const base = `35${this.aamm}1122233300018165999${numero}1${codigo}`
+    return base + String(dvDaChave(base))
+  }
+
+  /** Contas de participante fictícias. No projeto ligado, pelo caminho oficial (API de administração do Auth). */
+  async criarParticipantes(quantidade: number): Promise<string[]> {
+    const ids: string[] = []
+    if (this.local) {
+      for (let i = 0; i < quantidade; i++) ids.push(randomUUID())
+      await this.sql`
+        insert into auth.users (id, email)
+        select id, 'ataque-' || ${this.execucao} || '-' || id || '@teste.local' from unnest(${ids}::uuid[]) as id`
+    } else {
+      const admin = criarClienteAdmin(carregarEnv(this.ctx.env))
+      for (let i = 0; i < quantidade; i++) {
+        const { data, error } = await admin.auth.admin.createUser({
+          email: `ataque-${this.execucao}-${randomUUID()}@teste.local`,
+          password: randomBytes(24).toString('base64url'),
+          email_confirm: true,
+        })
+        if (error !== null) throw new Error(`não foi possível criar a conta de teste (HTTP ${String(error.status)})`)
+        ids.push(data.user.id)
+      }
+    }
+    const perfis = ids.map((id) => ({
+      id,
+      nome: '[teste] Participante',
+      cpf_hash: createHash('sha256').update(id).digest('hex'),
+      cpf_enc: CIFRA_FICTICIA,
+      nascimento: '1990-01-15',
+      telefone_enc: CIFRA_FICTICIA,
+      origem: 'teste',
+    }))
+    await this.sql`insert into public.profiles ${this.sql(perfis)}`
+    return ids
+  }
+
+  /** Dá um papel do painel a contas de teste. */
+  async darPapel(ids: readonly string[], papel: string): Promise<void> {
+    await this.sql`insert into public.admin_roles ${this.sql(ids.map((user_id) => ({ user_id, papel })))}`
+  }
+
+  /** Cupom gravado direto, já no estado pedido. Devolve o id. */
+  async criarCupom(
+    userId: string,
+    pontos: number,
+    status: 'em_analise' | 'aprovado',
+    criadoEm?: Date,
+  ): Promise<string> {
+    const chave = await this.chave()
+    const [linha] = await this.sql<{ id: string }[]>`
+      insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, status, pontos_declarados,
+                                   pontos_aprovados, reviewed_at, created_at)
+      values (${userId}, ${chave}, ${chave.slice(6, 20)}, 'SP', ${chave.slice(2, 6)}, ${chave.slice(22, 25)},
+              ${chave.slice(25, 34)}, ${status}, ${pontos}, ${status === 'aprovado' ? pontos : null},
+              ${status === 'aprovado' ? this.sql`now()` : null}, ${criadoEm ?? this.sql`now()`})
+      returning id`
+    if (linha === undefined) throw new Error('cupom de teste não foi criado')
+    await this.sql`
+      insert into public.receipt_items (receipt_id, user_id, sku, qtd, pontos_unit)
+      values (${linha.id}, ${userId}, 'trad', 1, ${pontos})`
+    return linha.id
+  }
+
+  /** Saldo inicial: um cupom aprovado e o crédito correspondente no livro-razão. */
+  async creditar(ids: readonly string[], pontos: number): Promise<void> {
+    for (const id of ids) {
+      const cupom = await this.criarCupom(id, pontos, 'aprovado')
+      await this.sql`
+        insert into public.points_ledger (user_id, tipo, valor, receipt_id)
+        values (${id}, 'credito_cupom', ${pontos}, ${cupom})`
+    }
+  }
+
+  async criarProdutoDeResgate(faixa: number, estoque: number): Promise<string> {
+    const [linha] = await this.sql<{ id: string }[]>`
+      insert into public.reward_products (nome, faixa_pontos, modelo, estoque_total)
+      values (${`[teste] ataque ${this.execucao}`}, ${faixa}, 'Modelo de teste', ${estoque})
+      returning id`
+    if (linha === undefined) throw new Error('produto de teste não foi criado')
+    return linha.id
+  }
+
+  /** Tira o produto de teste da vitrine pública assim que o cenário termina. */
+  async desativarProduto(id: string): Promise<void> {
+    await this.sql`update public.reward_products set ativo = false where id = ${id}`
+  }
+
+  /** Foto registrada como o servidor registraria (chave secreta). Devolve o id. */
+  async registrarFoto(userId: string, qrLido: string | null): Promise<string> {
+    const caminho = `${userId}/${randomUUID()}.jpg`
+    const sha256 = randomBytes(32).toString('hex')
+    const resultado = await this.como({ papel: 'service_role' }, async (tx) => {
+      const [linha] = await tx<{ id: string }[]>`
+        select public.register_receipt_photo(${userId}, ${caminho}, 412000, 1500, 2000, ${sha256}, null, ${qrLido}) as id`
+      return linha?.id
+    })
+    if (!resultado.ok || resultado.valor === undefined) throw new Error('foto de teste não foi registrada')
+    return resultado.valor
+  }
+}
+
+/** Conta quantas tentativas terminaram de cada jeito: `ok` ou o código do erro. */
+export function contar(tentativas: readonly Tentativa<unknown>[]): Record<string, number> {
+  const contagem: Record<string, number> = {}
+  for (const t of tentativas) {
+    const chave = t.ok ? 'ok' : t.erro
+    contagem[chave] = (contagem[chave] ?? 0) + 1
+  }
+  return contagem
+}

@@ -57,7 +57,8 @@ CI guarda as credenciais do banco. O padrão é **não adicionar** nada.
 (leitor de QR no servidor e da foto), um **parser de XML** para as respostas da SEFAZ (candidato: `fast-xml-parser`,
 verificado pelo §1 na Fase 3, com DTD e entidades desligadas), `web-push`, `resend`, `@sentry/nextjs`, `server-only`, `vitest`,
 `@playwright/test`, `eslint`, `typescript-eslint` e `@types/node` (aprovados pelo responsável em 06/10/2026, só
-desenvolvimento), `prettier`, CLI `supabase`, `k6` (binário, fora do npm). Componentes shadcn/ui são código
+desenvolvimento), `postgres` (driver do executor de pgTAP da CLI; aprovado em 06/10/2026, só em `apps/cli`, nunca no
+site), `prettier`, CLI `supabase`, `k6` (binário, fora do npm). Componentes shadcn/ui são código
 copiado para o repositório (revisar como código nosso).
 
 **Versões travadas na campanha:** Next.js 16.x, React 19, **Node 24** (`engines`), pnpm 11, supabase-js 2.x.
