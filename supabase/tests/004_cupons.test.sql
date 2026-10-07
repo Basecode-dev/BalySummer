@@ -6,6 +6,8 @@
 --   SP numérica   35261112345678000190650010000502111476209132
 --   SP alfanum.   35261112ABC34501DE35650010000502121476288322
 --   RJ numérica   33261223456789000101650020000610001430590051
+-- Os testes rodam no banco do projeto, que já tem dados (D28): cada conferência olha só o que este arquivo criou.
+-- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(84);
@@ -242,13 +244,17 @@ select results_eq(
   'série e número saem da chave; aparelho vem do registro da foto; SEFAZ começa pendente');
 select is((select count(*) from private.devices where user_id = 'aaaaaaaa-0000-4000-8000-0000000000c1'), 1::bigint,
   'o aparelho fica associado à conta');
-select is((select count(*) from private.stores where pendente_consulta), 3::bigint, 'as 3 lojas entram na fila do job de nomes');
+select is(
+  (select count(*) from private.stores
+    where pendente_consulta and cnpj in ('12345678000190', '12ABC34501DE35', '23456789000101')),
+  3::bigint, 'as 3 lojas entram na fila do job de nomes');
 select results_eq(
   $$ select resultado, count(*)::integer from private.key_attempts
       where user_id = 'aaaaaaaa-0000-4000-8000-0000000000c1' group by 1 order by 1 $$,
   $$ values ('duplicada', 2), ('invalida', 1) $$,
   'as tentativas com chave repetida ou inválida ficam registradas');
-select is((select count(*) from public.audit_log where acao = 'cupom_recebido'), 3::bigint, 'cada cupom recebido vai para a auditoria');
+select is((select count(*) from public.audit_log where acao = 'cupom_recebido' and at = now()), 3::bigint,
+  'cada cupom recebido vai para a auditoria');
 
 -- Pontos congelados: mudar o valor do produto não altera cupom já enviado.
 update public.products set pontos = 5 where sku = 'limao';

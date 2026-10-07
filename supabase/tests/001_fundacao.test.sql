@@ -1,4 +1,6 @@
 -- Fundação: papéis do painel com MFA, trilha de auditoria imutável e configurações.
+-- Os testes rodam no banco do projeto, que já tem dados (D28): cada conferência olha só o que este arquivo criou.
+-- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(43);
@@ -123,7 +125,7 @@ set local role authenticated;
 
 select is(private.has_role('auditor') and private.has_role('logistica') and private.has_role('leitura'), true,
   'gestão pode tudo');
-select is((select count(*) from public.admin_roles), 4::bigint, 'gestão vê todos os papéis');
+select is((select count(*) from public.admin_roles where created_at = now()), 4::bigint, 'gestão vê os papéis de todos');
 select isnt_empty($$ select 1 from public.audit_log $$, 'gestão vê a trilha de auditoria');
 select throws_ok(
   $$ update public.settings set valor = 'false' where chave = 'captcha_ativo' $$,
@@ -135,7 +137,7 @@ select results_eq(
   $$ values ('false'::jsonb, 'aaaaaaaa-0000-4000-8000-000000000001'::uuid) $$,
   'o valor novo e quem alterou ficam gravados');
 select results_eq(
-  $$ select actor, entidade_id, dados from public.audit_log where acao = 'configuracao_alterada' $$,
+  $$ select actor, entidade_id, dados from public.audit_log where acao = 'configuracao_alterada' and at = now() $$,
   $$ values ('aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'captcha_ativo', '{"antes": true, "depois": false}'::jsonb) $$,
   'a alteração vai para a auditoria com o antes e o depois');
 

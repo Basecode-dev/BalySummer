@@ -1,11 +1,12 @@
 import { parseArgs } from 'node:util'
 import { fase0 } from '../ataques/fase0.ts'
+import { fase1 } from '../ataques/fase1.ts'
 import type { Cenario, ResultadoDoCenario } from '../ataques/tipos.ts'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso, escrever, escreverJson } from '../saida.ts'
 
 /** Cenários do portão de cada fase (plano §8). Cada fase acrescenta os seus. */
-const FASES: Readonly<Record<string, readonly Cenario[]>> = { fase0 }
+const FASES: Readonly<Record<string, readonly Cenario[]>> = { fase0, fase1 }
 
 export interface CenarioExecutado extends ResultadoDoCenario {
   readonly id: string
@@ -40,13 +41,12 @@ export const ataque: Comando = {
       throw new ErroDeUso(`Informe a fase. Disponíveis: ${Object.keys(FASES).join(', ')}`)
     }
 
-    const executados: CenarioExecutado[] = await Promise.all(
-      cenarios.map(async (cenario) => ({
-        id: cenario.id,
-        ataque: cenario.ataque,
-        ...(await cenario.executar({ raiz, env: process.env })),
-      })),
-    )
+    // Um cenário por vez: os de corrida abrem dezenas de sessões cada um e não podem disputar conexões entre si.
+    const executados: CenarioExecutado[] = []
+    for (const cenario of cenarios) {
+      const resultado = await cenario.executar({ raiz, env: process.env })
+      executados.push({ id: cenario.id, ataque: cenario.ataque, ...resultado })
+    }
     if (values.json) escreverJson({ fase, bloqueados: executados.every((c) => c.bloqueado), cenarios: executados })
     else escrever(formatarAtaques(fase, executados))
     return executados.every((c) => c.bloqueado) ? 0 : 1

@@ -1,5 +1,7 @@
 -- Resgate: saldo e estoque conferidos na mesma transação, pedido repetido não debita duas vezes, logística avança
 -- um passo por vez e o cancelamento devolve pontos e estoque.
+-- Os testes rodam no banco do projeto, que já tem dados (D28): cada conferência olha só o que este arquivo criou.
+-- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(69);
@@ -27,17 +29,19 @@ insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie,
   ('bbbbbbbb-0000-4000-8000-0000000000e2', '33261223456789000101650020000610001430590051', '23456789000101', 'RJ', '2612', '002', '000061000', 'aprovado', 30, 30, now()),
   ('cccccccc-0000-4000-8000-0000000000e3', '41261145678901000123650010000700011243379258', '45678901000123', 'PR', '2611', '001', '000070001', 'aprovado', 100, 100, now());
 insert into public.points_ledger (user_id, tipo, valor, receipt_id)
-select r.user_id, 'credito_cupom', r.pontos_aprovados, r.id from public.receipts r;
+select r.user_id, 'credito_cupom', r.pontos_aprovados, r.id
+  from public.receipts r where r.user_id in ('aaaaaaaa-0000-4000-8000-0000000000e1', 'bbbbbbbb-0000-4000-8000-0000000000e2', 'cccccccc-0000-4000-8000-0000000000e3');
 
 -- Produtos de resgate: W1 (30 pontos, 2 unidades), W2 (45 pontos, 1 unidade), W3 inativo.
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, ativo) values
   ('Ioiô de teste', 30, 'Modelo A', 19.90, 2, true),
   ('Cooler de teste', 45, 'Modelo B', 89.90, 1, true),
   ('Prêmio desativado', 30, 'Modelo C', 9.90, 10, false);
-select set_config('t.w' || row_number() over (order by id), id::text, true) from public.reward_products;
+select set_config('t.w' || row_number() over (order by id), id::text, true)
+  from public.reward_products where created_at = now();
 
 select results_eq(
-  $$ select saldo, acumulado, resgatado from public.balances order by user_id $$,
+  $$ select saldo, acumulado, resgatado from public.balances where user_id in ('aaaaaaaa-0000-4000-8000-0000000000e1', 'bbbbbbbb-0000-4000-8000-0000000000e2', 'cccccccc-0000-4000-8000-0000000000e3') order by user_id $$,
   $$ values (100, 100, 0), (30, 30, 0), (100, 100, 0) $$,
   'os saldos iniciais saem do livro-razão');
 
@@ -120,7 +124,8 @@ select throws_ok($$ select public.restock(current_setting('t.w1')::bigint, 100) 
 reset role;
 
 select set_config('t.red1', (select id::text from public.redemptions where user_id = 'aaaaaaaa-0000-4000-8000-0000000000e1'), true);
-select is((select count(*) from public.audit_log where acao = 'resgate_criado'), 1::bigint, 'o resgate vai para a auditoria uma vez');
+select is((select count(*) from public.audit_log where acao = 'resgate_criado' and at = now()), 1::bigint,
+  'o resgate vai para a auditoria uma vez');
 
 -- =====================================================================================================================
 -- P2: saldo insuficiente, última unidade e produto esgotado
@@ -248,7 +253,8 @@ select is(
   (select protocolo || ' · AB123456789BR' from public.redemptions where id = current_setting('t.red1')::bigint),
   'o aviso de envio traz o protocolo e o rastreio');
 select is(
-  (select count(*) from public.audit_log where acao in ('resgate_avancado', 'resgate_cancelado', 'estoque_reposto')),
+  (select count(*) from public.audit_log
+    where acao in ('resgate_avancado', 'resgate_cancelado', 'estoque_reposto') and at = now()),
   7::bigint, 'cada avanço, cancelamento e reposição vai para a auditoria');
 
 -- P1 vê a própria linha do tempo; P2 não vê a de P1.

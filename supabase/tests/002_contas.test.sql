@@ -1,4 +1,6 @@
 -- Contas: cada participante lê só o que é dele e só as colunas previstas; nada é escrito fora das funções.
+-- Os testes rodam no banco do projeto, que já tem dados (D28): cada conferência olha só o que este arquivo criou.
+-- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(46);
@@ -112,10 +114,12 @@ select throws_ok(
 reset role;
 
 select results_eq(
-  $$ select user_id, rota, fuso from private.access_logs $$,
+  $$ select user_id, rota, fuso from private.access_logs where ocorrido_em = now() $$,
   $$ values ('aaaaaaaa-0000-4000-8000-00000000000a'::uuid, '/app/cupom', 'America/Sao_Paulo') $$,
   'o registro saiu com o usuário da sessão, não com um informado pelo cliente');
-select is((select count(*) from public.notifications where not lida), 1::bigint, 'o aviso de B continua não lido');
+select is(
+  (select count(*) from public.notifications where user_id = 'bbbbbbbb-0000-4000-8000-00000000000b' and not lida),
+  1::bigint, 'o aviso de B continua não lido');
 
 -- =====================================================================================================================
 -- Como a participante B
@@ -146,7 +150,7 @@ select set_config('request.jwt.claims',
   '{"sub":"99999999-0000-4000-8000-000000000009","role":"authenticated","aal":"aal2"}', true);
 set local role authenticated;
 
-select is((select count(*) from public.lgpd_requests), 2::bigint, 'a gestão vê a fila de pedidos de exclusão');
+select is((select count(*) from public.lgpd_requests where at = now()), 2::bigint, 'a gestão vê a fila de pedidos de exclusão');
 select is_empty($$ select 1 from public.profiles $$, 'nem a gestão lê perfis direto na tabela (só por função)');
 
 reset role;

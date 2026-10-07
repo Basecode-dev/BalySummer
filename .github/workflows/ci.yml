@@ -82,3 +82,10 @@ jobs:
 
       - name: Linter do banco
         run: pnpm supabase db lint --local --schema public,private --fail-on warning
+
+      # Corridas de verdade (sessões simultâneas) contra o banco descartável: estoque, saldo, limite diário,
+      # mesma chave, aprovação dupla e fila. A senha abaixo é a padrão do Postgres local da Supabase CLI.
+      - name: Ataques de concorrência da Fase 1
+        run: pnpm cli ataque fase1
+        env:
+          BALY_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres

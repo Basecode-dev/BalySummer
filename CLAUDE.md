@@ -122,14 +122,17 @@ navegador) · `zxing-wasm` (QR no servidor e na foto) · `sharp` · Vitest, pgTA
 
 ## Mapa do projeto
 
-**Existe hoje (Fase 0):**
+**Existe hoje (Fases 0 e 1):**
 
 ```
 packages/core/src/config/        variáveis de ambiente: validação com Zod, nunca expõe valores
 packages/core/src/diagnostico/   serviço do `pnpm cli diagnostico` (ferramentas, .env.local, Supabase, MCP)
+packages/core/src/db/            clientes Supabase (publicável e secreto), sem sessão guardada
+packages/core/src/catalogo/      leitura do catálogo público
 apps/cli/src/main.ts             entrada da CLI: carrega o .env.local e despacha `<área> [<ação>]`
 apps/cli/src/comandos/           um arquivo por comando; registrar em COMANDOS no main.ts
-apps/cli/src/ataques/            cenários de ataque do portão de cada fase (`fase0.ts`…); registrar em comandos/ataque.ts
+apps/cli/src/ataques/            cenários de ataque do portão de cada fase (`fase0.ts`, `fase1.ts`…); `ambiente.ts` cria
+                                 dados de teste e sessões simultâneas; registrar em comandos/ataque.ts
 apps/cli/src/saida.ts            único ponto de escrita no terminal (o lint proíbe `console`)
 apps/cli/src/banco/              executor de pgTAP sem Docker (conexão com TLS conferido, leitura de TAP, ensaio de migração)
 scripts/supabase.ts              atalho `pnpm supabase …`: repassa à CLI só o token e a senha do banco
@@ -158,17 +161,35 @@ supabase/tests/        pgTAP
 e2e/ · k6/             (Fases 9–10) Playwright · carga
 ```
 
-**Fluxos críticos e onde moram** (preencher com caminhos reais):
-- Envio de cupom: `pnpm cli cupom enviar` → `packages/core/cupom` → `submit_receipt` → `packages/core/sefaz`
-- Moderação: `pnpm cli moderacao …` → `claim_next_receipt` / `review_receipt` / `second_review_receipt`
-- Ferramentas de auditoria (plano §5.9): `pnpm cli detectores`, `exportar …` → `search_receipts` / `bulk_review` / `ledger_reconciliation`
-- Resgate: `pnpm cli resgate pedir` → `redeem`
+**Banco (Fase 1), uma migração por assunto em `supabase/migrations/`:** `fundacao` (privilégios negados por padrão,
+`private.has_role`, `audit_log`, `settings`) · `contas` (`profiles`, `consents`, `private.access_logs`, avisos) ·
+`catalogo` (`products`, `reward_products`, `rejection_reasons`) · `cupons` (chave NFC-e, `receipts`, fotos) ·
+`pontos_e_resgates` (`points_ledger`, `balances`, `redemptions`, moderação e resgate).
+
+**Convenções do banco que os testes impõem** (`supabase/tests/000_invariantes.test.sql`):
+- o participante tem o próprio token e pode chamar a API direto: o que ele lê é **GRANT de coluna + RLS**; coluna
+  interna (risco, sinais, situação antifraude, hashes, SEFAZ) fica fora do GRANT, e a equipe lê por função;
+- tabela interna vai no schema `private` (sem acesso pela API); função do servidor (chave secreta) recebe
+  `grant … to service_role` e confere o papel pelo JWT (ex.: `register_receipt_photo`);
+- recusa que precisa deixar rastro (limite de tentativas, chave repetida) é **devolvida** (`{ok:false, motivo}`), não
+  lançada: uma exceção desfaria o próprio registro;
+- ordem fixa de travas: cupom ou resgate → produto de resgate → saldo.
+
+**Fluxos críticos e onde moram:**
+- Envio de cupom: `register_receipt_photo` (servidor) → `check_receipt_key` → `submit_receipt`
+  (`supabase/migrations/*_cupons.sql`). CLI `cupom …` e `packages/core/cupom` + `sefaz`: Fases 3 e 4.
+- Moderação: `claim_next_receipt` / `claim_receipt` / `release_receipt` / `review_receipt`
+  (`*_pontos_e_resgates.sql`). Correção, segunda opinião, lote e detectores: Fase 5.
+- Resgate: `redeem` / `advance_redemption` / `cancel_redemption` / `restock` (`*_pontos_e_resgates.sql`).
 
 ## Comandos
 
 ```bash
 pnpm cli diagnostico    # confere versões, .env.local, Supabase e MCP (--json para testes)
 pnpm cli ataque fase0   # portão da fase: cada cenário precisa sair "bloqueado" (rodar antes de todo push)
+pnpm cli ataque fase1   # corridas (estoque, saldo, limite diário…) e API anônima; grava dados de teste no projeto
+pnpm cli produtos listar  # catálogo como o site público vê
+pnpm cli seed --participantes 5  # participantes de teste com saldo e cupom na fila
 pnpm cli <área> <ação>  # ver plano §4.3 (conta, cupom, sefaz, moderacao, resgate, exportar, job, ataque…)
 pnpm typecheck          # tsc --noEmit
 pnpm lint               # ESLint (typescript-eslint, regras estritas com tipos)

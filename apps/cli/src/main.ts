@@ -4,6 +4,8 @@ import type { Comando } from './comando.ts'
 import { ataque } from './comandos/ataque.ts'
 import { banco } from './comandos/banco.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
+import { produtos } from './comandos/produtos.ts'
+import { seed } from './comandos/seed.ts'
 import { ErroDeUso, escrever, escreverErro } from './saida.ts'
 
 const RAIZ = resolve(import.meta.dirname, '..', '..', '..')
@@ -13,6 +15,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   diagnostico,
   ataque,
   'banco testar': banco.testar,
+  'produtos listar': produtos.listar,
+  seed,
 }
 
 function ajuda(): string {

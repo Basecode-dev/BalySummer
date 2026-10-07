@@ -1,5 +1,7 @@
 -- Moderação e livro-razão: só auditor com MFA decide; cada cupom credita uma única vez; ninguém decide o próprio
 -- cupom; o livro-razão é imutável e o saldo é derivado dele.
+-- Os testes rodam no banco do projeto, que já tem dados (D28): cada conferência olha só o que este arquivo criou.
+-- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(65);
@@ -20,6 +22,12 @@ insert into public.admin_roles (user_id, papel) values
   ('dddddddd-0000-4000-8000-0000000000d4', 'auditor'),
   ('eeeeeeee-0000-4000-8000-0000000000d5', 'gestao');
 
+-- A fila é global. Para o teste ser determinístico, os cupons que já estavam em análise ficam reservados (para uma
+-- conta que não audita) enquanto esta transação durar; ela é desfeita no fim.
+update public.receipts
+   set claimed_by = 'aaaaaaaa-0000-4000-8000-0000000000d1', claimed_until = now() + interval '1 hour'
+ where status = 'em_analise';
+
 -- Cupons em análise. R1 e R2 de P1; R3 e R5 de P2; R4 da própria auditora.
 insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, pontos_declarados, risk_score, created_at) values
   ('aaaaaaaa-0000-4000-8000-0000000000d1', '35261112345678000190650010000502111476209132', '12345678000190', 'SP', '2611', '001', '000050211', 4, 10, now() - interval '5 hours'),
@@ -27,9 +35,11 @@ insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie,
   ('bbbbbbbb-0000-4000-8000-0000000000d2', '33261223456789000101650020000610001430590051', '23456789000101', 'RJ', '2612', '002', '000061000', 2, 80, now() - interval '3 hours'),
   ('cccccccc-0000-4000-8000-0000000000d3', '41261145678901000123650010000700011243379258', '45678901000123', 'PR', '2611', '001', '000070001', 9, 99, now() - interval '4 hours'),
   ('bbbbbbbb-0000-4000-8000-0000000000d2', '41261145678901000123650010000700021243458449', '45678901000123', 'PR', '2611', '001', '000070002', 1, 5, now() - interval '2 hours');
-select set_config('t.r' || row_number() over (order by id), id::text, true) from public.receipts;
+select set_config('t.r' || row_number() over (order by id), id::text, true)
+  from public.receipts where user_id in ('aaaaaaaa-0000-4000-8000-0000000000d1', 'bbbbbbbb-0000-4000-8000-0000000000d2', 'cccccccc-0000-4000-8000-0000000000d3');
 insert into public.receipt_items (receipt_id, user_id, sku, qtd, pontos_unit)
-select r.id, r.user_id, 'trad', r.pontos_declarados, 1 from public.receipts r;
+select r.id, r.user_id, 'trad', r.pontos_declarados, 1
+  from public.receipts r where r.user_id in ('aaaaaaaa-0000-4000-8000-0000000000d1', 'bbbbbbbb-0000-4000-8000-0000000000d2', 'cccccccc-0000-4000-8000-0000000000d3');
 
 -- =====================================================================================================================
 -- Quem não é auditor
@@ -137,7 +147,8 @@ select results_eq(
 select is(
   (select titulo from public.notifications where user_id = 'bbbbbbbb-0000-4000-8000-0000000000d2' and tipo = 'cupom_aprovado'),
   '+2 pontos confirmados', 'P2 recebe o aviso da aprovação');
-select is((select count(*) from public.audit_log where acao = 'cupom_aprovado'), 1::bigint, 'a aprovação vai para a auditoria');
+select is((select count(*) from public.audit_log where acao = 'cupom_aprovado' and at = now()), 1::bigint,
+  'a aprovação vai para a auditoria');
 select throws_ok(
   $$ insert into public.points_ledger (user_id, tipo, valor, receipt_id)
      values ('bbbbbbbb-0000-4000-8000-0000000000d2', 'credito_cupom', 2, current_setting('t.r3')::bigint) $$,
@@ -211,7 +222,8 @@ select results_eq(
   $$ values ('Foto ilegível: envie uma nova foto com o cupom inteiro.'),
             ('Suspeita de fraude: imagem repetida ou adulterada.') $$,
   'P1 recebe o motivo de cada reprovação');
-select is((select count(*) from public.audit_log where acao = 'cupom_reprovado'), 2::bigint, 'as reprovações vão para a auditoria');
+select is((select count(*) from public.audit_log where acao = 'cupom_reprovado' and at = now()), 2::bigint,
+  'as reprovações vão para a auditoria');
 
 -- =====================================================================================================================
 -- Reserva vencida

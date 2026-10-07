@@ -6,26 +6,40 @@ import { interpretarTap } from './tap.ts'
 
 export type Sql = postgres.Sql
 
+export interface OpcoesDeConexao {
+  /** Conexões simultâneas. Acima de 1, usa o pooler em modo transação (o modo sessão tem poucas vagas). */
+  readonly conexoes?: number
+  /**
+   * Banco local do CI (`supabase db start`), sem TLS. Só é aceito em 127.0.0.1/localhost: fora dali, a conexão é
+   * sempre a do projeto ligado, com o certificado conferido.
+   */
+  readonly urlLocal?: string | undefined
+}
+
 /**
- * Conexão única com o banco do projeto ligado, pelo pooler em modo sessão. O certificado do servidor é conferido
- * contra a autoridade da Supabase guardada em `supabase/certs` (a mesma do repositório oficial da Supabase CLI).
+ * Conexão com o banco do projeto ligado, pelo pooler. O certificado do servidor é conferido contra a autoridade da
+ * Supabase guardada em `supabase/certs` (a mesma do repositório oficial da Supabase CLI).
  */
-export async function conectar(raiz: string, senha: string): Promise<Sql> {
+export async function conectar(raiz: string, senha: string, opcoes: OpcoesDeConexao = {}): Promise<Sql> {
+  const conexoes = opcoes.conexoes ?? 1
+  const comuns = { max: conexoes, prepare: false, connect_timeout: 15, idle_timeout: 5, onnotice: () => undefined }
+
+  if (opcoes.urlLocal !== undefined) {
+    if (!['127.0.0.1', 'localhost'].includes(new URL(opcoes.urlLocal).hostname)) {
+      throw new ErroDeUso('BALY_DB_URL só pode apontar para um banco local (127.0.0.1).')
+    }
+    return postgres(opcoes.urlLocal, comuns)
+  }
+
   const [url, ca] = await Promise.all([
     readFile(join(raiz, 'supabase', '.temp', 'pooler-url'), 'utf8'),
     readFile(join(raiz, 'supabase', 'certs', 'prod-ca-2021.crt'), 'utf8'),
   ]).catch(() => {
     throw new ErroDeUso('Projeto não ligado ou certificado ausente: rode `pnpm cli diagnostico`.')
   })
-  return postgres(url.trim(), {
-    password: senha,
-    ssl: { ca, rejectUnauthorized: true },
-    max: 1,
-    prepare: false,
-    connect_timeout: 15,
-    idle_timeout: 5,
-    onnotice: () => undefined,
-  })
+  const destino = new URL(url.trim())
+  if (conexoes > 1) destino.port = '6543'
+  return postgres(destino.href, { ...comuns, password: senha, ssl: { ca, rejectUnauthorized: true } })
 }
 
 /** Migrações já registradas no banco. Antes do primeiro `db push`, a tabela de controle ainda não existe. */
