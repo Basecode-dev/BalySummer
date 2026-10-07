@@ -174,6 +174,8 @@ e2e/ · k6/             (Fases 9–10) Playwright · carga
 - recusa que precisa deixar rastro (limite de tentativas, chave repetida) é **devolvida** (`{ok:false, motivo}`), não
   lançada: uma exceção desfaria o próprio registro;
 - ordem fixa de travas: cupom ou resgate → produto de resgate → saldo.
+- o banco do projeto já tem dados de teste gravados (D28): teste pgTAP confere **só o que ele mesmo cria**
+  (`where at = now()` isola as linhas da própria transação), nunca totais do banco inteiro.
 
 **Fluxos críticos e onde moram:**
 - Envio de cupom: `register_receipt_photo` (servidor) → `check_receipt_key` → `submit_receipt`

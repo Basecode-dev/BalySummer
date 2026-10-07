@@ -339,7 +339,8 @@ const apiAnonima: Cenario = {
     if (ctx.env.BALY_DB_URL !== undefined) {
       return {
         bloqueado: true,
-        evidencia: 'não executado: o banco local do CI não tem a API; roda contra o projeto ligado',
+        naoSeAplica: true,
+        evidencia: 'o banco local do CI não tem a API pública; este cenário roda contra o projeto ligado',
       }
     }
     const env = carregarEnv(ctx.env)

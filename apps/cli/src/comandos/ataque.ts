@@ -14,15 +14,17 @@ export interface CenarioExecutado extends ResultadoDoCenario {
 }
 
 export function formatarAtaques(fase: string, executados: readonly CenarioExecutado[]): string {
-  const linhas = executados.flatMap((c) => [
-    `  ${c.bloqueado ? '✓ bloqueado' : '✗ PASSOU'}  ${c.ataque}`,
-    `      ${c.evidencia}`,
-  ])
-  const passaram = executados.filter((c) => !c.bloqueado).length
+  const marca = (c: CenarioExecutado) =>
+    c.naoSeAplica === true ? '– não se aplica' : c.bloqueado ? '✓ bloqueado' : '✗ PASSOU'
+  const linhas = executados.flatMap((c) => [`  ${marca(c)}  ${c.ataque}`, `      ${c.evidencia}`])
+  const tentados = executados.filter((c) => c.naoSeAplica !== true)
+  const passaram = tentados.filter((c) => !c.bloqueado).length
+  const fora = executados.length - tentados.length
+  const aParte = fora === 0 ? '' : ` (${String(fora)} não se aplica${fora === 1 ? '' : 'm'} a este ambiente)`
   const resumo =
     passaram === 0
-      ? `Todos os ${String(executados.length)} ataques foram bloqueados.`
-      : `${String(passaram)} de ${String(executados.length)} ataques PASSARAM. A fase não avança assim.`
+      ? `Todos os ${String(tentados.length)} ataques tentados foram bloqueados${aParte}.`
+      : `${String(passaram)} de ${String(tentados.length)} ataques PASSARAM${aParte}. A fase não avança assim.`
   return [`Ataques da ${fase}`, ...linhas, '', resumo].join('\n')
 }
 

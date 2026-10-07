@@ -11,6 +11,11 @@ export interface ResultadoDoCenario {
   readonly bloqueado: boolean
   /** O que foi tentado e o que se observou. Nunca contém segredo. */
   readonly evidencia: string
+  /**
+   * Verdadeiro quando o cenário não pôde ser tentado neste ambiente. Não conta como bloqueado nem como falha:
+   * aparece à parte, com o motivo em `evidencia`.
+   */
+  readonly naoSeAplica?: boolean
 }
 
 /** Um cenário do portão de fim de fase (plano §8, coluna "Portão"; skill cli-backend §5). */
