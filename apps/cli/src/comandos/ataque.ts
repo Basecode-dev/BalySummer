@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util'
 import { fase0 } from '../ataques/fase0.ts'
 import { fase1 } from '../ataques/fase1.ts'
+import { formatarMatriz, rodarMatriz } from '../ataques/matriz.ts'
 import type { Cenario, ResultadoDoCenario } from '../ataques/tipos.ts'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso, escrever, escreverJson } from '../saida.ts'
@@ -52,5 +53,21 @@ export const ataque: Comando = {
     if (values.json) escreverJson({ fase, bloqueados: executados.every((c) => c.bloqueado), cenarios: executados })
     else escrever(formatarAtaques(fase, executados))
     return executados.every((c) => c.bloqueado) ? 0 : 1
+  },
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Frente M: matriz de chamada direta (plano v3 §6, item 3)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const ataqueMatriz: Comando = {
+  uso: 'ataque matriz [--json]',
+  resumo: 'Matriz de chamada direta: anônimo e participantes contra cada função e tabela de public',
+  async executar({ raiz, args }) {
+    const { values } = parseArgs({ args: [...args], options: { json: { type: 'boolean', default: false } } })
+    const resultado = await rodarMatriz({ raiz, env: process.env })
+    if (values.json) escreverJson(resultado)
+    else escrever(formatarMatriz(resultado))
+    return resultado.ok ? 0 : 1
   },
 }
