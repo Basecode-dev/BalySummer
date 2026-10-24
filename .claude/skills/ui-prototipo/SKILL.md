@@ -5,10 +5,16 @@ description: Fidelidade visual e de comportamento ao protótipo prototipo-baly.h
 
 # UI fiel ao protótipo
 
+**Quando:** telas só na etapa das telas, **depois do design** (nada de `apps/web` antes). O visual final vem do design
+da Baly; o protótipo continua valendo para fluxos e textos. **No sprint de backend**, o protótipo serve para o
+**contrato das telas** (`specs/`: tela → serviços → campos de entrada e saída → erros), que garante que as telas não
+voltem ao backend.
+
 **Fonte da verdade:** `prototipo-baly.html` (CSS no `<style>`, telas nas funções `view*`). Antes de construir uma
 tela, abra a função correspondente e reproduza estrutura, textos, estados e interações. Divergências permitidas: só
-as da §3 do `PLANO-DESENVOLVIMENTO.md` (SMS → e-mail, sem botão SEFAZ, foto real no lugar do cupom desenhado, sem
-barra de demonstração, etc.).
+as do **Apêndice A.2 do `PLANO-DESENVOLVIMENTO.md` (v2.0)**: código por e-mail com 10 dígitos (campo único, com
+colar) no lugar do SMS de 6 campos; **"Abrir nota no portal"** (link do servidor) no lugar do botão "Consultar
+SEFAZ"; até 3 fotos reais; "normalmente em até 48 h"; sem barra de demonstração; etc.
 
 | Tela | Função no protótipo |
 |---|---|
@@ -40,7 +46,7 @@ Confira os valores no `<style>` do protótipo se algum token mudar.
 
 Botões (`btn-dark`, `btn-ghost`, `btn-y`, `btn-ok`, `btn-hi`, `sm`, `block`), *pills* (`ok`, `mid`, `hi`, `lo`, `y`,
 `ink`), card e card escuro (`dk`), folha (*sheet*; vira painel inferior abaixo de 560 px), *toast* (`aria-live`),
-*stepper* −/+, OTP de 6 campos (colar, voltar com Backspace, autoenvio), cartela de 200 selos (4 estados), bolinha de
+*stepper* −/+, código de 10 dígitos em campo único (colar, `autocomplete="one-time-code"`; o protótipo tem 6 campos), cartela de 200 selos (4 estados), bolinha de
 risco (lo/md/hi), barra de progresso, lista de ✓ animada (`checks`), grade chave-valor (`kv`), linha do tempo (`tl`),
 tabelas (`tbl`, `itbl`), barra de abas inferior com botão "+" central, menu lateral do painel com contador,
 ilustrações SVG (latas, ioiôs, mascote, cooler, caixa) e ícones do *sprite*.
@@ -52,8 +58,8 @@ ilustrações SVG (latas, ioiôs, mascote, cooler, caixa) e ícones do *sprite*.
   linguagem, personagens ou chamadas voltadas a crianças.
 - Botão **"Falar com o suporte"** no app (perfil, histórico e cupom em "aguardando contato"): abre o WhatsApp Business
   da Baly com mensagem pronta e o protocolo. É o participante quem inicia a conversa (V15).
-- Reaproveite os textos do protótipo palavra por palavra, exceto onde o plano mudou a regra (ex.: "Avisaremos aqui e
-  por e-mail" vira o texto da §5.7 do plano; FAQ dos pontos em análise).
+- Reaproveite os textos do protótipo palavra por palavra, exceto onde o plano mudou a regra (ex.: os avisos seguem a
+  tabela do Apêndice A.5 do v2.0; FAQ dos pontos em análise; "normalmente em até 48 h").
 - Erros dizem o que aconteceu e o que fazer ("CPF inválido. Confira os números."). Nunca mostre erro técnico.
 - Erros do banco (`out_of_stock`, `daily_limit`, `insufficient_points`…) mapeados num único arquivo de mensagens.
 
@@ -72,7 +78,7 @@ ilustrações SVG (latas, ioiôs, mascote, cooler, caixa) e ícones do *sprite*.
 ## 5. Acessibilidade (ABNT NBR 17225 + WCAG 2.2 AA)
 
 Acessibilidade é **obrigatória** (Lei Brasileira de Inclusão, art. 63). A **ABNT NBR 17225** (março de 2025) é a
-referência brasileira e o MPF está cobrando sites privados (V34). Auditoria na Fase 10, antes do go-live.
+referência brasileira e o MPF está cobrando sites privados (V34). Auditoria antes do go-live (Fase 10 do v2.0).
 
 - Todo campo com `<label>`; erro ligado ao campo (`aria-describedby`) e foco no primeiro campo com erro.
 - `:focus-visible` como no protótipo (contorno de 3 px); navegação completa por teclado, inclusive no painel.

@@ -5,23 +5,24 @@ Skills que o Claude Code carrega sozinho quando a tarefa combina com a descriç�
 
 | Skill | Foco |
 |---|---|
-| `cli-backend` | Camada de serviços, CLI das fases 0–8, sessões na CLI, dados de teste, cenários de ataque, portão e relatório de fim de fase |
-| `sefaz-nfce` | Consulta de situação na SEFAZ: certificado A1 e mTLS, endpoints, `cStat`, uma consulta por chave, `656`, fila assíncrona, sinais |
-| `seguranca-web` (+ `checklist-asvs.md`) | Server Actions, auth, sessão HttpOnly, Turnstile no servidor, papéis/MFA, CSP (hash nas públicas, nonce na área logada), `proxy.ts`, segredos, validação (chave alfanumérica, QR v1–v3), rate limit, SSRF, patches; checklist OWASP ASVS 5.0 nível 2 |
-| `supabase-postgres` (+ `sql-modelos.md`) | RLS, GRANTs, funções `security definer`, livro-razão, concorrência, índices, limite de 1.000 linhas, estatísticas incrementais, disco, migrações, `pg_cron` em UTC, registros de acesso, pgTAP |
-| `upload-foto-cupom` | Leitura do QR (câmera, foto do QR, iPhone instalado, servidor), compressão sem EXIF, upload assinado, `sharp`, QR da foto, SHA-256/dHash, URL assinada, cópia diária, retenção |
-| `nextjs-performance` | Renderização por área, CSP × cache, `proxy.ts`, cascatas, bundle, exportações em *streaming*, Skew Protection, Core Web Vitals |
-| `escala-e-carga` | Limites de Supabase/Vercel/Resend, disco do banco, Spend Management, aquecimento do e-mail, k6 com *bypass*, monitoramento, runbook de mídia e de contingência |
+| `cli-backend` | Camada de serviços (`serviço()`), CLI do sprint de backend, sessões da CLI, personas, roteiros de aceite, matriz de chamada direta, checkpoints antes do PR, relatório |
+| `seguranca-web` (+ `checklist-asvs.md`) | Ordem do serviço (Zod → Turnstile → sessão → papel → limite → SQL), D34, Auth endurecido (código de 10 dígitos, Turnstile no serviço), `IpConfiavel`, papéis/MFA, página oficial por `consulta_uf`, segredos, validação (chave alfanumérica, QR v1–v3), rate limit, SSRF; CSP e cookies na etapa das telas; checklist OWASP ASVS 5.0 nível 2 |
+| `supabase-postgres` (+ `sql-modelos.md`) | RLS, GRANTs, D34 (`service_role`, `private.sessao_valida`, `private.papel`, `private.audit`), papéis sem auditor sênior, livro-razão, ordem de travas, índices, limite de 1.000 linhas, estatísticas incrementais, migrações (só a frente B), `pg_cron` em UTC, pgTAP com `tests.sessao()` |
+| `upload-foto-cupom` | QR e chave, URL de upload (`uploads_emitidos`), foto tratada em TypeScript puro sem decodificar (assinatura JPEG, SOF, remoção de APP1–APP13/APP15/COM, corte no EOI), SHA-256, URL de leitura de 60 s, retenção; compressão no navegador, câmera e QR da foto no navegador do auditor na etapa das telas |
+| `nextjs-performance` | (Etapa das telas) Renderização por área, CSP × cache, `proxy.ts`, cascatas, bundle, exportações em *streaming*, Skew Protection, Core Web Vitals |
+| `escala-e-carga` | Capacidade para 100 mil, limites de Supabase/Vercel/e-mail, disco do banco, Spend Management, aquecimento do e-mail, k6, monitoramento, runbook de mídia e de contingência |
 | `lgpd-dados-pessoais` | Inventário, criptografia, máscaras, consentimentos, direitos do titular, Marco Civil (6 meses), ECA Digital, ANPD, exportação fiscal, retenção, incidente |
-| `testes` | TDD, pgTAP, Vitest, concorrência, Playwright, acessibilidade, ensaios de contingência, k6, CI |
+| `testes` | TDD, pgTAP (D34), Vitest, matriz de chamada direta, roteiros `--json`, personas sintéticas, fotos JPEG montadas em bytes, concorrência, Playwright, k6, CI |
 | `debug-sistematico` | Causa raiz em 4 fases antes de qualquer correção; páginas de status e limites que cortam sem erro |
 | `revisao-de-codigo` | Checklist de revisão do diff antes de concluir |
 | `dependencias-seguras` | pnpm 11 (idade mínima, scripts bloqueados), GitHub Actions por SHA, slopsquatting, lista base aprovada |
 | `ui-prototipo` | Fidelidade ao `prototipo-baly.html`, tokens, componentes, NBR 17225 + WCAG 2.2 AA, comunicação para adultos, mobile-first |
 | `go-live` | Checklist de lançamento e de semana de mídia (só por comando) |
 
-As regras das skills seguem o **BRIEFING v2.2** (achados M1–M7, V1–V36 e SEFAZ na §4) e o trabalho em 12 fases
-(plano §8, `GUIA-MANUAL.md`).
+As regras das skills seguem o **`PLANO-DESENVOLVIMENTO.md` v2.0** e, durante o sprint de 7 dias só de backend, o
+**`PLANO-DESENVOLVIMENTO-v3-7-dias.md`**, que prevalece onde os dois divergem. O **BRIEFING v2.2** (achados M1–M7 e
+V1–V36) vale exceto onde o v2.0 muda. Sem SEFAZ (D30): a skill `sefaz-nfce` foi removida em 24/10/2026. A **versão
+simplificada** (`specs/DECISOES-DIA-0.md` §4, aprovada em 24/10/2026) prevalece sobre todos eles.
 
 ## Fontes pesquisadas (outubro de 2026)
 
