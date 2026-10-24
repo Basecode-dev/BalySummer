@@ -1,6 +1,7 @@
+import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { envDeTeste } from './env.fixture.ts'
-import { carregarEnv, conferirEnv, EnvInvalidoError } from './env.ts'
+import { arquivoDeAmbiente, carregarEnv, conferirEnv, EnvInvalidoError } from './env.ts'
 
 const estadoDe = (fonte: Record<string, string | undefined>, nome: string) =>
   conferirEnv(fonte).find((v) => v.nome === nome)?.estado
@@ -71,5 +72,26 @@ describe('carregarEnv', () => {
     expect(variaveis).toEqual(['SUPABASE_SECRET_KEY', 'SUPABASE_DB_PASSWORD'])
     expect(message).toContain('SUPABASE_SECRET_KEY')
     expect(message).not.toContain('VALOR-SECRETO-COM-FORMATO-ERRADO')
+  })
+})
+
+describe('arquivoDeAmbiente', () => {
+  const raiz = resolve('/projeto')
+
+  test('sem BALY_ENV_FILE, usa o .env.local da raiz e o arquivo é opcional', () => {
+    expect(arquivoDeAmbiente(raiz, {})).toEqual({ caminho: resolve(raiz, '.env.local'), explicito: false })
+  })
+
+  test('com BALY_ENV_FILE absoluto, usa esse arquivo e ele passa a ser obrigatório', () => {
+    const fora = resolve('/segredos/baly.env')
+    expect(arquivoDeAmbiente(raiz, { BALY_ENV_FILE: fora })).toEqual({ caminho: fora, explicito: true })
+  })
+
+  test('recusa BALY_ENV_FILE relativo, que dependeria da pasta onde o comando roda', () => {
+    expect(() => arquivoDeAmbiente(raiz, { BALY_ENV_FILE: 'baly.env' })).toThrow(/caminho absoluto/)
+  })
+
+  test('trata BALY_ENV_FILE vazio como ausente', () => {
+    expect(arquivoDeAmbiente(raiz, { BALY_ENV_FILE: '  ' }).explicito).toBe(false)
   })
 })
