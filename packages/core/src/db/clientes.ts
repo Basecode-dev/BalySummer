@@ -2,7 +2,16 @@ import { createClient } from '@supabase/supabase-js'
 import type { Env } from '../config/env.ts'
 
 // Nada de sessão guardada em disco ou renovada sozinha: cada chamada do servidor é explícita.
-const SEM_SESSAO = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } as const
+export const SEM_SESSAO = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } as const
+
+/** Só para testes: troca o `fetch` por um dublê (nenhuma requisição de verdade). */
+export interface OpcoesDeCliente {
+  readonly fetch?: typeof fetch
+}
+
+export function opcoesGlobais(opcoes: OpcoesDeCliente, headers: Record<string, string> = {}) {
+  return opcoes.fetch === undefined ? { headers } : { headers, fetch: opcoes.fetch }
+}
 
 /**
  * Cliente com a chave secreta: ignora a RLS. Só para o que nenhuma função SQL cobre (administração do Auth, URLs
