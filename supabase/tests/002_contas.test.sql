@@ -17,7 +17,9 @@ insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_e
   ('bbbbbbbb-0000-4000-8000-00000000000b', 'Bia Teste', repeat('b', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1985-06-30', 'v1:aXY=:Y2lmcmE=:dGFn', 'RJ', 'ativo', 'teste'),
   ('cccccccc-0000-4000-8000-00000000000c', 'Caio Teste', repeat('c', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '2000-12-01', 'v1:aXY=:Y2lmcmE=:dGFn', 'MG', 'ativo', 'teste');
 
-insert into public.admin_roles (user_id, papel) values ('99999999-0000-4000-8000-000000000009', 'gestao');
+insert into public.admin_roles (user_id, papel, ativado_em) values ('99999999-0000-4000-8000-000000000009', 'gestao', now());
+-- A RLS da equipe confere a sessão viva no banco (private.papel, migração d34_infra).
+select set_config('t.s_gestao', tests.sessao('99999999-0000-4000-8000-000000000009', 'aal2', interval '0', true)::text, true);
 
 insert into public.consents (user_id, tipo, versao, concedido) values
   ('aaaaaaaa-0000-4000-8000-00000000000a', 'regulamento', '1.0', true),
@@ -147,7 +149,8 @@ reset role;
 -- Como gestão (com MFA)
 -- =====================================================================================================================
 select set_config('request.jwt.claims',
-  '{"sub":"99999999-0000-4000-8000-000000000009","role":"authenticated","aal":"aal2"}', true);
+  json_build_object('sub', '99999999-0000-4000-8000-000000000009', 'role', 'authenticated', 'aal', 'aal2',
+                    'session_id', current_setting('t.s_gestao'))::text, true);
 set local role authenticated;
 
 select is((select count(*) from public.lgpd_requests where at = now()), 2::bigint, 'a gestão vê a fila de pedidos de exclusão');

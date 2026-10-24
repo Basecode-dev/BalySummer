@@ -11,7 +11,9 @@ insert into auth.users (id, email) values
   ('99999999-0000-4000-8000-0000000000a9', 'gestao@teste.local');
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_enc, origem) values
   ('aaaaaaaa-0000-4000-8000-0000000000a1', 'Ana Teste', repeat('1', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'v1:aXY=:Y2lmcmE=:dGFn', 'teste');
-insert into public.admin_roles (user_id, papel) values ('99999999-0000-4000-8000-0000000000a9', 'gestao');
+insert into public.admin_roles (user_id, papel, ativado_em) values ('99999999-0000-4000-8000-0000000000a9', 'gestao', now());
+-- A RLS da equipe confere a sessão viva no banco (private.papel, migração d34_infra).
+select set_config('t.s_gestao', tests.sessao('99999999-0000-4000-8000-0000000000a9', 'aal2', interval '0', true)::text, true);
 
 -- Produtos de resgate fictícios, um em cada estado de estoque.
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, reservado) values
@@ -93,7 +95,8 @@ select throws_ok($$ select public.set_product_points('limao', 3) $$, '42501', 'f
 reset role;
 
 select set_config('request.jwt.claims',
-  '{"sub":"99999999-0000-4000-8000-0000000000a9","role":"authenticated","aal":"aal2"}', true);
+  json_build_object('sub', '99999999-0000-4000-8000-0000000000a9', 'role', 'authenticated', 'aal', 'aal2',
+                    'session_id', current_setting('t.s_gestao'))::text, true);
 set local role authenticated;
 
 select lives_ok($$ select public.set_product_points('limao', 3) $$, 'gestão altera os pontos do Baly Limão');
