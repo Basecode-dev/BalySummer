@@ -7,7 +7,9 @@
     "./catalogo": "./src/catalogo/produtos.ts",
     "./config": "./src/config/env.ts",
     "./db": "./src/db/clientes.ts",
-    "./diagnostico": "./src/diagnostico/index.ts"
+    "./diagnostico": "./src/diagnostico/index.ts",
+    "./nfce": "./src/nfce/index.ts",
+    "./nfce/sintetico": "./src/nfce/sintetico.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.117.2",

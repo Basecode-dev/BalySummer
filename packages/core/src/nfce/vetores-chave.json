@@ -1,0 +1,946 @@
+{
+  "versao": 1,
+  "descricao": "Vetores da chave NFC-e compartilhados entre o TypeScript (packages/core/src/nfce) e o SQL (private.nfce_problem). Cada vetor traz a chave já normalizada, o período (inicio, fim, hoje em São Paulo, AAAA-MM-DD), o código do contrato (esperado) e o código SQL (sql); null = chave válida. Com mais de um problema, vale a primeira regra da ordem: formato, DV, UF, DV do CNPJ, modelo, tpEmis, número, mês 01 a 12 (formato), período, mês futuro.",
+  "vetores": [
+    {
+      "id": "valida-alfanumerica-receita",
+      "chave": "35261112ABC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "CNPJ alfanumérico do exemplo da Receita (12.ABC.345/01DE-35)"
+    },
+    {
+      "id": "valida-alfanumerica-letras",
+      "chave": "352611ZYXWVUTSRQPN46650010000123451123456784",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "CNPJ com letras nas 12 posições da base"
+    },
+    {
+      "id": "valida-numerica",
+      "chave": "35261111222333000181650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "CNPJ só com números (11.222.333/0001-81)"
+    },
+    {
+      "id": "valida-tpemis-9",
+      "chave": "35261112ABC34501DE35650010000123459123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "tpEmis 9: contingência offline da NFC-e"
+    },
+    {
+      "id": "valida-numero-1",
+      "chave": "35261112ABC34501DE35650010000000011123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "número 1, o menor permitido"
+    },
+    {
+      "id": "valida-numero-maximo",
+      "chave": "35261112ABC34501DE35650019999999991123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "número 999.999.999"
+    },
+    {
+      "id": "valida-serie-zero",
+      "chave": "35261112ABC34501DE35650000000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "série 000 é permitida"
+    },
+    {
+      "id": "valida-mes-inicio",
+      "chave": "35261012ABC34501DE35650010000123451123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "mês do início do período (outubro de 2026)"
+    },
+    {
+      "id": "valida-mes-fim",
+      "chave": "35270212ABC34501DE35650010000123451123456784",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2027-02-28",
+      "esperado": null,
+      "sql": null,
+      "descricao": "mês do fim do período, com hoje no último dia"
+    },
+    {
+      "id": "valida-mes-corrente",
+      "chave": "35261112ABC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "mês corrente (hoje em novembro de 2026) não é futuro"
+    },
+    {
+      "id": "valida-pgtap-alfanumerica",
+      "chave": "35261112ABC34501DE35650010000502121476288322",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "chave alfanumérica do 004_cupons.test.sql (gerada por outra implementação)"
+    },
+    {
+      "id": "valida-uf-11",
+      "chave": "11261112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 11 do IBGE"
+    },
+    {
+      "id": "valida-uf-12",
+      "chave": "12261112ABC34501DE35650010000123451123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 12 do IBGE"
+    },
+    {
+      "id": "valida-uf-13",
+      "chave": "13261112ABC34501DE35650010000123451123456784",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 13 do IBGE"
+    },
+    {
+      "id": "valida-uf-14",
+      "chave": "14261112ABC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 14 do IBGE"
+    },
+    {
+      "id": "valida-uf-15",
+      "chave": "15261112ABC34501DE35650010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 15 do IBGE"
+    },
+    {
+      "id": "valida-uf-16",
+      "chave": "16261112ABC34501DE35650010000123451123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 16 do IBGE"
+    },
+    {
+      "id": "valida-uf-17",
+      "chave": "17261112ABC34501DE35650010000123451123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 17 do IBGE"
+    },
+    {
+      "id": "valida-uf-21",
+      "chave": "21261112ABC34501DE35650010000123451123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 21 do IBGE"
+    },
+    {
+      "id": "valida-uf-22",
+      "chave": "22261112ABC34501DE35650010000123451123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 22 do IBGE"
+    },
+    {
+      "id": "valida-uf-23",
+      "chave": "23261112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 23 do IBGE"
+    },
+    {
+      "id": "valida-uf-24",
+      "chave": "24261112ABC34501DE35650010000123451123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 24 do IBGE"
+    },
+    {
+      "id": "valida-uf-25",
+      "chave": "25261112ABC34501DE35650010000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 25 do IBGE"
+    },
+    {
+      "id": "valida-uf-26",
+      "chave": "26261112ABC34501DE35650010000123451123456782",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 26 do IBGE"
+    },
+    {
+      "id": "valida-uf-27",
+      "chave": "27261112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 27 do IBGE"
+    },
+    {
+      "id": "valida-uf-28",
+      "chave": "28261112ABC34501DE35650010000123451123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 28 do IBGE"
+    },
+    {
+      "id": "valida-uf-29",
+      "chave": "29261112ABC34501DE35650010000123451123456784",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 29 do IBGE"
+    },
+    {
+      "id": "valida-uf-31",
+      "chave": "31261112ABC34501DE35650010000123451123456782",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 31 do IBGE"
+    },
+    {
+      "id": "valida-uf-32",
+      "chave": "32261112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 32 do IBGE"
+    },
+    {
+      "id": "valida-uf-33",
+      "chave": "33261112ABC34501DE35650010000123451123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 33 do IBGE"
+    },
+    {
+      "id": "valida-uf-35",
+      "chave": "35261112ABC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 35 do IBGE"
+    },
+    {
+      "id": "valida-uf-41",
+      "chave": "41261112ABC34501DE35650010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 41 do IBGE"
+    },
+    {
+      "id": "valida-uf-42",
+      "chave": "42261112ABC34501DE35650010000123451123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 42 do IBGE"
+    },
+    {
+      "id": "valida-uf-43",
+      "chave": "43261112ABC34501DE35650010000123451123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 43 do IBGE"
+    },
+    {
+      "id": "valida-uf-50",
+      "chave": "50261112ABC34501DE35650010000123451123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 50 do IBGE"
+    },
+    {
+      "id": "valida-uf-51",
+      "chave": "51261112ABC34501DE35650010000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 51 do IBGE"
+    },
+    {
+      "id": "valida-uf-52",
+      "chave": "52261112ABC34501DE35650010000123451123456782",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 52 do IBGE"
+    },
+    {
+      "id": "valida-uf-53",
+      "chave": "53261112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "código de UF 53 do IBGE"
+    },
+    {
+      "id": "formato-43",
+      "chave": "35261112ABC34501DE3565001000012345112345678",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "43 caracteres"
+    },
+    {
+      "id": "formato-45",
+      "chave": "35261112ABC34501DE356500100001234511234567810",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "45 caracteres"
+    },
+    {
+      "id": "formato-vazia",
+      "chave": "",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "chave vazia"
+    },
+    {
+      "id": "formato-minusculas",
+      "chave": "35261112abc34501de35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "letras minúsculas (a normalização é de quem chama)"
+    },
+    {
+      "id": "formato-espacos",
+      "chave": "35261112ABC34501DE3565 001000012345112345678",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "espaço no meio (a normalização é de quem chama)"
+    },
+    {
+      "id": "formato-letra-posicao-1",
+      "chave": "A5261112ABC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "letra na posição 1 (cUF)"
+    },
+    {
+      "id": "formato-letra-posicao-6",
+      "chave": "35261A12ABC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "letra na posição 6 (AAMM)"
+    },
+    {
+      "id": "formato-letra-posicao-19",
+      "chave": "35261112ABC34501DEA5650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "letra na posição 19 (DV do CNPJ)"
+    },
+    {
+      "id": "formato-letra-posicao-44",
+      "chave": "35261112ABC34501DE3565001000012345112345678A",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "letra no DV da chave"
+    },
+    {
+      "id": "formato-simbolo",
+      "chave": "35261112AB-34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "hífen no CNPJ"
+    },
+    {
+      "id": "formato-acentuada",
+      "chave": "35261112ÁBC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "letra acentuada no CNPJ"
+    },
+    {
+      "id": "formato-mes-00",
+      "chave": "35260012ABC34501DE35650010000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "mês 00 (o DV confere)"
+    },
+    {
+      "id": "formato-mes-13",
+      "chave": "35261312ABC34501DE35650010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_formato",
+      "sql": "key_invalid_format",
+      "descricao": "mês 13 (o DV confere)"
+    },
+    {
+      "id": "dv-errado",
+      "chave": "35261112ABC34501DE35650010000123451123456782",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_dv",
+      "sql": "key_invalid_dv",
+      "descricao": "DV da chave trocado"
+    },
+    {
+      "id": "dv-letra-trocada",
+      "chave": "35261112DBC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_dv",
+      "sql": "key_invalid_dv",
+      "descricao": "trocar uma letra do CNPJ muda o DV: as letras entram no cálculo"
+    },
+    {
+      "id": "dv-pgtap-numerica",
+      "chave": "35261112345678000190650010000502111476209135",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_dv",
+      "sql": "key_invalid_dv",
+      "descricao": "chave numérica do 004_cupons.test.sql com o DV errado"
+    },
+    {
+      "id": "uf-00",
+      "chave": "00261112ABC34501DE35650010000123451123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 00 não existe"
+    },
+    {
+      "id": "uf-10",
+      "chave": "10261112ABC34501DE35650010000123451123456782",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 10 não existe"
+    },
+    {
+      "id": "uf-18",
+      "chave": "18261112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 18 não existe"
+    },
+    {
+      "id": "uf-20",
+      "chave": "20261112ABC34501DE35650010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 20 não existe"
+    },
+    {
+      "id": "uf-30",
+      "chave": "30261112ABC34501DE35650010000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 30 não existe"
+    },
+    {
+      "id": "uf-34",
+      "chave": "34261112ABC34501DE35650010000123451123456784",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 34 não existe"
+    },
+    {
+      "id": "uf-36",
+      "chave": "36261112ABC34501DE35650010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 36 não existe"
+    },
+    {
+      "id": "uf-54",
+      "chave": "54261112ABC34501DE35650010000123451123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 54 não existe"
+    },
+    {
+      "id": "uf-99",
+      "chave": "99261112ABC34501DE35650010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "código de UF 99 não existe"
+    },
+    {
+      "id": "cnpj-dv1-errado",
+      "chave": "35261112ABC34501DE45650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "primeiro DV do CNPJ errado"
+    },
+    {
+      "id": "cnpj-dv2-errado",
+      "chave": "35261112ABC34501DE36650010000123451123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "segundo DV do CNPJ errado"
+    },
+    {
+      "id": "cnpj-alfanumerico-letra-trocada",
+      "chave": "35261112ABD34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "letra trocada no CNPJ alfanumérico com o DV antigo"
+    },
+    {
+      "id": "cnpj-zeros",
+      "chave": "35261100000000000000650010000123451123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "CNPJ com 14 zeros (o DV confere, mas é sequência repetida)"
+    },
+    {
+      "id": "cnpj-repetido-7",
+      "chave": "35261177777777777777650010000123451123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "CNPJ com 14 caracteres iguais"
+    },
+    {
+      "id": "cnpj-pgtap-antiga",
+      "chave": "35261112345678000190650010000502111476209132",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "chave antiga do 004_cupons.test.sql: CNPJ 12345678000190 com DV inválido (AC-29)"
+    },
+    {
+      "id": "cnpj-pgtap-antiga-rj",
+      "chave": "33261223456789000101650020000610001430590051",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-12-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "chave antiga do RJ no 004_cupons.test.sql: CNPJ 23456789000101 com DV inválido (AC-29)"
+    },
+    {
+      "id": "modelo-55",
+      "chave": "35261112ABC34501DE35550010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_modelo",
+      "sql": "key_invalid_model",
+      "descricao": "NF-e modelo 55"
+    },
+    {
+      "id": "modelo-59",
+      "chave": "35261112ABC34501DE35590010000123451123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_modelo",
+      "sql": "key_invalid_model",
+      "descricao": "CF-e SAT modelo 59"
+    },
+    {
+      "id": "modelo-00",
+      "chave": "35261112ABC34501DE35000010000123451123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_modelo",
+      "sql": "key_invalid_model",
+      "descricao": "modelo 00"
+    },
+    {
+      "id": "tpemis-0",
+      "chave": "35261112ABC34501DE35650010000123450123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 0 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "tpemis-2",
+      "chave": "35261112ABC34501DE35650010000123452123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 2 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "tpemis-3",
+      "chave": "35261112ABC34501DE35650010000123453123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 3 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "tpemis-4",
+      "chave": "35261112ABC34501DE35650010000123454123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 4 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "tpemis-5",
+      "chave": "35261112ABC34501DE35650010000123455123456784",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 5 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "tpemis-6",
+      "chave": "35261112ABC34501DE35650010000123456123456782",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 6 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "tpemis-7",
+      "chave": "35261112ABC34501DE35650010000123457123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 7 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "tpemis-8",
+      "chave": "35261112ABC34501DE35650010000123458123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 8 não vale para NFC-e (só 1 e 9)"
+    },
+    {
+      "id": "numero-zero",
+      "chave": "35261112ABC34501DE35650010000000001123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_numero",
+      "sql": "key_invalid_number",
+      "descricao": "número 000000000"
+    },
+    {
+      "id": "periodo-antes",
+      "chave": "35260912ABC34501DE35650010000123451123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_fora_periodo",
+      "sql": "key_out_of_period",
+      "descricao": "mês anterior ao início do período"
+    },
+    {
+      "id": "periodo-depois",
+      "chave": "35270312ABC34501DE35650010000123451123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2027-03-10",
+      "esperado": "chave_fora_periodo",
+      "sql": "key_out_of_period",
+      "descricao": "mês posterior ao fim do período"
+    },
+    {
+      "id": "periodo-ano-anterior",
+      "chave": "35251112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_fora_periodo",
+      "sql": "key_out_of_period",
+      "descricao": "mesmo mês, ano anterior"
+    },
+    {
+      "id": "futura-mes-seguinte",
+      "chave": "35261212ABC34501DE35650010000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_futura",
+      "sql": "key_future_month",
+      "descricao": "mês seguinte ao de hoje, dentro do período"
+    },
+    {
+      "id": "futura-virada-do-mes",
+      "chave": "35261112ABC34501DE35650010000123451123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-10-31",
+      "esperado": "chave_futura",
+      "sql": "key_future_month",
+      "descricao": "último dia de outubro em São Paulo: novembro ainda é futuro"
+    },
+    {
+      "id": "ordem-dv-antes-de-uf",
+      "chave": "99261112ABC34501DE35650010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_dv",
+      "sql": "key_invalid_dv",
+      "descricao": "DV errado e UF inexistente: DV primeiro"
+    },
+    {
+      "id": "ordem-uf-antes-de-cnpj",
+      "chave": "99261112ABC34501DE00650010000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_uf",
+      "sql": "key_invalid_uf",
+      "descricao": "UF inexistente e CNPJ inválido: UF primeiro"
+    },
+    {
+      "id": "ordem-cnpj-antes-de-modelo",
+      "chave": "35261112ABC34501DE00550010000123451123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_cnpj_dv",
+      "sql": "key_invalid_cnpj",
+      "descricao": "CNPJ inválido e modelo 55: CNPJ primeiro"
+    },
+    {
+      "id": "ordem-modelo-antes-de-tpemis",
+      "chave": "35261112ABC34501DE35550010000123452123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_modelo",
+      "sql": "key_invalid_model",
+      "descricao": "modelo 55 e tpEmis 2: modelo primeiro"
+    },
+    {
+      "id": "ordem-tpemis-antes-de-numero",
+      "chave": "35261112ABC34501DE35650010000000002123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 2 e número zero: tpEmis primeiro"
+    },
+    {
+      "id": "ordem-numero-antes-de-mes",
+      "chave": "35261312ABC34501DE35650010000000001123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_numero",
+      "sql": "key_invalid_number",
+      "descricao": "número zero e mês 13: número primeiro"
+    },
+    {
+      "id": "ordem-periodo-antes-de-futura",
+      "chave": "35270312ABC34501DE35650010000123451123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_fora_periodo",
+      "sql": "key_out_of_period",
+      "descricao": "depois do fim e no futuro: fora do período primeiro"
+    }
+  ]
+}
