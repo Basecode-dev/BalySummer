@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import postgres from 'postgres'
+import { carregarEnv } from '@baly/core/config'
+import type { FonteDeEnv } from '@baly/core/config'
 import { ErroDeUso } from '../saida.ts'
+import { destinoDoBanco, exigirLoopback } from './destino.ts'
 import { interpretarTap } from './tap.ts'
 
 export type Sql = postgres.Sql
@@ -10,10 +13,20 @@ export interface OpcoesDeConexao {
   /** Conexões simultâneas. Acima de 1, usa o pooler em modo transação (o modo sessão tem poucas vagas). */
   readonly conexoes?: number
   /**
-   * Banco local do CI (`supabase db start`), sem TLS. Só é aceito em 127.0.0.1/localhost: fora dali, a conexão é
-   * sempre a do projeto ligado, com o certificado conferido.
+   * Banco local do CI (`supabase db start`), sem TLS. Só é aceito em loopback (127.0.0.1, localhost ou ::1): fora
+   * dali, a conexão é sempre a do projeto ligado, com o certificado conferido.
    */
   readonly urlLocal?: string | undefined
+}
+
+/**
+ * Conexão escolhida pelo ambiente (`destinoDoBanco`): a pilha local com `BALY_MODO=local` (ou `BALY_DB_URL`), senão o
+ * projeto ligado com a senha do arquivo de ambiente.
+ */
+export async function conectarPeloAmbiente(raiz: string, env: FonteDeEnv, conexoes = 1): Promise<Sql> {
+  const destino = destinoDoBanco(env)
+  if (destino.modo === 'local') return conectar(raiz, '', { conexoes, urlLocal: destino.url })
+  return conectar(raiz, carregarEnv(env).SUPABASE_DB_PASSWORD, { conexoes })
 }
 
 /**
@@ -25,9 +38,7 @@ export async function conectar(raiz: string, senha: string, opcoes: OpcoesDeCone
   const comuns = { max: conexoes, prepare: false, connect_timeout: 15, idle_timeout: 5, onnotice: () => undefined }
 
   if (opcoes.urlLocal !== undefined) {
-    if (!['127.0.0.1', 'localhost'].includes(new URL(opcoes.urlLocal).hostname)) {
-      throw new ErroDeUso('BALY_DB_URL só pode apontar para um banco local (127.0.0.1).')
-    }
+    exigirLoopback(opcoes.urlLocal, 'BALY_DB_URL', ['postgresql:', 'postgres:'])
     return postgres(opcoes.urlLocal, comuns)
   }
 
