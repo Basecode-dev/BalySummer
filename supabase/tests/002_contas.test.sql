@@ -3,7 +3,7 @@
 -- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(48);
 
 -- Pessoas fictícias: A e B participantes, C cadastro recém-criado (será removido), G gestão.
 insert into auth.users (id, email) values
@@ -20,6 +20,8 @@ insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_e
 insert into public.admin_roles (user_id, papel, ativado_em) values ('99999999-0000-4000-8000-000000000009', 'gestao', now());
 -- A RLS da equipe confere a sessão viva no banco (private.papel, migração d34_infra).
 select set_config('t.s_gestao', tests.sessao('99999999-0000-4000-8000-000000000009', 'aal2', interval '0', true)::text, true);
+-- Sessão de A para as funções do servidor (D34: escrita só por service_role, com a sessão conferida no banco).
+select set_config('t.s_a', tests.sessao('aaaaaaaa-0000-4000-8000-00000000000a', 'aal1', interval '0', false)::text, true);
 
 insert into public.consents (user_id, tipo, versao, concedido) values
   ('aaaaaaaa-0000-4000-8000-00000000000a', 'regulamento', '1.0', true),
@@ -47,8 +49,13 @@ set local role anon;
 select throws_ok($$ select id from public.profiles $$, '42501', null, 'anon não lê perfis');
 select throws_ok($$ select id from public.consents $$, '42501', null, 'anon não lê consentimentos');
 select throws_ok($$ select id from public.notifications $$, '42501', null, 'anon não lê avisos');
-select throws_ok($$ select public.log_access('v1:aXY=:Y2lmcmE=:dGFn') $$, '42501', null, 'anon não grava registro de acesso');
-select throws_ok($$ select public.mark_notifications_read() $$, '42501', null, 'anon não marca avisos');
+select throws_ok(
+  $$ select public.log_access_srv('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid,
+       'v1:aXY=:Y2lmcmE=:dGFn', repeat('1', 64), 'conta.entrar', null, null) $$,
+  '42501', null, 'anon não grava registro de acesso');
+select throws_ok(
+  $$ select public.mark_notifications_read('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid, null) $$,
+  '42501', null, 'anon não marca avisos');
 
 reset role;
 
@@ -97,28 +104,50 @@ select results_eq(
   'A vê só o próprio pedido de exclusão');
 select throws_ok($$ select executado_por from public.lgpd_requests $$, '42501', null, 'A não lê quem executou o pedido');
 
--- Avisos: só os próprios; marcar como lido só pela função.
+-- Avisos: só os próprios; marcar como lido e gravar registro de acesso só pelo servidor (D34, migração conta_v2).
 select is((select count(*) from public.notifications), 2::bigint, 'A vê só os próprios avisos');
 select throws_ok($$ update public.notifications set lida = true $$, '42501', null, 'A não altera avisos por UPDATE direto');
-select is(public.mark_notifications_read(), 2, 'a função marca os 2 avisos de A e devolve a contagem');
-select is((select count(*) from public.notifications where not lida), 0::bigint, 'os avisos de A ficaram lidos');
-select is(public.mark_notifications_read(), 0, 'chamar de novo não marca nada');
+select throws_ok(
+  $$ select public.mark_notifications_read('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid, null) $$,
+  '42501', null, 'A não marca avisos chamando a função direto, nem com a própria sessão');
+select throws_ok(
+  $$ select public.log_access_srv('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid,
+       'v1:aXY=:Y2lmcmE=:dGFn', repeat('1', 64), 'conta.entrar', null, null) $$,
+  '42501', null, 'A não grava registro de acesso chamando a função direto');
+
+reset role;
+set local role service_role;
+select is(
+  public.mark_notifications_read('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid, null) ->> 'marcadas',
+  '2', 'o servidor marca os 2 avisos de A e devolve a contagem');
+reset role;
+select is((select count(*) from public.notifications where user_id = 'aaaaaaaa-0000-4000-8000-00000000000a' and not lida),
+  0::bigint, 'os avisos de A ficaram lidos');
+set local role service_role;
+select is(
+  public.mark_notifications_read('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid, null) ->> 'marcadas',
+  '0', 'chamar de novo não marca nada');
 
 -- Registro de acesso.
 select lives_ok(
-  $$ select public.log_access('v1:aXY=:Y2lmcmE=:dGFn', '/app/cupom', repeat('e', 64), 'America/Sao_Paulo') $$,
-  'A grava o próprio registro de acesso');
-select throws_ok($$ select public.log_access('203.0.113.7') $$, '23514', null, 'IP em claro é recusado pelo banco');
+  $$ select public.log_access_srv('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid,
+       'v1:aXY=:Y2lmcmE=:dGFn', repeat('1', 64), 'cupom.enviar', repeat('e', 64), null) $$,
+  'o servidor grava o registro de acesso de A');
 select throws_ok(
-  $$ select public.log_access('v1:aXY=:Y2lmcmE=:dGFn', '/app/perfil?cpf=12345678909') $$,
-  '23514', null, 'rota com parâmetros é recusada (evita dado pessoal no registro)');
+  $$ select public.log_access_srv('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid,
+       '203.0.113.7', repeat('1', 64), 'conta.entrar', null, null) $$,
+  '22023', 'invalid_input', 'IP em claro é recusado pelo banco');
+select throws_ok(
+  $$ select public.log_access_srv('aaaaaaaa-0000-4000-8000-00000000000a', current_setting('t.s_a')::uuid,
+       'v1:aXY=:Y2lmcmE=:dGFn', repeat('2', 64), '/app/perfil?cpf=12345678909', null, null) $$,
+  '22023', 'invalid_input', 'rota com parâmetros é recusada (evita dado pessoal no registro)');
 
 reset role;
 
 select results_eq(
-  $$ select user_id, rota, fuso from private.access_logs where ocorrido_em = now() $$,
-  $$ values ('aaaaaaaa-0000-4000-8000-00000000000a'::uuid, '/app/cupom', 'America/Sao_Paulo') $$,
-  'o registro saiu com o usuário da sessão, não com um informado pelo cliente');
+  $$ select user_id, rota from private.access_logs where ocorrido_em = now() $$,
+  $$ values ('aaaaaaaa-0000-4000-8000-00000000000a'::uuid, 'cupom.enviar') $$,
+  'o registro sai com o usuário da sessão conferida no banco');
 select is(
   (select count(*) from public.notifications where user_id = 'bbbbbbbb-0000-4000-8000-00000000000b' and not lida),
   1::bigint, 'o aviso de B continua não lido');

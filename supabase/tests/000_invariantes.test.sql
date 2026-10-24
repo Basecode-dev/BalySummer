@@ -2,7 +2,7 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(30);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- RLS
@@ -60,7 +60,7 @@ select results_eq(
       order by 1, 2, 3 $$,
   $$ values ('admin_roles',       'authenticated', 'SELECT', 'user_id,papel,criado_por,created_at,nome,convite_expira_em,ativado_em,revogado_em'),
             ('consents',          'authenticated', 'SELECT', 'id,user_id,tipo,versao,concedido,at'),
-            ('lgpd_requests',     'authenticated', 'SELECT', 'id,user_id,tipo,status,executado_em,at'),
+            ('lgpd_requests',     'authenticated', 'SELECT', 'id,user_id,tipo,status,executado_em,at,protocolo'),
             ('points_ledger',     'authenticated', 'SELECT', 'id,user_id,tipo,valor,receipt_id,redemption_id,created_at'),
             ('products',          'anon',          'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
             ('products',          'authenticated', 'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
@@ -90,13 +90,27 @@ select results_eq(
       cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
       where p.pronamespace = 'public'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
       order by 1, 2 $$,
-  $$ values ('advance_redemption',      'authenticated'),
+  $$ values ('account_summary',         'service_role'),
+            ('advance_redemption',      'authenticated'),
+            ('aviso_senha_alterada',    'service_role'),
             ('cancel_redemption',       'authenticated'),
             ('check_receipt_key',       'authenticated'),
             ('claim_next_receipt',      'authenticated'),
             ('claim_receipt',           'authenticated'),
-            ('log_access',              'authenticated'),
-            ('mark_notifications_read', 'authenticated'),
+            ('consent_set',             'service_role'),
+            ('cpf_impedido_srv',        'service_role'),
+            ('create_profile',          'service_role'),
+            ('lgpd_request_create',     'service_role'),
+            ('lgpd_requests_list',      'service_role'),
+            ('limpar_contadores_srv',   'service_role'),
+            ('log_access_srv',          'service_role'),
+            ('login_alerta_srv',        'service_role'),
+            ('login_check_srv',         'service_role'),
+            ('login_fail_srv',          'service_role'),
+            ('mark_notifications_read', 'service_role'),
+            ('notifications_list',      'service_role'),
+            ('profile_read',            'service_role'),
+            ('rate_hit_srv',            'service_role'),
             ('redeem',                  'authenticated'),
             ('register_receipt_photo',  'service_role'),
             ('release_receipt',         'authenticated'),
@@ -104,6 +118,10 @@ select results_eq(
             ('review_receipt',          'authenticated'),
             ('set_product_points',      'authenticated'),
             ('set_setting',             'authenticated'),
+            ('signup_pending_expired',  'service_role'),
+            ('signup_pending_get',      'service_role'),
+            ('signup_pending_save',     'service_role'),
+            ('signup_pending_status',   'service_role'),
             ('submit_receipt',          'authenticated') $$,
   'funções de public: só as previstas são executáveis pela API');
 
@@ -181,9 +199,7 @@ insert into pendentes_de_conversao values
   ('public.redeem(bigint, uuid, text, text, text)',                   'resgate_v2 (Dia 3)'),
   ('public.restock(bigint, integer)',                                 'resgate_v2 (Dia 3)'),
   ('public.set_product_points(text, integer)',                        'resgate_v2 (Dia 3, S-07)'),
-  ('public.log_access(text, text, text, text)',                       'conta_v2 (Dia 1)'),
-  ('public.mark_notifications_read()',                                'conta_v2 (Dia 1)'),
-  ('private.audit(text, text, text, jsonb)',                          'a última migração que converter uma função acima'),
+  ('private.audit(text, text, text, jsonb)',                         'a última migração que converter uma função acima'),
   ('private.has_role(text)',                                          'a última migração que converter uma função acima');
 
 -- Assinatura legível de cada função de public, private e tests.
@@ -227,6 +243,19 @@ select is_empty(
 -- Toda função de service_role recebe a sessão: (p_user_id ou p_actor, p_session_id). As exceções declaradas da D34
 -- (escritas sem sessão, S-01) ficam listadas aqui, cada uma com as conferências próprias na spec.
 create temp table sem_sessao_declaradas (assinatura text primary key) on commit drop;
+insert into sem_sessao_declaradas values
+  -- Cadastro: a sessão ainda não existe (S-01).
+  ('public.cpf_impedido_srv(text)'),
+  ('public.signup_pending_save(uuid, text, text, text, date, boolean, text, text)'),
+  ('public.signup_pending_status(text, boolean)'),
+  -- Contadores, bloqueio de login e aviso de força bruta distribuída (antes de haver sessão).
+  ('public.rate_hit_srv(text, integer, interval)'),
+  ('public.login_check_srv(text)'),
+  ('public.login_fail_srv(text)'),
+  ('public.login_alerta_srv(text)'),
+  -- Jobs de limpeza.
+  ('public.signup_pending_expired(integer)'),
+  ('public.limpar_contadores_srv(integer)');
 select is_empty(
   $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
       where a.assinatura like 'public.%'
@@ -235,6 +264,9 @@ select is_empty(
      except select assinatura from sem_sessao_declaradas
      except select assinatura from pendentes_de_conversao $$,
   'toda função de service_role recebe (p_user_id ou p_actor, p_session_id), fora as exceções declaradas');
+select is_empty(
+  $$ select assinatura from sem_sessao_declaradas except select assinatura from assinaturas $$,
+  'toda exceção declarada da D34 ainda existe (a removida sai da lista)');
 
 -- Gatilhos de imutabilidade ligados (uma tabela só de inserção com o gatilho desligado aceitaria UPDATE e DELETE).
 select results_eq(
