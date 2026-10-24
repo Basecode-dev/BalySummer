@@ -1,0 +1,177 @@
+import { describe, expect, test } from 'vitest'
+import { falha, ok } from './erros.ts'
+import type { CodigoErro } from './erros.ts'
+import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
+
+/** Os 103 códigos do CONTRATO-TELAS §1.3 (11 comuns + 92 por domínio), na ordem das tabelas. */
+const DO_CONTRATO = [
+  // comuns
+  'nao_autenticado',
+  'sessao_encerrada',
+  'sessao_equipe_expirada',
+  'mfa_obrigatorio',
+  'sem_permissao',
+  'entrada_invalida',
+  'captcha_invalido',
+  'limite_excedido',
+  'servico_pausado',
+  'tente_novamente',
+  'erro_interno',
+  // por domínio
+  'nome_invalido',
+  'cpf_invalido',
+  'nascimento_invalido',
+  'menor_de_idade',
+  'email_invalido',
+  'celular_invalido',
+  'senha_fraca',
+  'aceite_obrigatorio',
+  'cpf_impedido',
+  'codigo_incompleto',
+  'codigo_incorreto',
+  'codigo_expirado',
+  'codigo_invalidado',
+  'cadastro_expirado',
+  'cadastro_nao_concluido',
+  'aguarde_reenvio',
+  'limite_reenvios',
+  'credenciais_invalidas',
+  'acesso_bloqueado',
+  'conta_restrita',
+  'qr_nao_reconhecido',
+  'qr_homologacao',
+  'chave_formato',
+  'chave_dv',
+  'chave_uf',
+  'chave_cnpj_dv',
+  'chave_numero',
+  'chave_tpemis',
+  'chave_modelo',
+  'chave_fora_periodo',
+  'chave_futura',
+  'chave_ja_usada',
+  'reenvio_nao_permitido',
+  'reenvio_mesma_foto',
+  'limite_uploads',
+  'foto_tipo_invalido',
+  'foto_grande',
+  'foto_corrompida',
+  'upload_expirado',
+  'foto_ja_processada',
+  'foto_invalida',
+  'limite_diario',
+  'itens_invalidos',
+  'produto_inativo',
+  'saldo_insuficiente',
+  'esgotado',
+  'premio_indisponivel',
+  'endereco_incompleto',
+  'cep_nao_encontrado',
+  'cep_indisponivel',
+  'senha_incorreta',
+  'totp_incorreto',
+  'fator_ja_cadastrado',
+  'convite_invalido',
+  'ja_na_equipe',
+  'papel_invalido',
+  'ultimo_gestor',
+  'cpf_ja_na_equipe',
+  'cpf_participante',
+  'email_indisponivel',
+  'proprio_papel',
+  'fila_vazia',
+  'cupom_nao_encontrado',
+  'cupom_ja_decidido',
+  'reservado_por_outro',
+  'reserva_expirada',
+  'reserva_ativa',
+  'conflito_interesse',
+  'motivo_obrigatorio',
+  'foto_nao_vista',
+  'teto_decisoes',
+  'pagina_pendente',
+  'correcao_invalida',
+  'correcao_zera',
+  'conta_nao_aprovavel',
+  'conta_impedida',
+  'resgate_nao_encontrado',
+  'resgate_fora_de_conferencia',
+  'resgate_em_conferencia',
+  'conta_sinalizada',
+  'resgate_final',
+  'rastreio_obrigatorio',
+  'nao_cancelavel',
+  'quantidade_invalida',
+  'estoque_abaixo_reservado',
+  'sku_inexistente',
+  'pontos_invalidos',
+  'premio_com_resgate',
+  'alerta_nao_encontrado',
+  'alerta_proprio',
+  'parametro_desconhecido',
+  'parametro_so_migracao',
+] as const satisfies readonly CodigoErro[]
+
+/** Códigos que o §4.3 e o §4.5 das DECISOES tiraram do contrato: não podem voltar sem decisão. */
+const QUE_SAIRAM = [
+  'sem_acesso_painel',
+  'pedido_ja_aberto',
+  'uf_sem_portal',
+  'portal_indisponivel_uf',
+  'teto_liberacoes',
+  'resgate_retido',
+  'notas_pendentes',
+  'nota_divergente',
+  'reenvio_aumento',
+  'ambiente_nao_permitido',
+]
+
+describe('códigos de erro e mensagens', () => {
+  test('são exatamente os 103 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(103)
+    expect(new Set(DO_CONTRATO).size).toBe(103)
+    expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
+    for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
+  })
+
+  test('os códigos que saíram do contrato não existem', () => {
+    for (const codigo of QUE_SAIRAM) expect(ehCodigoErro(codigo)).toBe(false)
+  })
+
+  test('ehCodigoErro não aceita chaves herdadas do Object', () => {
+    for (const nome of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
+      expect(ehCodigoErro(nome)).toBe(false)
+  })
+
+  test('textos do contrato, palavra por palavra, nos casos mais usados', () => {
+    expect(mensagens.captcha_invalido).toBe('Aguarde a verificação anti-robô.')
+    expect(mensagens.conta_restrita).toBe('Não foi possível concluir. Fale com o suporte.')
+    expect(mensagens.cpf_impedido).toBe('Este CPF não pode participar da campanha, conforme o regulamento.')
+    expect(mensagens.cpf_impedido).not.toMatch(/funcion/i)
+    expect(mensagens.chave_uf).toBe(mensagens.chave_tpemis)
+    expect(mensagens.upload_expirado).toBe('Envie a foto de novo.')
+  })
+
+  test('o texto ao participante nunca revela a sinalização da conta', () => {
+    expect(mensagens.conta_restrita).not.toMatch(/sinaliz|bloque/i)
+  })
+
+  test('mensagem() preenche os parâmetros e some com o ausente sem espaço duplo', () => {
+    expect(mensagem('menor_de_idade', { idade: 18 })).toBe('A campanha é para maiores de 18 anos.')
+    expect(mensagem('aguarde_reenvio', { s: 42 })).toBe('Reenviar em 42s')
+    expect(mensagem('limite_diario')).toBe('Você já enviou cupons hoje. Volte amanhã.')
+  })
+})
+
+describe('Resultado', () => {
+  test('ok e falha no formato do contrato', () => {
+    expect(ok({ saldo: 3 })).toEqual({ ok: true, dados: { saldo: 3 } })
+    expect(falha('limite_excedido', { aguarde_s: 30 })).toEqual({ ok: false, erro: 'limite_excedido', aguarde_s: 30 })
+    expect(falha('entrada_invalida', { campos: { cpf: 'cpf_invalido' } })).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { cpf: 'cpf_invalido' },
+    })
+    expect(Object.keys(falha('erro_interno'))).toEqual(['ok', 'erro'])
+  })
+})
