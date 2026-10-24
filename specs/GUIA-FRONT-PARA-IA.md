@@ -1951,7 +1951,7 @@ Resumo operacional. Os campos, estados e erros completos estão no `specs/CONTRA
 - **Leitor de QR:** use o `BarcodeDetector` nativo quando ele existir e suportar `qr_code`; senão, **importe sob demanda** `lib/qr/leitorQr.ts`, que carrega o pacote `barcode-detector` (só no passo 1, nunca no bundle inicial), com o `.wasm` servido pelo nosso domínio (§A.3).
 - **"Tirar foto do QR":** `<input type="file" accept="image/*" capture="environment">` → `lerDaFoto` com o mesmo detector. No **iPhone com o site instalado** (modo *standalone*), esta é a ação principal e a câmera ao vivo fica como opção (a câmera ao vivo falha nesse modo). Nunca troque de rota durante a leitura.
 - Câmera negada ou indisponível → texto claro + "Tirar foto do QR" + "Digitar a chave".
-- **O texto lido fica no aparelho:** passe-o a `lerChaveDoQr(texto)` (§A.3), no próprio navegador. Falha → `mensagem(erro)` (`qr_nao_reconhecido` ou `qr_homologacao`) com "Digitar a chave". Sucesso → pré-valide o DV (`validarChave`, §A.1) e chame `checarChaveAcao(chave)` **só com a chave**. **Nunca** mande o texto do QR ao servidor (nem a uma Server Action) e nunca o abra, mostre, guarde ou registre (pode ser forjado e pode trazer o CPF do consumidor). Texto com mais de 600 caracteres já sai como `qr_nao_reconhecido`.
+- **O texto lido fica no aparelho:** passe-o a `lerChaveDoQr(texto)` (§A.3), no próprio navegador. Falha → `mensagem(erro)` (`qr_nao_reconhecido` ou `qr_homologacao`) com "Digitar a chave". Sucesso → pré-valide o DV (`validarChave`, §A.1) e chame `checarChaveAcao(chave)` **só com a chave**. **Nunca** mande o texto do QR ao servidor (nem a uma Server Action) e nunca o abra, mostre, guarde ou registre (pode ser forjado e pode trazer o CPF do consumidor). Texto com mais de 1.024 caracteres já sai como `qr_nao_reconhecido`.
 - **"Digitar a chave" (K2)** (folha 1270–1284): `inputmode="text"`, `autocapitalize="characters"`, `autocomplete="off"`, `spellcheck={false}`, letras convertidas para maiúsculas, máscara de 4 em 4, até 44 caracteres. **A chave é alfanumérica** (letras nas posições 7 a 18): **NÃO** copie o `inputmode="numeric"` nem a remoção de letras do protótipo. Pré-valide formato e DV (§A.1: `chave_formato`, `chave_dv`) e chame `checarChaveAcao(chave)`.
 - **"Cupom encontrado" (K3):** chave formatada; pill "NFC-e · {uf}"; loja (ou, se nula, o CNPJ formatado), emissão `MM/AAAA`, CNPJ, "65 · NFC-e"; as 3 conferências do protótipo (1217). "Continuar" libera o passo 2.
 - **"Cupom já utilizado" (K4):** cartão com a mensagem única de `chave_ja_usada` (sem data, sem dizer quem usou) e "Escanear outro cupom". A chave de um cupom do próprio participante que foi reprovado também cai aqui: o reenvio começa pelo histórico (§6.6.1).
@@ -2638,7 +2638,7 @@ import { REGEX_CHAVE } from '@/lib/validacao/chave'
 
 export type LeituraQr = { ok: true; chave: string } | { ok: false; erro: 'qr_nao_reconhecido' | 'qr_homologacao' }
 
-const TAMANHO_MAXIMO = 600
+const TAMANHO_MAXIMO = 1024 // o mesmo TAMANHO_MAXIMO_QR do lerQr de @baly/core
 const NAO_RECONHECIDO: LeituraQr = { ok: false, erro: 'qr_nao_reconhecido' }
 
 /** v1: parâmetro `chNFe` (ambiente em `tpAmb`); v2 e v3: `p=<chave>|<versão>|<ambiente>|…`. Só parâmetro de 1º nível. */
