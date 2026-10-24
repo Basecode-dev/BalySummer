@@ -127,7 +127,8 @@ alter policy product_points_history_select on public.product_points_history
   using ((select private.papel((select auth.uid()), (select (auth.jwt() ->> 'session_id')::uuid), 'gestao')));
 
 -- PENDENTE DE CONVERSÃO: só as funções da Fase 1 ainda usam has_role. Sai com DROP junto da última delas. Até lá,
--- deixa de reconhecer o auditor sênior (não existe mais) e passa a respeitar a revogação.
+-- deixa de reconhecer o auditor sênior (não existe mais) e passa a exigir papel ativado e não revogado (um convite
+-- ainda não ativado não vale, nem nas funções antigas).
 create or replace function private.has_role(p_papel text)
 returns boolean
 language sql
@@ -140,6 +141,7 @@ as $$
            select 1
              from public.admin_roles r
             where r.user_id = (select auth.uid())
+              and r.ativado_em is not null
               and r.revogado_em is null
               and (r.papel = p_papel or r.papel = 'gestao')
          );

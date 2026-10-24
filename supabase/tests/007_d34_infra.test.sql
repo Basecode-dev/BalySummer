@@ -4,7 +4,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(58);
+select plan(59);
 
 -- Pessoas fictícias: G gestão, A auditor, A3 auditor (fator a desverificar), L logística, R leitura, P participante,
 -- X auditor revogado, N auditor convidado (sem ativação).
@@ -208,6 +208,11 @@ select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-
   'role', 'authenticated', 'aal', 'aal2')::text, true);
 set local role authenticated;
 select is(private.has_role('auditor'), false, 'has_role (pendente de conversão) recusa papel revogado');
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000008',
+  'role', 'authenticated', 'aal', 'aal2')::text, true);
+set local role authenticated;
+select is(private.has_role('auditor'), false, 'has_role (pendente de conversão) recusa convite ainda não ativado');
 reset role;
 select set_config('request.jwt.claims', '', true);
 
