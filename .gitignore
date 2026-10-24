@@ -10,6 +10,8 @@
 # Documentos internos da equipe: não entram neste repositório (podem conter condições comerciais)
 /BRIEFING.md
 /PLANO-DESENVOLVIMENTO.md
+/PLANO-DESENVOLVIMENTO-v*.md
+/revisoes/
 /briefing-baly.html
 
 # Dependências e saídas de build
@@ -32,5 +34,9 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 
-# Claude Code: configurações locais da máquina
+# Claude Code: configurações locais da máquina e worktrees das frentes em paralelo
 .claude/settings.local.json
+.claude/worktrees/
+
+# Testes rápidos descartáveis (Dia 0 do sprint); nunca versionar
+/tmp-spikes/

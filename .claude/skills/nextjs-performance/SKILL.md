@@ -5,8 +5,12 @@ description: Regras de performance do front e do servidor Next.js (App Router) n
 
 # Performance: Next.js
 
-**Metas (briefing §9):** LCP < 2,5 s em 4G, INP < 200 ms, CLS < 0,1, p95 das ações < 300 ms. O público usa
-**celular de entrada em 4G**: teste nessas condições, não no notebook com fibra.
+**Quando:** só na etapa das telas, **depois do design** (nada de `apps/web` antes). As páginas chamam os mesmos
+serviços de `packages/core` construídos no sprint de backend.
+
+**Metas (v2.0 §4.5):** LCP < 2,5 s em 4G, INP < 200 ms, CLS < 0,1; p95 da cartela < 400 ms, login < 800 ms, cadastro
+≤ 1,5 s (tempo mínimo fixo), envio do cupom < 500 ms. O público usa **celular de entrada em 4G**: teste nessas
+condições, não no notebook com fibra.
 
 Base: diretrizes de performance de React/Next da Vercel Engineering (vercel-labs/agent-skills, MIT),
 adaptadas a este projeto.
@@ -80,11 +84,13 @@ adaptadas a este projeto.
 ## 7. Infra
 
 - Funções da Vercel na região **`gru1`**, perto do banco em `sa-east-1`. Conferir em `vercel.json`/configuração do projeto.
-- Rotas com `sharp` no runtime Node; dimensionar a memória da função de foto.
+- **O servidor não decodifica as fotos** (DECISOES-DIA-0 S1): o navegador comprime (JPEG até 2.000 px e 3 MB) e
+  `cupom processar` só percorre os bytes do JPEG em TypeScript puro, no runtime Node. Sai o projeto separado de fotos
+  (v2.0 AC-18).
 - Cabeçalhos de cache corretos: estáticos com `immutable`; páginas privadas com `private, no-store`.
 - **Skew Protection** ligada no projeto da Vercel: quem está no meio do envio de um cupom durante um deploy continua
   falando com a versão antiga, sem o erro "Failed to find Server Action" (V23).
-- Rotas de foto (`sharp`, `zxing-wasm`) e de exportação no runtime Node, com memória e duração ajustadas.
+- Rotas de exportação no runtime Node, com memória e duração ajustadas.
 
 ## 8. Como medir
 

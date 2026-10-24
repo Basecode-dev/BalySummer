@@ -26,18 +26,21 @@ CI guarda as credenciais do banco. O padrão é **não adicionar** nada.
 4. **Precisa de script de instalação?** Se sim, justificar e incluir em `allowBuilds`.
 5. **Peso** no bundle (se for para o cliente) e árvore de dependências.
 6. **Pergunte ao usuário** antes de instalar qualquer pacote fora da lista base (§4), com nome, link e motivo.
+7. **No sprint de 7 dias, só a frente A mexe no `package.json`** (as outras pedem a ela); `pnpm add` sempre pede a
+   aprovação do responsável.
 
 ## 2. Configuração do gerenciador (pnpm 11)
 
 - **pnpm 11** em todo o projeto (`packageManager` no `package.json`), com:
   - `minimumReleaseAge: 1440` (24 h; padrão do pnpm 11): versões recém-publicadas não são instaladas;
-  - **scripts de instalação bloqueados**, exceto os listados em `allowBuilds` (ex.: `sharp` só se precisar; a CLI
-    `supabase` baixa binário no `postinstall`);
+  - **scripts de instalação bloqueados**, exceto os listados em `allowBuilds` (ex.: a CLI `supabase` baixa binário
+    no `postinstall`);
   - bloqueio de dependências exóticas (git/tarball) em subdependências.
 - Versões exatas e `pnpm-lock.yaml` commitado; no CI, `pnpm install --frozen-lockfile`.
 - `pnpm audit --prod` no CI (bloqueia alta/crítica); Dependabot agrupado e revisado semanalmente.
-- Correções de segurança de Next.js/React/supabase-js/`sharp` são exceção à idade mínima: entram em até 48 h, críticas
-  no mesmo dia, sempre por homologação.
+- Correções de segurança de Next.js/React/supabase-js são exceção à idade mínima: entram em até 48 h, críticas
+  no mesmo dia, testadas antes no desenvolvimento (exceção pontual em `minimumReleaseAgeExclude`, removida no PR
+  seguinte).
 - Nunca rodar `pnpm dlx`/`npx` de pacote desconhecido nem script copiado da internet sem ler.
 
 ## 3. GitHub Actions
@@ -53,9 +56,10 @@ CI guarda as credenciais do banco. O padrão é **não adicionar** nada.
 ## 4. Lista base aprovada (BRIEFING §3.2)
 
 `next`, `react`, `react-dom`, `typescript`, `@supabase/supabase-js`, `@supabase/ssr`, `zod`, `react-hook-form`,
-`@hookform/resolvers`, `tailwindcss`, `sharp`, `barcode-detector` (leitor de QR no navegador, WASM), `zxing-wasm`
-(leitor de QR no servidor e da foto), um **parser de XML** para as respostas da SEFAZ (candidato: `fast-xml-parser`,
-verificado pelo §1 na Fase 3, com DTD e entidades desligadas), `web-push`, `resend`, `@sentry/nextjs`, `server-only`, `vitest`,
+`@hookform/resolvers`, `tailwindcss`, `barcode-detector` (só no front: leitor de QR no navegador do participante e
+na foto, na tela do auditor; usa o `zxing-wasm` por baixo, com o `.wasm` servido pelo nosso domínio), `web-push`,
+`resend` (só se algum e-mail sair pelo nosso código: os códigos vão pelo SMTP do Auth, configurado só com DNS, S10),
+`@sentry/nextjs`, `server-only`, `vitest`,
 `@playwright/test`, `eslint`, `typescript-eslint` e `@types/node` (aprovados pelo responsável em 06/10/2026, só
 desenvolvimento), `postgres` (driver do executor de pgTAP da CLI; aprovado em 06/10/2026, só em `apps/cli`, nunca no
 site), `prettier`, CLI `supabase`, `k6` (binário, fora do npm). Componentes shadcn/ui são código
@@ -63,6 +67,8 @@ copiado para o repositório (revisar como código nosso).
 
 **Versões travadas na campanha:** Next.js 16.x, React 19, **Node 24** (`engines`), pnpm 11, supabase-js 2.x.
 **Não usar:** `@zxing/browser`/`@zxing/library` (em manutenção), `jsQR` (sem manutenção), Node 20 ou 22, npm/yarn no
-lugar do pnpm.
+lugar do pnpm. **`sharp` e `zxing-wasm` deixaram de ser usados no servidor** (DECISOES-DIA-0 S1 e S2: a foto é
+tratada em TypeScript puro e o QR da foto não é lido no servidor); o `zxing-wasm` só entra no front, como dependência
+do `barcode-detector`.
 
 Qualquer coisa fora desta lista passa pelo §1 e pela aprovação do usuário.

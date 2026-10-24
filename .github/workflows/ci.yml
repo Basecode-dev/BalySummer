@@ -4,13 +4,18 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Toda noite, 03:17 em Brasília (o cron do Actions é em UTC). Minuto fora da hora cheia: no início de cada hora o
+  # GitHub atrasa e às vezes descarta agendamentos. O agendamento só roda na branch padrão.
+  schedule:
+    - cron: '17 6 * * *'
 
 # Token mínimo: só leitura do código. Permissão extra, quando existir, fica no job que precisa (BRIEFING V31).
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # O evento faz parte do grupo para a rodada da noite não cancelar (nem ser cancelada por) um push na main.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -89,3 +94,91 @@ jobs:
         run: pnpm cli ataque fase1
         env:
           BALY_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+  # Pilha local completa (Postgres, Auth, PostgREST, Storage e o gateway) para a matriz de chamada direta e os roteiros
+  # de aceite, em todo PR e toda noite (plano v3 §6.1). Tudo roda em contêineres do próprio runner: este job não
+  # recebe nenhum segredo do repositório.
+  integracao:
+    name: Integração (Auth, PostgREST e Storage locais)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      # A Supabase CLI não envia telemetria de dentro do CI.
+      SUPABASE_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Instalar dependências (lockfile congelado)
+        run: pnpm install --frozen-lockfile
+
+      # Sobe só o que o backend usa: Postgres (sempre), Kong (gateway), GoTrue (Auth), PostgREST, Storage e Mailpit
+      # (o cadastro local envia o código por e-mail e o Auth falha sem servidor de e-mail). Os nomes
+      # abaixo são os aceitos por --exclude em `supabase start --help` na versão fixada no package.json (2.119.0).
+      # O `start` aplica todas as migrações num banco novo e só termina quando os contêineres ficam saudáveis.
+      - name: Subir a pilha local
+        run: pnpm supabase start --exclude "$NAO_USADOS"
+        env:
+          NAO_USADOS: realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+      # As chaves da pilha descartável são as padrão da CLI local, não credenciais do projeto. Só a publicável segue
+      # para os próximos passos.
+      - name: Endereço da API e chave publicável locais
+        run: |
+          status="$(pnpm --silent supabase status -o env)"
+          url="$(printf '%s\n' "$status" | sed -n -E 's/^API_URL="?([^"]*)"?$/\1/p')"
+          chave="$(printf '%s\n' "$status" | sed -n -E 's/^PUBLISHABLE_KEY="?([^"]*)"?$/\1/p')"
+          if [ -z "$url" ] || [ -z "$chave" ]; then
+            echo "::error::supabase status não devolveu API_URL e PUBLISHABLE_KEY."
+            exit 1
+          fi
+          echo "BALY_API_URL=$url" >> "$GITHUB_ENV"
+          echo "BALY_PUBLISHABLE_KEY=$chave" >> "$GITHUB_ENV"
+
+      - name: Esperar Auth, PostgREST e Storage pelo gateway
+        run: |
+          for caminho in auth/v1/health rest/v1/ storage/v1/status; do
+            echo "Conferindo /$caminho"
+            curl --silent --show-error --fail --output /dev/null \
+              --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 \
+              --header "apikey: $BALY_PUBLISHABLE_KEY" \
+              "$BALY_API_URL/$caminho"
+          done
+
+      # Provisório, até a matriz existir: o catálogo público responde pela API como o site o lê (chave publicável,
+      # sem login). Prova que as migrações, os GRANTs e o cache de esquema do PostgREST estão de pé.
+      - name: Catálogo público pela API (provisório)
+        run: |
+          curl --silent --show-error --fail-with-body \
+            --retry 5 --retry-delay 2 --retry-all-errors --max-time 5 \
+            --header "apikey: $BALY_PUBLISHABLE_KEY" \
+            "$BALY_API_URL/rest/v1/products?select=sku&limit=1"
+          echo
+
+      # Dia 1: matriz de chamada direta (cada papel contra cada tabela e função, direto na API).
+      # - name: Matriz de chamada direta
+      #   run: pnpm cli ataque matriz
+      #
+      # Dia 2: roteiros de aceite, um passo por roteiro.
+      # - name: Roteiro 1
+      #   run: pnpm cli roteiro 1 --json
+
+      - name: Estado e registros dos contêineres (só se algo falhou)
+        if: failure()
+        run: |
+          docker ps --all --filter name=supabase_ --format 'table {{.Names}}\t{{.Status}}'
+          for nome in $(docker ps --all --filter name=supabase_ --format '{{.Names}}'); do
+            echo "::group::$nome"
+            docker logs --tail 200 "$nome" 2>&1 || true
+            echo "::endgroup::"
+          done
