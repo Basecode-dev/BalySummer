@@ -325,6 +325,12 @@ export const ARQUIVOS_HOSTIS = {
         dadosCinza(64, 48),
       ]),
   },
+  sofSemComponentes: {
+    descricao: 'SOF com 0 componentes (o tamanho 8 bate, mas não há imagem)',
+    erro: 'foto_corrompida',
+    bytes: () =>
+      montarJpeg([app0Jfif(), dqt(), segmento(MARCADOR.SOF0, [8, 0, 48, 0, 64, 0]), dht(), sos(), dadosCinza(64, 48)]),
+  },
   truncado: {
     descricao: 'cortado no meio dos dados (sem EOI)',
     erro: 'foto_corrompida',

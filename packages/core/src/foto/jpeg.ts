@@ -4,8 +4,10 @@
 //
 // Fica: APP0 (JFIF), APP14 (Adobe) e os segmentos da imagem (SOF, DHT, DAC, DQT, DRI, DNL, DHP, EXP, SOS e os dados).
 // Sai: APP1 a APP13 (EXIF, GPS, XMP, ICC…), APP15 e COM, onde estiverem, e tudo o que vier depois do EOI.
-// Recusa: qualquer outro marcador fora dos dados (RST, TEM, segundo SOI, reservados, JPGn), que um JPEG gerado pelo
-// navegador nunca traz e que poderia carregar conteúdo arbitrário para dentro do arquivo final.
+// Recusa: qualquer outro marcador fora dos dados (RST, TEM, segundo SOI, reservados, JPGn). Um JPEG gerado pelo
+// navegador nunca os traz, e estrutura desconhecida é recusada em vez de copiada às cegas. Isto tira os metadados de
+// câmera e navegador; não impede quem monta o arquivo de esconder bytes nos próprios dados da imagem (sem decodificar,
+// não há como), por isso a foto continua sendo servida só como `image/jpeg`, por URL assinada.
 
 export const FOTO_LADO_MAX = 2048
 
@@ -123,8 +125,8 @@ export function limparJpeg(original: Uint8Array): ResultadoLimpeza {
     if (ehSof(m)) {
       if (viuSos) return corrompida('sof_depois_do_sos')
       if (viuSof) return corrompida('dois_sof')
-      // Precisão (1), altura (2), largura (2), componentes (1) e 3 bytes por componente.
-      if (tamanho < 8 || tamanho !== 8 + 3 * b(i + 9)) return corrompida('sof_invalido')
+      // Precisão (1), altura (2), largura (2), componentes (1, pelo menos um) e 3 bytes por componente.
+      if (tamanho < 9 || b(i + 9) === 0 || tamanho !== 8 + 3 * b(i + 9)) return corrompida('sof_invalido')
       altura = (b(i + 5) << 8) | b(i + 6)
       largura = (b(i + 7) << 8) | b(i + 8)
       if (altura === 0 || largura === 0) return corrompida('lado_zero')
