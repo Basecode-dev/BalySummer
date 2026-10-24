@@ -6,7 +6,7 @@ import type { ConfigTurnstile } from './turnstile.ts'
 
 const SEGREDO_REAL = ['0x4', 'A'.repeat(7), 'SEGREDO-DE-TESTE-DO-SERVICO'].join('')
 const SEGREDO_TESTE = '1x0000000000000000000000000000000AA'
-const PRODUCAO = { modo: 'remoto', ref: 'abcdefghij0123456789' } as const
+const PRODUCAO = { modo: 'ligado', ref: 'abcdefghij0123456789' } as const
 const IP = criarIpConfiavel('198.51.100.40')
 const TOKEN = 'token-do-widget.0123456789'
 
@@ -125,7 +125,7 @@ describe('chaves de teste da Cloudflare', () => {
 
   test('no BalySummer e na pilha local são aceitas, mesmo sem ação no token de teste', async () => {
     for (const ambiente of [
-      { modo: 'remoto', ref: REF_DESENVOLVIMENTO },
+      { modo: 'ligado', ref: REF_DESENVOLVIMENTO },
       { modo: 'local', ref: null },
     ] as const) {
       const verificar = verificador(siteverify({ success: true, action: '' }), {
@@ -140,7 +140,7 @@ describe('chaves de teste da Cloudflare', () => {
   })
 
   test('mesmo no dev, ação diferente da esperada é recusada', async () => {
-    const ambiente = { modo: 'remoto', ref: REF_DESENVOLVIMENTO } as const
+    const ambiente = { modo: 'ligado', ref: REF_DESENVOLVIMENTO } as const
     const verificar = verificador(siteverify({ success: true, action: 'entrar' }), {
       segredo: () => SEGREDO_TESTE,
       ambiente,
