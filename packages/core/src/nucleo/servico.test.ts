@@ -1,0 +1,350 @@
+import { randomUUID } from 'node:crypto'
+import { describe, expect, test, vi } from 'vitest'
+import { z } from 'zod'
+import type { RespostaSql } from '../db/dbAdmin.ts'
+import { criarIpConfiavel } from './adaptador.ts'
+import { falha, ok } from './erros.ts'
+import { servico, servicoPublico } from './servico.ts'
+import type { Contexto, Dependencias } from './servico.ts'
+import { criarVerificadorDeSessao } from './sessao.ts'
+
+const EMISSOR = 'https://abcdefghij0123456789.supabase.co/auth/v1'
+const TOKEN = 'cabecalho.carga.assinatura'
+const USUARIO = randomUUID()
+const SESSAO = randomUUID()
+const CTX: Contexto = { ip: criarIpConfiavel('198.51.100.50'), user_agent: 'teste/1.0', aparelho: null }
+
+/** Dependências dubladas que registram a ordem das etapas. Por padrão, tudo aprova. */
+function dubles(aal: 'aal1' | 'aal2' = 'aal1', resposta: RespostaSql = { data: { saldo: 7 }, error: null }) {
+  const ordem: string[] = []
+  const anotar = (etapa: string) => {
+    ordem.push(etapa)
+  }
+  const getClaims = vi.fn(() => {
+    anotar('sessao')
+    const claims = { iss: EMISSOR, sub: USUARIO, session_id: SESSAO, role: 'authenticated', aal, amr: [] }
+    return Promise.resolve({ data: { claims }, error: null })
+  })
+  const deps = {
+    verificarSessao: criarVerificadorDeSessao({ getClaims }, { emissor: EMISSOR }),
+    turnstile: vi.fn<Dependencias['turnstile']>(() => {
+      anotar('turnstile')
+      return Promise.resolve(ok(null))
+    }),
+    conferirPapel: vi.fn<Dependencias['conferirPapel']>(() => {
+      anotar('papel')
+      return Promise.resolve(ok(null))
+    }),
+    consumirLimite: vi.fn<Dependencias['consumirLimite']>(() => {
+      anotar('limite')
+      return Promise.resolve(ok(null))
+    }),
+    registrarAcesso: vi.fn<Dependencias['registrarAcesso']>(() => {
+      anotar('acesso')
+      return Promise.resolve(true)
+    }),
+    sql: {
+      rpc: vi.fn<Dependencias['sql']['rpc']>(() => {
+        anotar('sql')
+        return Promise.resolve(resposta)
+      }),
+    },
+    auth: () => {
+      throw new Error('o Auth não é usado neste teste')
+    },
+    dbUsuario: () => {
+      throw new Error('o dbUsuario não é usado neste teste')
+    },
+    falhou: vi.fn<NonNullable<Dependencias['falhou']>>(),
+  } satisfies Dependencias
+  return { deps, ordem, getClaims }
+}
+
+/** Serviço de equipe com todas as etapas: Turnstile, papel, limite e registro de acesso. */
+const completo = servico({
+  nome: 'teste.completo',
+  entrada: z.strictObject({ cpf: z.string().regex(/^\d{11}$/, { error: 'cpf_invalido' }) }),
+  saida: z.object({ saldo: z.number() }),
+  erros: ['chave_ja_usada'],
+  turnstile: 'resgate',
+  papeis: ['gestao'],
+  limite: (dados) => [{ uso: 'teste', valor: dados.cpf, maximo: 5, janela_s: 60 }],
+  registrarAcesso: 'teste.completo',
+  executar: async (dados, { sql }) => sql.chamar('funcao_de_teste', { p_cpf: dados.cpf }),
+})
+
+const ENTRADA = { cpf: '12345678909', turnstile: 'token-do-widget' }
+
+describe('servico(): Zod → Turnstile → sessão → papel → limite → acesso → SQL → erro mapeado', () => {
+  test('caminho feliz: as etapas na ordem e a saída filtrada pelo esquema', async () => {
+    const { deps, ordem } = dubles('aal2', { data: { saldo: 7, cpf_enc: 'v1:x:y:z' }, error: null })
+    const r = await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })
+    expect(r).toEqual({ ok: true, dados: { saldo: 7 } })
+    expect(ordem).toEqual(['turnstile', 'sessao', 'papel', 'limite', 'acesso', 'sql'])
+  })
+
+  test('a função SQL recebe p_user_id e p_session_id da sessão verificada, nunca da entrada', async () => {
+    const { deps } = dubles('aal2')
+    await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })
+    expect(deps.sql.rpc).toHaveBeenCalledWith('funcao_de_teste', {
+      p_cpf: '12345678909',
+      p_user_id: USUARIO,
+      p_session_id: SESSAO,
+    })
+    expect(deps.turnstile).toHaveBeenCalledWith({ token: 'token-do-widget', acao: 'resgate', ip: CTX.ip })
+  })
+
+  test('entrada inválida → entrada_invalida com o código do campo; nada mais é chamado', async () => {
+    const { deps, ordem } = dubles('aal2')
+    const r = await completo(deps, { entrada: { cpf: '123', turnstile: 't' }, token: TOKEN, ctx: CTX })
+    expect(r).toEqual({ ok: false, erro: 'entrada_invalida', campos: { cpf: 'cpf_invalido' } })
+    expect(ordem).toEqual([])
+  })
+
+  test('campo a mais (ex.: user_id vindo do cliente) → entrada_invalida', async () => {
+    const { deps, ordem } = dubles('aal2')
+    const r = await completo(deps, { entrada: { ...ENTRADA, user_id: randomUUID() }, token: TOKEN, ctx: CTX })
+    expect(r).toEqual({ ok: false, erro: 'entrada_invalida' })
+    expect(ordem).toEqual([])
+  })
+
+  test('entrada que não é objeto → entrada_invalida', async () => {
+    const { deps, ordem } = dubles('aal2')
+    for (const entrada of [null, 'texto', ['12345678909'], 42]) {
+      expect(await completo(deps, { entrada, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'entrada_invalida' })
+    }
+    expect(ordem).toEqual([])
+  })
+
+  test('Turnstile recusado → captcha_invalido; a sessão nem é verificada', async () => {
+    const { deps, ordem } = dubles('aal2')
+    deps.turnstile.mockResolvedValueOnce(falha('captcha_invalido'))
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'captcha_invalido',
+    })
+    expect(ordem).toEqual([])
+  })
+
+  test('sem token do Turnstile (o resto válido) → captcha_invalido vindo do verificador (S01-15)', async () => {
+    const { deps } = dubles('aal2')
+    deps.turnstile.mockResolvedValueOnce(falha('captcha_invalido'))
+    const r = await completo(deps, { entrada: { cpf: '12345678909' }, token: TOKEN, ctx: CTX })
+    expect(r).toEqual({ ok: false, erro: 'captcha_invalido' })
+    expect(deps.turnstile).toHaveBeenCalledWith({ token: undefined, acao: 'resgate', ip: CTX.ip })
+  })
+
+  test('sem token de acesso → nao_autenticado; o papel não é conferido', async () => {
+    const { deps, ordem } = dubles('aal2')
+    expect(await completo(deps, { entrada: ENTRADA, token: null, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'nao_autenticado',
+    })
+    expect(ordem).toEqual(['turnstile'])
+  })
+
+  test('token recusado pelo getClaims → sessao_encerrada; o papel não é conferido', async () => {
+    const { deps, ordem, getClaims } = dubles('aal2')
+    getClaims.mockImplementationOnce(() => {
+      ordem.push('sessao')
+      return Promise.resolve({ data: null, error: { name: 'AuthInvalidJwtError' } } as never)
+    })
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'sessao_encerrada',
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao'])
+  })
+
+  test('serviço da equipe com sessão aal1 → mfa_obrigatorio, sem consultar o papel no banco', async () => {
+    const { deps, ordem } = dubles('aal1')
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'mfa_obrigatorio',
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao'])
+  })
+
+  test('papel recusado → sem_permissao; o limite não é consumido', async () => {
+    const { deps, ordem } = dubles('aal2')
+    deps.conferirPapel.mockImplementationOnce(() => {
+      ordem.push('papel')
+      return Promise.resolve(falha('sem_permissao'))
+    })
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao', 'papel'])
+    expect(deps.conferirPapel).toHaveBeenCalledWith(expect.objectContaining({ user_id: USUARIO }), ['gestao'])
+  })
+
+  test('limite estourado → limite_excedido com aguarde_s; o acesso não é registrado', async () => {
+    const { deps, ordem } = dubles('aal2')
+    deps.consumirLimite.mockImplementationOnce(() => {
+      ordem.push('limite')
+      return Promise.resolve(falha('limite_excedido', { aguarde_s: 120 }))
+    })
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'limite_excedido',
+      aguarde_s: 120,
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao', 'papel', 'limite'])
+    expect(deps.consumirLimite).toHaveBeenCalledWith([{ uso: 'teste', valor: '12345678909', maximo: 5, janela_s: 60 }])
+  })
+
+  test('falha do registro de acesso (Marco Civil) → tente_novamente; a função SQL não roda', async () => {
+    const { deps, ordem } = dubles('aal2')
+    deps.registrarAcesso.mockImplementationOnce(() => {
+      ordem.push('acesso')
+      return Promise.resolve(false)
+    })
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'tente_novamente',
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao', 'papel', 'limite', 'acesso'])
+  })
+})
+
+describe('servico(): erros mapeados e nada vaza', () => {
+  type Proprio = 'chave_ja_usada' | 'conta_sinalizada' | 'conta_restrita'
+  const simples = (erros: readonly Proprio[] = [], papeis?: ['logistica']) =>
+    servico({
+      nome: 'teste.simples',
+      entrada: z.strictObject({}),
+      erros,
+      ...(papeis === undefined ? {} : { papeis }),
+      executar: async (_dados, { sql }) =>
+        sql.chamar('funcao', {}, { sobrescrita: { account_flagged: 'conta_sinalizada' } }),
+    })
+  const chamar = (s: ReturnType<typeof simples>, deps: Dependencias) => s(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+
+  test('exceção da função SQL vira o código do contrato', async () => {
+    const { deps } = dubles('aal1', { data: null, error: { code: '42501', message: 'forbidden' } })
+    expect(await chamar(simples(), deps)).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('recusa devolvida ({ok:false, motivo}) declarada pelo serviço passa', async () => {
+    const { deps } = dubles('aal1', { data: { ok: false, motivo: 'key_already_used' }, error: null })
+    expect(await chamar(simples(['chave_ja_usada']), deps)).toEqual({ ok: false, erro: 'chave_ja_usada' })
+  })
+
+  test('código que o serviço não declarou vira erro_interno e é registrado sem texto do banco', async () => {
+    const { deps } = dubles('aal1', { data: { ok: false, motivo: 'key_already_used' }, error: null })
+    expect(await chamar(simples(), deps)).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(deps.falhou).toHaveBeenCalledWith({ servico: 'teste.simples', etapa: 'saida', detalhe: 'chave_ja_usada' })
+  })
+
+  test('erro do Postgres com dados da linha → erro_interno; o registro leva só o SQLSTATE', async () => {
+    const message = 'new row violates check constraint: Failing row contains (pessoa@teste.local, 12345678909)'
+    const { deps } = dubles('aal1', { data: null, error: { code: '23514', message } })
+    const r = await chamar(simples(), deps)
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain('12345678909')
+    expect(deps.falhou).toHaveBeenCalledWith({ servico: 'teste.simples', etapa: 'execucao', detalhe: 'sqlstate 23514' })
+  })
+
+  test('participante nunca recebe conta_sinalizada: vira conta_restrita, mesmo se o serviço declarar (§4.5)', async () => {
+    const { deps } = dubles('aal1', { data: null, error: { code: '42501', message: 'account_flagged' } })
+    expect(await chamar(simples(['conta_sinalizada', 'conta_restrita']), deps)).toEqual({
+      ok: false,
+      erro: 'conta_restrita',
+    })
+    expect(await chamar(simples(['conta_sinalizada']), deps)).toEqual({ ok: false, erro: 'erro_interno' })
+  })
+
+  test('a equipe (logística) recebe conta_sinalizada quando o serviço declara', async () => {
+    const { deps } = dubles('aal2', { data: null, error: { code: '42501', message: 'account_flagged' } })
+    expect(await chamar(simples(['conta_sinalizada'], ['logistica']), deps)).toEqual({
+      ok: false,
+      erro: 'conta_sinalizada',
+    })
+  })
+
+  test('o serviço não consegue passar p_user_id, p_actor nem p_session_id por conta própria', async () => {
+    for (const parametro of ['p_user_id', 'p_actor', 'p_session_id']) {
+      const { deps } = dubles('aal1')
+      const forjado = servico({
+        nome: 'teste.forjado',
+        entrada: z.strictObject({}),
+        executar: async (_dados, { sql }) => sql.chamar('funcao', { [parametro]: randomUUID() }),
+      })
+      expect(await forjado(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+      expect(deps.sql.rpc).not.toHaveBeenCalled()
+    }
+  })
+
+  test('funções da equipe que usam p_actor recebem o ator da sessão', async () => {
+    const { deps } = dubles('aal2')
+    const lista = servico({
+      nome: 'teste.ator',
+      entrada: z.strictObject({}),
+      papeis: ['gestao'],
+      executar: async (_dados, { sql }) => sql.chamar('admin_lgpd_list', { p_limite: 20 }, { ator: 'p_actor' }),
+    })
+    await lista(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(deps.sql.rpc).toHaveBeenCalledWith('admin_lgpd_list', {
+      p_limite: 20,
+      p_actor: USUARIO,
+      p_session_id: SESSAO,
+    })
+  })
+
+  test('exceção no serviço → erro_interno, registrada só com o nome do erro', async () => {
+    const { deps } = dubles('aal1')
+    const quebra = servico({
+      nome: 'teste.quebra',
+      entrada: z.strictObject({}),
+      executar: () => Promise.reject(new RangeError('cpf 12345678909 no texto')),
+    })
+    expect(await quebra(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(deps.falhou).toHaveBeenCalledWith({ servico: 'teste.quebra', etapa: 'execucao', detalhe: 'RangeError' })
+  })
+
+  test('saída fora do esquema → erro_interno (nada de linha inteira do banco)', async () => {
+    const { deps } = dubles('aal1', { data: { outra: 'coisa' }, error: null })
+    const s = servico({
+      nome: 'teste.saida',
+      entrada: z.strictObject({}),
+      saida: z.object({ saldo: z.number() }),
+      executar: async (_dados, { sql }) => {
+        const r = await sql.chamar('funcao')
+        return r.ok ? ok(r.dados as { saldo: number }) : r
+      },
+    })
+    expect(await s(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+  })
+})
+
+describe('servicoPublico(): sem sessão, exceções declaradas', () => {
+  const publico = servicoPublico({
+    nome: 'teste.publico',
+    entrada: z.strictObject({ email: z.email({ error: 'email_invalido' }) }),
+    turnstile: 'cadastro',
+    semSessao: ['signup_pending_status'],
+    limite: (dados) => [{ uso: 'cadastro_email', valor: dados.email, maximo: 3, janela_s: 3600 }],
+    executar: async (dados, { sql }) => sql.chamar('signup_pending_status', { p_email: dados.email }),
+  })
+
+  test('Zod → Turnstile → limite → função declarada, sem verificar sessão', async () => {
+    const { deps, ordem } = dubles()
+    const r = await publico(deps, { entrada: { email: 'a@teste.local', turnstile: 't' }, ctx: CTX })
+    expect(r).toEqual({ ok: true, dados: { saldo: 7 } })
+    expect(ordem).toEqual(['turnstile', 'limite', 'sql'])
+    expect(deps.sql.rpc).toHaveBeenCalledWith('signup_pending_status', { p_email: 'a@teste.local' })
+  })
+
+  test('função sem sessão não declarada → erro_interno, sem chamar o banco', async () => {
+    const { deps } = dubles()
+    const intruso = servicoPublico({
+      nome: 'teste.intruso',
+      entrada: z.strictObject({}),
+      semSessao: ['signup_pending_status'],
+      executar: async (_dados, { sql }) => sql.chamar('signup_pending_save' as 'signup_pending_status'),
+    })
+    expect(await intruso(deps, { entrada: {}, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(deps.sql.rpc).not.toHaveBeenCalled()
+  })
+})

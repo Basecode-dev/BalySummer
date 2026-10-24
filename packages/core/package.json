@@ -10,7 +10,8 @@
     "./db": "./src/db/index.ts",
     "./diagnostico": "./src/diagnostico/index.ts",
     "./erros": "./src/nucleo/erros.ts",
-    "./mensagens": "./src/nucleo/mensagens.ts"
+    "./mensagens": "./src/nucleo/mensagens.ts",
+    "./nucleo": "./src/nucleo/index.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.117.2",

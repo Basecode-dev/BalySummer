@@ -143,6 +143,26 @@ export type CodigoErro =
   | CodigoLogisticaCatalogo
   | CodigoGestao
 
+/** O compilador exige uma chave por código comum (nem a mais, nem a menos). */
+const COMUNS: Readonly<Record<CodigoComum, true>> = {
+  nao_autenticado: true,
+  sessao_encerrada: true,
+  sessao_equipe_expirada: true,
+  mfa_obrigatorio: true,
+  sem_permissao: true,
+  entrada_invalida: true,
+  captcha_invalido: true,
+  limite_excedido: true,
+  servico_pausado: true,
+  tente_novamente: true,
+  erro_interno: true,
+}
+
+/** Os comuns valem em todo serviço, sem precisar declarar. */
+export function ehCodigoComum(codigo: string): codigo is CodigoComum {
+  return Object.hasOwn(COMUNS, codigo)
+}
+
 /** Códigos que só a equipe recebe. Num serviço de participante, o `servico()` troca por `conta_restrita` (§4.5). */
 export const CODIGOS_SO_EQUIPE: ReadonlySet<CodigoErro> = new Set<CodigoErro>(['conta_sinalizada'])
 
