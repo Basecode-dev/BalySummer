@@ -85,11 +85,8 @@ function conferirUrl(url: string, origem: string): void {
   } catch {
     throw new ErroDeUso('A URL de upload devolvida não é válida: nada foi enviado.')
   }
-  if (
-    alvo.protocol !== 'https:' ||
-    alvo.origin !== projeto.origin ||
-    !alvo.pathname.startsWith(ROTA_DE_UPLOAD_ASSINADO)
-  ) {
+  // A mesma origem do `SUPABASE_URL` (protocolo, host e porta): https no projeto, http só no Supabase local do CI.
+  if (alvo.origin !== projeto.origin || !alvo.pathname.startsWith(ROTA_DE_UPLOAD_ASSINADO)) {
     throw new ErroDeUso('A URL de upload não é a do projeto: nada foi enviado.')
   }
 }

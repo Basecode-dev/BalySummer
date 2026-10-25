@@ -96,6 +96,17 @@ describe('enviarArquivo (PUT na url_upload, papel do celular)', () => {
     expect(buscar.mock.calls[0]?.[1]?.headers).toMatchObject({ 'content-type': 'image/png' })
   })
 
+  test('Supabase local do CI (http://127.0.0.1): mesma origem do projeto, aceita', async () => {
+    const local = 'http://127.0.0.1:54321'
+    const buscar = vi.fn<typeof fetch>(() => Promise.resolve(resposta(200)))
+    const envio = await enviarArquivo(`${local}/storage/v1/object/upload/sign/cupons-upload/u/f.jpg?token=t`, BYTES, {
+      origem: local,
+      apikey: 'k',
+      buscar,
+    })
+    expect(envio.enviado).toBe(true)
+  })
+
   test('falha de rede vira enviado: false, sem exceção', async () => {
     const buscar = vi.fn<typeof fetch>(() => Promise.reject(new TypeError('fetch failed')))
     const envio = await enviarArquivo(URL_UPLOAD, BYTES, { origem: ORIGEM, apikey: 'k', buscar })
