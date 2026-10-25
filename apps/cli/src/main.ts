@@ -76,6 +76,7 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'admin convidar': comandosDaEquipe.convidar,
   'admin papel': comandosDaEquipe.papel,
   'admin lgpd': comandosDaEquipe.lgpd,
+  'admin usuarios': comandosDaEquipe.usuarios,
   'job limpar-pendentes': limparPendentesComando,
   // Frente A: resgate, logística, estoque, produtos e prêmios da equipe e a sinalização da conta (S-07)
   'resgate pedir': comandosDoResgate.pedir,

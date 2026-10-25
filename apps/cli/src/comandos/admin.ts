@@ -355,4 +355,38 @@ const lgpd: Comando = {
   },
 }
 
-export const comandosDaEquipe = { entrar, ativar, mfa, eu, convidar, papel, lgpd }
+const usuarios: Comando = {
+  uso: 'admin usuarios [--cursor <c>] [--limite <n>]',
+  resumo: 'Equipe (X1, gestão): nome, e-mail, papel, situação, MFA e último acesso',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, cursor: { type: 'string' }, limite: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await admin.usuarios(amb.deps, {
+      entrada: {
+        ...(values.cursor === undefined ? {} : { cursor: values.cursor }),
+        ...(values.limite === undefined ? {} : { limite: Number(values.limite) }),
+      },
+      token,
+      ctx,
+    })
+    return imprimirResultado(r, values.json, (d) =>
+      [
+        ...d.itens.map(
+          (u) =>
+            `${u.nome === '' ? '(sem nome)' : u.nome} · ${u.email} · ${u.papeis.join(', ')} · ${u.situacao} · ` +
+            `${u.mfa_ativo ? 'MFA ativo' : 'MFA pendente'} · último acesso ${u.ultimo_acesso_em ?? 'nunca'}`,
+        ),
+        d.itens.length === 0 ? 'Ninguém na equipe.' : '',
+        d.proximo_cursor === null ? '' : `Mais: --cursor ${d.proximo_cursor}`,
+      ]
+        .filter((linha) => linha !== '')
+        .join('\n'),
+    )
+  },
+}
+
+export const comandosDaEquipe = { entrar, ativar, mfa, eu, convidar, papel, lgpd, usuarios }

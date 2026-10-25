@@ -429,6 +429,42 @@ describe('admin convidar (X2): só gestão com MFA', () => {
     expect(eq.auth.admin.inviteUserByEmail).not.toHaveBeenCalled()
   })
 
+  test('reativação de conta revogada: sem inviteUserByEmail, staff_invite com o usuario_id do check', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const token = eq.sessao(gestao, 'aal2')
+    const revogada = '5d2c7a10-3b4e-4f6a-8c9d-0e1f2a3b4c5d'
+    const original = eq.deps.sql.rpc.getMockImplementation()
+    eq.deps.sql.rpc.mockImplementation((funcao, args) => {
+      if (funcao === 'staff_invite_check') {
+        return Promise.resolve({ data: { ok: true, reconvite: 'revogado', usuario_id: revogada }, error: null })
+      }
+      if (funcao === 'staff_invite') {
+        const expira_em = new Date(Date.now() + 24 * 3600_000).toISOString()
+        return Promise.resolve({ data: { ok: true, expira_em, reconvite: 'revogado' }, error: null })
+      }
+      return original?.(funcao, args) ?? Promise.resolve({ data: null, error: null })
+    })
+    const r = await convidar(token)
+    expect(r).toEqual({ ok: true, dados: { convidado: true, expira_em: expect.any(String) as string } })
+    expect(eq.auth.admin.inviteUserByEmail).not.toHaveBeenCalled()
+    const chamada = eq.deps.sql.rpc.mock.calls.find(([funcao]) => funcao === 'staff_invite')
+    expect(chamada?.[1]).toMatchObject({ p_actor: gestao, p_user_id: revogada, p_papel: 'auditor' })
+  })
+
+  test('reativação sem usuario_id (resposta inesperada do check) → erro_interno, sem convite nem staff_invite', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const token = eq.sessao(gestao, 'aal2')
+    const original = eq.deps.sql.rpc.getMockImplementation()
+    eq.deps.sql.rpc.mockImplementation((funcao, args) =>
+      funcao === 'staff_invite_check'
+        ? Promise.resolve({ data: { ok: true, reconvite: 'revogado', usuario_id: null }, error: null })
+        : (original?.(funcao, args) ?? Promise.resolve({ data: null, error: null })),
+    )
+    expect(await convidar(token)).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(eq.auth.admin.inviteUserByEmail).not.toHaveBeenCalled()
+    expect(eq.deps.sql.rpc.mock.calls.some(([funcao]) => funcao === 'staff_invite')).toBe(false)
+  })
+
   test('staff_invite recusando → o usuário que o convite acabou de criar é apagado do Auth', async () => {
     const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
     const token = eq.sessao(gestao, 'aal2')
@@ -645,5 +681,63 @@ describe('admin lgpd listar (W1; S01-20, P-070)', () => {
       const uid = eq.membro(`${papel}@teste.local`, papel, { cpf })
       expect(await chamar(admin.lgpdListar)(eq.sessao(uid, 'aal2'))).toEqual({ ok: false, erro: 'sem_permissao' })
     }
+  })
+})
+
+describe('admin usuarios (X1; staff_list, só gestão)', () => {
+  const ID = '6e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b'
+  const LINHA = {
+    usuario_id: ID,
+    nome: 'Ana Ribeiro',
+    email: 'ana@teste.local',
+    papel: 'auditor',
+    situacao: 'ativo',
+    mfa_ativo: true,
+    ultimo_acesso_em: '2026-10-25T12:00:00+00:00',
+    criado_em: '2026-10-24T12:00:00+00:00',
+  }
+
+  function comStaffList(resposta: unknown) {
+    const original = eq.deps.sql.rpc.getMockImplementation()
+    eq.deps.sql.rpc.mockImplementation((funcao, args) =>
+      funcao === 'staff_list'
+        ? Promise.resolve({ data: resposta, error: null })
+        : (original?.(funcao, args) ?? Promise.resolve({ data: null, error: null })),
+    )
+  }
+
+  test('lista com um papel por pessoa e cursor opaco (criado_em, id) que volta ao banco', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const token = eq.sessao(gestao, 'aal2')
+    comStaffList({ itens: [LINHA], proximo: { em: LINHA.criado_em, id: ID } })
+    const r = await chamar(admin.usuarios)(token, { limite: 1 })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.itens).toEqual([
+      {
+        usuario_id: ID,
+        nome: 'Ana Ribeiro',
+        email: 'ana@teste.local',
+        papeis: ['auditor'],
+        situacao: 'ativo',
+        mfa_ativo: true,
+        ultimo_acesso_em: '2026-10-25T12:00:00+00:00',
+      },
+    ])
+    const cursor = r.dados.proximo_cursor ?? ''
+    expect(cursor).not.toContain(ID)
+    await chamar(admin.usuarios)(token, { cursor, limite: 1 })
+    const segunda = eq.deps.sql.rpc.mock.calls.filter(([funcao]) => funcao === 'staff_list')[1]
+    expect(segunda?.[1]).toMatchObject({ p_antes_em: LINHA.criado_em, p_antes_id: ID, p_limite: 1, p_actor: gestao })
+  })
+
+  test('cursor adulterado → entrada_invalida; outros papéis → sem_permissao', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    expect(await chamar(admin.usuarios)(eq.sessao(gestao, 'aal2'), { cursor: 'x!' })).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
+    })
+    const auditor = eq.membro('auditor@teste.local', 'auditor', { cpf: '39053344705' })
+    expect(await chamar(admin.usuarios)(eq.sessao(auditor, 'aal2'))).toEqual({ ok: false, erro: 'sem_permissao' })
   })
 })

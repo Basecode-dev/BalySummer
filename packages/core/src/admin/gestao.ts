@@ -15,6 +15,7 @@ import {
   saidaEu,
   saidaLgpdListar,
   saidaPapel,
+  saidaUsuarios,
   TELAS,
 } from './esquemas.ts'
 
@@ -79,6 +80,17 @@ async function apagarConvidadoNovo(
   if (error !== null) ajuda.registrar(detalheDoAuth('deleteUser', error))
 }
 
+/** `staff_invite_check` aprovado: convite novo, reenvio de convite (`convite`) ou reativação de revogado (`revogado`). */
+const RECONVITE = z.object({
+  reconvite: z.enum(['convite', 'revogado']).optional(),
+  usuario_id: z.uuid().nullish(),
+})
+
+function expiraEm(dados: unknown): string {
+  const lido = z.object({ expira_em: z.string() }).safeParse(dados)
+  return lido.success ? lido.data.expira_em : emIso(Date.now() + 24 * 3600_000)
+}
+
 /**
  * `admin convidar` (X2): só gestão; 10 por hora por gestor, contados pelo `staff_invite_check` (`rate_limited`). `staff_invite_check` → `auth.admin.inviteUserByEmail`
  * (na produção, o código vai pelo SMTP do Auth; no dev, o hook descarta e o código sai por `apps/cli/src/dev/`) →
@@ -98,6 +110,22 @@ export const convidar = servico({
       { ator: 'p_actor' },
     )
     if (!conferido.ok) return conferido
+    const reconvite = RECONVITE.safeParse(conferido.dados)
+    if (!reconvite.success) return falha('erro_interno')
+
+    // Conta revogada da mesma pessoa (equipe_ajustes): já confirmada no Auth, volta sem novo convite por e-mail; a
+    // pessoa entra com a senha dela e confirma o TOTP (staff_activate) dentro de 24 h.
+    if (reconvite.data.reconvite === 'revogado') {
+      const usuarioId = reconvite.data.usuario_id
+      if (usuarioId === null || usuarioId === undefined) return falha('erro_interno')
+      const reativado = await ajuda.sql.chamar(
+        'staff_invite',
+        { p_user_id: usuarioId, p_nome: dados.nome, p_papel: dados.papel, p_cpf_hash: cpfHash },
+        { ator: 'p_actor' },
+      )
+      if (!reativado.ok) return reativado
+      return ok({ convidado: true as const, expira_em: expiraEm(reativado.dados) })
+    }
 
     const { data, error } = await ajuda.auth().admin.inviteUserByEmail(dados.email)
     if (error !== null) {
@@ -119,11 +147,7 @@ export const convidar = servico({
       await apagarConvidadoNovo(ajuda, usuario)
       return gravado
     }
-    const expira = z.object({ expira_em: z.string() }).safeParse(gravado.dados)
-    return ok({
-      convidado: true as const,
-      expira_em: expira.success ? expira.data.expira_em : emIso(Date.now() + 24 * 3600_000),
-    })
+    return ok({ convidado: true as const, expira_em: expiraEm(gravado.dados) })
   },
 })
 
@@ -187,5 +211,78 @@ export const lgpdListar = servico({
     if (!lida.success) return falha('erro_interno')
     const { itens, proximo_antes_de } = lida.data
     return ok({ itens, proximo_cursor: proximo_antes_de === null ? null : cursorDoId(proximo_antes_de) })
+  },
+})
+
+// ── Usuários da equipe (X1; contrato v1.5, "pode cair") ────────────────────────────────────────────────────────
+
+const POSICAO_DA_EQUIPE = z.strictObject({
+  em: z
+    .string()
+    .max(40)
+    .refine((em) => Number.isFinite(Date.parse(em))),
+  id: z.uuid(),
+})
+type PosicaoDaEquipe = z.infer<typeof POSICAO_DA_EQUIPE>
+
+/** Cursor opaco do X1: a posição `{em, id}` do último item da página, em base64url. Adulterado → `entrada_invalida`. */
+export function cursorDaEquipe(posicao: PosicaoDaEquipe): string {
+  return Buffer.from(JSON.stringify({ em: posicao.em, id: posicao.id })).toString('base64url')
+}
+
+function posicaoDoCursor(cursor: string): PosicaoDaEquipe | null {
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(cursor)) return null
+  try {
+    const lido = POSICAO_DA_EQUIPE.safeParse(JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')))
+    return lido.success ? lido.data : null
+  } catch {
+    return null
+  }
+}
+
+export const entradaUsuarios = z.strictObject({
+  cursor: z
+    .string()
+    .transform(posicaoDoCursor)
+    .refine((posicao) => posicao !== null)
+    .optional(),
+  limite: z.number().int().min(1).max(200).optional(),
+})
+
+const USUARIOS_DO_BANCO = z.object({
+  itens: z.array(
+    z.object({
+      usuario_id: z.uuid(),
+      nome: z.string().nullable(),
+      email: z.string(),
+      papel: z.enum(PAPEIS),
+      situacao: z.enum(['convidado', 'ativo', 'revogado']),
+      mfa_ativo: z.boolean(),
+      ultimo_acesso_em: z.string().nullable(),
+    }),
+  ),
+  proximo: POSICAO_DA_EQUIPE.nullable(),
+})
+
+/** `admin usuarios` (X1): só gestão; `staff_list` (frente B) por keyset `(criado_em, id)`, até 200 por página. */
+export const usuarios = servico({
+  nome: 'admin.usuarios',
+  entrada: entradaUsuarios,
+  saida: saidaUsuarios,
+  papeis: ['gestao'],
+  executar: async (dados, ajuda) => {
+    const r = await ajuda.sql.chamar(
+      'staff_list',
+      { p_antes_em: dados.cursor?.em ?? null, p_antes_id: dados.cursor?.id ?? null, p_limite: dados.limite ?? 20 },
+      { ator: 'p_actor' },
+    )
+    if (!r.ok) return r
+    const lido = USUARIOS_DO_BANCO.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const { itens, proximo } = lido.data
+    return ok({
+      itens: itens.map(({ papel, nome, ...resto }) => ({ ...resto, nome: nome ?? '', papeis: [papel] })),
+      proximo_cursor: proximo === null ? null : cursorDaEquipe(proximo),
+    })
   },
 })
