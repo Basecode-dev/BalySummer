@@ -133,6 +133,17 @@ export function imprimirResultado<T>(
   return 1
 }
 
+/** `conta apagar-teste` com conta que tem cupom ou foto (P-076): código só da CLI de desenvolvimento. */
+export const CONTA_DE_TESTE_MANTIDA = 'conta_teste_mantida'
+export const CODIGO_DE_SAIDA_CONTA_MANTIDA = 3
+const MENSAGEM_CONTA_MANTIDA = 'Conta de teste com cupom fica no dev (decisão P-076): não foi apagada.'
+
+export function imprimirContaMantida(json: boolean): number {
+  if (json) escreverJson({ ok: false, erro: CONTA_DE_TESTE_MANTIDA, mensagem: MENSAGEM_CONTA_MANTIDA })
+  else escreverErro(`✗ ${MENSAGEM_CONTA_MANTIDA} (${CONTA_DE_TESTE_MANTIDA})`)
+  return CODIGO_DE_SAIDA_CONTA_MANTIDA
+}
+
 export function exigirOpcao(valor: string | undefined, nome: string): string {
   if (valor === undefined || valor.trim() === '') throw new ErroDeUso(`Informe ${nome}.`)
   return valor
