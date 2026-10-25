@@ -66,6 +66,9 @@ export const entradaEnviarCupom = z.strictObject({ chave: chaveDigitada, fotos, 
 /** K6: pelo protocolo, só foto nova. Chave, itens e pontos são copiados do primeiro envio pelo banco. */
 export const entradaReenviarCupom = z.strictObject({ protocolo, fotos, idem: uuidDoCliente })
 
+/** `cupom ver` (H2): um cupom do histórico, pelo protocolo (`C-123` ou `123`). */
+export const entradaVerCupom = z.strictObject({ id: protocolo })
+
 // ── Saídas (o que não estiver aqui não sai do serviço) ─────────────────────────────────────────────────────────────
 
 const ts = z.iso.datetime()

@@ -33,6 +33,7 @@ export { FUNCOES_SQL_DO_CUPOM } from './sql.ts'
 export type { MotivoRecusaUpload } from './sql.ts'
 export { criarPedirUpload } from './upload.ts'
 export type { ExtrasDoPedirUpload, HashesDoContexto } from './upload.ts'
+export { verCupom } from './ver.ts'
 
 export interface ExtrasDoCupom {
   readonly fotos: ArmazemDeFotos
