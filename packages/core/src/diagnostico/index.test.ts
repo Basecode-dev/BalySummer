@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { REF_DESENVOLVIMENTO } from '../config/env.ts'
 import { envDeTeste } from '../config/env.fixture.ts'
 import type { DependenciasDeRede } from './index.ts'
 import { executarDiagnostico } from './index.ts'
@@ -113,18 +114,74 @@ describe('executarDiagnostico', () => {
     })
   })
 
-  test('reconhece a CLI ligada ao projeto certo e recusa a ligada a outro', async () => {
-    await mkdir(join(raiz, 'supabase', '.temp'), { recursive: true })
-    const estadoDoLink = async () =>
-      (await diagnosticar(envDeTeste(), redeSaudavel)).verificacoes.find((v) => v.id === 'supabase-link')
+  describe('Supabase CLI ligada (P-050)', () => {
+    const ref = envDeTeste().SUPABASE_PROJECT_REF
+    // O ref do arquivo de ambiente não aparece no resultado (último teste deste arquivo): fora do dev, um marcador.
+    const comando = 'pnpm supabase link --project-ref <SUPABASE_PROJECT_REF>'
+    const pooler = `postgresql://postgres.${ref}@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`
+    const temp = () => join(raiz, 'supabase', '.temp')
+    const estadoDoLink = async (env: Record<string, string | undefined> = envDeTeste()) =>
+      (await diagnosticar(env, redeSaudavel)).verificacoes.find((v) => v.id === 'supabase-link')
 
-    await writeFile(join(raiz, 'supabase', '.temp', 'project-ref'), `${envDeTeste().SUPABASE_PROJECT_REF}\n`)
-    expect((await estadoDoLink())?.estado).toBe('ok')
+    test('com o projeto do dev, o comando já traz o ref dele (está no código, REF_DESENVOLVIMENTO)', async () => {
+      const doDev = {
+        ...envDeTeste(),
+        SUPABASE_PROJECT_REF: REF_DESENVOLVIMENTO,
+        SUPABASE_URL: `https://${REF_DESENVOLVIMENTO}.supabase.co`,
+      }
+      const link = await estadoDoLink(doDev)
+      expect(link?.estado).toBe('falha')
+      expect(link?.detalhe).toContain(`pnpm supabase link --project-ref ${REF_DESENVOLVIMENTO}`)
+    })
 
-    await writeFile(join(raiz, 'supabase', '.temp', 'project-ref'), 'zzzzzzzzzz9999999999')
-    const deOutroProjeto = await estadoDoLink()
-    expect(deOutroProjeto?.estado).toBe('falha')
-    expect(deOutroProjeto?.detalhe).toContain('outro projeto')
+    test('reconhece a CLI ligada ao projeto certo e recusa a ligada a outro', async () => {
+      await mkdir(temp(), { recursive: true })
+      await writeFile(join(temp(), 'pooler-url'), `${pooler}\n`)
+
+      await writeFile(join(temp(), 'project-ref'), `${ref}\n`)
+      const ligada = await estadoDoLink()
+      expect(ligada?.estado).toBe('ok')
+      expect(ligada?.detalhe).toBeUndefined()
+
+      await writeFile(join(temp(), 'project-ref'), 'zzzzzzzzzz9999999999')
+      const deOutroProjeto = await estadoDoLink()
+      expect(deOutroProjeto?.estado).toBe('falha')
+      expect(deOutroProjeto?.detalhe).toContain('outro projeto')
+      expect(deOutroProjeto?.detalhe).toContain(comando)
+    })
+
+    test('sem a supabase/.temp, diz o comando com o ref do projeto', async () => {
+      const link = await estadoDoLink()
+      expect(link?.estado).toBe('falha')
+      expect(link?.detalhe).toContain(comando)
+      expect(link?.detalhe).not.toContain('checkout principal')
+    })
+
+    test('numa worktree (o .git é um arquivo), oferece também copiar a pasta do checkout principal', async () => {
+      await writeFile(join(raiz, '.git'), 'gitdir: ../principal/.git/worktrees/agente\n')
+      const link = await estadoDoLink()
+      expect(link?.estado).toBe('falha')
+      expect(link?.detalhe).toContain(comando)
+      expect(link?.detalhe).toContain('`supabase/.temp`')
+      expect(link?.detalhe).toContain('checkout principal')
+    })
+
+    test('ligada ao projeto certo, mas sem o pooler-url que banco testar e a matriz leem: falha', async () => {
+      await mkdir(temp(), { recursive: true })
+      await writeFile(join(temp(), 'project-ref'), ref)
+      const semPooler = await estadoDoLink()
+      expect(semPooler?.estado).toBe('falha')
+      expect(semPooler?.detalhe).toContain('pooler-url')
+      expect(semPooler?.detalhe).toContain(comando)
+
+      await writeFile(join(temp(), 'pooler-url'), 'não é uma URL')
+      expect((await estadoDoLink())?.estado).toBe('falha')
+
+      // O endereço do pooler (host e usuário do banco) nunca aparece no resultado.
+      await writeFile(join(temp(), 'project-ref'), 'zzzzzzzzzz9999999999')
+      await writeFile(join(temp(), 'pooler-url'), pooler)
+      expect(JSON.stringify(await estadoDoLink())).not.toContain('pooler.supabase.com')
+    })
   })
 
   test('o .mcp.json precisa estar restrito ao projeto do .env.local', async () => {
