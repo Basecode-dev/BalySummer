@@ -110,11 +110,38 @@ describe('conta pedir-lgpd (F3, F4): só registra', () => {
 })
 
 describe('conta resumo (A1) e avisos (A2, A3)', () => {
-  test('resumo: primeiro nome, iniciais, saldo disponível e não lidas', async () => {
+  test('resumo (A1): nome, iniciais, saldo, em análise, não lidas, totais e termos pendentes', async () => {
     amb.avisar(uid, 'conta')
+    amb.termosPendentes.add(uid)
     expect(await chamar(conta.resumo)).toEqual({
       ok: true,
-      dados: { primeiro_nome: 'Ana', iniciais: 'AS', disponivel: 0, nao_lidas: 1 },
+      dados: {
+        primeiro_nome: 'Ana',
+        iniciais: 'AS',
+        disponivel: 0,
+        em_analise: 0,
+        nao_lidas: 1,
+        total_cupons: 0,
+        total_resgates: 0,
+        termos_pendentes: true,
+      },
+    })
+  })
+
+  test('aceitar termos (F5): grava o aceite com o HMAC do IP e o resumo deixa de pedir', async () => {
+    amb.termosPendentes.add(uid)
+    expect(await chamar(conta.aceitarTermos, { aceite_termos: true })).toEqual({
+      ok: true,
+      dados: { termos_pendentes: false },
+    })
+    const chamada = amb.chamadasSql.find((c) => c.funcao === 'accept_terms')
+    expect(chamada?.args.p_ip_hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.stringify(chamada?.args)).not.toContain(CTX.ip)
+    const r = await chamar(conta.resumo)
+    expect(r.ok && r.dados.termos_pendentes).toBe(false)
+    expect(await chamar(conta.aceitarTermos, { aceite_termos: false })).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
     })
   })
 

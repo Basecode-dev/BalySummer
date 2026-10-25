@@ -4,9 +4,11 @@ import { criarHashesDoContexto } from '../nucleo/contadores.ts'
 import { ok } from '../nucleo/erros.ts'
 import { servico } from '../nucleo/servico.ts'
 import {
+  entradaAceitarTermos,
   entradaMarketing,
   entradaPedidoLgpd,
   entradaVazia,
+  saidaAceitarTermos,
   saidaMarketing,
   saidaPedidoLgpd,
   saidaPerfil,
@@ -129,7 +131,7 @@ export const pedirLgpd = servico({
   },
 })
 
-/** `conta resumo` (A1): uma chamada (`account_summary`). Os demais campos do A1 chegam com a migração 5. */
+/** `conta resumo` (A1): uma chamada (`account_summary`, com os campos da migração `leituras_participante`). */
 export const resumo = servico({
   nome: 'conta.resumo',
   entrada: entradaVazia,
@@ -137,12 +139,43 @@ export const resumo = servico({
   executar: async (_dados, ajuda) => {
     const r = await ajuda.sql.chamar('account_summary')
     if (!r.ok) return r
-    const dados = z.object({ nome: z.string(), saldo: z.number().int(), nao_lidas: z.number().int() }).parse(r.dados)
+    const dados = z
+      .object({
+        nome: z.string(),
+        saldo: z.number().int(),
+        nao_lidas: z.number().int(),
+        em_analise: z.number().int(),
+        total_cupons: z.number().int(),
+        total_resgates: z.number().int(),
+        termos_pendentes: z.boolean(),
+      })
+      .parse(r.dados)
     return ok({
       primeiro_nome: primeiroNome(dados.nome),
       iniciais: iniciais(dados.nome),
       disponivel: dados.saldo,
+      em_analise: dados.em_analise,
       nao_lidas: dados.nao_lidas,
+      total_cupons: dados.total_cupons,
+      total_resgates: dados.total_resgates,
+      termos_pendentes: dados.termos_pendentes,
     })
+  },
+})
+
+/**
+ * `conta perfil` com `aceite_termos` (F5): grava o aceite das versões vigentes que faltam (`accept_terms`), com o
+ * HMAC do IP, como o consentimento de marketing. Nada pendente: o banco não grava nada e a resposta é a mesma.
+ */
+export const aceitarTermos = servico({
+  nome: 'conta.aceitarTermos',
+  entrada: entradaAceitarTermos,
+  saida: saidaAceitarTermos,
+  executar: async (_dados, ajuda) => {
+    const r = await ajuda.sql.chamar('accept_terms', {
+      p_ip_hash: criarHashesDoContexto(() => ajuda.sinais()).ip(ajuda.ctx.ip),
+    })
+    if (!r.ok) return r
+    return ok({ termos_pendentes: false as const })
   },
 })

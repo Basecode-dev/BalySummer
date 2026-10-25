@@ -336,18 +336,32 @@ const resumo: Comando = {
       r,
       values.json,
       (d) =>
-        `Olá, ${d.primeiro_nome} (${d.iniciais}) · saldo ${String(d.disponivel)} · ${String(d.nao_lidas)} avisos não lidos`,
+        `Olá, ${d.primeiro_nome} (${d.iniciais}) · saldo ${String(d.disponivel)} (+${String(d.em_analise)} em análise) · ` +
+        `${String(d.nao_lidas)} avisos não lidos · ${String(d.total_cupons)} cupons · ${String(d.total_resgates)} resgates` +
+        (d.termos_pendentes ? ' · termos novos: conta perfil --aceitar-termos' : ''),
     )
   },
 }
 
 const perfil: Comando = {
-  uso: 'conta perfil [--marketing sim|nao]',
-  resumo: 'Meus dados (F1), mascarados; com --marketing, registra o consentimento (F2)',
+  uso: 'conta perfil [--marketing sim|nao | --aceitar-termos]',
+  resumo:
+    'Meus dados (F1), mascarados; --marketing registra o consentimento (F2); --aceitar-termos, a versão nova (F5)',
   async executar({ args }) {
-    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, marketing: { type: 'string' } } })
+    const { values } = parseArgs({
+      args: [...args],
+      options: {
+        ...OPCOES_COMUNS,
+        marketing: { type: 'string' },
+        'aceitar-termos': { type: 'boolean', default: false },
+      },
+    })
     const amb = ambienteDaCli()
     const { token, ctx } = chamadaComSessao(amb.pasta, values.sessao)
+    if (values['aceitar-termos']) {
+      const r = await conta.aceitarTermos(amb.deps, { entrada: { aceite_termos: true }, token, ctx })
+      return imprimirResultado(r, values.json, () => 'Aceite registrado com data e hora.')
+    }
     if (values.marketing !== undefined) {
       if (values.marketing !== 'sim' && values.marketing !== 'nao')
         throw new ErroDeUso('--marketing aceita sim ou nao.')

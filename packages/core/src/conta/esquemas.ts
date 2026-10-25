@@ -180,6 +180,8 @@ export const entradaVazia = z.strictObject({})
 
 export const entradaMarketing = z.strictObject({ marketing: z.boolean() })
 
+export const entradaAceitarTermos = z.strictObject({ aceite_termos: z.literal(true, { error: 'aceite_obrigatorio' }) })
+
 export const entradaPedidoLgpd = z.strictObject({ tipo: z.enum(['acesso', 'exclusao']) })
 
 // ── Saídas (o que não estiver aqui não sai) ─────────────────────────────────────────────────────────────────────
@@ -211,8 +213,15 @@ export const saidaResumo = z.object({
   primeiro_nome: z.string(),
   iniciais: z.string(),
   disponivel: z.number().int(),
+  em_analise: z.number().int(),
   nao_lidas: z.number().int(),
+  total_cupons: z.number().int(),
+  total_resgates: z.number().int(),
+  termos_pendentes: z.boolean(),
 })
+
+/** F5: aceitar a versão vigente do regulamento e da política de privacidade. */
+export const saidaAceitarTermos = z.object({ termos_pendentes: z.literal(false) })
 
 export const saidaPedidoLgpdItem = z.object({
   protocolo: z.string(),
