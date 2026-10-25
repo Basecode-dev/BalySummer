@@ -17,6 +17,8 @@
     "./foto": "./src/foto/index.ts",
     "./foto/sintetico": "./src/foto/sintetico.ts",
     "./mensagens": "./src/nucleo/mensagens.ts",
+    "./moderacao": "./src/moderacao/index.ts",
+    "./moderacao/esquemas": "./src/moderacao/esquemas.ts",
     "./nfce": "./src/nfce/index.ts",
     "./nfce/sintetico": "./src/nfce/sintetico.ts",
     "./nucleo": "./src/nucleo/index.ts"
