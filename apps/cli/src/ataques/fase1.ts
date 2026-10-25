@@ -7,6 +7,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { carregarEnv } from '@baly/core/config'
+import { destinoDoBanco } from '../banco/destino.ts'
 import { Ambiente, contar } from './ambiente.ts'
 import type { Tentativa } from './ambiente.ts'
 import type { Cenario, ResultadoDoCenario } from './tipos.ts'
@@ -336,7 +337,7 @@ const apiAnonima: Cenario = {
   id: 'api-anonima',
   ataque: 'Ler dado privado, alterar pontos e chamar funções pela API pública, sem login',
   async executar(ctx): Promise<ResultadoDoCenario> {
-    if (ctx.env.BALY_DB_URL !== undefined) {
+    if (destinoDoBanco(ctx.env).modo === 'local') {
       return {
         bloqueado: true,
         naoSeAplica: true,

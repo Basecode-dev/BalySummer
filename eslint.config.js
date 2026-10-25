@@ -1,6 +1,19 @@
 import { defineConfig, globalIgnores } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
+// ── Regras de segurança do núcleo (frente A; plano v3 §6, itens 2 e 13) ──────────────────────────────────────────
+// `no-restricted-syntax` de um bloco substitui o do bloco anterior: por isso os seletores são compostos por arquivo.
+const forjarTipoMarcado = (tipo, ondeNasce) => ({
+  selector: `:matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.typeName.name='${tipo}']`,
+  message: `${tipo} só nasce em ${ondeNasce}: não force o tipo com "as".`,
+})
+const FORJAR_IP = forjarTipoMarcado('IpConfiavel', 'criarIpConfiavel (adaptador)')
+const FORJAR_SESSAO = forjarTipoMarcado('SessaoVerificada', 'criarVerificadorDeSessao (getClaims verificado)')
+const GENERATE_LINK = {
+  selector: ":matches(Identifier[name='generateLink'], Literal[value='generateLink'])",
+  message: 'generateLink só existe em apps/cli/src/dev/ (cria usuário e entrega código de qualquer conta).',
+}
+
 export default defineConfig(
   globalIgnores([
     '**/node_modules/',
@@ -22,6 +35,56 @@ export default defineConfig(
       'no-console': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
+      'no-restricted-syntax': ['error', FORJAR_IP, FORJAR_SESSAO],
+    },
+  },
+  {
+    files: ['packages/core/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', FORJAR_IP, FORJAR_SESSAO, GENERATE_LINK] },
+  },
+  {
+    files: ['packages/core/src/nucleo/adaptador.ts'],
+    rules: { 'no-restricted-syntax': ['error', FORJAR_SESSAO, GENERATE_LINK] },
+  },
+  {
+    files: ['packages/core/src/nucleo/sessao.ts'],
+    rules: { 'no-restricted-syntax': ['error', FORJAR_IP, GENERATE_LINK] },
+  },
+  {
+    // A chave secreta só existe no servidor: os clientes do Supabase (dbAdmin) só em packages/core e apps/cli.
+    // Quando apps/web existir, o mesmo vale para os arquivos .tsx dela.
+    files: ['**/*.ts'],
+    ignores: ['packages/core/**', 'apps/cli/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@baly/core/db', '@baly/core/db/*', '**/core/src/db/*'],
+              message: 'Clientes do Supabase (chave secreta) são server-only: use os serviços de @baly/core.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Só o adaptador (CLI ou Next.js) cria o IpConfiavel: um serviço nunca decide qual é o IP do cliente.
+    files: ['packages/core/src/**/*.ts'],
+    ignores: ['**/*.test.ts', 'packages/core/src/nucleo/adaptador.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/nucleo/adaptador*', '@baly/core/adaptador'],
+              message: 'criarIpConfiavel é só dos adaptadores (apps/cli e, depois, apps/web).',
+            },
+          ],
+        },
+      ],
     },
   },
 )

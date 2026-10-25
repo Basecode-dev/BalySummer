@@ -1,0 +1,94 @@
+import type { CodigoErro } from './erros.ts'
+
+/**
+ * Códigos das funções SQL → códigos do contrato (CONTRATO-TELAS §1.4). A função SQL lança o código como mensagem da
+ * exceção ou o devolve em `{ok:false, motivo}` (recusa que deixa rastro). Código SQL novo das migrações = linha
+ * nova aqui, no mesmo PR da migração (cada frente no próprio bloco). O que não está no mapa vira `erro_interno`:
+ * `message`, `details` e `hint` do Postgres nunca saem do serviço.
+ */
+export const MAPA_SQL = {
+  // ── Comuns e conta ─────────────────────────────────────────────────────────────────────────────────────────────
+  not_authenticated: 'nao_autenticado',
+  forbidden: 'sem_permissao',
+  profile_not_found: 'sem_permissao',
+  rate_limited: 'limite_excedido',
+  service_paused: 'servico_pausado',
+  account_blocked: 'conta_restrita',
+  /** Participante recebe `conta_restrita`; `logistica conferir` sobrescreve para `conta_sinalizada` (§4.5). */
+  account_flagged: 'conta_restrita',
+  cpf_indisponivel: 'cadastro_nao_concluido',
+  idempotency_conflict: 'erro_interno',
+  invalid_decision: 'entrada_invalida',
+  invalid_delivery: 'entrada_invalida',
+  idempotency_required: 'entrada_invalida',
+
+  // ── Cupom ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  key_invalid_format: 'chave_formato',
+  key_invalid_dv: 'chave_dv',
+  key_invalid_uf: 'chave_uf',
+  key_invalid_model: 'chave_modelo',
+  key_out_of_period: 'chave_fora_periodo',
+  key_already_used: 'chave_ja_usada',
+  daily_limit: 'limite_diario',
+  photo_invalid: 'foto_invalida',
+  photo_invalid_path: 'foto_invalida',
+  items_invalid: 'itens_invalidos',
+  resend_same_photo: 'reenvio_mesma_foto',
+
+  // ── Moderação, painel e auditoria ──────────────────────────────────────────────────────────────────────────────
+  receipt_not_found: 'cupom_nao_encontrado',
+  receipt_not_pending: 'cupom_ja_decidido',
+  receipt_claimed: 'reservado_por_outro',
+  receipt_not_claimed: 'reserva_expirada',
+  self_review: 'conflito_interesse',
+  reason_required: 'motivo_obrigatorio',
+  claim_active: 'reserva_ativa',
+  photo_not_viewed: 'foto_nao_vista',
+  decision_cap: 'teto_decisoes',
+  owner_impeded: 'conta_impedida',
+  correction_zero: 'correcao_zera',
+  alert_not_found: 'alerta_nao_encontrado',
+  alert_own: 'alerta_proprio',
+  setting_not_found: 'parametro_desconhecido',
+  setting_migration_only: 'parametro_so_migracao',
+
+  // ── Resgate, logística e estoque ───────────────────────────────────────────────────────────────────────────────
+  address_required: 'endereco_incompleto',
+  reward_not_found: 'premio_indisponivel',
+  out_of_stock: 'esgotado',
+  insufficient_points: 'saldo_insuficiente',
+  redemption_not_found: 'resgate_nao_encontrado',
+  redemption_final: 'resgate_final',
+  tracking_required: 'rastreio_obrigatorio',
+  redemption_not_cancellable: 'nao_cancelavel',
+  invalid_quantity: 'quantidade_invalida',
+} as const satisfies Readonly<Record<string, CodigoErro>>
+
+export type CodigoSql = keyof typeof MAPA_SQL
+
+/** Troca pontual do destino, só onde o contrato manda (ex.: `account_flagged` → `conta_sinalizada` na logística). */
+export type SobrescritaSql = Partial<Record<CodigoSql, CodigoErro>>
+
+/** O que o cliente do Supabase devolve num erro do PostgREST (só `code` e `message` são lidos). */
+export interface ErroDoBanco {
+  readonly code?: string | undefined
+  readonly message?: string | undefined
+}
+
+/** `lock_timeout`: trava ocupada; o usuário tenta de novo (§1.4). */
+const SQLSTATE_TRAVA_OCUPADA = '55P03'
+
+/** `Object.hasOwn`: `constructor` ou `__proto__` vindos do banco não podem casar com o protótipo. */
+function ehCodigoSql(valor: string): valor is CodigoSql {
+  return Object.hasOwn(MAPA_SQL, valor)
+}
+
+export function codigoDoMotivoSql(motivo: string, sobrescrita: SobrescritaSql = {}): CodigoErro {
+  if (!ehCodigoSql(motivo)) return 'erro_interno'
+  return sobrescrita[motivo] ?? MAPA_SQL[motivo]
+}
+
+export function codigoDoErroSql(erro: ErroDoBanco, sobrescrita: SobrescritaSql = {}): CodigoErro {
+  if (erro.code === SQLSTATE_TRAVA_OCUPADA) return 'tente_novamente'
+  return codigoDoMotivoSql(erro.message?.trim() ?? '', sobrescrita)
+}

@@ -1,0 +1,143 @@
+import type { CodigoErro } from './erros.ts'
+
+/**
+ * Textos dos códigos de erro, palavra por palavra do CONTRATO-TELAS §1.3 (o mesmo arquivo que as telas vão usar).
+ * Arquivo compartilhado: cada frente só **acrescenta**, no próprio bloco. O `satisfies` faz o compilador recusar
+ * código sem texto e texto sem código. A tela nunca mostra o código nem a mensagem do banco.
+ */
+
+const LIMITE_HORA = 'Limite por hora atingido. Tente de novo mais tarde.'
+const CHAVE_INVALIDA = 'Chave inválida: confira os números.'
+const FORA_PERIODO = 'Cupom fora do período da campanha.'
+const FOTO_DE_NOVO = 'Envie a foto de novo.'
+
+export const mensagens = {
+  // ── Comuns (núcleo, frente A) ──────────────────────────────────────────────────────────────────────────────────
+  nao_autenticado: 'Entre na sua conta para continuar.',
+  sessao_encerrada: 'Sua sessão terminou. Entre de novo.',
+  sessao_equipe_expirada: 'Sessão do painel expirada. Entre de novo com senha e código.',
+  mfa_obrigatorio: 'Digite o código do aplicativo autenticador.',
+  sem_permissao: 'Seu acesso não permite esta ação.',
+  /** (novo) o texto de cada campo vem do código em `campos` */
+  entrada_invalida: 'Confira os campos destacados.',
+  captcha_invalido: 'Aguarde a verificação anti-robô.',
+  limite_excedido: 'Muitas tentativas. Tente de novo em alguns minutos.',
+  servico_pausado: 'Estamos com instabilidade. Tente de novo em alguns minutos.',
+  tente_novamente: 'Tente novamente em instantes.',
+  erro_interno: 'Algo deu errado. Tente de novo.',
+
+  // ── Frente A: conta, equipe, prêmios, resgate, logística, estoque e catálogo ──────────────────────────────────
+  nome_invalido: 'Informe nome e sobrenome.',
+  cpf_invalido: 'CPF inválido. Confira os números.',
+  nascimento_invalido: 'Data inválida.',
+  menor_de_idade: 'A campanha é para maiores de {idade} anos.',
+  email_invalido: 'E-mail inválido.',
+  celular_invalido: 'Celular inválido.',
+  senha_fraca: 'Use 8+ caracteres com letras e números.',
+  aceite_obrigatorio: 'Aceite o regulamento e a política de privacidade para continuar.',
+  cpf_impedido: 'Este CPF não pode participar da campanha, conforme o regulamento.',
+  codigo_incompleto: 'Digite os 10 números do código.',
+  codigo_incorreto: 'Código incorreto.',
+  codigo_expirado: 'O código expirou. Peça um novo.',
+  codigo_invalidado: 'Muitas tentativas erradas. Peça um novo código.',
+  cadastro_expirado: 'Seu cadastro expirou. Comece de novo.',
+  cadastro_nao_concluido: 'Não foi possível concluir o cadastro com esses dados. Fale com o suporte.',
+  aguarde_reenvio: 'Reenviar em {s}s',
+  limite_reenvios: 'Você pediu muitos códigos. Tente de novo em 1 hora.',
+  credenciais_invalidas: 'E-mail ou senha incorretos.',
+  acesso_bloqueado: 'Após 5 tentativas erradas, o acesso fica bloqueado por 15 minutos.',
+  conta_restrita: 'Não foi possível concluir. Fale com o suporte.',
+  saldo_insuficiente: 'Faltam {n} pontos',
+  esgotado: 'Ops, este prêmio acabou de esgotar.',
+  premio_indisponivel: 'Este prêmio não está disponível.',
+  endereco_incompleto: 'Informe CEP e número.',
+  cep_nao_encontrado: 'CEP não encontrado. Preencha o endereço.',
+  cep_indisponivel: 'Não conseguimos buscar o CEP agora. Preencha o endereço.',
+  senha_incorreta: 'Senha incorreta.',
+  totp_incorreto: 'Código do autenticador incorreto.',
+  fator_ja_cadastrado: 'Este autenticador já está cadastrado.',
+  convite_invalido: 'Convite inválido ou expirado.',
+  ja_na_equipe: 'Esta pessoa já está na equipe.',
+  cpf_ja_na_equipe: 'Este CPF já está na equipe.',
+  cpf_participante: 'Este CPF já tem conta de participante. Uma conta por pessoa.',
+  email_indisponivel: 'Este e-mail já é usado por outra conta.',
+  papel_invalido: 'Papel inválido.',
+  ultimo_gestor: 'É preciso manter ao menos uma pessoa na gestão.',
+  proprio_papel: 'Você não pode mudar o seu próprio papel.',
+  resgate_nao_encontrado: 'Resgate não encontrado.',
+  resgate_fora_de_conferencia: 'Este resgate não está aguardando conferência.',
+  resgate_em_conferencia: 'Confira o resgate antes de avançar.',
+  /** só equipe (`logistica conferir`); o participante recebe `conta_restrita` */
+  conta_sinalizada: 'Conta sinalizada: o resgate não pode ser aprovado. Cancele com motivo.',
+  resgate_final: 'Concluído',
+  rastreio_obrigatorio: 'Informe o código de rastreio para marcar como Enviado.',
+  nao_cancelavel: 'Este resgate não pode mais ser cancelado.',
+  quantidade_invalida: 'Quantidade inválida.',
+  estoque_abaixo_reservado: 'O estoque não pode ficar abaixo do que já foi reservado.',
+  sku_inexistente: 'Produto não encontrado.',
+  pontos_invalidos: 'Pontos devem ficar entre 1 e 1.000.',
+  premio_com_resgate: 'Prêmio com resgate: só é possível desativar.',
+
+  // ── Frente U: chave, foto e envio do cupom ─────────────────────────────────────────────────────────────────────
+  qr_nao_reconhecido: 'Este QR code não é de um cupom fiscal eletrônico. Digite a chave.',
+  qr_homologacao: 'Este cupom é de teste e não vale na campanha.',
+  chave_formato: 'A chave tem 44 caracteres.',
+  chave_dv: 'Dígito verificador inválido: confira os números.',
+  chave_uf: CHAVE_INVALIDA,
+  chave_cnpj_dv: CHAVE_INVALIDA,
+  chave_numero: CHAVE_INVALIDA,
+  chave_tpemis: CHAVE_INVALIDA,
+  chave_modelo: 'Só valem cupons fiscais eletrônicos (NFC-e).',
+  chave_fora_periodo: FORA_PERIODO,
+  chave_futura: FORA_PERIODO,
+  chave_ja_usada:
+    'Cupom já utilizado. Cada cupom vale uma única vez. A tentativa foi registrada para a equipe antifraude.',
+  reenvio_nao_permitido: 'Este cupom não pode ser enviado de novo.',
+  reenvio_mesma_foto: 'Envie uma foto nova do cupom.',
+  limite_uploads: 'Você enviou muitas fotos. Tente de novo mais tarde.',
+  foto_tipo_invalido: 'Envie uma imagem (JPG ou PNG).',
+  foto_grande: 'A foto ficou grande demais. Tire outra.',
+  foto_corrompida: 'Não conseguimos abrir a foto. Tire outra.',
+  upload_expirado: FOTO_DE_NOVO,
+  foto_ja_processada: FOTO_DE_NOVO,
+  foto_invalida: FOTO_DE_NOVO,
+  limite_diario: 'Você já enviou {n} cupons hoje. Volte amanhã.',
+  itens_invalidos: 'Marque os produtos Baly do cupom.',
+  produto_inativo: 'Um produto marcado saiu da campanha. Revise os itens.',
+
+  // ── Frente M: moderação, painel e auditoria ────────────────────────────────────────────────────────────────────
+  fila_vazia: 'Fila zerada! Todos os cupons foram analisados.',
+  cupom_nao_encontrado: 'Cupom não encontrado.',
+  cupom_ja_decidido: 'Este cupom já foi decidido.',
+  reservado_por_outro: 'Outro auditor está com este cupom.',
+  reserva_expirada: 'Sua reserva deste cupom expirou.',
+  reserva_ativa: 'Você já tem um cupom reservado. Decida ou libere antes de pegar outro.',
+  conflito_interesse: 'Você não pode analisar este cupom.',
+  motivo_obrigatorio: 'Informe o motivo.',
+  foto_nao_vista: 'Abra a foto do cupom antes de decidir.',
+  teto_decisoes: LIMITE_HORA,
+  pagina_pendente: 'Abra a página oficial da nota e registre "Confere" antes de aprovar.',
+  correcao_invalida: 'A correção só pode diminuir quantidades.',
+  correcao_zera: 'A correção zera os pontos: reprove o cupom.',
+  conta_nao_aprovavel: 'Conta bloqueada ou sinalizada: o cupom não pode ser aprovado.',
+  conta_impedida: 'Participante impedido pelo regulamento: reprove o cupom.',
+  alerta_nao_encontrado: 'Alerta não encontrado.',
+  alerta_proprio: 'Este alerta precisa ser visto por outra pessoa da gestão.',
+  parametro_desconhecido: 'Parâmetro desconhecido.',
+  parametro_so_migracao: 'Este parâmetro só muda por migração durante a semana.',
+} as const satisfies Record<CodigoErro, string>
+
+export type ParametrosMensagem = Readonly<Record<string, string | number | null | undefined>>
+
+/** Troca `{chave}` pelo parâmetro; parâmetro ausente some sem deixar espaço duplo. */
+export function preencher(texto: string, params: ParametrosMensagem = {}): string {
+  return texto.replace(/\{(\w+)\}/g, (_: string, chave: string) => String(params[chave] ?? '')).replace(/ {2,}/g, ' ')
+}
+
+export function mensagem(codigo: CodigoErro, params: ParametrosMensagem = {}): string {
+  return preencher(mensagens[codigo], params)
+}
+
+export function ehCodigoErro(valor: string): valor is CodigoErro {
+  return Object.hasOwn(mensagens, valor)
+}

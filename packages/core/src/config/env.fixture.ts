@@ -1,10 +1,10 @@
-import type { NomeVariavel } from './env.ts'
+import type { Env } from './env.ts'
 
 /**
- * Ambiente fictício e bem formado para os testes. Os valores são montados em tempo de execução para que nenhum
- * texto com cara de credencial fique escrito no repositório.
+ * Ambiente fictício e bem formado para os testes (as variáveis da fase 0). Os valores são montados em tempo de
+ * execução para que nenhum texto com cara de credencial fique escrito no repositório.
  */
-export function envDeTeste(): Record<NomeVariavel, string> {
+export function envDeTeste(): Record<keyof Env, string> {
   const ref = 'abcdefghij0123456789'
   const chave = Buffer.alloc(32, 7).toString('base64')
   return {

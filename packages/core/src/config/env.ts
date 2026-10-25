@@ -30,7 +30,33 @@ function ehChaveiro(valor: string): boolean {
   return true
 }
 
+/** Pilha local da Supabase (CI): só endereço de loopback, sem caminho, usuário ou consulta. */
+function ehUrlDeLoopback(valor: string): boolean {
+  if (!URL.canParse(valor)) return false
+  const url = new URL(valor)
+  const http = url.protocol === 'http:' || url.protocol === 'https:'
+  return http && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && valor === url.origin
+}
+
 export type OrigemVariavel = 'responsavel' | 'gerada'
+
+/**
+ * `ligado`: o projeto do Supabase das variáveis `SUPABASE_*` (no dev, o `BalySummer`); `local`: a pilha local do CI
+ * (`BALY_MODO=local`), com as variáveis da frente M (`BALY_API_URL`, `BALY_PUBLISHABLE_KEY`, `BALY_SECRET_KEY`; o
+ * banco, `BALY_DB_URL`, é lido pela CLI em `apps/cli/src/banco/destino.ts`).
+ */
+export type ModoAmbiente = 'ligado' | 'local'
+
+/** Gateway da pilha local da Supabase CLI (`supabase start`), quando `BALY_API_URL` vem vazia. */
+export const API_LOCAL_PADRAO = 'http://127.0.0.1:54321'
+
+/** O projeto de desenvolvimento (`BalySummer`): só dados sintéticos e nunca vira produção (D37). */
+export const REF_DESENVOLVIMENTO = 'secupwrdwffdslkfnkja'
+
+/** Segredos de teste públicos da Cloudflare (sempre aprova, sempre recusa, token já usado). Só no desenvolvimento. */
+export const TURNSTILE_SEGREDOS_DE_TESTE: readonly string[] = ['1x', '2x', '3x'].map(
+  (prefixo) => `${prefixo}${'0'.repeat(31)}AA`,
+)
 
 interface DefinicaoVariavel {
   /** Fase a partir da qual a variável é obrigatória. */
@@ -101,13 +127,47 @@ const DEFINICOES = {
     formato: '32 bytes em base64',
     esquema: z.string().refine(ehChaveDe32Bytes),
   },
+  // Fase 2 (conta): só quem valida o Turnstile exige; os comandos de antes continuam rodando sem ela.
+  TURNSTILE_SECRET_KEY: {
+    fase: 2,
+    origem: 'responsavel',
+    secreta: true,
+    formato:
+      'chave secreta do Turnstile (painel da Cloudflare); no dev, a de teste 1x0000000000000000000000000000000AA',
+    esquema: z.string().regex(/^[0-9]x[0-9A-Za-z_-]{20,80}$/),
+  },
 } as const satisfies Record<string, DefinicaoVariavel>
 
-export type NomeVariavel = keyof typeof DEFINICOES
-export type Env = Readonly<Record<NomeVariavel, string>>
+type Definicoes = typeof DEFINICOES
+export type NomeVariavel = keyof Definicoes
+type NomeDaFase0 = { [N in NomeVariavel]: Definicoes[N]['fase'] extends 0 ? N : never }[NomeVariavel]
+/** O que `carregarEnv()` devolve: as variáveis da fase 0 (as de fases seguintes têm leitores próprios). */
+export type Env = Readonly<Record<NomeDaFase0, string>>
 export type FonteDeEnv = Readonly<Record<string, string | undefined>>
 
 const NOMES = Object.keys(DEFINICOES) as NomeVariavel[]
+
+/** Variáveis da pilha local (as mesmas da frente M e do job `integracao` do CI). */
+export type NomeVariavelLocal = 'BALY_API_URL' | 'BALY_PUBLISHABLE_KEY' | 'BALY_SECRET_KEY'
+
+/**
+ * Lê `BALY_MODO`, como `modoLocal()` da CLI: vazio = projeto ligado; `local` = pilha local do CI. Qualquer outro
+ * valor é recusado, para não haver modo "quase local".
+ */
+export function modoDoAmbiente(fonte: FonteDeEnv = process.env): ModoAmbiente {
+  const valor = fonte.BALY_MODO?.trim() ?? ''
+  if (valor === '') return 'ligado'
+  if (valor === 'local') return 'local'
+  throw new EnvInvalidoError(['BALY_MODO'], 'BALY_MODO só aceita o valor "local".')
+}
+
+/** Desenvolvimento = pilha local ou o `BalySummer`. É onde as chaves de teste (Turnstile) são aceitas. */
+export function ehAmbienteDeDesenvolvimento(ambiente: {
+  readonly modo: ModoAmbiente
+  readonly ref: string | null
+}): boolean {
+  return ambiente.modo === 'local' || ambiente.ref === REF_DESENVOLVIMENTO
+}
 
 export type EstadoVariavel = 'ok' | 'em_branco' | 'formato_invalido'
 
@@ -121,7 +181,14 @@ export interface ConferenciaVariavel {
 
 /** Confere presença e formato de cada variável exigida até a fase informada, sem expor valores. */
 export function conferirEnv(fonte: FonteDeEnv, ateFase = 0): ConferenciaVariavel[] {
-  const resultado = NOMES.filter((nome) => DEFINICOES[nome].fase <= ateFase).map((nome): ConferenciaVariavel => {
+  return conferir(
+    fonte,
+    NOMES.filter((nome) => DEFINICOES[nome].fase <= ateFase),
+  )
+}
+
+function conferir(fonte: FonteDeEnv, nomes: readonly NomeVariavel[]): ConferenciaVariavel[] {
+  const resultado = nomes.map((nome): ConferenciaVariavel => {
     const { origem, formato, esquema } = DEFINICOES[nome]
     const valor = fonte[nome]
     if (valor === undefined || valor.trim() === '') return { nome, origem, estado: 'em_branco' }
@@ -161,6 +228,8 @@ export interface SegredoPresente {
 export function segredosPresentes(fonte: FonteDeEnv): SegredoPresente[] {
   return NOMES.filter((nome) => DEFINICOES[nome].secreta).flatMap((nome) => {
     const valor = fonte[nome]?.trim() ?? ''
+    // As chaves de teste da Cloudflare são públicas (estão na documentação e no código): não são vazamento.
+    if (nome === 'TURNSTILE_SECRET_KEY' && TURNSTILE_SEGREDOS_DE_TESTE.includes(valor)) return []
     const partes = nome === 'APP_ENCRYPTION_KEY' ? valor.split(',').map((v) => v.replace(/^v\d+:/, '')) : [valor]
     // Trechos curtos demais casariam com texto comum e gerariam alarme falso.
     const trechos = partes.filter((trecho) => trecho.length >= 8)
@@ -168,11 +237,13 @@ export function segredosPresentes(fonte: FonteDeEnv): SegredoPresente[] {
   })
 }
 
-export class EnvInvalidoError extends Error {
-  readonly variaveis: readonly NomeVariavel[]
+export type NomeComProblema = NomeVariavel | NomeVariavelLocal | 'BALY_MODO'
 
-  constructor(variaveis: readonly NomeVariavel[]) {
-    super(`Variáveis ausentes ou inválidas no .env.local: ${variaveis.join(', ')}`)
+export class EnvInvalidoError extends Error {
+  readonly variaveis: readonly NomeComProblema[]
+
+  constructor(variaveis: readonly NomeComProblema[], mensagem?: string) {
+    super(mensagem ?? `Variáveis ausentes ou inválidas no .env.local: ${variaveis.join(', ')}`)
     this.name = 'EnvInvalidoError'
     this.variaveis = variaveis
   }
@@ -180,11 +251,84 @@ export class EnvInvalidoError extends Error {
 
 /** Devolve as variáveis validadas ou lança `EnvInvalidoError` com os nomes (nunca os valores) do que falta. */
 export function carregarEnv(fonte: FonteDeEnv = process.env, ateFase = 0): Env {
+  if (modoDoAmbiente(fonte) === 'local') {
+    const motivo = 'Este comando usa o projeto ligado do Supabase e não roda com BALY_MODO=local.'
+    throw new EnvInvalidoError(['BALY_MODO'], motivo)
+  }
   const conferencia = conferirEnv(fonte, ateFase)
   const comProblema = conferencia.filter((v) => v.estado !== 'ok').map((v) => v.nome)
   if (comProblema.length > 0) throw new EnvInvalidoError(comProblema)
 
   return Object.fromEntries(conferencia.map((v) => [v.nome, fonte[v.nome] ?? ''])) as Env
+}
+
+const NOMES_DA_API = [
+  'SUPABASE_PROJECT_REF',
+  'SUPABASE_URL',
+  'SUPABASE_PUBLISHABLE_KEY',
+  'SUPABASE_SECRET_KEY',
+  'APP_ENCRYPTION_KEY',
+  'CPF_HMAC_PEPPER',
+] as const satisfies readonly NomeDaFase0[]
+
+/** O que os serviços precisam para rodar (CLI, CI ou servidor do site): sem senha do banco nem token de gestão. */
+export interface EnvApi extends Readonly<
+  Record<Exclude<(typeof NOMES_DA_API)[number], 'SUPABASE_PROJECT_REF'>, string>
+> {
+  readonly modo: ModoAmbiente
+  /** Ref do projeto; `null` na pilha local. */
+  readonly ref: string | null
+}
+
+/**
+ * Variáveis dos serviços, nos dois modos. Ligado: as `SUPABASE_*`, com a URL casada com o `SUPABASE_PROJECT_REF`.
+ * Local (`BALY_MODO=local`, CI): as da frente M (`BALY_API_URL`, vazia = `API_LOCAL_PADRAO`, só loopback;
+ * `BALY_PUBLISHABLE_KEY` e `BALY_SECRET_KEY`, as chaves padrão da pilha descartável). Nos dois, o chaveiro e o
+ * pepper. Sem senha do banco nem token de gestão: serve também ao servidor do site.
+ */
+export function carregarEnvApi(fonte: FonteDeEnv = process.env): EnvApi {
+  const modo = modoDoAmbiente(fonte)
+  const nomes = modo === 'local' ? (['APP_ENCRYPTION_KEY', 'CPF_HMAC_PEPPER'] as const) : NOMES_DA_API
+  const comProblema: NomeComProblema[] = conferir(fonte, nomes)
+    .filter((v) => v.estado !== 'ok')
+    .map((v) => v.nome)
+  const cripto = { APP_ENCRYPTION_KEY: fonte.APP_ENCRYPTION_KEY ?? '', CPF_HMAC_PEPPER: fonte.CPF_HMAC_PEPPER ?? '' }
+
+  if (modo === 'ligado') {
+    if (comProblema.length > 0) throw new EnvInvalidoError(comProblema)
+    return {
+      modo,
+      ref: fonte.SUPABASE_PROJECT_REF ?? '',
+      SUPABASE_URL: fonte.SUPABASE_URL ?? '',
+      SUPABASE_PUBLISHABLE_KEY: fonte.SUPABASE_PUBLISHABLE_KEY ?? '',
+      SUPABASE_SECRET_KEY: fonte.SUPABASE_SECRET_KEY ?? '',
+      ...cripto,
+    }
+  }
+
+  const indicada = fonte.BALY_API_URL?.trim() ?? ''
+  const url = (indicada === '' ? API_LOCAL_PADRAO : indicada).replace(/\/+$/, '')
+  const publicavel = fonte.BALY_PUBLISHABLE_KEY?.trim() ?? ''
+  const secreta = fonte.BALY_SECRET_KEY?.trim() ?? ''
+  if (!ehUrlDeLoopback(url)) comProblema.push('BALY_API_URL')
+  if (!/^\S+$/.test(publicavel)) comProblema.push('BALY_PUBLISHABLE_KEY')
+  if (!/^\S+$/.test(secreta)) comProblema.push('BALY_SECRET_KEY')
+  if (comProblema.length > 0) throw new EnvInvalidoError(comProblema)
+  return {
+    modo,
+    ref: null,
+    SUPABASE_URL: url,
+    SUPABASE_PUBLISHABLE_KEY: publicavel,
+    SUPABASE_SECRET_KEY: secreta,
+    ...cripto,
+  }
+}
+
+/** Segredo do Turnstile, lido só por quem o valida. Lança `EnvInvalidoError` com o nome, nunca com o valor. */
+export function lerSegredoTurnstile(fonte: FonteDeEnv = process.env): string {
+  const [conferencia] = conferir(fonte, ['TURNSTILE_SECRET_KEY'])
+  if (conferencia?.estado !== 'ok') throw new EnvInvalidoError(['TURNSTILE_SECRET_KEY'])
+  return fonte.TURNSTILE_SECRET_KEY ?? ''
 }
 
 export interface ArquivoDeAmbiente {

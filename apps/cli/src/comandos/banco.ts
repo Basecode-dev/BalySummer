@@ -1,5 +1,4 @@
 import { parseArgs } from 'node:util'
-import { carregarEnv } from '@baly/core/config'
 import {
   conferirMigracao,
   conferirTeste,
@@ -9,7 +8,7 @@ import {
   montarEnsaio,
 } from '../banco/arquivos.ts'
 import type { ArquivoSql } from '../banco/arquivos.ts'
-import { conectar, rodarTeste, versoesAplicadas } from '../banco/executor.ts'
+import { conectarPeloAmbiente, rodarTeste, versoesAplicadas } from '../banco/executor.ts'
 import type { ResultadoDoArquivo } from '../banco/executor.ts'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso, escrever, escreverJson } from '../saida.ts'
@@ -52,7 +51,7 @@ function exigirEstrutura(arquivos: readonly ArquivoSql[], conferir: (sql: string
 
 const testar: Comando = {
   uso: 'banco testar [--ensaiar] [--json]',
-  resumo: 'Roda os testes pgTAP no projeto ligado; --ensaiar inclui as migrações pendentes',
+  resumo: 'Roda os testes pgTAP no projeto ligado (BALY_MODO=local: na pilha local); --ensaiar inclui as pendentes',
   async executar({ raiz, args }) {
     const { values, positionals } = parseArgs({
       args: [...args],
@@ -66,7 +65,7 @@ const testar: Comando = {
     if (testes.length === 0) throw new ErroDeUso('Nenhum teste encontrado em supabase/tests.')
     exigirEstrutura(testes, conferirTeste)
 
-    const sql = await conectar(raiz, carregarEnv().SUPABASE_DB_PASSWORD)
+    const sql = await conectarPeloAmbiente(raiz, process.env)
     try {
       const pendentes = migracoesPendentes(await lerMigracoes(raiz), await versoesAplicadas(sql))
       if (pendentes.length > 0 && !values.ensaiar) {

@@ -11,7 +11,8 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import postgres from 'postgres'
 import { carregarEnv } from '@baly/core/config'
 import { criarClienteAdmin } from '@baly/core/db'
-import { conectar } from '../banco/executor.ts'
+import { destinoDoBanco } from '../banco/destino.ts'
+import { conectarPeloAmbiente } from '../banco/executor.ts'
 import type { Sql } from '../banco/executor.ts'
 import type { ContextoDeAtaque } from './tipos.ts'
 
@@ -52,10 +53,9 @@ export class Ambiente {
   }
 
   static async abrir(ctx: ContextoDeAtaque, conexoes: number): Promise<Ambiente> {
-    const urlLocal = ctx.env.BALY_DB_URL
-    const senha = urlLocal === undefined ? carregarEnv(ctx.env).SUPABASE_DB_PASSWORD : ''
-    const sql = await conectar(ctx.raiz, senha, { conexoes, urlLocal })
-    return new Ambiente(sql, urlLocal !== undefined, ctx)
+    const local = destinoDoBanco(ctx.env).modo === 'local'
+    const sql = await conectarPeloAmbiente(ctx.raiz, ctx.env, conexoes)
+    return new Ambiente(sql, local, ctx)
   }
 
   async encerrar(): Promise<void> {

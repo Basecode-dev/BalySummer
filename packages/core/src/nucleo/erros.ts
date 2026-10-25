@@ -1,0 +1,211 @@
+/**
+ * Códigos de erro e formato de resposta dos serviços (CONTRATO-TELAS §1.1 e §1.3; DECISOES-DIA-0 §4.3 a §4.5).
+ *
+ * Os nomes dos tipos são os do `lib/servicos/tipos.ts` do front (GUIA-FRONT-PARA-IA §5.2): na integração, aquele
+ * arquivo vira reexportação deste. União fechada: código novo entra só por acréscimo, no grupo do domínio, junto com
+ * o texto em `mensagens.ts` (o compilador recusa código sem texto). Mudar texto não muda código.
+ */
+
+export type CodigoComum =
+  | 'nao_autenticado'
+  | 'sessao_encerrada'
+  | 'sessao_equipe_expirada'
+  | 'mfa_obrigatorio'
+  | 'sem_permissao'
+  | 'entrada_invalida'
+  | 'captcha_invalido'
+  | 'limite_excedido'
+  | 'servico_pausado'
+  | 'tente_novamente'
+  | 'erro_interno'
+
+export type CodigoCampoCadastro =
+  | 'nome_invalido'
+  | 'cpf_invalido'
+  | 'nascimento_invalido'
+  | 'menor_de_idade'
+  | 'email_invalido'
+  | 'celular_invalido'
+  | 'senha_fraca'
+  | 'aceite_obrigatorio'
+
+export type CodigoCodigoEmail = 'codigo_incompleto' | 'codigo_incorreto' | 'codigo_expirado' | 'codigo_invalidado'
+
+export type CodigoChave =
+  | 'chave_formato'
+  | 'chave_dv'
+  | 'chave_uf'
+  | 'chave_cnpj_dv'
+  | 'chave_numero'
+  | 'chave_tpemis'
+  | 'chave_modelo'
+  | 'chave_fora_periodo'
+  | 'chave_futura'
+
+export type CodigoConta =
+  | 'cpf_impedido'
+  | 'cadastro_expirado'
+  | 'cadastro_nao_concluido'
+  | 'aguarde_reenvio'
+  | 'limite_reenvios'
+  | 'credenciais_invalidas'
+  | 'acesso_bloqueado'
+  /** conta bloqueada ou sinalizada: o texto não revela qual */
+  | 'conta_restrita'
+
+export type CodigoCupom =
+  | 'qr_nao_reconhecido'
+  | 'qr_homologacao'
+  | 'chave_ja_usada'
+  | 'reenvio_nao_permitido'
+  | 'reenvio_mesma_foto'
+  | 'limite_uploads'
+  | 'foto_tipo_invalido'
+  | 'foto_grande'
+  | 'foto_corrompida'
+  | 'upload_expirado'
+  | 'foto_ja_processada'
+  | 'foto_invalida'
+  | 'limite_diario'
+  | 'itens_invalidos'
+  | 'produto_inativo'
+
+export type CodigoResgate =
+  | 'saldo_insuficiente'
+  | 'esgotado'
+  | 'premio_indisponivel'
+  | 'endereco_incompleto'
+  | 'cep_nao_encontrado'
+  | 'cep_indisponivel'
+  | 'senha_incorreta'
+
+export type CodigoEquipe =
+  | 'totp_incorreto'
+  | 'fator_ja_cadastrado'
+  | 'convite_invalido'
+  | 'ja_na_equipe'
+  | 'cpf_ja_na_equipe'
+  | 'cpf_participante'
+  | 'email_indisponivel'
+  | 'papel_invalido'
+  | 'ultimo_gestor'
+  | 'proprio_papel'
+
+export type CodigoModeracao =
+  | 'fila_vazia'
+  | 'cupom_nao_encontrado'
+  | 'cupom_ja_decidido'
+  | 'reservado_por_outro'
+  | 'reserva_expirada'
+  | 'reserva_ativa'
+  | 'conflito_interesse'
+  | 'motivo_obrigatorio'
+  | 'foto_nao_vista'
+  | 'teto_decisoes'
+  | 'pagina_pendente'
+  | 'correcao_invalida'
+  | 'correcao_zera'
+  | 'conta_nao_aprovavel'
+  | 'conta_impedida'
+
+export type CodigoLogisticaCatalogo =
+  | 'resgate_nao_encontrado'
+  | 'resgate_fora_de_conferencia'
+  | 'resgate_em_conferencia'
+  /** só equipe (`logistica conferir`, L3): o participante nunca recebe este código (§4.5) */
+  | 'conta_sinalizada'
+  | 'resgate_final'
+  | 'rastreio_obrigatorio'
+  | 'nao_cancelavel'
+  | 'quantidade_invalida'
+  | 'estoque_abaixo_reservado'
+  | 'sku_inexistente'
+  | 'pontos_invalidos'
+  | 'premio_com_resgate'
+
+export type CodigoGestao =
+  | 'alerta_nao_encontrado'
+  | 'alerta_proprio'
+  /** `admin config`: sem tela neste contrato */
+  | 'parametro_desconhecido'
+  | 'parametro_so_migracao'
+
+export type CodigoErro =
+  | CodigoComum
+  | CodigoCampoCadastro
+  | CodigoCodigoEmail
+  | CodigoChave
+  | CodigoConta
+  | CodigoCupom
+  | CodigoResgate
+  | CodigoEquipe
+  | CodigoModeracao
+  | CodigoLogisticaCatalogo
+  | CodigoGestao
+
+/** O compilador exige uma chave por código comum (nem a mais, nem a menos). */
+const COMUNS: Readonly<Record<CodigoComum, true>> = {
+  nao_autenticado: true,
+  sessao_encerrada: true,
+  sessao_equipe_expirada: true,
+  mfa_obrigatorio: true,
+  sem_permissao: true,
+  entrada_invalida: true,
+  captcha_invalido: true,
+  limite_excedido: true,
+  servico_pausado: true,
+  tente_novamente: true,
+  erro_interno: true,
+}
+
+/** Os comuns valem em todo serviço, sem precisar declarar. */
+export function ehCodigoComum(codigo: string): codigo is CodigoComum {
+  return Object.hasOwn(COMUNS, codigo)
+}
+
+/** Códigos que só a equipe recebe. Num serviço de participante, o `servico()` troca por `conta_restrita` (§4.5). */
+export const CODIGOS_SO_EQUIPE: ReadonlySet<CodigoErro> = new Set<CodigoErro>(['conta_sinalizada'])
+
+export interface Ok<T> {
+  ok: true
+  dados: T
+}
+
+export interface Falha<E extends CodigoErro = never> {
+  ok: false
+  erro: E | CodigoComum
+  /** Só com `entrada_invalida`: um código por campo da entrada. */
+  campos?: Partial<Record<string, CodigoErro>>
+  /** Segundos de espera, nos limites e no reenvio. */
+  aguarde_s?: number
+}
+
+/** E = códigos próprios do serviço; os comuns valem sempre. */
+export type Resultado<T, E extends CodigoErro = never> = Ok<T> | Falha<E>
+
+/** limite: 1 a 200 (padrão 20). O cursor é opaco. */
+export interface EntradaLista {
+  cursor?: string
+  limite?: number
+}
+
+export interface Pagina<T> {
+  itens: T[]
+  proximo_cursor: string | null
+}
+
+export function ok<T>(dados: T): Ok<T> {
+  return { ok: true, dados }
+}
+
+export interface ExtrasDaFalha {
+  readonly campos?: Partial<Record<string, CodigoErro>>
+  readonly aguarde_s?: number
+}
+
+export function falha<E extends CodigoErro>(erro: E, extras: ExtrasDaFalha = {}): Falha<E> {
+  const resposta: Falha<E> = { ok: false, erro }
+  if (extras.campos !== undefined) resposta.campos = extras.campos
+  if (extras.aguarde_s !== undefined) resposta.aguarde_s = extras.aguarde_s
+  return resposta
+}
