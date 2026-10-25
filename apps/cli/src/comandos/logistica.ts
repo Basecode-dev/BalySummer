@@ -188,9 +188,10 @@ const sinalizar: Comando = {
     const { token, ctx } = sessaoDaPersona(amb, values.sessao)
     const entrada = semIndefinidos({ protocolo: values.protocolo, motivo: values.motivo })
     const r = await participante.sinalizar(amb.deps, { entrada, token, ctx })
-    return imprimirResultado(r, values.json, (d) =>
-      d.situacao === 'sinalizado' ? 'Conta sinalizada: ela não pode resgatar.' : 'A conta já está bloqueada.',
-    )
+    return imprimirResultado(r, values.json, (d) => {
+      if (d.situacao === 'bloqueado') return 'A conta já está bloqueada (nada mudou).'
+      return d.novo ? 'Conta sinalizada: ela não pode resgatar.' : 'A conta já estava sinalizada (nada mudou).'
+    })
   },
 }
 

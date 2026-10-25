@@ -37,7 +37,7 @@ export const mensagens = {
   aceite_obrigatorio: 'Aceite o regulamento e a política de privacidade para continuar.',
   cpf_impedido: 'Este CPF não pode participar da campanha, conforme o regulamento.',
   codigo_incompleto: 'Digite os 10 números do código.',
-  codigo_incorreto: 'Código incorreto.',
+  codigo_incorreto: 'Código incorreto ou vencido. Confira ou peça um novo.',
   codigo_expirado: 'O código expirou. Peça um novo.',
   codigo_invalidado: 'Muitas tentativas erradas. Peça um novo código.',
   cadastro_expirado: 'Seu cadastro expirou. Comece de novo.',
@@ -53,6 +53,8 @@ export const mensagens = {
   endereco_incompleto: 'Informe CEP e número.',
   cep_nao_encontrado: 'CEP não encontrado. Preencha o endereço.',
   cep_indisponivel: 'Não conseguimos buscar o CEP agora. Preencha o endereço.',
+  /** código de campo (`campos.cep`) do `endereco cep` e do endereço do resgate (pedido da frente U, 25/10) */
+  cep_invalido: 'CEP inválido: são 8 números.',
   senha_incorreta: 'Senha incorreta.',
   totp_incorreto: 'Código do autenticador incorreto.',
   fator_ja_cadastrado: 'Este autenticador já está cadastrado.',

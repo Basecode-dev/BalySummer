@@ -195,7 +195,10 @@ describe('prêmios (G5 a G7 e apagar)', () => {
       valor_mercado: 19.9,
       estoque_inicial: 5,
     }
-    expect(await chamar(premios.criar, amb, amb.auditor.token, entrada)).toEqual({ ok: true, dados: { id: 9 } })
+    expect(await chamar(premios.criar, amb, amb.auditor.token, entrada)).toEqual({
+      ok: true,
+      dados: { id: 9, ativo: false },
+    })
     expect(amb.chamadasDe('create_reward')[0]?.args).toMatchObject({
       p_nome: 'Garrafa',
       p_faixa_pontos: 30,

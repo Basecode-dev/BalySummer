@@ -18,6 +18,7 @@ import {
   saidaPontosDoProduto,
   saidaPremioApagado,
   saidaPremioAtivo,
+  saidaPremioCriado,
   saidaPremioId,
   saidaProdutoAtivo,
   saidaProdutosEquipe,
@@ -174,7 +175,7 @@ const PREMIO_ID = z.object({ ok: z.literal(true), id: z.int().positive() })
 export const premiosCriar = servico({
   nome: 'premios.criar',
   entrada: entradaCriarPremio,
-  saida: saidaPremioId,
+  saida: saidaPremioCriado,
   papeis: EDITORES,
   registrarAcesso: 'premios.criar',
   executar: async (dados, { sql }) => {
@@ -188,7 +189,7 @@ export const premiosCriar = servico({
     })
     if (!r.ok) return r
     const lido = PREMIO_ID.safeParse(r.dados)
-    return lido.success ? ok({ id: lido.data.id }) : falha('erro_interno')
+    return lido.success ? ok({ id: lido.data.id, ativo: false as const }) : falha('erro_interno')
   },
 })
 

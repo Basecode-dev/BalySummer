@@ -303,7 +303,7 @@ describe('participante sinalizar (U4): só a gestão, pelo protocolo de cupom ou
     amb.responder('flag_participant', () => ({ data: { ok: true, situacao: 'sinalizado', novo: true }, error: null }))
     const motivo = 'Notas divergentes no resgate'
     const r = await chamar(participante.sinalizar, amb, amb.gestao.token, { protocolo: 'BALY-2026-000123', motivo })
-    expect(r).toEqual({ ok: true, dados: { situacao: 'sinalizado' } })
+    expect(r).toEqual({ ok: true, dados: { situacao: 'sinalizado', novo: true } })
     expect(amb.chamadasDe('flag_participant')[0]?.args).toEqual({
       p_actor: amb.gestao.uid,
       p_session_id: amb.gestao.sid,
@@ -316,7 +316,7 @@ describe('participante sinalizar (U4): só a gestão, pelo protocolo de cupom ou
     const amb = montarResgate()
     amb.responder('flag_participant', () => ({ data: { ok: true, situacao: 'sinalizado', novo: false }, error: null }))
     const r = await chamar(participante.sinalizar, amb, amb.gestao.token, { protocolo: 'C-77', motivo: 'x'.repeat(10) })
-    expect(r).toEqual({ ok: true, dados: { situacao: 'sinalizado' } })
+    expect(r).toEqual({ ok: true, dados: { situacao: 'sinalizado', novo: false } })
   })
 
   test.each([

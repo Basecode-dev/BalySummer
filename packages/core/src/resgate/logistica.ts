@@ -243,6 +243,6 @@ export const sinalizar = servico({
     )
     if (!r.ok) return r
     const lido = SINALIZACAO.safeParse(r.dados)
-    return lido.success ? ok({ situacao: lido.data.situacao }) : falha('erro_interno')
+    return lido.success ? ok({ situacao: lido.data.situacao, novo: lido.data.novo }) : falha('erro_interno')
   },
 })

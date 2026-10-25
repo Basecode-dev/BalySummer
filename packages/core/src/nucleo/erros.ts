@@ -77,6 +77,8 @@ export type CodigoResgate =
   | 'endereco_incompleto'
   | 'cep_nao_encontrado'
   | 'cep_indisponivel'
+  /** código de campo: CEP sem 8 números */
+  | 'cep_invalido'
   | 'senha_incorreta'
 
 export type CodigoEquipe =

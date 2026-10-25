@@ -131,6 +131,9 @@ export const FUNCOES_SEM_SESSAO = [
   'login_fail_srv',
   'login_alerta_srv',
   'limpar_contadores_srv',
+  // job `limpar-fotos` (frente U; funções da frente B do Dia 4)
+  'storage_cleanup_candidates',
+  'storage_cleanup_done',
 ] as const
 export type FuncaoSemSessao = (typeof FUNCOES_SEM_SESSAO)[number]
 

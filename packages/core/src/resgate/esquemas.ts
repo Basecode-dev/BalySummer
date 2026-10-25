@@ -199,7 +199,7 @@ export const entradaSinalizar = z.strictObject({
 })
 
 /** Conta bloqueada continua bloqueada (a sinalização é idempotente e não rebaixa o bloqueio). */
-export const saidaSinalizar = z.object({ situacao: z.enum(['sinalizado', 'bloqueado']) })
+export const saidaSinalizar = z.object({ situacao: z.enum(['sinalizado', 'bloqueado']), novo: z.boolean() })
 
 // ── Estoque (T1, T2, G8) ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -326,5 +326,7 @@ export const entradaEditarPremio = z
   .refine((d) => [d.nome, d.faixa_pontos, d.modelo, d.valor_mercado, d.ordem].some((campo) => campo !== undefined))
 
 export const saidaPremioId = z.object({ id })
+/** G5: o prêmio nasce inativo. */
+export const saidaPremioCriado = z.object({ id, ativo: z.literal(false) })
 export const saidaPremioAtivo = z.object({ id, ativo: z.boolean() })
 export const saidaPremioApagado = z.object({ id, apagado: z.literal(true) })

@@ -506,6 +506,8 @@ describe('FUNCOES_SEM_SESSAO: as mesmas exceções declaradas da matriz do 000_i
         'signup_pending_expired',
         'signup_pending_save',
         'signup_pending_status',
+        'storage_cleanup_candidates',
+        'storage_cleanup_done',
       ].sort(),
     )
   })
