@@ -429,6 +429,8 @@ export type CodigoResgate =
   | 'endereco_incompleto'
   | 'cep_nao_encontrado'
   | 'cep_indisponivel'
+  /** código de campo (`campos.cep`) */
+  | 'cep_invalido'
   | 'senha_incorreta'
 
 export type CodigoEquipe =
@@ -1003,7 +1005,7 @@ export interface ResgateDespacho {
   pontos: number
   premio: { nome: string; modelo: string }
   destinatario: string // L: nome completo
-  endereco: EnderecoSaida // L
+  endereco: EnderecoSaida | null // L; null quando a cifra não abre (mostre "endereço indisponível")
   /** quantas outras contas já usaram o mesmo endereço (rede de contas) */
   enderecos_outras_contas: number
   /** `por`: nome da pessoa da equipe; nulo no pedido do participante */
@@ -1734,6 +1736,7 @@ export const mensagens = {
   endereco_incompleto: 'Informe CEP e número.',
   cep_nao_encontrado: 'CEP não encontrado. Preencha o endereço.',
   cep_indisponivel: 'Não conseguimos buscar o CEP agora. Preencha o endereço.',
+  cep_invalido: 'CEP inválido: são 8 números.',
   senha_incorreta: 'Senha incorreta.',
   // equipe
   totp_incorreto: 'Código do autenticador incorreto.',
