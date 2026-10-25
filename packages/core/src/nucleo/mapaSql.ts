@@ -49,6 +49,10 @@ export const MAPA_SQL = {
   storage_unavailable: 'servico_pausado',
   product_inactive: 'produto_inativo',
   resend_not_allowed: 'reenvio_nao_permitido',
+  /** Registro ou recusa de upload que não está `processando` (fora do fluxo, ou liberado pelo job de órfãs). */
+  upload_not_claimed: 'foto_invalida',
+  /** Invariante dos pontos violada na `submit_receipt` (AC-28): defeito, não recusa do participante. */
+  points_mismatch: 'erro_interno',
 
   // ── Moderação, painel e auditoria ──────────────────────────────────────────────────────────────────────────────
   receipt_not_found: 'cupom_nao_encontrado',

@@ -26,8 +26,11 @@ export const FUNCOES_SQL_DO_CUPOM = {
   reenviar: 'resubmit_receipt',
 } as const
 
-/** Lista fechada do `reject_upload`: os motivos do tratamento (`foto/`) e a falha do Storage. */
-export type MotivoRecusaUpload = MotivoFoto | 'storage_unavailable'
+/**
+ * Lista fechada do `reject_upload`: os motivos do tratamento (`foto/`), a falha do Storage e `erro_interno` (banco e
+ * serviço discordam do upload reservado: o upload é encerrado em vez de ficar preso em `processando`).
+ */
+export type MotivoRecusaUpload = MotivoFoto | 'storage_unavailable' | 'erro_interno'
 
 /** O caminho dos dois buckets: decidido pelo banco, conferido aqui contra a sessão e o id (nunca vem do cliente). */
 export function caminhoDaFoto(userId: string, fotoId: string): string {

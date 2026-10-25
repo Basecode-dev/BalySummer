@@ -95,6 +95,15 @@ describe('checarChave (cupom checar-chave): recebe só a chave', () => {
     semVazamento(r, 'evil.test', 'user_id')
   })
 
+  test('K3: loja e cidade presentes e nulas (sem nome conhecido) → null na saída', async () => {
+    const { deps } = dublesDoCupom({ check_receipt_key: okSql({ ok: true, loja: null, cidade: null }) })
+    const r = await checarChave(deps, { entrada: { chave: chaveValida }, token: TOKEN, ctx: CTX })
+    expect(r).toMatchObject({
+      ok: true,
+      dados: { loja: null, cidade: null, cnpj: formatarCnpj(chaveValida.slice(6, 20)) },
+    })
+  })
+
   test('chave fora do formato → chave_formato, sem chamar o banco', async () => {
     const { deps, rpc } = dublesDoCupom({ check_receipt_key: respostaOk })
     for (const chave of ['123', `${chaveValida}0`, `${chaveValida.slice(0, 43)}X`, 'Ç'.repeat(44)]) {
@@ -127,6 +136,17 @@ describe('checarChave (cupom checar-chave): recebe só a chave', () => {
     expect(await checarChave(deps, { entrada: { chave: chaveValida }, token: TOKEN, ctx: CTX })).toEqual({
       ok: false,
       erro: 'limite_excedido',
+    })
+  })
+
+  test('recusa devolvida com aguarde_s ({ok:false, motivo, aguarde_s}) → aguarde_s chega à tela', async () => {
+    const { deps } = dublesDoCupom({
+      check_receipt_key: okSql({ ok: false, motivo: 'rate_limited', aguarde_s: 1799.2 }),
+    })
+    expect(await checarChave(deps, { entrada: { chave: chaveValida }, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'limite_excedido',
+      aguarde_s: 1800,
     })
   })
 
@@ -254,6 +274,15 @@ describe('pedirUpload (cupom url): Turnstile, caminho do servidor e limites no b
       erro: 'limite_uploads',
     })
     expect(armazem.urlDeUpload).not.toHaveBeenCalled()
+  })
+
+  test('limite de uploads com aguarde_s → limite_uploads com aguarde_s', async () => {
+    const { deps, pedirUpload } = cenario(() => ({ ok: false, motivo: 'rate_limited', aguarde_s: 600 }))
+    expect(await pedirUpload(deps, { entrada: { turnstile: 't' }, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'limite_uploads',
+      aguarde_s: 600,
+    })
   })
 
   test('modo instabilidade (service_paused) → servico_pausado', async () => {
@@ -470,9 +499,23 @@ describe('processarFoto (cupom processar): sem decodificar, com reject_upload em
 
   test('caminho devolvido pela claim_upload diferente de {uid}/{foto_id}.jpg → erro_interno, sem tocar no Storage', async () => {
     const outro = randomUUID()
-    const { armazem, chamar } = cenario({ claim_upload: okSql({ ok: true, path: `${outro}/${outro}.jpg` }) })
-    expect(await chamar()).toEqual({ ok: false, erro: 'erro_interno' })
-    expect(armazem.metadadosDoOriginal).not.toHaveBeenCalled()
+    for (const resposta of [okSql({ ok: true, path: `${outro}/${outro}.jpg` }), okSql({ ok: true })]) {
+      const { rpc, armazem, fotoId, chamar } = cenario({ claim_upload: resposta })
+      expect(await chamar()).toEqual({ ok: false, erro: 'erro_interno' })
+      expect(armazem.metadadosDoOriginal).not.toHaveBeenCalled()
+      // O upload reservado é encerrado (reject_upload aceita erro_interno), em vez de ficar em processando.
+      expect(argsDe(rpc, 'reject_upload')).toMatchObject({ p_upload_id: fotoId, p_motivo: 'erro_interno' })
+    }
+  })
+
+  test('registro de upload que não está reservado (upload_not_claimed devolvido) → foto_invalida, final apagado', async () => {
+    const { armazem, originais, finais, caminho, chamar } = cenario({
+      register_receipt_photo: recusaSql('upload_not_claimed'),
+    })
+    originais.set(caminho, jpegMinimo())
+    expect(await chamar()).toEqual({ ok: false, erro: 'foto_invalida' })
+    expect(armazem.apagarFinal).toHaveBeenCalledWith(caminho)
+    expect(finais.size).toBe(0)
   })
 
   test('registro recusado → apaga a foto final e devolve o código mapeado', async () => {

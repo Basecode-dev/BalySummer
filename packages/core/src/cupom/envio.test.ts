@@ -219,9 +219,32 @@ describe('enviarCupom (cupom enviar)', () => {
     ['key_out_of_period', 'chave_fora_periodo'],
     ['key_future_month', 'chave_futura'],
     ['key_already_used', 'chave_ja_usada'],
-  ])('S04-V2: exceção %s do banco → %s', async (sql, contrato) => {
-    const { deps } = cenario(excecaoSql(sql))
-    expect(await enviarCupom(deps, { entrada: ENVIO, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: contrato })
+    ['idempotency_required', 'entrada_invalida'],
+    ['points_mismatch', 'erro_interno'],
+  ])('S04-V2: %s do banco (lançado ou devolvido) → %s', async (sql, contrato) => {
+    for (const resposta of [excecaoSql(sql), recusaSql(sql)]) {
+      const { deps } = cenario(resposta)
+      expect(await enviarCupom(deps, { entrada: ENVIO, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: contrato })
+    }
+  })
+
+  test('limite diário devolvido com aguarde_s → limite_diario com aguarde_s', async () => {
+    const { deps } = cenario(okSql({ ok: false, motivo: 'daily_limit', aguarde_s: 3600 }))
+    expect(await enviarCupom(deps, { entrada: ENVIO, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'limite_diario',
+      aguarde_s: 3600,
+    })
+  })
+
+  test('points_mismatch (invariante dos pontos, AC-28) fica registrado como falha interna, sem dado do banco', async () => {
+    const { deps } = cenario(excecaoSql('points_mismatch'))
+    await enviarCupom(deps, { entrada: ENVIO, token: TOKEN, ctx: CTX })
+    expect(deps.falhou).toHaveBeenCalledWith({
+      servico: 'cupom.enviar',
+      etapa: 'execucao',
+      detalhe: 'sqlstate P0001 points_mismatch',
+    })
   })
 
   test('lock_timeout (55P03) → tente_novamente', async () => {

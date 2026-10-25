@@ -18,7 +18,7 @@ export const ERROS_DO_PROCESSAR = [
   'foto_invalida',
 ] as const satisfies readonly CodigoErro[]
 export type CodigoDoProcessar = (typeof ERROS_DO_PROCESSAR)[number]
-type ErroDoProcessar = CodigoDoProcessar | 'servico_pausado'
+type ErroDoProcessar = CodigoDoProcessar | 'servico_pausado' | 'erro_interno'
 
 export interface ExtrasDoProcessarFoto {
   readonly fotos: ArmazemDeFotos
@@ -63,7 +63,8 @@ export function criarProcessarFoto({ fotos }: ExtrasDoProcessarFoto): Servico<Sa
       if (!reservado.ok) return reservado
       const caminho = caminhoDaFoto(sessao.user_id, foto_id)
       const lido = respostaReservarUpload.safeParse(reservado.dados)
-      if (!lido.success || lido.data.path !== caminho) return falha('erro_interno')
+      // Caminho fora da pasta de quem pediu: nada é lido nem gravado, e o upload reservado é encerrado.
+      if (!lido.success || lido.data.path !== caminho) return recusar(sql, foto_id, 'erro_interno', 'erro_interno')
 
       const metadados = await fotos.metadadosDoOriginal(caminho)
       if (metadados === null) return recusar(sql, foto_id, 'storage_unavailable', 'servico_pausado')
