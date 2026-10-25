@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { arquivoDeAmbiente } from '../config/env.ts'
+import type { ArquivoDeAmbiente, FonteDeEnv } from '../config/env.ts'
 import type { Verificacao } from './tipos.ts'
 
 async function lerTexto(caminho: string): Promise<string | null> {
@@ -9,6 +11,15 @@ async function lerTexto(caminho: string): Promise<string | null> {
     return await readFile(caminho, 'utf8')
   } catch {
     return null
+  }
+}
+
+/** Só confere que é um arquivo: o conteúdo (credenciais) não é lido aqui. */
+async function ehArquivo(caminho: string): Promise<boolean> {
+  try {
+    return (await stat(caminho)).isFile()
+  } catch {
+    return false
   }
 }
 
@@ -38,11 +49,34 @@ export async function verificarEnvLocalIgnorado(raiz: string): Promise<Verificac
   return { ...base, estado: 'falha', detalhe: 'não foi possível consultar o git nesta pasta' }
 }
 
-export async function verificarEnvLocalExiste(raiz: string): Promise<Verificacao> {
-  const base = { id: 'env-arquivo', grupo: 'Arquivo .env.local', titulo: '.env.local existe' } as const
-  const texto = await lerTexto(join(raiz, '.env.local'))
-  if (texto !== null) return { ...base, estado: 'ok' }
-  return { ...base, estado: 'falha', detalhe: 'crie o arquivo na raiz do projeto (GUIA-MANUAL §4.4)' }
+/**
+ * O arquivo de onde a CLI lê as credenciais, pela mesma regra dela (`arquivoDeAmbiente`): o indicado em
+ * `BALY_ENV_FILE` (obrigatório quando indicado; é o caso das worktrees, que não têm `.env.local`) ou o `.env.local`
+ * da raiz. O caminho não aparece no resultado: pode trazer o nome do usuário da máquina.
+ */
+export async function verificarArquivoDeAmbiente(raiz: string, fonte: FonteDeEnv): Promise<Verificacao> {
+  const base = { id: 'env-arquivo', grupo: 'Arquivo .env.local' } as const
+  let arquivo: ArquivoDeAmbiente
+  try {
+    arquivo = arquivoDeAmbiente(raiz, fonte)
+  } catch {
+    return { ...base, titulo: 'BALY_ENV_FILE', estado: 'falha', detalhe: 'precisa ser um caminho absoluto' }
+  }
+
+  const existe = await ehArquivo(arquivo.caminho)
+  if (arquivo.explicito) {
+    const titulo = 'Arquivo indicado em BALY_ENV_FILE existe'
+    if (existe) return { ...base, titulo, estado: 'ok' }
+    return { ...base, titulo, estado: 'falha', detalhe: 'não encontrado: confira o caminho em BALY_ENV_FILE' }
+  }
+  const titulo = '.env.local existe'
+  if (existe) return { ...base, titulo, estado: 'ok' }
+  return {
+    ...base,
+    titulo,
+    estado: 'falha',
+    detalhe: 'crie o arquivo na raiz do projeto (GUIA-MANUAL §4.4) ou, numa worktree, indique-o em BALY_ENV_FILE',
+  }
 }
 
 const PacoteSchema = z.object({ version: z.string() })
