@@ -1,0 +1,88 @@
+import { normalizarChave, REGEX_CHAVE } from '../nfce/chave.ts'
+import { falha, ok } from '../nucleo/erros.ts'
+import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import { servico } from '../nucleo/servico.ts'
+import type { ResultadoSql } from '../nucleo/servico.ts'
+import { ERROS_DA_CHAVE } from './checarChave.ts'
+import { entradaEnviarCupom, entradaReenviarCupom, saidaEnvio } from './esquemas.ts'
+import type { SaidaEnvio } from './esquemas.ts'
+import { FUNCOES_SQL_DO_CUPOM, paraTs, respostaEnvio } from './sql.ts'
+
+/** K13. O participante recebe `conta_restrita` para conta bloqueada (e nunca `conta_sinalizada`, §4.5). */
+export const ERROS_DO_ENVIO = [
+  'limite_diario',
+  'chave_ja_usada',
+  'foto_invalida',
+  'itens_invalidos',
+  'produto_inativo',
+  'conta_restrita',
+  ...ERROS_DA_CHAVE,
+] as const satisfies readonly CodigoErro[]
+
+/** K6. */
+export const ERROS_DO_REENVIO = [
+  'reenvio_nao_permitido',
+  'reenvio_mesma_foto',
+  'limite_diario',
+  'foto_invalida',
+  'cupom_nao_encontrado',
+  'conta_restrita',
+] as const satisfies readonly CodigoErro[]
+
+/**
+ * O cupom gravado → K14. Pontos e prazo vêm do banco (pontos lidos uma vez dos produtos, ou copiados do original no
+ * reenvio); score, sinais, sinalização e página obrigatória ficam de fora mesmo se vierem (§4.4).
+ */
+function cupomRecebido(resultado: ResultadoSql): Resultado<SaidaEnvio, CodigoErro> {
+  if (!resultado.ok) return resultado
+  const lido = respostaEnvio.safeParse(resultado.dados)
+  if (!lido.success) return falha('erro_interno')
+  const { id, pontos, prazo_ate } = lido.data
+  const prazo = paraTs(prazo_ate)
+  if (prazo === null) return falha('erro_interno')
+  return ok<SaidaEnvio>({ id, protocolo: `C-${String(id)}`, pontos, status: 'em_analise', prazo_ate: prazo })
+}
+
+/**
+ * `cupom enviar` (K13; S-04): chave, fotos (os `foto_id` processados), itens (SKU e quantidade) e `idem`. Sem
+ * Turnstile (ele vai só no `cupom url`): vale a posse das fotos processadas e os limites no banco. A `submit_receipt`
+ * confere a sessão, o limite de 5 por dia sob trava, a chave, as fotos do dono, lê os pontos uma vez e calcula sinais,
+ * score e página obrigatória. O mesmo `idem` devolve o mesmo cupom (L07).
+ */
+export const enviarCupom = servico({
+  nome: 'cupom.enviar',
+  entrada: entradaEnviarCupom,
+  saida: saidaEnvio,
+  erros: ERROS_DO_ENVIO,
+  registrarAcesso: 'cupom.enviar',
+  executar: async ({ chave, fotos, itens, idem }, { sql }) => {
+    const normalizada = normalizarChave(chave)
+    if (!REGEX_CHAVE.test(normalizada)) return falha('chave_formato')
+    return cupomRecebido(
+      await sql.chamar(FUNCOES_SQL_DO_CUPOM.enviar, {
+        p_access_key: normalizada,
+        p_items: itens.map(({ sku, qtd }) => ({ sku, qtd })),
+        p_foto_ids: fotos,
+        p_idem: idem,
+      }),
+    )
+  },
+})
+
+/**
+ * `cupom reenviar` (K6; S-04; DECISOES §4, S5): pelo protocolo (a chave nunca vai na URL), só com foto nova. Chave,
+ * itens e pontos são copiados do primeiro envio pelo banco; aqui eles nem existem na entrada. O banco confere o dono
+ * (`cupom_nao_encontrado`, igual a inexistente), o motivo com reenvio, o reenvio único, a mesma foto pelo SHA-256 do
+ * original e o limite de 5 por dia.
+ */
+export const reenviarCupom = servico({
+  nome: 'cupom.reenviar',
+  entrada: entradaReenviarCupom,
+  saida: saidaEnvio,
+  erros: ERROS_DO_REENVIO,
+  registrarAcesso: 'cupom.reenviar',
+  executar: async ({ protocolo, fotos, idem }, { sql }) =>
+    cupomRecebido(
+      await sql.chamar(FUNCOES_SQL_DO_CUPOM.reenviar, { p_receipt_id: protocolo, p_foto_ids: fotos, p_idem: idem }),
+    ),
+})

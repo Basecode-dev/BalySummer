@@ -9,6 +9,8 @@
     "./conta": "./src/conta/index.ts",
     "./adaptador": "./src/nucleo/adaptador.ts",
     "./cripto": "./src/cripto/index.ts",
+    "./cupom": "./src/cupom/index.ts",
+    "./cupom/esquemas": "./src/cupom/esquemas.ts",
     "./db": "./src/db/index.ts",
     "./diagnostico": "./src/diagnostico/index.ts",
     "./erros": "./src/nucleo/erros.ts",

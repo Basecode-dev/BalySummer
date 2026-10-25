@@ -48,6 +48,25 @@ export const MAPA_SQL = {
   photo_invalid_path: 'foto_invalida',
   items_invalid: 'itens_invalidos',
   resend_same_photo: 'reenvio_mesma_foto',
+  // migração `cupom_v2` (S-03, S-04): chave (regras novas), upload, foto, envio e reenvio
+  key_invalid_cnpj: 'chave_cnpj_dv',
+  key_invalid_tpemis: 'chave_tpemis',
+  key_invalid_number: 'chave_numero',
+  key_future_month: 'chave_futura',
+  upload_not_found: 'foto_invalida',
+  upload_expired: 'upload_expirado',
+  upload_already_processed: 'foto_ja_processada',
+  photo_not_jpeg: 'foto_tipo_invalido',
+  photo_too_big: 'foto_grande',
+  photo_too_many_pixels: 'foto_grande',
+  photo_unprocessable: 'foto_corrompida',
+  storage_unavailable: 'servico_pausado',
+  product_inactive: 'produto_inativo',
+  resend_not_allowed: 'reenvio_nao_permitido',
+  /** Registro ou recusa de upload que não está `processando` (fora do fluxo, ou liberado pelo job de órfãs). */
+  upload_not_claimed: 'foto_invalida',
+  /** Invariante dos pontos violada na `submit_receipt` (AC-28): defeito, não recusa do participante. */
+  points_mismatch: 'erro_interno',
 
   // ── Moderação, painel e auditoria ──────────────────────────────────────────────────────────────────────────────
   receipt_not_found: 'cupom_nao_encontrado',
