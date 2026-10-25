@@ -243,7 +243,9 @@ select throws_ok($$ select device_hash, ip_hash from public.receipts $$, '42501'
 select throws_ok($$ select pagina_obrigatoria, pagina_motivos from public.receipts $$, '42501', null,
   'A não lê a página obrigatória nem os motivos (inclusive a amostra)');
 select throws_ok($$ select reenvio_de, idem from public.receipts $$, '42501', null, 'A não lê as colunas internas do reenvio');
-select throws_ok($$ select sefaz_situacao from public.receipts $$, '42501', null, 'A não lê a situação na SEFAZ');
+-- A situação na SEFAZ saiu na moderacao_v2 (P-060); no lugar dela, a moderação guarda a reserva e a página oficial.
+select throws_ok($$ select claimed_by, claimed_at, disponivel_em, pagina_resultado, pagina_por from public.receipts $$, '42501', null,
+  'A não lê a reserva, o adiamento nem o resultado da página oficial');
 select throws_ok($$ select * from private.receipt_photos $$, '42501', null, 'A não lê a tabela de fotos');
 select throws_ok($$ select * from private.uploads_emitidos $$, '42501', null, 'A não lê os uploads emitidos');
 select throws_ok(
