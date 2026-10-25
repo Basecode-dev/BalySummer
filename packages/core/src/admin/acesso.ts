@@ -9,6 +9,7 @@ import {
   TEMPO_MINIMO_MS,
 } from '../conta/regras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
+import type { AuthSessao } from '../db/authSessao.ts'
 import { faixaDoIp } from '../nucleo/ip.ts'
 import { servico, servicoPublico } from '../nucleo/servico.ts'
 import type { AjudaComSessao } from '../nucleo/servico.ts'
@@ -31,6 +32,13 @@ import { sessaoEquipeDe } from './sessaoEquipe.ts'
 
 /** 10 tentativas de TOTP por hora por conta (a spec fala em falhas; sem função que conte só as falhas, contam todas). */
 const TENTATIVAS_DE_TOTP_POR_HORA = 10
+
+/** Token que o Auth acabou de emitir e não passou na getClaims: a sessão não fica aberta. */
+async function encerrarSemVerificar(ajuda: { auth: () => AuthSessao; registrar: (d: string) => void }, token: string) {
+  const { error } = await ajuda.auth().admin.signOut(token, 'local')
+  if (error !== null) ajuda.registrar(detalheDoAuth('signOut', error))
+  return falha('erro_interno')
+}
 
 /** `admin entrar`, 1º passo (Q1, Turnstile `admin_entrar`): bloqueio da S-01 com chave própria (`admin:`). */
 export const entrar = servicoPublico({
@@ -57,7 +65,7 @@ export const entrar = servicoPublico({
       }
 
       const comSessao = await ajuda.comSessao(data.session.access_token)
-      if (!comSessao.ok) return falha('erro_interno')
+      if (!comSessao.ok) return encerrarSemVerificar(ajuda, data.session.access_token)
       const sessao = comSessao.dados
       const linha = await linhaDaEquipe(sessao)
       if (!linha.ok) {
@@ -157,7 +165,7 @@ export const ativar = servicoPublico({
     const nova = verificado.data.session
     if (nova === null) return falha('erro_interno')
     const comSessao = await ajuda.comSessao(nova.access_token)
-    if (!comSessao.ok) return falha('erro_interno')
+    if (!comSessao.ok) return encerrarSemVerificar(ajuda, nova.access_token)
     const sessao = comSessao.dados
 
     const linha = await linhaDaEquipe(sessao)

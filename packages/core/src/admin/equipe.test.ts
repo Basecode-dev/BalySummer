@@ -141,6 +141,19 @@ describe('admin entrar, 1º passo (Q1): resposta única', () => {
     expect(eq.auth.signInWithPassword).not.toHaveBeenCalled()
   })
 
+  test('token recém-emitido que não passa na getClaims → erro_interno, e a sessão nova não fica aberta', async () => {
+    eq.membro('ana@teste.local', 'auditor')
+    const deps = {
+      ...eq.deps,
+      verificarSessao: () => Promise.resolve({ ok: false as const, erro: 'sessao_encerrada' as const }),
+    }
+    const r = await semEsperar(
+      equipe.entrar(deps, { entrada: { email: 'ana@teste.local', senha: SENHA, turnstile: TURNSTILE }, ctx: CTX }),
+    )
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(eq.sessoes.filter((s) => s.ativa)).toHaveLength(0)
+  })
+
   test('sem token do Turnstile (admin_entrar) → captcha_invalido, sem chamar o Auth', async () => {
     eq.membro('ana@teste.local', 'auditor')
     expect(await entrar('ana@teste.local', SENHA, null)).toEqual({ ok: false, erro: 'captcha_invalido' })
