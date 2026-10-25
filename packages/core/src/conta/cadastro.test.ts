@@ -1,0 +1,337 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { abrirTokenCadastro, selarTokenCadastro } from './token.ts'
+import {
+  CODIGO_CERTO,
+  CODIGO_ERRADO,
+  contexto,
+  CPF_IMPEDIDO,
+  CPF_LIVRE,
+  entradaCriar,
+  montarAmbiente,
+  semEsperar,
+  TURNSTILE,
+} from './dubles.fixture.ts'
+import type { Ambiente } from './dubles.fixture.ts'
+import { nascidoAte } from './esquemas.ts'
+import { conta } from './index.ts'
+
+let amb: Ambiente
+const CTX = contexto()
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-10-25T10:00:05-03:00'))
+  amb = montarAmbiente()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const criar = (extra: Record<string, unknown> = {}, ctx = CTX) =>
+  semEsperar(conta.criar(amb.deps, { entrada: entradaCriar(extra), ctx }))
+
+async function tokenDe(extra: Record<string, unknown> = {}): Promise<string> {
+  const r = await criar(extra)
+  if (!r.ok) throw new Error(`criar falhou: ${r.erro}`)
+  return r.dados.token_cadastro
+}
+
+const confirmar = (entrada: Record<string, unknown>, ctx = CTX) =>
+  semEsperar(conta.confirmar(amb.deps, { entrada, ctx }))
+
+describe('conta criar (C3): Turnstile, CPF impedido e idade antes do Auth', () => {
+  test('S01-15: sem token do Turnstile → captcha_invalido, sem nenhuma chamada ao Auth nem ao banco', async () => {
+    const r = await semEsperar(conta.criar(amb.deps, { entrada: entradaCriar({ turnstile: undefined }), ctx: CTX }))
+    expect(r).toEqual({ ok: false, erro: 'captcha_invalido' })
+    expect(amb.auth.signUp).not.toHaveBeenCalled()
+    expect(amb.chamadasSql).toEqual([])
+  })
+
+  test('S01-17: CPF impedido → cpf_impedido; nenhum usuário no Auth, nenhum pendente', async () => {
+    const r = await criar({ cpf: CPF_IMPEDIDO })
+    expect(r).toEqual({ ok: false, erro: 'cpf_impedido' })
+    expect(amb.auth.signUp).not.toHaveBeenCalled()
+    expect(amb.pendentes).toHaveLength(0)
+  })
+
+  test('S01-05: 18 anos amanhã (fuso de SP) → menor_de_idade; nada é gravado. 18 anos hoje passa', async () => {
+    const hoje = nascidoAte(18)
+    const amanha = new Date(Date.parse(`${hoje}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    const r = await criar({ nascimento: amanha })
+    expect(r).toEqual({ ok: false, erro: 'entrada_invalida', campos: { nascimento: 'menor_de_idade' } })
+    expect(amb.auth.signUp).not.toHaveBeenCalled()
+    expect(amb.chamadasSql).toEqual([])
+    expect((await criar({ nascimento: hoje })).ok).toBe(true)
+  })
+
+  test('erros por campo com os códigos do contrato', async () => {
+    const r = await criar({
+      nome: 'Ana',
+      cpf: '12345678900',
+      email: 'sem-arroba',
+      celular: '10987654321',
+      senha: 'soletras',
+      aceite_termos: false,
+    })
+    expect(r).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: {
+        nome: 'nome_invalido',
+        cpf: 'cpf_invalido',
+        email: 'email_invalido',
+        celular: 'celular_invalido',
+        senha: 'senha_fraca',
+        aceite_termos: 'aceite_obrigatorio',
+      },
+    })
+  })
+
+  test('caminho feliz: signUp pela chave secreta, pendente cifrado e resposta com e-mail mascarado', async () => {
+    const r = await criar()
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados).toEqual({
+      email: 'a***@teste.local',
+      reenviar_em: '2026-10-25T13:01:05.000Z',
+      expira_em: '2026-10-25T13:10:05.000Z',
+      token_cadastro: expect.any(String) as string,
+    })
+    expect(amb.auth.signUp).toHaveBeenCalledWith({ email: 'ana@teste.local', password: 'senhaBoa123' })
+    expect(amb.pendentes).toHaveLength(1)
+  })
+
+  test('S01-V5: dados_enc não contém o CPF nem o nome e só abre com o AAD da própria linha', async () => {
+    await criar()
+    const [pendente] = amb.pendentes
+    if (pendente === undefined) throw new Error('sem pendente')
+    expect(pendente.dados_enc).not.toContain(CPF_LIVRE)
+    expect(pendente.dados_enc).not.toContain('Ana')
+    expect(amb.cripto.decifrar(pendente.dados_enc, `cadastros_pendentes.dados:${pendente.user_id}`)).toContain(
+      CPF_LIVRE,
+    )
+    expect(() => amb.cripto.decifrar(pendente.dados_enc, 'cadastros_pendentes.dados:outro')).toThrow()
+  })
+})
+
+describe('S01-02 e S01-V2: o cadastro não revela nada (mesma resposta e ≥ 1,0 s)', () => {
+  async function medir(extra: Record<string, unknown>) {
+    const inicio = Date.now()
+    let pronto = false
+    const promessa = conta.criar(amb.deps, { entrada: entradaCriar(extra), ctx: CTX }).then((r) => {
+      pronto = true
+      return r
+    })
+    await vi.advanceTimersByTimeAsync(999)
+    const antesDe1s = pronto
+    await vi.runAllTimersAsync()
+    const r = await promessa
+    if (!r.ok) throw new Error(r.erro)
+    const { email, reenviar_em, expira_em } = r.dados
+    return { resto: { email, reenviar_em, expira_em }, antesDe1s, ms: Date.now() - inicio }
+  }
+
+  test('e-mail novo, já confirmado, com pendente e CPF já confirmado: mesma saída e nenhuma antes de 1 s', async () => {
+    // Base: conta confirmada de outra pessoa com o CPF_LIVRE, e um pendente para "pendente@".
+    const token = await tokenDe({ email: 'dona@teste.local' })
+    expect((await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).ok).toBe(true)
+    await tokenDe({ email: 'pendente@teste.local', cpf: '52998224725' })
+    vi.setSystemTime(new Date('2026-10-25T11:00:05-03:00'))
+
+    const casos = [
+      { email: 'novo@teste.local', cpf: '52998224725' },
+      { email: 'dona@teste.local', cpf: '52998224725' },
+      { email: 'pendente@teste.local', cpf: '52998224725' },
+      { email: 'outro@teste.local', cpf: CPF_LIVRE },
+    ]
+    const medidas = []
+    for (const caso of casos) {
+      vi.setSystemTime(new Date('2026-10-25T11:00:05-03:00'))
+      medidas.push(await medir(caso))
+    }
+    for (const m of medidas) {
+      expect(m.antesDe1s).toBe(false)
+      expect(m.ms).toBeGreaterThanOrEqual(1000)
+    }
+    const formas = medidas.map((m) => ({ ...m.resto, email: m.resto.email.replace(/^.\*\*\*/, '?***') }))
+    expect(new Set(formas.map((f) => JSON.stringify(f))).size).toBe(1)
+  })
+
+  test('com pendente para o e-mail, não chama o Auth de novo', async () => {
+    await tokenDe()
+    amb.auth.signUp.mockClear()
+    expect((await criar()).ok).toBe(true)
+    expect(amb.auth.signUp).not.toHaveBeenCalled()
+  })
+})
+
+describe('conta confirmar (V1): sem Turnstile; o perfil nasce aqui', () => {
+  test('caminho feliz: primeiro nome, sessão para o adaptador, perfil com CPF cifrado e celular com UF do DDD', async () => {
+    const token = await tokenDe()
+    const r = await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.primeiro_nome).toBe('Ana')
+    expect(r.dados.sessao.access_token).toMatch(/^acesso-/)
+    const [perfil] = amb.perfis.values()
+    expect(perfil?.cpf_enc).not.toContain(CPF_LIVRE)
+    expect(perfil?.uf).toBe('SP')
+    expect(amb.deps.registrarAcesso).toHaveBeenCalledWith(expect.anything(), CTX, 'conta.confirmar')
+  })
+
+  test('S01-15: confirmar não pede Turnstile', async () => {
+    const token = await tokenDe()
+    expect(amb.deps.turnstile).toHaveBeenCalledTimes(1)
+    expect((await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).ok).toBe(true)
+    expect(amb.deps.turnstile).toHaveBeenCalledTimes(1)
+  })
+
+  test('S01-19: sem celular → telefone_enc e uf nulos', async () => {
+    const token = await tokenDe({ celular: undefined })
+    expect((await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).ok).toBe(true)
+    const [perfil] = amb.perfis.values()
+    expect(perfil).toMatchObject({ telefone_enc: null, uf: null })
+  })
+
+  test('código com menos de 10 dígitos → codigo_incompleto, sem chamar o Auth', async () => {
+    const token = await tokenDe()
+    const r = await confirmar({ token_cadastro: token, codigo: '123456789' })
+    expect(r).toEqual({ ok: false, erro: 'entrada_invalida', campos: { codigo: 'codigo_incompleto' } })
+    expect(amb.auth.verifyOtp).not.toHaveBeenCalled()
+  })
+
+  test('código errado → codigo_incorreto', async () => {
+    const token = await tokenDe()
+    expect(await confirmar({ token_cadastro: token, codigo: CODIGO_ERRADO })).toEqual({
+      ok: false,
+      erro: 'codigo_incorreto',
+    })
+  })
+
+  test('S01-07: 5 códigos errados → o 6º, mesmo certo, dá codigo_invalidado; reenviar libera', async () => {
+    const token = await tokenDe()
+    for (let i = 0; i < 5; i++) {
+      expect(await confirmar({ token_cadastro: token, codigo: CODIGO_ERRADO })).toEqual({
+        ok: false,
+        erro: 'codigo_incorreto',
+      })
+    }
+    amb.auth.verifyOtp.mockClear()
+    expect(await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).toEqual({
+      ok: false,
+      erro: 'codigo_invalidado',
+    })
+    expect(amb.auth.verifyOtp).not.toHaveBeenCalled()
+
+    vi.setSystemTime(new Date('2026-10-25T10:02:00-03:00'))
+    const reenvio = await semEsperar(
+      conta.reenviarCodigo(amb.deps, { entrada: { token_cadastro: token, turnstile: TURNSTILE }, ctx: CTX }),
+    )
+    expect(reenvio.ok).toBe(true)
+    expect((await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).ok).toBe(true)
+  })
+
+  test('S01-V6: token do cadastro adulterado ou vencido → codigo_incorreto', async () => {
+    const token = await tokenDe()
+    const adulterado = `${token.slice(0, -4)}AAAA`
+    expect(await confirmar({ token_cadastro: adulterado, codigo: CODIGO_CERTO })).toEqual({
+      ok: false,
+      erro: 'codigo_incorreto',
+    })
+    vi.setSystemTime(Date.now() + 24 * 3600_000 + 1000)
+    expect(await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).toEqual({
+      ok: false,
+      erro: 'codigo_incorreto',
+    })
+  })
+
+  test('S01-03: CPF já confirmado por A → B recebe cadastro_nao_concluido, o usuário de B some e A é avisada', async () => {
+    const tokenA = await tokenDe({ email: 'a@teste.local' })
+    expect((await confirmar({ token_cadastro: tokenA, codigo: CODIGO_CERTO })).ok).toBe(true)
+    const tokenB = await tokenDe({ email: 'b@teste.local', nome: 'Bruno Intruso' })
+    const idDeB = amb.usuarios.get('b@teste.local')?.id
+
+    expect(await confirmar({ token_cadastro: tokenB, codigo: CODIGO_CERTO })).toEqual({
+      ok: false,
+      erro: 'cadastro_nao_concluido',
+    })
+    expect(amb.auth.admin.deleteUser).toHaveBeenCalledWith(idDeB)
+    expect(amb.usuarios.has('b@teste.local')).toBe(false)
+    const idDeA = amb.usuarios.get('a@teste.local')?.id
+    expect(amb.avisos).toEqual([expect.objectContaining({ uid: idDeA, tipo: 'cpf_tentativa' })])
+  })
+
+  test('falha do registro de acesso na confirmação → tente_novamente e a sessão é encerrada (o perfil fica)', async () => {
+    const token = await tokenDe()
+    amb.deps.registrarAcesso.mockResolvedValueOnce(false)
+    expect(await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).toEqual({
+      ok: false,
+      erro: 'tente_novamente',
+    })
+    expect(amb.auth.admin.signOut).toHaveBeenCalledWith(expect.stringMatching(/^acesso-/), 'local')
+    expect(amb.perfis.size).toBe(1)
+  })
+})
+
+describe('conta reenviar-codigo (V2): limites por e-mail, sem revelar se há cadastro', () => {
+  const reenviar = (entrada: Record<string, unknown>) =>
+    semEsperar(conta.reenviarCodigo(amb.deps, { entrada: { turnstile: TURNSTILE, ...entrada }, ctx: CTX }))
+
+  test('S01-06: o 2º em < 60 s → aguarde_reenvio; o 4º na hora → limite_reenvios; e-mail sem cadastro, idem', async () => {
+    const sequencia = async (entrada: Record<string, unknown>) => {
+      const respostas = []
+      respostas.push(await reenviar(entrada))
+      for (let i = 0; i < 3; i++) {
+        vi.setSystemTime(Date.now() + 60_000)
+        respostas.push(await reenviar(entrada))
+      }
+      return respostas.map((r) => (r.ok ? 'ok' : r.erro))
+    }
+    // Véspera: "dona@" vira conta confirmada (nenhum pendente para ela daqui em diante).
+    vi.setSystemTime(new Date('2026-10-24T10:00:05-03:00'))
+    const tokenDaDona = await tokenDe({ email: 'dona@teste.local', cpf: '52998224725' })
+    expect((await confirmar({ token_cadastro: tokenDaDona, codigo: CODIGO_CERTO })).ok).toBe(true)
+
+    // Com cadastro pendente: o `conta criar` conta como o 1º envio.
+    vi.setSystemTime(new Date('2026-10-25T10:00:05-03:00'))
+    const token = await tokenDe()
+    amb.auth.resend.mockClear()
+    expect(await sequencia({ token_cadastro: token })).toEqual(['aguarde_reenvio', 'ok', 'ok', 'limite_reenvios'])
+    expect(amb.auth.resend).toHaveBeenCalledTimes(2)
+
+    // Sem cadastro pendente (conta já confirmada): mesmas respostas, e nenhum e-mail sai.
+    vi.setSystemTime(new Date('2026-10-25T12:00:05-03:00'))
+    expect((await criar({ email: 'dona@teste.local', cpf: '52998224725' })).ok).toBe(true)
+    amb.auth.resend.mockClear()
+    expect(await sequencia({ email: 'dona@teste.local' })).toEqual(['aguarde_reenvio', 'ok', 'ok', 'limite_reenvios'])
+    expect(amb.auth.resend).not.toHaveBeenCalled()
+  })
+
+  test('aguarde_reenvio traz os segundos que faltam', async () => {
+    const token = await tokenDe()
+    expect(await reenviar({ token_cadastro: token })).toEqual({ ok: false, erro: 'aguarde_reenvio', aguarde_s: 54 })
+  })
+
+  test('sem Turnstile → captcha_invalido, sem tocar nos contadores', async () => {
+    const r = await semEsperar(conta.reenviarCodigo(amb.deps, { entrada: { email: 'ana@teste.local' }, ctx: CTX }))
+    expect(r).toEqual({ ok: false, erro: 'captcha_invalido' })
+    expect(amb.chamadasSql).toEqual([])
+  })
+
+  test('token do cadastro vencido → cadastro_expirado (vem do próprio token, não do banco)', async () => {
+    const token = selarTokenCadastro(amb.cripto, 'ana@teste.local', Date.now() - 1000)
+    expect(await reenviar({ token_cadastro: token })).toEqual({ ok: false, erro: 'cadastro_expirado' })
+  })
+})
+
+describe('token do cadastro: e-mail selado por 24 h', () => {
+  test('abre com a mesma chave e recusa adulteração ou validade vencida', () => {
+    const token = selarTokenCadastro(amb.cripto, 'ana@teste.local', Date.now() + 1000)
+    expect(token).not.toContain('ana')
+    expect(abrirTokenCadastro(amb.cripto, token)).toEqual({ email: 'ana@teste.local', vencido: false })
+    expect(abrirTokenCadastro(amb.cripto, `${token}x`)).toBeNull()
+    vi.setSystemTime(Date.now() + 2000)
+    expect(abrirTokenCadastro(amb.cripto, token)).toEqual({ email: 'ana@teste.local', vencido: true })
+  })
+})
