@@ -9,8 +9,9 @@
 --     até 24 h: a hora a mais evita apagar a foto de um envio que ainda está em andamento); e a foto final que o
 --     serviço pode ter gravado sem chegar a registrar (processamento interrompido ou falha depois da gravação).
 -- Foto de cupom enviado nunca entra: a retenção dela é outra regra.
--- O token da URL de upload do Storage vale 2 h e não encurta (DECISOES-DIA-0): o original só entra 2 h 15 min depois
--- da emissão, quando ninguém mais consegue regravá-lo pelo mesmo token.
+-- O token da URL de upload do Storage vale 2 h e não encurta (DECISOES-DIA-0): todo original (e a foto final de upload
+-- recusado) só entra 3 h depois da emissão, quando nenhum PUT atrasado pelo mesmo token consegue recriar o arquivo
+-- depois de marcado (pedido da frente U). Só caminhos no formato {uuid}/{uuid}.jpg, o mesmo que o job confere.
 --
 -- `storage_cleanup_done(p_itens)` → {ok, marcados}: marca só os itens que ainda são candidatos (o resto é ignorado),
 -- para não voltarem na próxima lista. Upload vencido ainda `emitido` passa a recusado (`upload_expired`).
@@ -56,12 +57,23 @@ stable
 set search_path = ''
 as $$
   select case
-    when p_emitido >= now() - interval '2 hours 15 minutes' then null
+    when p_emitido >= now() - interval '3 hours' then null
     when p_status = 'processado' then 'original_processado'
     when p_status = 'recusado' and p_motivo = 'upload_expired' then 'original_vencido'
     when p_status = 'recusado' then 'original_processado'
     when p_status = 'emitido' and p_expira < now() - interval '1 hour' then 'original_vencido'
   end;
+$$;
+
+-- Caminho no formato {uuid}/{uuid}.jpg, o mesmo que o job confere. Fotos antigas da Fase 1 fora dele ficam de fora.
+create function private.limpeza_caminho(p_path text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_path ~ ('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
+                            '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$'), false);
 $$;
 
 -- Upload recusado depois que a foto final pode ter sido gravada em `cupons`, sem foto registrada nesse caminho.
@@ -73,7 +85,7 @@ set search_path = ''
 as $$
   select p_status = 'recusado'
      and p_motivo in ('processamento_interrompido', 'storage_unavailable', 'erro_interno')
-     and p_emitido < now() - interval '2 hours 15 minutes'
+     and p_emitido < now() - interval '3 hours'
      and not exists (select 1 from private.receipt_photos f where f.path = p_path);
 $$;
 
@@ -99,7 +111,7 @@ begin
                                    private.limpeza_original(u.status, u.motivo, u.emitido_em, u.expira_em) as motivo
                               from private.uploads_emitidos u
                              where u.original_apagado_em is null
-                               and u.emitido_em < now() - interval '2 hours 15 minutes'
+                               and u.emitido_em < now() - interval '3 hours'
                                and private.limpeza_original(u.status, u.motivo, u.emitido_em, u.expira_em) is not null
                              order by u.emitido_em
                              limit v_limite) o
@@ -109,6 +121,7 @@ begin
                               from private.receipt_photos g
                              where g.receipt_id is null and g.apagada_em is null
                                and g.created_at < now() - interval '25 hours'
+                               and private.limpeza_caminho(g.path)
                              order by g.created_at
                              limit v_limite) f
                     union all
@@ -167,7 +180,8 @@ begin
      set apagada_em = now()
    where f.path = any (v_finais)
      and f.receipt_id is null and f.apagada_em is null
-     and f.created_at < now() - interval '25 hours';
+     and f.created_at < now() - interval '25 hours'
+     and private.limpeza_caminho(f.path);
   get diagnostics v_n = row_count;
   v_marcados := v_marcados + v_n;
 
@@ -188,7 +202,8 @@ $$;
 -- 4. Quem executa: só o servidor (service_role), sem sessão (job)
 -- =====================================================================================================================
 revoke execute on function private.limpeza_original(text, text, timestamptz, timestamptz),
-                           private.limpeza_final(text, text, timestamptz, text)
+                           private.limpeza_final(text, text, timestamptz, text),
+                           private.limpeza_caminho(text)
   from public, anon, authenticated, service_role;
 revoke execute on function public.storage_cleanup_candidates(integer), public.storage_cleanup_done(jsonb)
   from public, anon, authenticated;

@@ -63,10 +63,16 @@ select pg_temp.upload(5, 'emitido', null, pg_temp.base(6));
 select pg_temp.upload(6, 'recusado', 'processamento_interrompido', pg_temp.base(7));
 select pg_temp.upload(8, 'processado', null, pg_temp.base(8), pg_temp.foto(8, now() - interval '24 hours 30 minutes', false));
 -- Não entram: U7 emitido há 1 h 30 (vencido, mas o token do Storage, de 2 h, ainda aceita o PUT), U9 em
--- processamento, U10 processado há 1 h (com foto recente).
+-- processamento, U10 processado há 1 h (com foto recente), U11 emitido há 2 h 30 e U12 recusado por vencimento há
+-- 2 h 50 (o token já venceu, mas a margem é de 3 h depois da emissão) e uma foto órfã antiga da Fase 1 com caminho
+-- fora do formato {uuid}/{uuid}.jpg.
 select pg_temp.upload(7, 'emitido', null, now() - interval '90 minutes');
 select pg_temp.upload(9, 'processando', null, pg_temp.base(9));
 select pg_temp.upload(10, 'processado', null, now() - interval '1 hour', pg_temp.foto(10, now() - interval '1 hour', false));
+select pg_temp.upload(11, 'emitido', null, now() - interval '150 minutes');
+select pg_temp.upload(12, 'recusado', 'upload_expired', now() - interval '170 minutes');
+insert into private.receipt_photos (user_id, path, bytes, largura, altura, sha256, created_at)
+values (pg_temp.u(1), pg_temp.u(1)::text || '/antiga.jpg', 1000, 800, 600, pg_temp.h('f-antiga'), pg_temp.base(0));
 
 create function pg_temp.lista(p_limite integer default 1000) returns table (bucket text, path text, motivo text) language sql as $$
   select x ->> 'bucket', x ->> 'path', x ->> 'motivo'
@@ -140,6 +146,9 @@ select is(public.storage_cleanup_done(
                        jsonb_build_object('bucket', 'cupons-upload', 'path', pg_temp.p(9)),
                        jsonb_build_object('bucket', 'cupons', 'path', pg_temp.p(1)),
                        jsonb_build_object('bucket', 'cupons', 'path', pg_temp.p(8)),
+                       jsonb_build_object('bucket', 'cupons-upload', 'path', pg_temp.p(11)),
+                       jsonb_build_object('bucket', 'cupons-upload', 'path', pg_temp.p(12)),
+                       jsonb_build_object('bucket', 'cupons', 'path', pg_temp.u(1)::text || '/antiga.jpg'),
                        jsonb_build_object('bucket', 'cupons', 'path', pg_temp.u(1)::text || '/nao-existe.jpg'))),
   '{"ok": true, "marcados": 9}'::jsonb, 'marca só os 9 itens da lista; os outros são ignorados');
 select is_empty($$ select * from pg_temp.lista() $$, 'o que foi marcado não volta na próxima lista');
@@ -150,12 +159,14 @@ select results_eq(
             (pg_temp.up(3), 'recusado', 'photo_not_jpeg', true, false), (pg_temp.up(4), 'recusado', 'upload_expired', true, false),
             (pg_temp.up(5), 'recusado', 'upload_expired', true, false), (pg_temp.up(6), 'recusado', 'processamento_interrompido', true, true),
             (pg_temp.up(7), 'emitido', null, false, false), (pg_temp.up(8), 'processado', null, true, false),
-            (pg_temp.up(9), 'processando', null, false, false), (pg_temp.up(10), 'processado', null, false, false) $$,
+            (pg_temp.up(9), 'processando', null, false, false), (pg_temp.up(10), 'processado', null, false, false),
+            (pg_temp.up(11), 'emitido', null, false, false), (pg_temp.up(12), 'recusado', 'upload_expired', false, false) $$,
   'originais marcados; o upload vencido que ainda estava emitido fica recusado (não volta a ser processado)');
 select results_eq(
   $$ select f.path, f.apagada_em is not null from private.receipt_photos f where f.user_id = pg_temp.u(1) order by f.path $$,
-  $$ values (pg_temp.p(1), false), (pg_temp.p(2), true), (pg_temp.p(8), false), (pg_temp.p(10), false) $$,
-  'só a foto órfã da lista fica marcada; a do cupom enviado e a que está na margem, não');
+  $$ values (pg_temp.p(1), false), (pg_temp.p(2), true), (pg_temp.p(8), false), (pg_temp.p(10), false),
+            (pg_temp.u(1)::text || '/antiga.jpg', false) $$,
+  'só a foto órfã da lista fica marcada; a do cupom enviado, a que está na margem e a fora do formato, não');
 select is(public.storage_cleanup_done((select jsonb_agg(jsonb_build_object('bucket', e.bucket, 'path', e.path)) from esperados e)),
   '{"ok": true, "marcados": 0}'::jsonb, 'marcar de novo é idempotente');
 select throws_ok(format($$ update private.receipt_photos set receipt_id = (select id from public.receipts where user_id = %L)
