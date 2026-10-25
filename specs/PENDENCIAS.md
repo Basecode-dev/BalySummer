@@ -1,0 +1,92 @@
+# Pendências do Vai de Baly
+
+Lista única de tudo o que está aberto. Pedido do responsável em 25/10/2026: **nada se perde e nada é empurrado para o
+fim por esquecimento.**
+
+**Regras**
+- Toda pendência nova entra aqui na hora: relatório de agente, revisão, CI, pedido de frente ou decisão adiada.
+- Cada item tem número fixo (`P-NNN`, nunca reaproveitado), dono e prazo.
+- Ao resolver, marque `[x]` com a data e onde foi resolvido (PR, commit ou decisão). O item **não é apagado**: vai
+  para "Resolvidas" no fim do arquivo.
+- O coordenador relê este arquivo no começo e no fim de cada dia e cita no boletim o que venceu.
+- Item que mudou de prazo leva o motivo ao lado. Item que deixou de fazer sentido é marcado `[x]` com "descartado:
+  motivo".
+
+**Donos:** C coordenador (Claude) · B banco · A conta/núcleo · U cupom · M testes/moderação · R responsável ·
+Baly · Colega (front).
+
+---
+
+## 1. Fechamento do Dia 1 (hoje, 25/10)
+
+- [ ] **P-001** CI do PR #12 verde. O job "Banco do zero" falhou porque o ambiente de ataque criava auditores sem `ativado_em`; corrigido em `e20f2c4`, falta conferir a nova execução — C — 25/10
+- [ ] **P-002** Merge do PR #12 (frente B) — R — 25/10
+- [ ] **P-003** `db push` da `d34_infra` e da `conta_v2` no `BalySummer`, da `main` limpa, depois do merge (aprovado pelo responsável em 25/10); depois, `pnpm cli banco testar`, Security e Performance Advisor (MCP só leitura) — C — 25/10
+- [ ] **P-004** Ligar o Send Email Hook no painel do dev (Authentication → Hooks → Send Email → Postgres → schema `private`, função `descartar_email`) depois do P-003 — R — 25/10
+- [ ] **P-005** `config push` do Auth (código de 10 dígitos, confirmação, TOTP, senha forte, reenvio de 60 s, Turnstile) depois do P-003, **com o ok do responsável**. Antes: `supabase config diff` mostrando só os alvos do Auth, e o `scripts/supabase.ts` repassando `TURNSTILE_SECRET_KEY` (pedido da B) — C/R — 25/10
+- [ ] **P-006** PATCH em `rate_limit_email_sent` pela Management API depois do hook; testar se a API aceita sem SMTP. É mudança de configuração: **com o ok do responsável** — C/R — 26/10
+- [ ] **P-007** Confirmar que o `signUp` com `@teste.local` passa com o hook ligado (o validador recusava sem ele) — A — 26/10
+- [ ] **P-008** Apagar o usuário sintético `nucleo-dia1-…@teste.local` que ficou no `BalySummer`, sem perfil — C — 26/10
+- [ ] **P-009** Limpar as worktrees dos agentes do Dia 1 e as pastas `tmp-spikes/` depois dos merges — C — 26/10
+- [ ] **P-010** Sincronizar o relógio do Windows (estava ~2 min atrasado; o TOTP da equipe falha assim). Precisa estar feito antes do Dia 3 (equipe e MFA) — R — 27/10
+
+## 2. CI e ferramentas (coordenador)
+
+- [ ] **P-011** Job `integracao` rodando a matriz de chamada direta: `BALY_MODO=local`; extrair a chave secreta da pilha local para `BALY_SECRET_KEY` (confirmar o nome da saída na Supabase CLI 2.119); gerar `APP_ENCRYPTION_KEY` e `CPF_HMAC_PEPPER` só para o CI; `TURNSTILE_SECRET_KEY` de teste para o `supabase start` — C — 26/10
+- [ ] **P-012** Conferir a mudança no grupo de concorrência do CI (`ci-${{ github.event_name }}-${{ github.ref }}`) — C — 26/10
+- [ ] **P-013** Ref do dev numa lista só: `REF_DESENVOLVIMENTO` (`@baly/core/config`) passa a ser usado por `apps/cli/src/ataques/alvo.ts` e pelo futuro `apps/cli/src/dev/` — M — 26/10
+- [ ] **P-014** (opcional) `alvoDaApi` e `destinoDoBanco` da M usarem `carregarEnvApi()`/`modoDoAmbiente()` do core, para não haver duas validações do modo local — M — 27/10
+- [ ] **P-015** `pnpm cli diagnostico` ignora `BALY_ENV_FILE` na checagem "o arquivo existe" e marca ✗ dentro de uma worktree — C — 26/10
+- [ ] **P-016** `.env.example`: incluir `TURNSTILE_SECRET_KEY` e documentar `BALY_MODO` e `BALY_ENV_FILE` — C — 26/10
+- [ ] **P-017** `pg_cron` não está instalado no `BalySummer`: instalar e agendar os jobs (limpeza de contadores e de pendentes vencidos, uploads órfãos, instantâneo do painel a cada 60 s). Extensão nova = migração da B — B — 27/10
+- [ ] **P-018** As worktrees criadas pelos agentes nascem da `main`, não da branch atual. No começo de cada dia, a branch base do dia precisa estar mergeada antes de lançar as frentes, ou cada frente traz o commit dela — C — 26/10
+
+## 3. Contrato e specs (coordenador)
+
+- [ ] **P-019** Contrato §1.1: a assinatura do serviço é `(deps, {entrada, token, ctx})`; `Contexto` usa `user_agent`; `SessaoVerificada` tem `user_id`, `session_id`, `aal` e `amr` — C — 26/10
+- [ ] **P-020** Contrato §1.4: linhas para `product_not_found`, `invalid_points` e `setting_invalid_type` (hoje viram `erro_interno`) — C — 26/10
+- [ ] **P-021** Motivos devolvidos pelas funções da `conta_v2` no `MAPA_SQL` (bloco da A): `usuario_invalido`, `pendente_existente`, `inelegivel`, `cpf_impedido`, `email_nao_confirmado`, `cadastro_expirado`, `sem_pendente`, `cpf_divergente`, `conta_equipe`, `cpf_indisponivel`, `rate_limited` — A — 26/10
+- [ ] **P-022** Página do `lgpd_requests_list`: a S-08 diz 200 por página, a S-01 dizia 50. Decisão do coordenador: 200 com cursor; alinhar a S-01 — C — 26/10
+- [ ] **P-023** Textos novos de aviso da `conta_v2` para aprovação do responsável: CPF já usado, pedido LGPD registrado, senha alterada, tentativas de login — R — 27/10
+
+## 4. Dia 2 (26/10): pedidos entre frentes
+
+- [ ] **P-024** `cupom_v2` com os 94 vetores de `packages/core/src/nfce/vetores-chave.json` num laço `jsonb` no pgTAP; regras novas (DV do CNPJ, `tpEmis` 1 ou 9, número > 0, mês não futuro) na ordem 1 a 8 da S-03; chaves antigas do `004_cupons.test.sql` passam a `key_invalid_cnpj` — B — 26/10
+- [ ] **P-025** Função `service_role` que embrulha `private.papel` e devolve `{ok, motivo}` (pedido da A para o `conferirPapel`) — B — 26/10
+- [ ] **P-026** Confirmar com a A os nomes de `FUNCOES_SEM_SESSAO` e da checagem de CPF impedido; recusas no formato `{ok:false, motivo, aguarde_s?}` — B/A — 26/10
+- [ ] **P-027** Tabela `consulta_uf` (UF → endereço da página pública de consulta), com fonte citada por UF — B/U — 27/10
+- [ ] **P-028** Limite e registro de acesso ligados de verdade no `servico()` (`rate_hit_srv`, `log_access_srv`; hoje falham fechado) e a variável `SIGNALS_HMAC_KEY` (gerada) que o limite pede — A — 26/10
+- [ ] **P-029** Serviços do cupom em passos (`checar-chave`, `url`, `processar`, `enviar`, `reenviar`); testes S03-V2 (o schema recusa `qr_texto`) e V10 a V12 — U — 26/10
+- [ ] **P-030** `apps/cli/src/dev/`: atalho do código de e-mail por `generateLink`, recusando qualquer projeto que não seja o `BalySummer`; o lint já proíbe `generateLink` no core — A — 26/10
+- [ ] **P-031** Roteiro 1 (criar → confirmar → entrar → resumo → sair) e ataques de foto com `ARQUIVOS_HOSTIS` — M — 26/10
+- [ ] **P-032** Converter e tirar da lista "pendentes de conversão" do `000_invariantes`: cupom (Dia 2: `check_receipt_key`, `submit_receipt`, `register_receipt_photo`); moderação e painel (Dia 3: `claim_next_receipt`, `claim_receipt`, `release_receipt`, `review_receipt`, `set_setting`); resgate e catálogo (Dia 3: `redeem`, `advance_redemption`, `cancel_redemption`, `restock`, `set_product_points`) — B/U/M/A — 27/10
+- [ ] **P-033** Contrair: `DROP` da assinatura antiga de `private.audit(text…)` e do `private.has_role` na migração que converter a última função do P-032 — B — 27/10
+
+## 5. Antes da produção (30/10)
+
+- [ ] **P-034** Turnstile: lista de hostnames do site na conferência do token (hoje desligada) — A — 30/10
+- [ ] **P-035** O schema `tests` (auxiliar do pgTAP) também existirá na produção: avaliar tirá-lo do caminho da produção (é só executável pelo dono do banco e fica fora da API) — B/C — 30/10
+- [ ] **P-036** Troca de todas as credenciais do dev e PAT com escopo (o responsável recusou trocar o PAT agora; relembrar nesta etapa) — R — 30/10
+- [ ] **P-037** Revogar o segredo HS256 antigo que aparece em "Previously used keys" no painel de JWT (recomendado) — R — 30/10
+- [ ] **P-038** CORS da URL assinada do Storage para o navegador do auditor ler o QR da foto (conferir na integração) — C — 31/10
+- [ ] **P-039** Alertas do Dependabot: não perguntar antes; relembrar na etapa das telas e no go-live (memória do responsável) — C — 31/10
+
+## 6. Responsável, Baly e colega
+
+- [ ] **P-040** Pedidos à Baly do `GUIA-MANUAL.md` §5: contas Supabase Pro e Vercel Pro, domínio e DNS, Cloudflare, CPFs dos funcionários (canal seguro), catálogo final, regulamento e política de privacidade, equipe do painel (≥ 2 de gestão), equipe e cupons do piloto em 02/11 — R/Baly — 29/10
+- [ ] **P-041** Colega do front: confirmar a data de entrega (até 30/10) e dar acesso ao GitHub (branch `front/*`) — R/Colega — 26/10
+- [ ] **P-042** Pareceres jurídicos (SPA, ECA Digital, publicidade infantil): não travam a entrega, travam a abertura — Baly — antes da abertura
+
+---
+
+## Resolvidas
+
+- [x] **P-R01** `zod` 4.6.5 → 4.6.6 (vulnerabilidade alta que derrubava o `pnpm audit` da `main`) — 24/10, PR #6
+- [x] **P-R02** CI com a pilha local da Supabase e o Mailpit fora das exclusões — 24/10, PR #6
+- [x] **P-R03** Pacotes de foto (`sharp`, `zxing-wasm`) — descartado: a versão simplificada (S1) não decodifica imagem no servidor; removidos — 24/10, PR #6
+- [x] **P-R04** CLI rodando das worktrees sem copiar segredos (`BALY_ENV_FILE`) — 24/10, PR #8
+- [x] **P-R05** Conflito das exportações do `packages/core/package.json` entre as frentes U e A — 24/10, resolvido na branch da A (PR #11)
+- [x] **P-R06** Testes TypeScript de `supabase/` fora do Vitest, do `tsc` e do lint (pedido da B) — 24/10, PR #12 (`7a05296`)
+- [x] **P-R07** Chave de teste do Turnstile no arquivo de ambiente do dev — 25/10, conferida pelo coordenador sem abrir o arquivo
+- [x] **P-R08** Specs S-01 a S-08, contrato das telas e textos novos aprovados pelo responsável — 24/10
+- [x] **P-R09** Texto do QR até 1.024 caracteres no guia do front, como o `lerQr` — 24/10, PR #8

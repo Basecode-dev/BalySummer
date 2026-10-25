@@ -1,5 +1,7 @@
 # Pendências que o Dia 0 levantou para o Dia 1
 
+> **Substituído por `specs/PENDENCIAS.md` em 25/10/2026.** Os itens abertos daqui foram para lá; este arquivo fica como histórico.
+
 ## Do teste de Auth (`spike-auth.md`)
 - [ ] **B:** alinhar o `config.toml` ao remoto **antes** de qualquer `config push`. Hoje ele desligaria a confirmação de e-mail e o TOTP, voltaria o código para 6 dígitos e o reenvio para 1 s. Alvo: tabela do `spike-auth.md`.
 - [ ] **B:** separar a configuração só do dev (hook que descarta, segredo de teste do CAPTCHA por `env()`). Conferir `[remotes.<nome>]` na CLI 2.119.0. Teste de CI: o `config.toml` base nunca liga o hook nem traz segredo literal.

@@ -19,8 +19,9 @@ O front é de um colega do responsável (branch `front/*`); a integração come�
 - `BRIEFING.md` (v2.2): D1–D29, M1–M7, V1–V36. Vale **exceto** onde o v2.0 muda (§1.2: SEFAZ, Resend, D28…).
 - `specs/S-NN-*.md`: as 8 specs da semana e o contrato das telas (tela → serviços → campos → erros).
 - `prototipo-baly.html`: fonte da verdade de telas, textos e comportamento (exceto o Apêndice A.2 do v2.0).
-- `GUIA-MANUAL.md` (v1.0, desatualizado): tarefas manuais do responsável; até a revisão, valem o §13 do v2.0 e o
-  Dia 0 do plano de 7 dias (§2). `PLANO-DESENVOLVIMENTO-v1.4.md`: **arquivado**, só consulta.
+- `GUIA-MANUAL.md` (v2.0): tarefas manuais do responsável e o que pedir à Baly, com datas.
+- **`specs/PENDENCIAS.md`: lista única de pendências** (ver regra de ouro 18).
+- `PLANO-DESENVOLVIMENTO-v1.4.md`: **arquivado**, só consulta.
 - Planos, briefing e `revisoes/` ficam **fora do Git**: numa worktree, leia-os em `C:\Users\jay\Documents\Baly\`.
 
 **Stack (travada até o fim da campanha):** Next.js **16.x** (App Router, TypeScript estrito; **só depois do design**)
@@ -113,6 +114,10 @@ GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígito
 17. **O auditor humano decide (D30).** Sem SEFAZ. Nenhum sinal automático aprova ou reprova; a única exceção possível
     é a A2, desligada e só por decisão registrada da gestão. O endereço da página oficial vem de `consulta_uf` (ou do
     impresso no cupom), com "copiar chave"; a URL do QR enviada pelo cliente nunca é guardada nem aberta.
+18. **Pendência nunca fica só na conversa.** Todo item aberto (relatório de agente, revisão, CI, pedido entre frentes,
+    decisão adiada) entra na hora em `specs/PENDENCIAS.md` com número, dono e prazo. Ao resolver, marque `[x]` com data
+    e onde foi resolvido; nunca apague. O coordenador relê o arquivo no começo e no fim de cada dia e cita no boletim o
+    que venceu. Agente de frente devolve suas pendências no relatório, e o coordenador as registra.
 
 ---
 
