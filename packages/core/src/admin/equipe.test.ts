@@ -18,7 +18,7 @@ import {
   TURNSTILE,
 } from './dubles.fixture.ts'
 import type { Equipe } from './dubles.fixture.ts'
-import { admin, equipe, sessaoEquipeDe, sessaoEquipeVencida } from './index.ts'
+import { admin, equipe, saidaMfaIniciar, sessaoEquipeDe, sessaoEquipeVencida } from './index.ts'
 
 let eq: Equipe
 const CTX = contexto()
@@ -266,6 +266,12 @@ describe('admin mfa (Q3): 1 TOTP por pessoa, QR do Auth', () => {
     expect(eq.papeis.get(uid)?.ativado_em).not.toBeNull()
     expect(eq.acessos).toContainEqual({ uid, rota: 'admin.mfa' })
     expect(await chamar(deAuditor)(r.dados.sessao.access_token)).toEqual({ ok: true, dados: { fila: 0 } })
+  })
+
+  test('o QR de verdade do Auth (~400 KB, um retângulo por módulo) passa no esquema da saída', () => {
+    const grande = `data:image/svg+xml;utf-8,<?xml version="1.0"?><svg>${'<rect x="1" y="1" width="1" height="1"/>'.repeat(10_000)}</svg>`
+    expect(grande.length).toBeGreaterThan(400_000)
+    expect(saidaMfaIniciar.safeParse({ fator_id: randomUUID(), qr_svg: grande }).success).toBe(true)
   })
 
   test('S02-09: iniciar de quem já tem um TOTP verificado → fator_ja_cadastrado', async () => {

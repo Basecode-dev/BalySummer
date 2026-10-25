@@ -93,10 +93,13 @@ export const saidaEntrarTotp = z.object({ sessao_expira_em: z.string(), sessao: 
 
 export const saidaAtivar = z.object({ proximo: z.literal('cadastrar_totp'), sessao: saidaSessao })
 
-/** O QR em SVG que o `mfa.enroll` do Auth gera (`totp.qr_code`), entregue uma vez. Segredo e URI nunca saem. */
+/**
+ * O QR em SVG que o `mfa.enroll` do Auth gera (`totp.qr_code`), entregue uma vez. Segredo e URI nunca saem. O SVG do
+ * Auth tem um retângulo por módulo: ~400 KB medidos no dev em 25/10 (o teto de 1 MB fica longe dos 4,5 MB da Vercel).
+ */
 export const saidaMfaIniciar = z.object({
   fator_id: z.uuid(),
-  qr_svg: z.string().startsWith('data:image/svg+xml').max(100_000),
+  qr_svg: z.string().startsWith('data:image/svg+xml').max(1_000_000),
 })
 
 export const saidaMfaConfirmar = z.object({ mfa_ativo: z.literal(true), sessao: saidaSessao })
