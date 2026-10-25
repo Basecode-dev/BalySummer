@@ -10,7 +10,9 @@ export { abrirAesGcm, cifrar, decifrar, ErroDeCifra, lerChaveiro, selarAesGcm } 
 export type { Chaveiro, MotivoErroDeCifra } from './aes.ts'
 export { hmacCpf, hmacSha256Hex, lerPepper } from './hmac.ts'
 export { completarCpf, cpfValido, digitosVerificadoresCpf, normalizarCpf } from './cpf.ts'
-export { mascararCelular, mascararCpf, nomeAbreviado } from './mascaras.ts'
+export { iniciais, mascararCelular, mascararCpf, mascararEmail, nomeAbreviado, primeiroNome } from './mascaras.ts'
+export { criarSinais } from './sinais.ts'
+export type { Sinais } from './sinais.ts'
 
 export interface Cripto {
   /** `aad` = `tabela.coluna:id` da linha onde a cifra vai morar. */

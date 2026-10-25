@@ -3,6 +3,8 @@ import { arquivoDeAmbiente, EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
 import { ataque, ataqueMatriz } from './comandos/ataque.ts'
 import { banco } from './comandos/banco.ts'
+import { comandosDaConta } from './comandos/conta.ts'
+import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { produtos } from './comandos/produtos.ts'
 import { seed } from './comandos/seed.ts'
@@ -21,6 +23,20 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // Frente M
   'ataque matriz': ataqueMatriz,
   roteiro,
+  // Frente A: conta do participante (S-01) e sino
+  'conta criar': comandosDaConta.criar,
+  'conta confirmar': comandosDaConta.confirmar,
+  'conta reenviar-codigo': comandosDaConta.reenviarCodigo,
+  'conta entrar': comandosDaConta.entrar,
+  'conta recuperar': comandosDaConta.recuperar,
+  'conta redefinir-senha': comandosDaConta.redefinirSenha,
+  'conta sair': comandosDaConta.sair,
+  'conta resumo': comandosDaConta.resumo,
+  'conta perfil': comandosDaConta.perfil,
+  'conta pedir-lgpd': comandosDaConta.pedirLgpd,
+  'conta apagar-teste': comandosDaConta.apagarTeste,
+  'avisos listar': comandosDosAvisos.listar,
+  'avisos marcar-lidas': comandosDosAvisos.marcarLidas,
 }
 
 function ajuda(): string {

@@ -35,12 +35,17 @@ export default defineConfig(
       'no-console': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
-      'no-restricted-syntax': ['error', FORJAR_IP, FORJAR_SESSAO],
+      'no-restricted-syntax': ['error', FORJAR_IP, FORJAR_SESSAO, GENERATE_LINK],
     },
   },
   {
     files: ['packages/core/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', FORJAR_IP, FORJAR_SESSAO, GENERATE_LINK] },
+  },
+  {
+    // P-030: o único lugar com generateLink (atalho do código de e-mail, só no projeto de desenvolvimento).
+    files: ['apps/cli/src/dev/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', FORJAR_IP, FORJAR_SESSAO] },
   },
   {
     files: ['packages/core/src/nucleo/adaptador.ts'],
@@ -72,7 +77,8 @@ export default defineConfig(
   {
     // Só o adaptador (CLI ou Next.js) cria o IpConfiavel: um serviço nunca decide qual é o IP do cliente.
     files: ['packages/core/src/**/*.ts'],
-    ignores: ['**/*.test.ts', 'packages/core/src/nucleo/adaptador.ts'],
+    // Testes e dublês de teste (`*.fixture.ts`, que só os testes importam) montam o contexto como um adaptador.
+    ignores: ['**/*.test.ts', '**/*.fixture.ts', 'packages/core/src/nucleo/adaptador.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

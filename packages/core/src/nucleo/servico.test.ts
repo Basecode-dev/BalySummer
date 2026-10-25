@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { RespostaSql } from '../db/dbAdmin.ts'
 import { criarIpConfiavel } from './adaptador.ts'
 import { falha, ok } from './erros.ts'
-import { servico, servicoPublico } from './servico.ts'
+import { FUNCOES_SEM_SESSAO, servico, servicoPublico } from './servico.ts'
 import type { Contexto, Dependencias } from './servico.ts'
 import { criarVerificadorDeSessao } from './sessao.ts'
 
@@ -346,5 +346,104 @@ describe('servicoPublico(): sem sessão, exceções declaradas', () => {
     })
     expect(await intruso(deps, { entrada: {}, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
     expect(deps.sql.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('servico(): sessão conferida no banco e ajudas da conta (S-01)', () => {
+  test('sessão que o banco não reconhece (not_authenticated) → sessao_encerrada (S01-10)', async () => {
+    const { deps } = dubles('aal1', { data: null, error: { code: '28000', message: 'not_authenticated' } })
+    const resumo = servico({
+      nome: 'teste.resumo',
+      entrada: z.strictObject({}),
+      executar: async (_dados, { sql }) => sql.chamar('account_summary'),
+    })
+    expect(await resumo(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'sessao_encerrada' })
+  })
+
+  test('o serviço vê o motivo cru da recusa devolvida, mas ele nunca sai na resposta', async () => {
+    const { deps } = dubles('aal1', { data: { ok: false, motivo: 'pendente_existente' }, error: null })
+    let visto: string | undefined
+    const s = servico({
+      nome: 'teste.motivo',
+      entrada: z.strictObject({}),
+      erros: ['cadastro_nao_concluido'],
+      executar: async (_dados, { sql }) => {
+        const r = await sql.chamar('funcao')
+        if (!r.ok) visto = r.motivo
+        return r
+      },
+    })
+    const r = await s(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(visto).toBe('pendente_existente')
+    expect(r).toEqual({ ok: false, erro: 'cadastro_nao_concluido' })
+  })
+
+  test('encerrar() chama o signOut do Auth com o token desta chamada e o escopo pedido', async () => {
+    const { deps } = dubles('aal1')
+    const signOut = vi.fn(() => Promise.resolve({ data: null, error: null }))
+    const comAuth = { ...deps, auth: () => ({ admin: { signOut } }) as never }
+    const sair = servico({
+      nome: 'teste.sair',
+      entrada: z.strictObject({}),
+      executar: async (_dados, ajuda) => ok(await ajuda.encerrar('global')),
+    })
+    expect(await sair(comAuth, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: true, dados: true })
+    expect(signOut).toHaveBeenCalledWith(TOKEN, 'global')
+  })
+
+  test('sem cripto ou sinais nas dependências, o serviço que precisa deles falha fechado', async () => {
+    const { deps } = dubles('aal1')
+    const cifra = servico({
+      nome: 'teste.cifra',
+      entrada: z.strictObject({}),
+      executar: (_dados, ajuda) => Promise.resolve(ok(ajuda.cripto().hmacCpf('12345678909'))),
+    })
+    expect(await cifra(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+  })
+})
+
+describe('servicoPublico(): comSessao para quem cria a sessão (confirmar, entrar, redefinir)', () => {
+  const entrar = servicoPublico({
+    nome: 'teste.entrar',
+    entrada: z.strictObject({ token: z.string() }),
+    executar: async (dados, ajuda) => {
+      const comSessao = await ajuda.comSessao(dados.token)
+      if (!comSessao.ok) return comSessao
+      return comSessao.dados.sql.chamar('account_summary')
+    },
+  })
+
+  test('o token novo é verificado como qualquer outro e a função recebe p_user_id e p_session_id dele', async () => {
+    const { deps, ordem } = dubles()
+    expect(await entrar(deps, { entrada: { token: TOKEN }, ctx: CTX })).toEqual({ ok: true, dados: { saldo: 7 } })
+    expect(ordem).toEqual(['sessao', 'sql'])
+    expect(deps.sql.rpc).toHaveBeenCalledWith('account_summary', { p_user_id: USUARIO, p_session_id: SESSAO })
+  })
+
+  test('token recusado → sessao_encerrada, sem chamar o banco', async () => {
+    const { deps, getClaims } = dubles()
+    getClaims.mockImplementationOnce(() =>
+      Promise.resolve({ data: null, error: { name: 'AuthInvalidJwtError' } } as never),
+    )
+    expect(await entrar(deps, { entrada: { token: TOKEN }, ctx: CTX })).toEqual({ ok: false, erro: 'sessao_encerrada' })
+    expect(deps.sql.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('FUNCOES_SEM_SESSAO: as mesmas exceções declaradas da matriz do 000_invariantes (P-026)', () => {
+  test('lista igual à de sem_sessao_declaradas', () => {
+    expect([...FUNCOES_SEM_SESSAO].sort()).toEqual(
+      [
+        'cpf_impedido_srv',
+        'limpar_contadores_srv',
+        'login_alerta_srv',
+        'login_check_srv',
+        'login_fail_srv',
+        'rate_hit_srv',
+        'signup_pending_expired',
+        'signup_pending_save',
+        'signup_pending_status',
+      ].sort(),
+    )
   })
 })

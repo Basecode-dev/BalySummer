@@ -1,0 +1,192 @@
+import { z } from 'zod'
+import { primeiroNome } from '../cripto/mascaras.ts'
+import { falha, ok } from '../nucleo/erros.ts'
+import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import { faixaDoIp } from '../nucleo/ip.ts'
+import { servico, servicoPublico } from '../nucleo/servico.ts'
+import type { AjudaPublica } from '../nucleo/servico.ts'
+import { emailCanonico } from './email.ts'
+import {
+  entradaEntrar,
+  entradaRecuperar,
+  entradaRedefinir,
+  entradaVazia,
+  saidaContaConfirmada,
+  saidaRecuperacao,
+  saidaVazia,
+} from './esquemas.ts'
+import {
+  classificarErroDoAuth,
+  comTempoMinimo,
+  contarEnvio,
+  contarTentativaDeCodigo,
+  detalheDoAuth,
+  emIso,
+  INTERVALO_DE_REENVIO_S,
+  sessaoDoAuth,
+  TEMPO_MINIMO_MS,
+} from './regras.ts'
+
+/**
+ * Entrar, recuperar a senha e sair (S-01; CONTRATO-TELAS E1 a E4). Mesma resposta e tempo para senha errada, e-mail
+ * inexistente, e-mail não confirmado e conta sem perfil (inclusive a da equipe).
+ */
+
+/** 50 falhas de login na hora para um e-mail, somando todas as faixas de IP, avisam o titular (força bruta distribuída). */
+const FALHAS_PARA_AVISO = 50
+
+const BLOQUEIO = z.object({ bloqueado: z.boolean(), ate: z.string().nullish() })
+
+function segundosAte(ate: string | null | undefined): number {
+  const fim = Date.parse(ate ?? '')
+  return Number.isFinite(fim) ? Math.max(1, Math.ceil((fim - Date.now()) / 1000)) : 900
+}
+
+type FuncoesDoLogin = 'login_check_srv' | 'login_fail_srv' | 'login_alerta_srv' | 'rate_hit_srv'
+
+/** Conta a falha (bloqueio por e-mail + faixa; teto por e-mail) e devolve a resposta única. */
+async function registrarFalha(
+  ajuda: AjudaPublica<FuncoesDoLogin>,
+  email: string,
+  chave: string,
+): Promise<Resultado<never, CodigoErro>> {
+  const falhou = await ajuda.sql.chamar('login_fail_srv', { p_chave: chave })
+  const teto = await ajuda.sql.chamar('rate_hit_srv', {
+    p_chave: ajuda.sinais().chave('login_falhas_email', emailCanonico(email)),
+    p_limite: FALHAS_PARA_AVISO - 1,
+    p_janela: '3600 seconds',
+  })
+  // Da 50ª falha em diante; o banco manda no máximo um aviso por hora ao titular (se a conta existir).
+  if (teto.ok && teto.dados === false) {
+    const aviso = await ajuda.sql.chamar('login_alerta_srv', { p_email: email })
+    if (!aviso.ok) ajuda.registrar('login_alerta_srv falhou')
+  }
+  if (!falhou.ok) return falhou
+  const bloqueio = BLOQUEIO.parse(falhou.dados)
+  return bloqueio.bloqueado
+    ? falha('acesso_bloqueado', { aguarde_s: segundosAte(bloqueio.ate) })
+    : falha('credenciais_invalidas')
+}
+
+/** `conta entrar` (E1, Turnstile): bloqueio de 15 min depois de 5 falhas por e-mail + /24, sem chamar o Auth. */
+export const entrar = servicoPublico({
+  nome: 'conta.entrar',
+  entrada: entradaEntrar,
+  saida: saidaContaConfirmada,
+  erros: ['credenciais_invalidas', 'acesso_bloqueado'],
+  turnstile: 'entrar',
+  semSessao: ['login_check_srv', 'login_fail_srv', 'login_alerta_srv', 'rate_hit_srv'],
+  executar: (dados, ajuda) =>
+    comTempoMinimo(TEMPO_MINIMO_MS, async () => {
+      const chave = ajuda.sinais().chave('login', `${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
+      const consulta = await ajuda.sql.chamar('login_check_srv', { p_chave: chave })
+      if (!consulta.ok) return consulta
+      const bloqueio = BLOQUEIO.parse(consulta.dados)
+      if (bloqueio.bloqueado) return falha('acesso_bloqueado', { aguarde_s: segundosAte(bloqueio.ate) })
+
+      const { data, error } = await ajuda.auth().signInWithPassword({ email: dados.email, password: dados.senha })
+      if (error !== null) {
+        const tipo = classificarErroDoAuth(error)
+        if (tipo === 'pausado') return falha('servico_pausado')
+        if (tipo === 'limite') return falha('limite_excedido')
+        // Senha errada, e-mail inexistente ou não confirmado: a mesma falha, contada do mesmo jeito.
+        if (tipo === 'credenciais') return registrarFalha(ajuda, dados.email, chave)
+        ajuda.registrar(detalheDoAuth('signInWithPassword', error))
+        return falha('erro_interno')
+      }
+
+      const comSessao = await ajuda.comSessao(data.session.access_token)
+      if (!comSessao.ok) return falha('erro_interno')
+      const sessao = comSessao.dados
+      const resumo = await sessao.sql.chamar('account_summary')
+      if (!resumo.ok) {
+        await sessao.encerrar('local')
+        // Sem perfil (inclusive a conta da equipe): a mesma resposta de senha errada.
+        return resumo.erro === 'sem_permissao' ? falha('credenciais_invalidas') : resumo
+      }
+      // Marco Civil: sem o registro de acesso, não há entrada.
+      if (!(await sessao.registrarAcesso('conta.entrar'))) {
+        await sessao.encerrar('local')
+        return falha('tente_novamente')
+      }
+      const nome = z.object({ nome: z.string() }).parse(resumo.dados).nome
+      return ok({ primeiro_nome: primeiroNome(nome), sessao: sessaoDoAuth(data.session) })
+    }),
+})
+
+/** `conta recuperar` (E2, Turnstile): sempre a mesma resposta; os mesmos contadores do reenvio do código. */
+export const recuperar = servicoPublico({
+  nome: 'conta.recuperar',
+  entrada: entradaRecuperar,
+  saida: saidaRecuperacao,
+  erros: ['aguarde_reenvio', 'limite_reenvios'],
+  turnstile: 'recuperar',
+  semSessao: ['rate_hit_srv'],
+  executar: (dados, ajuda) =>
+    comTempoMinimo(TEMPO_MINIMO_MS, async () => {
+      const agora = Date.now()
+      const contado = await contarEnvio(ajuda.sql, ajuda.sinais(), dados.email)
+      if (!contado.ok) return contado
+      // O Auth não revela se a conta existe; um erro dele também não muda a resposta.
+      const { error } = await ajuda.auth().resetPasswordForEmail(dados.email)
+      if (error !== null) ajuda.registrar(detalheDoAuth('resetPasswordForEmail', error))
+      return ok({ reenviar_em: emIso(agora + INTERVALO_DE_REENVIO_S * 1000) })
+    }),
+})
+
+/**
+ * `conta redefinir-senha` (E3, sem Turnstile): 5 tentativas por hora por e-mail e faixa de IP; com o código certo, a
+ * senha muda, o titular é avisado no sino e todas as sessões são encerradas (a pessoa entra de novo). Serve também à
+ * equipe. A faixa entra na chave porque aqui não há Turnstile: só pelo e-mail, qualquer um queimaria as 5 tentativas
+ * do titular e travaria a recuperação dele; com a faixa, a força bruta distribuída continua inviável (10^10 códigos).
+ */
+export const redefinirSenha = servicoPublico({
+  nome: 'conta.redefinirSenha',
+  entrada: entradaRedefinir,
+  saida: saidaVazia,
+  erros: ['codigo_incorreto', 'codigo_expirado', 'codigo_invalidado'],
+  semSessao: ['rate_hit_srv'],
+  executar: async (dados, ajuda) => {
+    const chave = ajuda.sinais().chave('codigo_recuperacao', `${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
+    const tentativa = await contarTentativaDeCodigo(ajuda.sql, chave, 3600)
+    if (!tentativa.ok) return tentativa
+
+    const verificado = await ajuda.auth().verifyOtp({ email: dados.email, token: dados.codigo, type: 'recovery' })
+    if (verificado.error !== null) {
+      const tipo = classificarErroDoAuth(verificado.error)
+      if (tipo === 'pausado') return falha('servico_pausado')
+      if (tipo === 'limite') return falha('limite_excedido')
+      if (tipo === 'codigo' || tipo === 'credenciais') return falha('codigo_incorreto')
+      ajuda.registrar(detalheDoAuth('verifyOtp', verificado.error))
+      return falha('erro_interno')
+    }
+    const nova = verificado.data.session
+    if (nova === null) return falha('erro_interno')
+    const comSessao = await ajuda.comSessao(nova.access_token)
+    if (!comSessao.ok) return falha('erro_interno')
+    const sessao = comSessao.dados
+
+    const { error } = await sessao.auth().admin.updateUserById(sessao.sessao.user_id, { password: dados.senha })
+    if (error !== null) {
+      await sessao.encerrar('global')
+      if (classificarErroDoAuth(error) === 'senha_fraca') {
+        return falha('entrada_invalida', { campos: { senha: 'senha_fraca' } })
+      }
+      ajuda.registrar(detalheDoAuth('updateUserById', error))
+      return falha('erro_interno')
+    }
+    const aviso = await sessao.sql.chamar('aviso_senha_alterada')
+    if (!aviso.ok) ajuda.registrar('aviso_senha_alterada falhou')
+    // Todas as sessões, inclusive a que o código abriu: com a senha nova, a pessoa entra de novo.
+    if (!(await sessao.encerrar('global'))) return falha('erro_interno')
+    return ok({})
+  },
+})
+
+/** `conta sair` (E4): encerra todas as sessões da conta no Auth (o token antigo passa a ser recusado no banco). */
+export const sair = servico({
+  nome: 'conta.sair',
+  entrada: entradaVazia,
+  saida: saidaVazia,
+  executar: async (_dados, ajuda) => ((await ajuda.encerrar('global')) ? ok({}) : falha('erro_interno')),
+})

@@ -9,6 +9,7 @@ import {
   conferirEnv,
   ehAmbienteDeDesenvolvimento,
   EnvInvalidoError,
+  lerChaveSinais,
   lerSegredoTurnstile,
   modoDoAmbiente,
   REF_DESENVOLVIMENTO,
@@ -117,6 +118,32 @@ describe('TURNSTILE_SECRET_KEY', () => {
 
 const estadoNaFase2 = (fonte: Record<string, string | undefined>) =>
   conferirEnv(fonte, 2).find((v) => v.nome === 'TURNSTILE_SECRET_KEY')?.estado
+
+/** HMAC dos sinais e contadores (P-028): chave gerada localmente, como o chaveiro e o pepper da Fase 0. */
+describe('SIGNALS_HMAC_KEY', () => {
+  const chave = () => Buffer.alloc(32, 5).toString('base64')
+  const estado = (fonte: Record<string, string | undefined>) =>
+    conferirEnv(fonte, 2).find((v) => v.nome === 'SIGNALS_HMAC_KEY')
+
+  test('não é exigida pelos comandos de hoje (fase 0); na fase 2 é uma chave gerada de 32 bytes', () => {
+    expect(conferirEnv(envDeTeste()).some((v) => v.nome === 'SIGNALS_HMAC_KEY')).toBe(false)
+    expect(estado(envDeTeste())).toEqual({ nome: 'SIGNALS_HMAC_KEY', origem: 'gerada', estado: 'em_branco' })
+    expect(estado({ ...envDeTeste(), SIGNALS_HMAC_KEY: 'curta' })?.estado).toBe('formato_invalido')
+    expect(estado({ ...envDeTeste(), SIGNALS_HMAC_KEY: chave() })?.estado).toBe('ok')
+  })
+
+  test('lerChaveSinais devolve a chave ou lança com o nome, nunca com o valor', () => {
+    expect(lerChaveSinais({ SIGNALS_HMAC_KEY: chave() })).toBe(chave())
+    expect(() => lerChaveSinais({})).toThrow(EnvInvalidoError)
+    expect(() => lerChaveSinais({ SIGNALS_HMAC_KEY: 'VALOR-SECRETO-ERRADO' })).toThrow(
+      /^(?!.*VALOR-SECRETO-ERRADO).*SIGNALS_HMAC_KEY/,
+    )
+  })
+
+  test('é varrida como segredo', () => {
+    expect(segredosPresentes({ SIGNALS_HMAC_KEY: chave() })).toEqual([{ nome: 'SIGNALS_HMAC_KEY', trechos: [chave()] }])
+  })
+})
 
 /**
  * Pilha local da Supabase (CI), com as variáveis da frente M e do job `integracao`: `BALY_API_URL`,

@@ -16,5 +16,12 @@ export { ACOES_TURNSTILE, criarVerificadorTurnstile, URL_SITEVERIFY } from './tu
 export type { AcaoTurnstile, ConfigTurnstile, PedidoTurnstile, VerificadorTurnstile } from './turnstile.ts'
 export { FUNCOES_SEM_SESSAO, servico, servicoPublico } from './servico.ts'
 export type * from './servico.ts'
-export { dependenciasPadrao } from './dependencias.ts'
+export { dependenciasPadrao, hashesDoContextoPadrao } from './dependencias.ts'
 export type { OpcoesDasDependencias } from './dependencias.ts'
+export {
+  criarConsumidorDeLimite,
+  criarHashesDoContexto,
+  criarRegistroDeAcesso,
+  segundosAteVirar,
+} from './contadores.ts'
+export type { HashesDoContexto } from './contadores.ts'

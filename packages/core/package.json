@@ -6,6 +6,7 @@
   "exports": {
     "./catalogo": "./src/catalogo/produtos.ts",
     "./config": "./src/config/env.ts",
+    "./conta": "./src/conta/index.ts",
     "./adaptador": "./src/nucleo/adaptador.ts",
     "./cripto": "./src/cripto/index.ts",
     "./cupom": "./src/cupom/index.ts",
