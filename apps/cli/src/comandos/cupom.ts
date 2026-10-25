@@ -81,17 +81,23 @@ function imprimirUpload(
   arquivo: EnvioDoArquivo | undefined,
 ): number {
   const falhou = arquivo !== undefined && !arquivo.enviado
+  const status = arquivo?.status_http ?? null
+  const http = status === null ? 'sem resposta' : `HTTP ${String(status)}`
+  // Falha do PUT (K8): mensagem local da CLI, sem o corpo da resposta do Storage (pode repetir o caminho).
+  const recusa = `O Storage não aceitou o arquivo (${http}). Peça outra URL e tente de novo.`
   if (json) {
     // `dados` com os campos do contrato menos a `url_upload`; o resultado do PUT fica fora de `dados`.
-    escreverJson({ ok: !falhou, dados, ...(arquivo === undefined ? {} : { arquivo }) })
+    const extra = arquivo === undefined ? {} : { arquivo }
+    escreverJson(
+      falhou
+        ? { ok: false, erro: 'arquivo_recusado', mensagem: recusa, dados, ...extra }
+        : { ok: true, dados, ...extra },
+    )
     return falhou ? 1 : 0
   }
   escrever(`Foto ${dados.foto_id} pronta para envio (vale até ${dados.expira_em}).`)
   if (arquivo?.enviado === true) escrever(`Arquivo enviado (${String(arquivo.bytes)} bytes).`)
-  if (falhou) {
-    const http = arquivo.status_http === null ? 'sem resposta' : `HTTP ${String(arquivo.status_http)}`
-    escreverErro(`✗ O Storage não aceitou o arquivo (${http}). Peça outra URL e tente de novo.`)
-  }
+  if (falhou) escreverErro(`✗ ${recusa} (arquivo_recusado)`)
   return falhou ? 1 : 0
 }
 
