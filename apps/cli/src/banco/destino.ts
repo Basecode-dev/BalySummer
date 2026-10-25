@@ -3,6 +3,7 @@
  * Supabase CLI (`supabase start`, no CI). O modo local existe só em loopback: nenhuma combinação de variáveis faz a
  * CLI tratar um host remoto como "local" e pular o TLS.
  */
+import { modoDoAmbiente } from '@baly/core/config'
 import type { FonteDeEnv } from '@baly/core/config'
 import { ErroDeUso } from '../saida.ts'
 
@@ -33,22 +34,16 @@ export function exigirLoopback(url: string, variavel: string, protocolos: readon
   return destino
 }
 
-/** `BALY_MODO=local` liga o modo local; qualquer outro valor preenchido é recusado, para não haver modo "quase". */
-export function modoLocal(env: FonteDeEnv): boolean {
-  const modo = env.BALY_MODO?.trim() ?? ''
-  if (modo !== '' && modo !== 'local') throw new ErroDeUso('BALY_MODO só aceita o valor "local".')
-  return modo === 'local'
-}
-
 export type DestinoDoBanco = { readonly modo: 'local'; readonly url: string } | { readonly modo: 'ligado' }
 
 /**
  * Banco que a CLI usa (`banco testar`, ataques, matriz). Local com `BALY_MODO=local` (URL padrão da pilha, ou
  * `BALY_DB_URL`) e também quando só `BALY_DB_URL` vem preenchida, como no job `banco` do CI. Fora disso, o projeto
- * ligado.
+ * ligado. O modo é lido por `modoDoAmbiente()` do core (P-014): qualquer outro valor de `BALY_MODO` é recusado, sem
+ * modo "quase local".
  */
 export function destinoDoBanco(env: FonteDeEnv): DestinoDoBanco {
-  const local = modoLocal(env)
+  const local = modoDoAmbiente(env) === 'local'
   const indicada = env.BALY_DB_URL?.trim() ?? ''
   if (!local && indicada === '') return { modo: 'ligado' }
   const url = indicada === '' ? URL_LOCAL_PADRAO : indicada

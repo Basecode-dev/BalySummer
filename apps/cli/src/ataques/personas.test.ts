@@ -1,9 +1,20 @@
-import { describe, expect, test } from 'vitest'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { API_LOCAL_PADRAO, REF_DESENVOLVIMENTO } from '@baly/core/config'
 import { envDeTeste } from '../../../../packages/core/src/config/env.fixture.ts'
 import { ErroDeUso } from '../saida.ts'
-import { alvoDaApi, API_LOCAL_PADRAO } from './alvo.ts'
+import { alvoDaApi, TOKEN_DE_TESTE_TURNSTILE, tokenTurnstileDeTeste } from './alvo.ts'
+import type { AlvoDaApi } from './alvo.ts'
 import { contemCpf, cpfValido } from './cpf.ts'
-import { DOMINIO_DE_TESTE, gerarDadosSinteticos, ipSintetico, LoteDePersonas, Persona } from './personas.ts'
+import {
+  DOMINIO_DE_TESTE,
+  gerarDadosSinteticos,
+  ipSintetico,
+  LoteDePersonas,
+  Persona,
+  provedorSupabase,
+} from './personas.ts'
 import type { MarcaDeTeste, ProvedorDeContas, SessaoDaPersona } from './personas.ts'
 
 describe('dados sintéticos', () => {
@@ -175,39 +186,134 @@ describe('LoteDePersonas', () => {
   })
 })
 
+const OUTRO_PROJETO = 'abcdefghij0123456789'
+const cripto = { APP_ENCRYPTION_KEY: envDeTeste().APP_ENCRYPTION_KEY, CPF_HMAC_PEPPER: envDeTeste().CPF_HMAC_PEPPER }
+const pilhaLocal = {
+  BALY_MODO: 'local',
+  BALY_PUBLISHABLE_KEY: 'publicavel-local',
+  BALY_SECRET_KEY: 'secreta-local',
+  ...cripto,
+}
+
 describe('alvoDaApi', () => {
   const dev = {
     ...envDeTeste(),
-    SUPABASE_PROJECT_REF: 'secupwrdwffdslkfnkja',
-    SUPABASE_URL: 'https://secupwrdwffdslkfnkja.supabase.co',
+    SUPABASE_PROJECT_REF: REF_DESENVOLVIMENTO,
+    SUPABASE_URL: `https://${REF_DESENVOLVIMENTO}.supabase.co`,
   }
 
   test('no projeto de desenvolvimento, usa as credenciais do arquivo de ambiente', () => {
-    expect(alvoDaApi(dev)).toMatchObject({ modo: 'ligado', projeto: 'secupwrdwffdslkfnkja', url: dev.SUPABASE_URL })
+    expect(alvoDaApi(dev)).toMatchObject({ modo: 'ligado', projeto: REF_DESENVOLVIMENTO, url: dev.SUPABASE_URL })
   })
 
   test('recusa qualquer outro projeto (D37: contas de teste só no dev)', () => {
+    expect(envDeTeste().SUPABASE_PROJECT_REF).toBe(OUTRO_PROJETO)
     expect(() => alvoDaApi(envDeTeste())).toThrow(ErroDeUso)
   })
 
+  test('as variáveis vêm do carregarEnvApi do core: a URL precisa ser a do ref (P-014)', () => {
+    expect(() => alvoDaApi({ ...dev, SUPABASE_URL: `https://${OUTRO_PROJETO}.supabase.co` })).toThrow('SUPABASE_URL')
+  })
+
   test('no modo local, usa o gateway local e as chaves da pilha', () => {
-    const local = { BALY_MODO: 'local', BALY_PUBLISHABLE_KEY: 'publicavel-local', BALY_SECRET_KEY: 'secreta-local' }
-    expect(alvoDaApi(local)).toEqual({
+    expect(alvoDaApi(pilhaLocal)).toEqual({
       modo: 'local',
       projeto: null,
       url: API_LOCAL_PADRAO,
       chavePublicavel: 'publicavel-local',
       chaveSecreta: 'secreta-local',
     })
-    expect(alvoDaApi({ ...local, BALY_API_URL: 'http://localhost:54321/' }).url).toBe('http://localhost:54321')
+    expect(alvoDaApi({ ...pilhaLocal, BALY_API_URL: 'http://localhost:54321/' }).url).toBe('http://localhost:54321')
+  })
+
+  test('no modo local, o chaveiro e o pepper também são exigidos, como nos serviços (P-014)', () => {
+    const semCripto = { ...pilhaLocal, APP_ENCRYPTION_KEY: undefined, CPF_HMAC_PEPPER: undefined }
+    expect(() => alvoDaApi(semCripto)).toThrow('APP_ENCRYPTION_KEY e CPF_HMAC_PEPPER')
   })
 
   test('o modo local não cai nas credenciais do projeto, mesmo com elas carregadas', () => {
     expect(() => alvoDaApi({ ...dev, BALY_MODO: 'local' })).toThrow('BALY_PUBLISHABLE_KEY e BALY_SECRET_KEY')
   })
 
-  test('o modo local recusa API fora de loopback', () => {
-    const local = { BALY_MODO: 'local', BALY_PUBLISHABLE_KEY: 'p', BALY_SECRET_KEY: 's' }
-    expect(() => alvoDaApi({ ...local, BALY_API_URL: dev.SUPABASE_URL })).toThrow(ErroDeUso)
+  test.each([
+    ['o projeto do Supabase', `https://${OUTRO_PROJETO}.supabase.co`],
+    ['domínio que começa com 127.0.0.1', 'http://127.0.0.1.nip.io:54321'],
+    ['rede interna', 'http://10.0.0.5:54321'],
+  ])('o modo local recusa API fora de loopback (%s)', (_, url) => {
+    expect(() => alvoDaApi({ ...pilhaLocal, BALY_API_URL: url })).toThrow(ErroDeUso)
+  })
+
+  test('BALY_MODO com outro valor é recusado (não existe modo "quase local")', () => {
+    expect(() => alvoDaApi({ ...pilhaLocal, BALY_MODO: 'LOCAL ' })).toThrow('BALY_MODO só aceita o valor "local".')
+  })
+})
+
+describe('ref do desenvolvimento numa lista só (P-013)', () => {
+  test('nenhum arquivo de apps/cli/src repete o ref do BalySummer: todos usam REF_DESENVOLVIMENTO', async () => {
+    const raiz = join(import.meta.dirname, '..')
+    const arquivos = (await readdir(raiz, { recursive: true })).filter((a) => a.endsWith('.ts'))
+    expect(arquivos.length).toBeGreaterThan(10)
+    const repetem: string[] = []
+    for (const arquivo of arquivos) {
+      if ((await readFile(join(raiz, arquivo), 'utf8')).includes(REF_DESENVOLVIMENTO)) repetem.push(arquivo)
+    }
+    expect(repetem).toEqual([])
+  })
+})
+
+describe('token fictício do Turnstile para o CAPTCHA do Auth (P-047)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const alvoDe = (modo: AlvoDaApi['modo'], projeto: string | null): AlvoDaApi => ({
+    modo,
+    projeto,
+    url: modo === 'local' ? API_LOCAL_PADRAO : `https://${projeto ?? ''}.supabase.co`,
+    chavePublicavel: 'publicavel',
+    chaveSecreta: 'secreta',
+  })
+
+  test('é o token de teste da documentação da Cloudflare', () => {
+    expect(TOKEN_DE_TESTE_TURNSTILE).toBe('XXXX.DUMMY.TOKEN.XXXX')
+  })
+
+  test('vale no projeto de desenvolvimento e na pilha local', () => {
+    expect(tokenTurnstileDeTeste(alvoDe('ligado', REF_DESENVOLVIMENTO))).toBe(TOKEN_DE_TESTE_TURNSTILE)
+    expect(tokenTurnstileDeTeste(alvoDe('local', null))).toBe(TOKEN_DE_TESTE_TURNSTILE)
+  })
+
+  test.each([
+    ['outro projeto', alvoDe('ligado', OUTRO_PROJETO)],
+    ['projeto ligado sem ref', alvoDe('ligado', null)],
+    ['ref do dev com outra caixa', alvoDe('ligado', REF_DESENVOLVIMENTO.toUpperCase())],
+  ])('é recusado em qualquer outro alvo (%s)', (_, alvo) => {
+    expect(() => tokenTurnstileDeTeste(alvo)).toThrow(ErroDeUso)
+  })
+
+  test('o provedor das personas recusa um alvo forjado de outro projeto antes de qualquer requisição', () => {
+    const buscar = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', buscar)
+    expect(() => provedorSupabase(alvoDe('ligado', OUTRO_PROJETO))).toThrow(ErroDeUso)
+    expect(buscar).not.toHaveBeenCalled()
+  })
+
+  test('no dev, a entrada das personas manda o token fictício ao Auth', async () => {
+    const corpos: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((entrada, init) => {
+        const url = entrada instanceof Request ? entrada.url : String(entrada)
+        const corpo = init?.body
+        if (url.includes('/auth/v1/token')) corpos.push(typeof corpo === 'string' ? JSON.parse(corpo) : corpo)
+        const erro = { code: 'captcha_failed', msg: 'recusado pelo dublê' }
+        return Promise.resolve(new Response(JSON.stringify(erro), { status: 400 }))
+      }),
+    )
+    const provedor = provedorSupabase(alvoDe('ligado', REF_DESENVOLVIMENTO))
+    await expect(provedor.entrar('persona@teste.local', 'senha-de-teste-1')).rejects.toThrow(ErroDeUso)
+    expect(corpos).toEqual([
+      expect.objectContaining({ gotrue_meta_security: { captcha_token: TOKEN_DE_TESTE_TURNSTILE } }),
+    ])
   })
 })
