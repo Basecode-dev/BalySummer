@@ -2,8 +2,21 @@ import { parseArgs } from 'node:util'
 import { listarProdutos } from '@baly/core/catalogo'
 import type { Produto } from '@baly/core/catalogo'
 import { carregarEnv } from '@baly/core/config'
+import { produtosEquipe } from '@baly/core/resgate'
+import type { SaidaProdutosEquipe } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
 import { escrever, escreverJson } from '../saida.ts'
+import { ambienteDaEquipe, sessaoDaPersona } from './adminCli.ts'
+import { imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
+import { numeroOuTexto } from './resgate.ts'
+
+/**
+ * `pnpm cli produtos <ação>`. `listar` sem opção é o catálogo público (chave publicável, sem login); com `--equipe`,
+ * a lista da equipe (G1). `pontos`, `ativar`, `desativar` e `historico` (G2, G3; auditor e gestão, frente A, S-07)
+ * usam a sessão da equipe. Contrato (`--sessao <rótulo> --json`): `produtos pontos --sku s --pontos p` →
+ * `{sku, pontos_antes, pontos_depois, vale_desde}`; `produtos ativar|desativar --sku s` → `{sku, ativo}`;
+ * `produtos historico --sku s` → `[{pontos_antes, pontos_depois, por, em}]`.
+ */
 
 export function formatarProdutos(produtos: readonly Produto[]): string {
   const linhas = produtos.map((p) => {
@@ -14,11 +27,32 @@ export function formatarProdutos(produtos: readonly Produto[]): string {
   return ['Produtos participantes', ...linhas, '', `${String(produtos.length)} produtos.`].join('\n')
 }
 
+function formatarProdutosDaEquipe(produtos: SaidaProdutosEquipe): string {
+  return produtos
+    .map((p) => {
+      const mudanca = p.pontos_alterados === null ? '' : ` · pontos mudados em ${p.pontos_alterados.em}`
+      return (
+        `  ${p.sku.padEnd(8)} ${`${p.nome} ${p.embalagem}`.padEnd(38)} ${String(p.pontos)} pts` +
+        `${p.acelerador ? ' · 2×' : ''}${p.ativo ? '' : ' · inativo'} · alerta ${String(p.qtd_alerta)}${mudanca}`
+      )
+    })
+    .join('\n')
+}
+
 const listar: Comando = {
-  uso: 'produtos listar [--json]',
-  resumo: 'Lista o catálogo como o site público o vê (chave publicável, sem login)',
+  uso: 'produtos listar [--equipe] [--json]',
+  resumo: 'Lista o catálogo como o site público o vê; --equipe: a lista da equipe (G1, auditor e gestão)',
   async executar({ args }) {
-    const { values } = parseArgs({ args: [...args], options: { json: { type: 'boolean', default: false } } })
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, equipe: { type: 'boolean', default: false } },
+    })
+    if (values.equipe) {
+      const amb = ambienteDaEquipe()
+      const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+      const r = await produtosEquipe.listar(amb.deps, { entrada: {}, token, ctx })
+      return imprimirResultado(r, values.json, formatarProdutosDaEquipe)
+    }
     const produtos = await listarProdutos(carregarEnv())
     if (values.json) escreverJson(produtos)
     else escrever(formatarProdutos(produtos))
@@ -26,4 +60,60 @@ const listar: Comando = {
   },
 }
 
-export const produtos = { listar }
+const pontos: Comando = {
+  uso: 'produtos pontos --sku <sku> --pontos <1-1000>',
+  resumo: 'Muda os pontos do produto (G2; auditor e gestão): vale só para cupons enviados a partir de agora',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, sku: { type: 'string' }, pontos: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const entrada = { sku: values.sku, pontos: numeroOuTexto(values.pontos) }
+    const r = await produtosEquipe.pontos(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(
+      r,
+      values.json,
+      (d) =>
+        `${d.sku}: ${String(d.pontos_antes)} → ${String(d.pontos_depois)} pontos. ` +
+        'Vale só para cupons enviados a partir de agora.',
+    )
+  },
+}
+
+function ativacao(ativo: boolean): Comando {
+  const acao = ativo ? 'ativar' : 'desativar'
+  return {
+    uso: `produtos ${acao} --sku <sku>`,
+    resumo: `${ativo ? 'Ativa' : 'Desativa'} o produto na campanha (G3; auditor e gestão)`,
+    async executar({ args }) {
+      const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, sku: { type: 'string' } } })
+      const amb = ambienteDaEquipe()
+      const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+      const servico = ativo ? produtosEquipe.ativar : produtosEquipe.desativar
+      const r = await servico(amb.deps, { entrada: { sku: values.sku }, token, ctx })
+      return imprimirResultado(r, values.json, (d) => `${d.sku}: ${d.ativo ? 'ativo' : 'inativo'}.`)
+    },
+  }
+}
+
+const historico: Comando = {
+  uso: 'produtos historico --sku <sku>',
+  resumo: 'Mudanças de pontos do produto (G2; auditor e gestão)',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, sku: { type: 'string' } } })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await produtosEquipe.historico(amb.deps, { entrada: { sku: values.sku }, token, ctx })
+    return imprimirResultado(r, values.json, (itens) =>
+      itens.length === 0
+        ? 'Nenhuma mudança de pontos.'
+        : itens
+            .map((h) => `${h.em} · ${String(h.pontos_antes)} → ${String(h.pontos_depois)} · ${h.por ?? '(sem nome)'}`)
+            .join('\n'),
+    )
+  },
+}
+
+export const produtos = { listar, pontos, ativar: ativacao(true), desativar: ativacao(false), historico }

@@ -5,11 +5,12 @@
  */
 import { join } from 'node:path'
 import type { FonteDeEnv } from '@baly/core/config'
+import type { Contexto } from '@baly/core/nucleo'
 import { ErroAmbienteNaoPermitido, AMBIENTE_NAO_PERMITIDO, MENSAGEM_AMBIENTE_NAO_PERMITIDO } from '../dev/ambiente.ts'
-import { escreverErro, escreverJson } from '../saida.ts'
+import { ErroDeUso, escreverErro, escreverJson } from '../saida.ts'
 import { ambienteDaCli } from './contaCli.ts'
 import type { AmbienteDaCli } from './contaCli.ts'
-import { gravarSessao, pastaDeSessoes } from './contaSessao.ts'
+import { contextoDaSessao, contextoDoServico, gravarSessao, lerSessao, pastaDeSessoes } from './contaSessao.ts'
 import type { SessaoDaCli } from './contaSessao.ts'
 
 /** A pasta das sessões da equipe, separada das de participante (uma persona por arquivo). */
@@ -31,6 +32,21 @@ export async function guardarSessaoDaEquipe(
 ): Promise<SessaoDaCli> {
   const verificada = await amb.deps.verificarSessao(sessao.access_token)
   return gravarSessao(amb.pasta, rotulo, { ...base, user_id: verificada.ok ? verificada.dados.user_id : null, sessao })
+}
+
+/**
+ * A sessão gravada desta persona da equipe (com token) e o contexto dela; sem sessão → erro de uso. Serve a todos
+ * os comandos da equipe (`admin`, `logistica`, `estoque`, `produtos`, `premios`, `participante sinalizar`).
+ */
+export function sessaoDaPersona(
+  amb: AmbienteDaCli,
+  rotulo: string,
+): { sessao: SessaoDaCli; token: string; ctx: Contexto } {
+  const sessao = lerSessao(amb.pasta, rotulo)
+  if (sessao?.sessao === undefined || sessao.user_id === null) {
+    throw new ErroDeUso(`Sem sessão da equipe em "${rotulo}": rode antes o admin entrar (ou o admin ativar).`)
+  }
+  return { sessao, token: sessao.sessao.access_token, ctx: contextoDoServico(contextoDaSessao(sessao)) }
 }
 
 /** Imprime o `ambiente_nao_permitido` (código só desta CLI) no formato dos outros erros. */

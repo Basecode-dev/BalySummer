@@ -12,7 +12,6 @@ import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { admin, equipe } from '@baly/core/admin'
 import { ok } from '@baly/core/nucleo'
-import type { Contexto } from '@baly/core/nucleo'
 import { gerarDadosSinteticos } from '../ataques/personas.ts'
 import type { Comando } from '../comando.ts'
 import { exigirAmbienteDeDesenvolvimento } from '../dev/ambiente.ts'
@@ -23,7 +22,7 @@ import {
   dependenciasComCofreDaPersona,
 } from '../dev/equipe.ts'
 import { ErroDeUso } from '../saida.ts'
-import { ambienteDaEquipe, comGuardaDoDev, guardarSessaoDaEquipe } from './adminCli.ts'
+import { ambienteDaEquipe, comGuardaDoDev, guardarSessaoDaEquipe, sessaoDaPersona } from './adminCli.ts'
 import {
   exigirOpcao,
   imprimirResultado,
@@ -33,20 +32,10 @@ import {
   sessaoDoEmail,
   tokenTurnstile,
 } from './contaCli.ts'
-import type { AmbienteDaCli } from './contaCli.ts'
 import { contextoDaSessao, contextoDoServico, exigirEmailDeTeste, gravarSessao, lerSessao } from './contaSessao.ts'
 import type { SessaoDaCli } from './contaSessao.ts'
 
 const minusculo = (email: string) => email.trim().toLowerCase()
-
-/** A sessão gravada desta persona (com token) e o contexto dela; sem sessão → erro de uso. */
-function sessaoDaPersona(amb: AmbienteDaCli, rotulo: string): { sessao: SessaoDaCli; token: string; ctx: Contexto } {
-  const sessao = lerSessao(amb.pasta, rotulo)
-  if (sessao?.sessao === undefined || sessao.user_id === null) {
-    throw new ErroDeUso(`Sem sessão da equipe em "${rotulo}": rode antes o admin entrar (ou o admin ativar).`)
-  }
-  return { sessao, token: sessao.sessao.access_token, ctx: contextoDoServico(contextoDaSessao(sessao)) }
-}
 
 /** O que identifica a persona para regravar a sessão (sem os tokens antigos). */
 function baseDaPersona(sessao: SessaoDaCli) {

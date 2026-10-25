@@ -10,8 +10,12 @@ import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
 import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
+import { comandosDoEstoque } from './comandos/estoque.ts'
+import { comandosDaLogistica, comandosDoParticipante } from './comandos/logistica.ts'
 import { comandosDaModeracao } from './comandos/moderacao.ts'
+import { comandosDosPremios } from './comandos/premios.ts'
 import { produtos } from './comandos/produtos.ts'
+import { comandosDoResgate } from './comandos/resgate.ts'
 import { seed } from './comandos/seed.ts'
 import { roteiro } from './roteiros/comando.ts'
 import { ErroDeUso, escrever, escreverErro } from './saida.ts'
@@ -73,6 +77,26 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'admin papel': comandosDaEquipe.papel,
   'admin lgpd': comandosDaEquipe.lgpd,
   'job limpar-pendentes': limparPendentesComando,
+  // Frente A: resgate, logística, estoque, produtos e prêmios da equipe e a sinalização da conta (S-07)
+  'resgate pedir': comandosDoResgate.pedir,
+  'logistica listar': comandosDaLogistica.listar,
+  'logistica ver': comandosDaLogistica.ver,
+  'logistica conferir': comandosDaLogistica.conferir,
+  'logistica avancar': comandosDaLogistica.avancar,
+  'logistica cancelar': comandosDaLogistica.cancelar,
+  'participante sinalizar': comandosDoParticipante.sinalizar,
+  'estoque listar': comandosDoEstoque.listar,
+  'estoque repor': comandosDoEstoque.repor,
+  'estoque ajustar': comandosDoEstoque.ajustar,
+  'produtos pontos': produtos.pontos,
+  'produtos ativar': produtos.ativar,
+  'produtos desativar': produtos.desativar,
+  'produtos historico': produtos.historico,
+  'premios criar': comandosDosPremios.criar,
+  'premios editar': comandosDosPremios.editar,
+  'premios ativar': comandosDosPremios.ativar,
+  'premios desativar': comandosDosPremios.desativar,
+  'premios apagar': comandosDosPremios.apagar,
 }
 
 function ajuda(): string {
