@@ -180,16 +180,42 @@ export class Ambiente {
     await this.sql`update public.reward_products set ativo = false where id = ${id}`
   }
 
-  /** Foto registrada como o servidor registraria (chave secreta). Devolve o id. */
-  async registrarFoto(userId: string, qrLido: string | null): Promise<string> {
-    const caminho = `${userId}/${randomUUID()}.jpg`
-    const sha256 = randomBytes(32).toString('hex')
+  /**
+   * Sessão real da conta de teste em `auth.sessions` (D34: as funções de escrita conferem `p_user_id` + `p_session_id`
+   * no banco). `tests.sessao()` só é executável pelo dono do banco, que é quem esta conexão usa. Devolve o session_id.
+   */
+  async sessao(userId: string): Promise<string> {
+    const [linha] = await this.sql<{ sid: string }[]>`select tests.sessao(${userId})::text as sid`
+    if (linha === undefined) throw new Error('sessão de teste não foi criada')
+    return linha.sid
+  }
+
+  /**
+   * Foto pelo mesmo caminho do servidor (`cupom url` → `cupom processar`, S-03): `issue_upload` → `claim_upload` →
+   * `register_receipt_photo`, como `service_role` e com a sessão da conta. IP sorteado por foto (a cota é de 60 por IP
+   * por hora), sem aparelho. Devolve o id do upload, que é o `foto_id` do envio.
+   */
+  async registrarFoto(userId: string, sessionId: string): Promise<string> {
+    const ipHash = randomBytes(32).toString('hex')
+    const [sha256, sha256Original] = [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')]
+    let recusa = 'sem resposta'
     const resultado = await this.como({ papel: 'service_role' }, async (tx) => {
-      const [linha] = await tx<{ id: string }[]>`
-        select public.register_receipt_photo(${userId}, ${caminho}, 412000, 1500, 2000, ${sha256}, null, ${qrLido}) as id`
-      return linha?.id
+      const [emitido] = await tx<{ r: { ok: boolean; id?: string; motivo?: string } }[]>`
+        select public.issue_upload(${userId}, ${sessionId}, ${ipHash}, null) as r`
+      const upload = emitido?.r.ok === true ? emitido.r.id : undefined
+      if (upload === undefined) {
+        recusa = emitido?.r.motivo ?? recusa
+        return null
+      }
+      await tx`select public.claim_upload(${userId}, ${sessionId}, ${upload})`
+      await tx`
+        select public.register_receipt_photo(${userId}, ${sessionId}, ${upload}, 412000, 1500, 2000, ${sha256},
+                                             ${sha256Original})`
+      return upload
     })
-    if (!resultado.ok || resultado.valor === undefined) throw new Error('foto de teste não foi registrada')
+    if (!resultado.ok || resultado.valor === null) {
+      throw new Error(`foto de teste não foi registrada (${resultado.ok ? recusa : resultado.erro})`)
+    }
     return resultado.valor
   }
 }

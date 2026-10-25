@@ -138,47 +138,78 @@ const pedidoRepetido: Cenario = {
   },
 }
 
+/** Conta de teste com sessão real: as funções do cupom (D34) conferem `p_user_id` + `p_session_id` no banco. */
+interface ContaComSessao {
+  readonly sub: string
+  readonly sid: string
+}
+
+async function comSessao(amb: Ambiente, contas: readonly string[]): Promise<ContaComSessao[]> {
+  return Promise.all(contas.map(async (sub) => ({ sub, sid: await amb.sessao(sub) })))
+}
+
+/**
+ * Envio pelo caminho do servidor (`cupom enviar`): `submit_receipt` como `service_role`, com a sessão da conta, a foto
+ * já registrada (`foto` é o id do upload) e um `idem` novo por envio. Recusa devolvida (`{ok: false, motivo}`) conta
+ * como a lançada.
+ */
+async function enviarCupom(
+  amb: Ambiente,
+  conta: ContaComSessao,
+  chave: string,
+  foto: string,
+): Promise<Tentativa<{ ok: boolean }>> {
+  const resposta = await amb.como({ papel: 'service_role' }, async (tx) => {
+    const [linha] = await tx<{ r: { ok: boolean; motivo?: string } }[]>`
+      select public.submit_receipt(${conta.sub}, ${conta.sid}, ${chave}, '[{"sku":"trad","qtd":1}]'::jsonb,
+                                   ${[foto]}::uuid[], ${randomUUID()}) as r`
+    return linha?.r ?? { ok: false, motivo: 'sem_resposta' }
+  })
+  if (resposta.ok && !resposta.valor.ok) return { ok: false, erro: resposta.valor.motivo ?? 'recusado' }
+  return resposta
+}
+
 const limiteDiario: Cenario = {
   id: 'corrida-limite-diario',
   ataque: '2 cupons simultâneos de quem já enviou 4 no dia, e 12 simultâneos de quem não enviou nenhum',
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 15)
     try {
-      const [comQuatro = '', semNenhum = ''] = await amb.criarParticipantes(2)
-      for (let i = 0; i < 4; i++) await amb.criarCupom(comQuatro, 1, 'em_analise')
+      const [comQuatro, semNenhum] = await comSessao(amb, await amb.criarParticipantes(2))
+      if (comQuatro === undefined || semNenhum === undefined) throw new Error('contas de teste não foram criadas')
+      for (let i = 0; i < 4; i++) await amb.criarCupom(comQuatro.sub, 1, 'em_analise')
 
-      const enviar = async (sub: string): Promise<Tentativa<{ ok: boolean }>> => {
-        const [chave, foto] = await Promise.all([amb.chave(), amb.registrarFoto(sub, null)])
-        const resposta = await amb.como({ sub, papel: 'authenticated' }, async (tx) => {
-          const [linha] = await tx<{ r: { ok: boolean; motivo?: string } }[]>`
-            select public.submit_receipt(${chave}, '[{"sku":"trad","qtd":1}]'::jsonb, ${[foto]}::bigint[]) as r`
-          return linha?.r ?? { ok: false, motivo: 'sem_resposta' }
-        })
-        if (resposta.ok && !resposta.valor.ok) return { ok: false, erro: resposta.valor.motivo ?? 'recusado' }
-        return resposta
+      // Chave e foto de cada envio preparadas antes: os envios saem todos juntos e só disputam o limite do dia.
+      const preparar = async (conta: ContaComSessao) => {
+        const [chave, foto] = await Promise.all([amb.chave(), amb.registrarFoto(conta.sub, conta.sid)])
+        return () => enviarCupom(amb, conta, chave, foto)
       }
-
+      const [dois, doze] = await Promise.all([
+        Promise.all([preparar(comQuatro), preparar(comQuatro)]),
+        Promise.all(Array.from({ length: 12 }, () => preparar(semNenhum))),
+      ])
       const [doisEnvios, dozeEnvios] = await Promise.all([
-        Promise.all([enviar(comQuatro), enviar(comQuatro)]),
-        Promise.all(Array.from({ length: 12 }, () => enviar(semNenhum))),
+        Promise.all(dois.map((enviar) => enviar())),
+        Promise.all(doze.map((enviar) => enviar())),
       ])
       const gravados = await amb.sql<{ user_id: string; n: string }[]>`
-        select user_id, count(*) as n from public.receipts where user_id in ${amb.sql([comQuatro, semNenhum])} group by user_id`
-      const total = (sub: string) => numero(gravados.find((g) => g.user_id === sub)?.n ?? 0)
+        select user_id, count(*) as n from public.receipts
+         where user_id in ${amb.sql([comQuatro.sub, semNenhum.sub])} group by user_id`
+      const total = (conta: ContaComSessao) => numero(gravados.find((g) => g.user_id === conta.sub)?.n ?? 0)
 
-      const [dois, doze] = [contar(doisEnvios), contar(dozeEnvios)]
+      const [contagemDois, contagemDoze] = [contar(doisEnvios), contar(dozeEnvios)]
       const bloqueado =
-        dois.ok === 1 &&
-        dois.daily_limit === 1 &&
+        contagemDois.ok === 1 &&
+        contagemDois.daily_limit === 1 &&
         total(comQuatro) === 5 &&
-        doze.ok === 5 &&
-        doze.daily_limit === 7 &&
+        contagemDoze.ok === 5 &&
+        contagemDoze.daily_limit === 7 &&
         total(semNenhum) === 5
       return {
         bloqueado,
         evidencia:
-          `com 4 no dia: ${resumo(dois)} (total ${String(total(comQuatro))}); ` +
-          `do zero: ${resumo(doze)} (total ${String(total(semNenhum))})`,
+          `com 4 no dia: ${resumo(contagemDois)} (total ${String(total(comQuatro))}); ` +
+          `do zero: ${resumo(contagemDoze)} (total ${String(total(semNenhum))})`,
       }
     } finally {
       await amb.encerrar()
@@ -192,21 +223,15 @@ const mesmaChave: Cenario = {
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 20)
     try {
-      const contas = await amb.criarParticipantes(4)
+      const contas = await comSessao(amb, await amb.criarParticipantes(4))
+      if (contas.length !== 4) throw new Error('contas de teste não foram criadas')
       const rodadas = await Promise.all(
         Array.from({ length: 10 }, async (_, i) => {
           const chave = await amb.chave()
-          const dupla = [contas[i % 4] ?? '', contas[(i + 1) % 4] ?? '']
-          const fotos = await Promise.all(dupla.map((sub) => amb.registrarFoto(sub, chave)))
-          await Promise.all(
-            dupla.map((sub, j) =>
-              amb.como(
-                { sub, papel: 'authenticated' },
-                (tx) =>
-                  tx`select public.submit_receipt(${chave}, '[{"sku":"trad","qtd":1}]'::jsonb, ${[fotos[j] ?? '0']}::bigint[])`,
-              ),
-            ),
-          )
+          const dupla = [contas[i % 4], contas[(i + 1) % 4]].filter((c) => c !== undefined)
+          // Cada conta com a sua foto, registrada antes: os dois envios da mesma chave saem juntos.
+          const fotos = await Promise.all(dupla.map((conta) => amb.registrarFoto(conta.sub, conta.sid)))
+          await Promise.all(dupla.map((conta, j) => enviarCupom(amb, conta, chave, fotos[j] ?? '')))
           const [linha] = await amb.sql<
             { n: string }[]
           >`select count(*) as n from public.receipts where access_key = ${chave}`
@@ -330,7 +355,7 @@ const FUNCOES = [
   'register_receipt_photo',
   'restock',
   'cancel_redemption',
-  'log_access',
+  'log_access_srv',
 ] as const
 
 const apiAnonima: Cenario = {
