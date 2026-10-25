@@ -111,6 +111,7 @@ select results_eq(
             ('login_fail_srv',          'service_role'),
             ('mark_notifications_read', 'service_role'),
             ('notifications_list',      'service_role'),
+            ('papel_srv',               'service_role'),
             ('profile_read',            'service_role'),
             ('rate_hit_srv',            'service_role'),
             ('redeem',                  'authenticated'),
