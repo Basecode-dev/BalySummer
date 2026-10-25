@@ -1,0 +1,53 @@
+/**
+ * Serviços do envio de cupom em passos (frente U; S-03 e S-04; CONTRATO-TELAS K1 a K14), como a tela vai chamar:
+ * `checarChave` → `pedirUpload` (`cupom url`) → PUT do arquivo na `url_upload` → `processarFoto` → `enviarCupom`; e
+ * `reenviarCupom` pelo protocolo, só com foto nova.
+ *
+ * `pedirUpload` e `processarFoto` precisam do Storage (e o primeiro, do HMAC do IP e do aparelho), que o adaptador
+ * entrega em `criarServicosDoCupom`. Os esquemas puros, para a tela, ficam em `@baly/core/cupom/esquemas`.
+ */
+import type { Servico } from '../nucleo/servico.ts'
+import type { ArmazemDeFotos } from './armazem.ts'
+import { checarChave } from './checarChave.ts'
+import type { SaidaPedirUpload, SaidaProcessarFoto } from './esquemas.ts'
+import { criarProcessarFoto } from './processar.ts'
+import type { CodigoDoProcessar } from './processar.ts'
+import { criarPedirUpload } from './upload.ts'
+import type { HashesDoContexto } from './upload.ts'
+
+export { BUCKET_FOTOS, BUCKET_UPLOAD, criarArmazemDeFotos } from './armazem.ts'
+export type {
+  ArmazemDeFotos,
+  ArquivosDoBucket,
+  DownloadDoOriginal,
+  MetadadosDoOriginal,
+  StorageDoSupabase,
+} from './armazem.ts'
+export { checarChave, ERROS_DA_CHAVE } from './checarChave.ts'
+export * from './esquemas.ts'
+export { criarProcessarFoto, ERROS_DO_PROCESSAR } from './processar.ts'
+export type { CodigoDoProcessar, ExtrasDoProcessarFoto } from './processar.ts'
+export { FUNCOES_SQL_DO_CUPOM } from './sql.ts'
+export type { MotivoRecusaUpload } from './sql.ts'
+export { criarPedirUpload } from './upload.ts'
+export type { ExtrasDoPedirUpload, HashesDoContexto } from './upload.ts'
+
+export interface ExtrasDoCupom {
+  readonly fotos: ArmazemDeFotos
+  readonly hashes: HashesDoContexto
+}
+
+export interface ServicosDoCupom {
+  readonly checarChave: typeof checarChave
+  readonly pedirUpload: Servico<SaidaPedirUpload, 'limite_uploads'>
+  readonly processarFoto: Servico<SaidaProcessarFoto, CodigoDoProcessar>
+}
+
+/** Os serviços do cupom, com o Storage do cliente secreto e o HMAC do contexto dados pelo adaptador. */
+export function criarServicosDoCupom(extras: ExtrasDoCupom): ServicosDoCupom {
+  return {
+    checarChave,
+    pedirUpload: criarPedirUpload(extras),
+    processarFoto: criarProcessarFoto(extras),
+  }
+}
