@@ -94,12 +94,14 @@ select results_eq(
             ('advance_redemption',      'authenticated'),
             ('aviso_senha_alterada',    'service_role'),
             ('cancel_redemption',       'authenticated'),
-            ('check_receipt_key',       'authenticated'),
+            ('check_receipt_key',       'service_role'),
             ('claim_next_receipt',      'authenticated'),
             ('claim_receipt',           'authenticated'),
+            ('claim_upload',            'service_role'),
             ('consent_set',             'service_role'),
             ('cpf_impedido_srv',        'service_role'),
             ('create_profile',          'service_role'),
+            ('issue_upload',            'service_role'),
             ('lgpd_request_create',     'service_role'),
             ('lgpd_requests_list',      'service_role'),
             ('limpar_contadores_srv',   'service_role'),
@@ -109,12 +111,15 @@ select results_eq(
             ('login_fail_srv',          'service_role'),
             ('mark_notifications_read', 'service_role'),
             ('notifications_list',      'service_role'),
+            ('papel_srv',               'service_role'),
             ('profile_read',            'service_role'),
             ('rate_hit_srv',            'service_role'),
             ('redeem',                  'authenticated'),
             ('register_receipt_photo',  'service_role'),
+            ('reject_upload',           'service_role'),
             ('release_receipt',         'authenticated'),
             ('restock',                 'authenticated'),
+            ('resubmit_receipt',        'service_role'),
             ('review_receipt',          'authenticated'),
             ('set_product_points',      'authenticated'),
             ('set_setting',             'authenticated'),
@@ -122,7 +127,7 @@ select results_eq(
             ('signup_pending_get',      'service_role'),
             ('signup_pending_save',     'service_role'),
             ('signup_pending_status',   'service_role'),
-            ('submit_receipt',          'authenticated') $$,
+            ('submit_receipt',          'service_role') $$,
   'funções de public: só as previstas são executáveis pela API');
 
 -- `papel` é chamada pelas políticas de RLS em nome de quem consulta; `descartar_email` é o Send Email Hook do dev, que
@@ -186,9 +191,6 @@ insert into fase1 values
 
 create temp table pendentes_de_conversao (assinatura text primary key, quem_converte text not null) on commit drop;
 insert into pendentes_de_conversao values
-  ('public.check_receipt_key(text)',                                  'cupom_v2 (Dia 2)'),
-  ('public.register_receipt_photo(uuid, text, integer, integer, integer, text, bigint, text, text, text)', 'cupom_v2 (Dia 2)'),
-  ('public.submit_receipt(text, jsonb, bigint[], text, integer)',     'cupom_v2 (Dia 2)'),
   ('public.claim_next_receipt()',                                     'moderacao_v2 (Dia 3)'),
   ('public.claim_receipt(bigint)',                                    'moderacao_v2 (Dia 3)'),
   ('public.release_receipt(bigint)',                                  'moderacao_v2 (Dia 3)'),

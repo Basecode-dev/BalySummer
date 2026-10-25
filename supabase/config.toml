@@ -126,6 +126,18 @@ file_size_limit = "50MiB"
 # allowed_mime_types = ["image/png", "image/jpeg"]
 # objects_path = "./images"
 
+# Vai de Baly: fotos do cupom (S-03; S1). Os mesmos buckets nascem na migração cupom_v2 (insert em storage.buckets),
+# que vale também para o remoto: privados, 3 MB, só JPEG e nenhuma política para anon/authenticated.
+[storage.buckets.cupons-upload]
+public = false
+file_size_limit = "3MiB"
+allowed_mime_types = ["image/jpeg"]
+
+[storage.buckets.cupons]
+public = false
+file_size_limit = "3MiB"
+allowed_mime_types = ["image/jpeg"]
+
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
 enabled = true
