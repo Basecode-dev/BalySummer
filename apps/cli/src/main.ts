@@ -8,6 +8,7 @@ import { banco } from './comandos/banco.ts'
 import { comandosDaConta } from './comandos/conta.ts'
 import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
+import { limparFotosComando } from './comandos/jobFotos.ts'
 import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { comandosDaModeracao } from './comandos/moderacao.ts'
@@ -64,6 +65,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   cartela: comandosDasLeituras.cartela,
   'historico cupons': comandosDasLeituras.historicoCupons,
   'historico resgates': comandosDasLeituras.historicoResgates,
+  // Frente U: limpeza das fotos (P-061)
+  'job limpar-fotos': limparFotosComando,
   // Frente A: equipe e MFA (S-02), pedidos LGPD da gestão e o job do cadastro (P-070)
   'admin entrar': comandosDaEquipe.entrar,
   'admin ativar': comandosDaEquipe.ativar,
