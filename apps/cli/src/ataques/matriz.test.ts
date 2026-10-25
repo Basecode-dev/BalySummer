@@ -193,7 +193,7 @@ describe('listas', () => {
     expect(avisosDasListas([aberta], comPendente)).toEqual([])
   })
 
-  test('as assinaturas que a conta_v2, a cupom_v2, a equipe_painel e a moderacao_v2 apagaram ficam na de apagadas', () => {
+  test('as assinaturas que as migrações da D34 apagaram ficam na lista de apagadas, e nenhuma é pendente', () => {
     const pendentes = PENDENTES_DE_CONVERSAO.map((p) => p.assinatura)
     expect(ASSINATURAS_APAGADAS.map((a) => [a.assinatura, a.quando])).toEqual([
       ['log_access(p_ip_enc text, p_rota text, p_user_agent_hash text, p_fuso text)', 'conta_v2 (Dia 1)'],
@@ -213,10 +213,20 @@ describe('listas', () => {
       ['release_receipt(p_id bigint)', 'moderacao_v2 (Dia 3)'],
       ['review_receipt(p_id bigint, p_decisao text, p_reason_id integer)', 'moderacao_v2 (Dia 3)'],
       ['set_setting(p_chave text, p_valor jsonb)', 'equipe_painel (Dia 3)'],
+      [
+        'redeem(p_reward_id bigint, p_idem uuid, p_entrega text, p_endereco_enc text, p_endereco_hash text)',
+        'resgate_v2 (Dia 3)',
+      ],
+      ['advance_redemption(p_id bigint, p_rastreio text)', 'resgate_v2 (Dia 3)'],
+      ['cancel_redemption(p_id bigint, p_motivo text)', 'resgate_v2 (Dia 3)'],
+      ['restock(p_reward_id bigint, p_quantidade integer)', 'catalogo_v2 (Dia 3)'],
+      ['set_product_points(p_sku text, p_pontos integer)', 'catalogo_v2 (Dia 3)'],
     ])
     for (const { assinatura } of ASSINATURAS_APAGADAS) expect(pendentes).not.toContain(assinatura)
-    // Nenhuma função do cupom nem da moderação continua pendente: a cupom_v2 e a moderacao_v2 converteram todas.
-    expect(pendentes.filter((p) => /receipt|set_setting/.test(p))).toEqual([])
+  })
+
+  test('a lista de pendentes de conversão está vazia: toda função da Fase 1 foi convertida para a D34 (P-032)', () => {
+    expect(PENDENTES_DE_CONVERSAO).toEqual([])
   })
 
   test('a única leitura direta permitida é regras_publicas(), para anon e authenticated (S-05)', () => {

@@ -156,8 +156,8 @@ select results_eq(
   $$ values ('70000000-0000-4000-8000-000000000001'::uuid, '1', '{"campo": 1}'::jsonb) $$,
   'a linha da auditoria leva o ator informado');
 select set_config('request.jwt.claims', '', true);
-select throws_ok($$ select private.audit('teste_d34_legado', 'teste', '1') $$, '22004', 'audit_sem_ator',
-  'a assinatura antiga (pendente de conversão) não grava sem um usuário logado');
+select hasnt_function('private', 'audit', array['text', 'text', 'text', 'jsonb'],
+  'a assinatura antiga, que lia o usuário do JWT, saiu com o último domínio convertido (P-033)');
 
 -- =====================================================================================================================
 -- RLS com private.papel (S02-P8, S02-A2, S02-A6)
@@ -208,16 +208,13 @@ set local role authenticated;
 select throws_ok($$ select 1 from public.audit_log $$, '42501', null, 'leitura não lê a auditoria direto na tabela');
 reset role;
 
--- O papel pendente de conversão também respeita a revogação.
-select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000007',
-  'role', 'authenticated', 'aal', 'aal2')::text, true);
-set local role authenticated;
-select is(private.has_role('auditor'), false, 'has_role (pendente de conversão) recusa papel revogado');
-reset role;
+-- O has_role saiu (P-033): revogação e convite não ativado valem pelo private.papel, também na RLS.
+select hasnt_function('private', 'has_role', array['text'], 'has_role não existe mais (P-033)');
 select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000008',
-  'role', 'authenticated', 'aal', 'aal2')::text, true);
+  'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_n'))::text, true);
 set local role authenticated;
-select is(private.has_role('auditor'), false, 'has_role (pendente de conversão) recusa convite ainda não ativado');
+select is((select count(*) from public.admin_roles where created_at = now()), 1::bigint,
+  'convite ainda não ativado, mesmo com aal2: a RLS não dá à conta o papel de gestão (só a própria linha)');
 reset role;
 select set_config('request.jwt.claims', '', true);
 

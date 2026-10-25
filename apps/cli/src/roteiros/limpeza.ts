@@ -13,6 +13,7 @@ import { conectarPeloAmbiente } from '../banco/executor.ts'
 import type { Sql } from '../banco/executor.ts'
 import { DOMINIO_DE_TESTE } from '../ataques/personas.ts'
 import type { AlvoDaApi } from '../ataques/alvo.ts'
+import { registrosPeloBanco } from '../dev/contaDeTeste.ts'
 import { ErroDeUso } from '../saida.ts'
 import type { Verificacao } from './passos.ts'
 
@@ -22,9 +23,11 @@ export interface ContaEncontrada {
   readonly criadaEm: Date
 }
 
-/** O que a limpeza precisa do Auth. Injetável nos testes; a real é `fonteDeContasDoAlvo`. */
+/** O que a limpeza precisa do Auth e do banco. Injetável nos testes; a real é `fonteDeContasDoAlvo`. */
 export interface FonteDeContas {
   buscarPorEmail(email: string): Promise<ContaEncontrada | null>
+  /** P-076: cupom, itens, foto, livro-razão ou resgate prendem a conta no dev (o `deleteUser` daria HTTP 500). */
+  temCupomOuFoto(id: string): Promise<boolean>
   apagar(id: string): Promise<void>
   existe(id: string): Promise<boolean>
 }
@@ -53,6 +56,10 @@ export async function apagarContaDoRoteiro(
     if (conta.email !== email || conta.criadaEm.getTime() < inicio.getTime() - FOLGA_DO_RELOGIO_MS) {
       return { ok: false, evidencia: `não apagada: a conta ${inicioDoId(id)} é anterior a este roteiro` }
     }
+    // Decisão do responsável (P-076): conta de teste com cupom ou foto fica no dev, marcada como teste. Não é erro.
+    if (await fonte.temCupomOuFoto(id)) {
+      return { ok: true, evidencia: `conta da persona mantida no dev (${inicioDoId(id)}): tem cupom ou foto (P-076)` }
+    }
     await fonte.apagar(id)
     if (await fonte.existe(id)) return { ok: false, evidencia: `não apagada: ${inicioDoId(id)} ainda existe no Auth` }
     return { ok: true, evidencia: `conta da persona apagada (${inicioDoId(id)})` }
@@ -70,10 +77,16 @@ interface ErroDoAuth {
 const erroDoAuth = (acao: string, erro: ErroDoAuth) =>
   new ErroDeUso(`${acao}: HTTP ${String(erro.status ?? '?')}, ${erro.code ?? 'sem código'}`)
 
-/** Contas do alvo: id pelo banco (somente leitura), exclusão e conferência pela API de administração do Auth. */
+/**
+ * Contas do alvo: id pelo banco (somente leitura), o que prende a conta pelo `registrosPeloBanco` da frente A (o
+ * mesmo do `conta apagar-teste`), exclusão e conferência pela API de administração do Auth.
+ */
 export function fonteDeContasDoAlvo(raiz: string, env: FonteDeEnv, alvo: AlvoDaApi): FonteDeContas {
   const admin = criarClienteAdmin({ SUPABASE_URL: alvo.url, SUPABASE_SECRET_KEY: alvo.chaveSecreta })
+  const registros = registrosPeloBanco(raiz, env)
   return {
+    temCupomOuFoto: (id) => registros.temCupomOuFoto(id),
+
     async buscarPorEmail(email) {
       const sql: Sql = await conectarPeloAmbiente(raiz, env)
       try {

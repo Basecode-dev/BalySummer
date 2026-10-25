@@ -35,19 +35,11 @@ export interface Pendente {
 
 /**
  * Funções da Fase 1 ainda executáveis por `authenticated` (as mesmas da matriz de funções do `000_invariantes`).
- * **Esta lista só encolhe:** cada domínio convertido sai daqui no mesmo PR (cupom no Dia 2, moderação e resgate no
- * Dia 3). Pendente vale só para `authenticated`: executável por `anon` é sempre falha.
+ * **Esta lista só encolhe:** cada domínio convertido saiu daqui no mesmo PR (cupom no Dia 2, moderação, resgate e
+ * catálogo no Dia 3). Desde a `resgate_v2` e a `catalogo_v2` está vazia (P-032): função de escrita executável pela
+ * API é sempre falha. Pendente valia só para `authenticated`: executável por `anon` sempre foi falha.
  */
-export const PENDENTES_DE_CONVERSAO: readonly Pendente[] = [
-  {
-    assinatura: 'redeem(p_reward_id bigint, p_idem uuid, p_entrega text, p_endereco_enc text, p_endereco_hash text)',
-    quando: 'Dia 3 (resgate)',
-  },
-  { assinatura: 'advance_redemption(p_id bigint, p_rastreio text)', quando: 'Dia 3 (resgate)' },
-  { assinatura: 'cancel_redemption(p_id bigint, p_motivo text)', quando: 'Dia 3 (resgate)' },
-  { assinatura: 'restock(p_reward_id bigint, p_quantidade integer)', quando: 'Dia 3 (resgate)' },
-  { assinatura: 'set_product_points(p_sku text, p_pontos integer)', quando: 'Dias 3–4 (equipe)' },
-]
+export const PENDENTES_DE_CONVERSAO: readonly Pendente[] = []
 
 export interface Apagada {
   readonly assinatura: string
@@ -83,6 +75,14 @@ export const ASSINATURAS_APAGADAS: readonly Apagada[] = [
   { assinatura: 'release_receipt(p_id bigint)', quando: 'moderacao_v2 (Dia 3)' },
   { assinatura: 'review_receipt(p_id bigint, p_decisao text, p_reason_id integer)', quando: 'moderacao_v2 (Dia 3)' },
   { assinatura: 'set_setting(p_chave text, p_valor jsonb)', quando: 'equipe_painel (Dia 3)' },
+  {
+    assinatura: 'redeem(p_reward_id bigint, p_idem uuid, p_entrega text, p_endereco_enc text, p_endereco_hash text)',
+    quando: 'resgate_v2 (Dia 3)',
+  },
+  { assinatura: 'advance_redemption(p_id bigint, p_rastreio text)', quando: 'resgate_v2 (Dia 3)' },
+  { assinatura: 'cancel_redemption(p_id bigint, p_motivo text)', quando: 'resgate_v2 (Dia 3)' },
+  { assinatura: 'restock(p_reward_id bigint, p_quantidade integer)', quando: 'catalogo_v2 (Dia 3)' },
+  { assinatura: 'set_product_points(p_sku text, p_pontos integer)', quando: 'catalogo_v2 (Dia 3)' },
 ]
 
 export interface LeituraPermitida {

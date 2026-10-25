@@ -8,13 +8,16 @@ const EMAIL = `persona-${EXECUCAO}-roteiro1-0a0b0c@teste.local`
 const ID = '11111111-2222-4333-8444-555555555555'
 const INICIO = new Date('2026-10-26T12:00:00Z')
 
-function fonteFalsa(conta: ContaEncontrada | null, opcoes: { falharApagar?: boolean } = {}) {
+function fonteFalsa(conta: ContaEncontrada | null, opcoes: { falharApagar?: boolean; comCupom?: boolean } = {}) {
   const apagadas: string[] = []
   const buscas: string[] = []
   const fonte: FonteDeContas = {
     buscarPorEmail(email) {
       buscas.push(email)
       return Promise.resolve(conta !== null && conta.email === email ? conta : null)
+    },
+    temCupomOuFoto() {
+      return Promise.resolve(opcoes.comCupom === true)
     },
     apagar(id) {
       if (opcoes.falharApagar === true) return Promise.reject(new ErroDeUso('Auth fora do ar'))
@@ -74,6 +77,20 @@ describe('apagarContaDoRoteiro', () => {
 
     const relogioAtrasado = fonteFalsa(conta({ criadaEm: new Date('2026-10-26T11:57:00Z') }))
     expect((await apagarContaDoRoteiro(relogioAtrasado.fonte, EMAIL, EXECUCAO, INICIO)).ok).toBe(true)
+  })
+
+  test('P-076: conta com cupom ou foto fica no dev, com aviso e sem erro; o Auth nem é chamado', async () => {
+    const falsa = fonteFalsa(conta(), { comCupom: true, falharApagar: true })
+    expect(await apagarContaDoRoteiro(falsa.fonte, EMAIL, EXECUCAO, INICIO)).toEqual({
+      ok: true,
+      evidencia: 'conta da persona mantida no dev (11111111…): tem cupom ou foto (P-076)',
+    })
+    expect(falsa.apagadas).toEqual([])
+  })
+
+  test('P-076 não abre exceção: conta de outra execução ou anterior ao roteiro continua recusada', async () => {
+    const antiga = fonteFalsa(conta({ criadaEm: new Date('2026-10-26T11:40:00Z') }), { comCupom: true })
+    expect((await apagarContaDoRoteiro(antiga.fonte, EMAIL, EXECUCAO, INICIO)).ok).toBe(false)
   })
 
   test('falha ao apagar fica no relatório, sem e-mail, e não lança', async () => {

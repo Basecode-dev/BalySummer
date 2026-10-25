@@ -81,6 +81,9 @@ function contasFalsas(chamadas: readonly ChamadaDaCli[], opcoes: { falharApagar?
       const conta = criada()
       return Promise.resolve(conta?.email === email ? conta : null)
     },
+    temCupomOuFoto() {
+      return Promise.resolve(false)
+    },
     apagar(id) {
       if (opcoes.falharApagar === true) return Promise.reject(new ErroDeUso('Auth fora do ar'))
       apagadas.push(id)

@@ -120,6 +120,10 @@ function dublesDaLimpeza(chamadas: readonly ChamadaDaCli[], opcoes: { falharEqui
         valorDe(criar, '--email') === email ? { id: ID_DO_PARTICIPANTE, email, criadaEm: new Date() } : null
       return Promise.resolve(conta)
     },
+    // A foto existe a partir do `cupom url`: daí em diante a conta fica no dev (P-076).
+    temCupomOuFoto() {
+      return Promise.resolve(chamadas.some((c) => nomeDoComando(c) === 'cupom url'))
+    },
     apagar(id) {
       apagadas.push(id)
       return Promise.resolve()
@@ -319,7 +323,7 @@ describe('Roteiro 2 · cupom e moderação, caixa-preta pela própria CLI (S06-0
     expect(JSON.stringify(resultado)).not.toContain(auditores[0]?.senha)
   })
 
-  test('limpeza depois da aprovação: apaga o auditor, a foto temporária e as sessões; o participante fica (livro-razão)', async () => {
+  test('limpeza depois da aprovação: apaga o auditor, a foto temporária e as sessões; o participante fica (P-076)', async () => {
     const { resultado, apagadas, auditoresApagados, sessoesApagadas } = await rodar()
     expect(auditoresApagados).toEqual([ID_DO_AUDITOR])
     expect(apagadas).toEqual([])
@@ -328,15 +332,26 @@ describe('Roteiro 2 · cupom e moderação, caixa-preta pela própria CLI (S06-0
       `roteiro2-${resultado.execucao}-auditor`,
     ])
     expect(resultado.limpeza.ok).toBe(true)
-    expect(resultado.limpeza.evidencia).toContain('participante mantido')
+    expect(resultado.limpeza.evidencia).toContain('conta da persona mantida no dev')
   })
 
-  test('falha antes da aprovação: os passos seguintes ficam pulados e a limpeza apaga participante e auditor', async () => {
+  test('falha depois da foto: os passos seguintes ficam pulados; o participante fica (P-076) e o auditor é apagado', async () => {
     const { resultado, chamadas, apagadas, auditoresApagados } = await rodar({
       'cupom enviar': () => erroJson('limite_diario'),
     })
     expect(chamadas).toHaveLength(6)
     expect(resultado.passos.slice(5).map((p) => p.estado)).toEqual(['falhou', ...Array<string>(10).fill('pulado')])
+    expect(apagadas).toEqual([])
+    expect(auditoresApagados).toEqual([ID_DO_AUDITOR])
+    expect(resultado.limpeza.ok).toBe(true)
+    expect(resultado.ok).toBe(false)
+  })
+
+  test('falha antes da foto: a limpeza apaga o participante e o auditor', async () => {
+    const { resultado, chamadas, apagadas, auditoresApagados } = await rodar({
+      'cupom checar-chave': () => erroJson('chave_fora_periodo'),
+    })
+    expect(chamadas).toHaveLength(3)
     expect(apagadas).toEqual([ID_DO_PARTICIPANTE])
     expect(auditoresApagados).toEqual([ID_DO_AUDITOR])
     expect(resultado.ok).toBe(false)
