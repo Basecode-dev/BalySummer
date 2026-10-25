@@ -2,7 +2,7 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(30);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- RLS
@@ -37,8 +37,7 @@ select results_eq(
       where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated', 'service_role')
       group by 1, 2
       order by 1, 2 $$,
-  $$ values ('admin_roles',            'authenticated', 'SELECT'),
-            ('audit_log',              'authenticated', 'SELECT'),
+  $$ values ('audit_log',              'authenticated', 'SELECT'),
             ('balances',               'authenticated', 'SELECT'),
             ('notifications',          'authenticated', 'SELECT'),
             ('product_points_history', 'authenticated', 'SELECT'),
@@ -59,8 +58,9 @@ select results_eq(
       where c.relnamespace = 'public'::regnamespace and a.attacl is not null
       group by 1, 2, 3
       order by 1, 2, 3 $$,
-  $$ values ('consents',          'authenticated', 'SELECT', 'id,user_id,tipo,versao,concedido,at'),
-            ('lgpd_requests',     'authenticated', 'SELECT', 'id,user_id,tipo,status,executado_em,at'),
+  $$ values ('admin_roles',       'authenticated', 'SELECT', 'user_id,papel,criado_por,created_at,nome,convite_expira_em,ativado_em,revogado_em'),
+            ('consents',          'authenticated', 'SELECT', 'id,user_id,tipo,versao,concedido,at'),
+            ('lgpd_requests',     'authenticated', 'SELECT', 'id,user_id,tipo,status,executado_em,at,protocolo'),
             ('points_ledger',     'authenticated', 'SELECT', 'id,user_id,tipo,valor,receipt_id,redemption_id,created_at'),
             ('products',          'anon',          'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
             ('products',          'authenticated', 'SELECT', 'sku,nome,embalagem,pontos,acelerador,ativo,imagem_path,ordem'),
@@ -90,13 +90,27 @@ select results_eq(
       cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
       where p.pronamespace = 'public'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
       order by 1, 2 $$,
-  $$ values ('advance_redemption',      'authenticated'),
+  $$ values ('account_summary',         'service_role'),
+            ('advance_redemption',      'authenticated'),
+            ('aviso_senha_alterada',    'service_role'),
             ('cancel_redemption',       'authenticated'),
             ('check_receipt_key',       'authenticated'),
             ('claim_next_receipt',      'authenticated'),
             ('claim_receipt',           'authenticated'),
-            ('log_access',              'authenticated'),
-            ('mark_notifications_read', 'authenticated'),
+            ('consent_set',             'service_role'),
+            ('cpf_impedido_srv',        'service_role'),
+            ('create_profile',          'service_role'),
+            ('lgpd_request_create',     'service_role'),
+            ('lgpd_requests_list',      'service_role'),
+            ('limpar_contadores_srv',   'service_role'),
+            ('log_access_srv',          'service_role'),
+            ('login_alerta_srv',        'service_role'),
+            ('login_check_srv',         'service_role'),
+            ('login_fail_srv',          'service_role'),
+            ('mark_notifications_read', 'service_role'),
+            ('notifications_list',      'service_role'),
+            ('profile_read',            'service_role'),
+            ('rate_hit_srv',            'service_role'),
             ('redeem',                  'authenticated'),
             ('register_receipt_photo',  'service_role'),
             ('release_receipt',         'authenticated'),
@@ -104,25 +118,169 @@ select results_eq(
             ('review_receipt',          'authenticated'),
             ('set_product_points',      'authenticated'),
             ('set_setting',             'authenticated'),
+            ('signup_pending_expired',  'service_role'),
+            ('signup_pending_get',      'service_role'),
+            ('signup_pending_save',     'service_role'),
+            ('signup_pending_status',   'service_role'),
             ('submit_receipt',          'authenticated') $$,
   'funções de public: só as previstas são executáveis pela API');
 
+-- `papel` é chamada pelas políticas de RLS em nome de quem consulta; `descartar_email` é o Send Email Hook do dev, que
+-- o Auth executa como `supabase_auth_admin`; `has_role` é pendente de conversão (abaixo).
 select results_eq(
   $$ select p.proname::text collate "default", r.papel
        from pg_proc p
-      cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      cross join (values ('anon'), ('authenticated'), ('service_role'), ('supabase_auth_admin')) as r (papel)
       where p.pronamespace = 'private'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
       order by 1, 2 $$,
-  $$ values ('has_role', 'authenticated') $$,
-  'funções de private: só has_role (usada pelas políticas) é executável por quem está logado');
+  $$ values ('descartar_email', 'supabase_auth_admin'),
+            ('has_role',        'authenticated'),
+            ('papel',           'authenticated') $$,
+  'funções de private: só papel (RLS), has_role (pendente) e o hook de e-mail são executáveis de fora');
+
+select is_empty(
+  $$ select p.pronamespace::regnamespace::text || '.' || p.proname
+       from pg_proc p
+      cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      where p.pronamespace = 'tests'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE') $$,
+  'funções de tests: nenhum papel da API executa');
 
 select is_empty(
   $$ select p.proname::text
        from pg_proc p
-      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace)
         and p.prosecdef
         and not coalesce(p.proconfig, '{}') @> array['search_path=""'] $$,
   'toda função security definer fixa search_path vazio');
+
+select results_eq(
+  $$ select p.prosecdef, p.provolatile::text collate "default"
+       from pg_proc p where p.oid = 'private.descartar_email(jsonb)'::regprocedure $$,
+  $$ values (false, 'i') $$,
+  'o hook de e-mail não é security definer e não grava nada (imutável)');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- D34: toda escrita pelo servidor (service_role), com a sessão conferida no banco
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Funções da Fase 1 ainda não convertidas. Cada domínio, ao convertê-las, apaga a assinatura antiga (DROP) e a tira
+-- daqui no mesmo PR. A LISTA SÓ PODE ENCOLHER: `fase1` é a lista congelada do Dia 1 e nunca recebe nome novo.
+create temp table fase1 (assinatura text primary key) on commit drop;
+insert into fase1 values
+  ('public.advance_redemption(bigint, text)'),
+  ('public.cancel_redemption(bigint, text)'),
+  ('public.check_receipt_key(text)'),
+  ('public.claim_next_receipt()'),
+  ('public.claim_receipt(bigint)'),
+  ('public.log_access(text, text, text, text)'),
+  ('public.mark_notifications_read()'),
+  ('public.redeem(bigint, uuid, text, text, text)'),
+  ('public.register_receipt_photo(uuid, text, integer, integer, integer, text, bigint, text, text, text)'),
+  ('public.release_receipt(bigint)'),
+  ('public.restock(bigint, integer)'),
+  ('public.review_receipt(bigint, text, integer)'),
+  ('public.set_product_points(text, integer)'),
+  ('public.set_setting(text, jsonb)'),
+  ('public.submit_receipt(text, jsonb, bigint[], text, integer)'),
+  ('private.audit(text, text, text, jsonb)'),
+  ('private.has_role(text)');
+
+create temp table pendentes_de_conversao (assinatura text primary key, quem_converte text not null) on commit drop;
+insert into pendentes_de_conversao values
+  ('public.check_receipt_key(text)',                                  'cupom_v2 (Dia 2)'),
+  ('public.register_receipt_photo(uuid, text, integer, integer, integer, text, bigint, text, text, text)', 'cupom_v2 (Dia 2)'),
+  ('public.submit_receipt(text, jsonb, bigint[], text, integer)',     'cupom_v2 (Dia 2)'),
+  ('public.claim_next_receipt()',                                     'moderacao_v2 (Dia 3)'),
+  ('public.claim_receipt(bigint)',                                    'moderacao_v2 (Dia 3)'),
+  ('public.release_receipt(bigint)',                                  'moderacao_v2 (Dia 3)'),
+  ('public.review_receipt(bigint, text, integer)',                    'moderacao_v2 (Dia 3)'),
+  ('public.set_setting(text, jsonb)',                                 'moderacao_v2 (Dia 3, S-08)'),
+  ('public.advance_redemption(bigint, text)',                         'resgate_v2 (Dia 3)'),
+  ('public.cancel_redemption(bigint, text)',                          'resgate_v2 (Dia 3)'),
+  ('public.redeem(bigint, uuid, text, text, text)',                   'resgate_v2 (Dia 3)'),
+  ('public.restock(bigint, integer)',                                 'resgate_v2 (Dia 3)'),
+  ('public.set_product_points(text, integer)',                        'resgate_v2 (Dia 3, S-07)'),
+  ('private.audit(text, text, text, jsonb)',                         'a última migração que converter uma função acima'),
+  ('private.has_role(text)',                                          'a última migração que converter uma função acima');
+
+-- Assinatura legível de cada função de public, private e tests.
+create temp view assinaturas as
+  select p.oid,
+         (p.pronamespace::regnamespace::text || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')')
+           collate "default" as assinatura
+    from pg_proc p
+   where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace);
+
+select is_empty(
+  $$ select assinatura from pendentes_de_conversao except select assinatura from fase1 $$,
+  'pendentes de conversão: só funções da Fase 1 (a lista só encolhe)');
+
+-- Nenhuma escrita nova entra para authenticated. Funções de leitura liberadas para authenticated entrarão numa lista
+-- própria, quando existirem (hoje não há nenhuma).
+select is_empty(
+  $$ select a.assinatura from assinaturas a
+      where a.assinatura like 'public.%' and has_function_privilege('authenticated', a.oid, 'EXECUTE')
+     except
+     select assinatura from pendentes_de_conversao $$,
+  'nenhuma função de escrita é executável por authenticated, fora as pendentes de conversão');
+
+select is_empty(
+  $$ select assinatura from pendentes_de_conversao except select assinatura from assinaturas $$,
+  'toda pendente de conversão ainda existe (a convertida sai da lista no mesmo PR)');
+
+select is_empty(
+  $$ select a.assinatura from assinaturas a
+      where has_function_privilege('anon', a.oid, 'EXECUTE') $$,
+  'nenhuma função de public, private ou tests é executável por anon');
+
+-- Com a chave secreta, auth.uid() e auth.jwt() são nulos: só as pendentes ainda os usam.
+select is_empty(
+  $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
+      where p.prosrc ~* 'auth\s*\.\s*(uid|jwt)\s*\('
+     except
+     select assinatura from pendentes_de_conversao $$,
+  'nenhuma função usa auth.uid() ou auth.jwt(), fora as pendentes de conversão');
+
+-- Toda função de service_role recebe a sessão: (p_user_id ou p_actor, p_session_id). As exceções declaradas da D34
+-- (escritas sem sessão, S-01) ficam listadas aqui, cada uma com as conferências próprias na spec.
+create temp table sem_sessao_declaradas (assinatura text primary key) on commit drop;
+insert into sem_sessao_declaradas values
+  -- Cadastro: a sessão ainda não existe (S-01).
+  ('public.cpf_impedido_srv(text)'),
+  ('public.signup_pending_save(uuid, text, text, text, date, boolean, text, text)'),
+  ('public.signup_pending_status(text, boolean)'),
+  -- Contadores, bloqueio de login e aviso de força bruta distribuída (antes de haver sessão).
+  ('public.rate_hit_srv(text, integer, interval)'),
+  ('public.login_check_srv(text)'),
+  ('public.login_fail_srv(text)'),
+  ('public.login_alerta_srv(text)'),
+  -- Jobs de limpeza.
+  ('public.signup_pending_expired(integer)'),
+  ('public.limpar_contadores_srv(integer)');
+select is_empty(
+  $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
+      where a.assinatura like 'public.%'
+        and has_function_privilege('service_role', a.oid, 'EXECUTE')
+        and coalesce(p.proargnames[1:2], '{}') not in ('{p_user_id,p_session_id}', '{p_actor,p_session_id}')
+     except select assinatura from sem_sessao_declaradas
+     except select assinatura from pendentes_de_conversao $$,
+  'toda função de service_role recebe (p_user_id ou p_actor, p_session_id), fora as exceções declaradas');
+select is_empty(
+  $$ select assinatura from sem_sessao_declaradas except select assinatura from assinaturas $$,
+  'toda exceção declarada da D34 ainda existe (a removida sai da lista)');
+
+-- Gatilhos de imutabilidade ligados (uma tabela só de inserção com o gatilho desligado aceitaria UPDATE e DELETE).
+select results_eq(
+  $$ select t.tgrelid::regclass::text collate "default", count(*)::integer
+       from pg_trigger t
+       join pg_proc p on p.oid = t.tgfoid
+      where not t.tgisinternal
+        and p.pronamespace = 'private'::regnamespace
+        and p.proname in ('forbid_change', 'forbid_change_except_cascade')
+        and t.tgenabled in ('O', 'A')
+      group by 1 order by 1 $$,
+  $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('product_points_history', 2),
+            ('redemption_events', 2) $$,
+  'gatilhos de imutabilidade ligados em todas as tabelas só de inserção');
 
 -- O mesmo conferidor que o `supabase db lint` usa, aqui dentro dos testes: assim ele roda também no ensaio, antes de
 -- a migração ser aplicada (e ficar imutável).
@@ -131,7 +289,7 @@ select is_empty(
   $$ select p.pronamespace::regnamespace::text || '.' || p.proname || ': ' || c.message
        from pg_proc p
       cross join lateral extensions.plpgsql_check_function_tb(p.oid) as c
-      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace)
         and p.prolang = (select l.oid from pg_language l where l.lanname = 'plpgsql')
         and p.prorettype <> 'trigger'::regtype
         and c.level in ('error', 'warning')
@@ -150,6 +308,11 @@ select is_empty(
 -- ---------------------------------------------------------------------------------------------------------------------
 select schema_privs_are('private', 'anon', array[]::text[], 'anon não entra no schema private');
 select schema_privs_are('private', 'authenticated', array['USAGE'], 'authenticated só usa o schema private (políticas de RLS)');
+select schema_privs_are('private', 'service_role', array[]::text[], 'service_role não entra no schema private');
+select schema_privs_are('private', 'supabase_auth_admin', array['USAGE'], 'o Auth só usa o schema private (hook de e-mail)');
+select schema_privs_are('tests', 'anon', array[]::text[], 'anon não entra no schema tests');
+select schema_privs_are('tests', 'authenticated', array[]::text[], 'authenticated não entra no schema tests');
+select schema_privs_are('tests', 'service_role', array[]::text[], 'service_role não entra no schema tests');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Objeto novo nasce sem privilégio nenhum (privilégios padrão revogados)

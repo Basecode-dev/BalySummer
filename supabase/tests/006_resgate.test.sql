@@ -18,10 +18,11 @@ insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_e
   ('aaaaaaaa-0000-4000-8000-0000000000e1', 'Paula Um', repeat('1', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'v1:aXY=:Y2lmcmE=:dGFn', 'ativo', 'teste'),
   ('bbbbbbbb-0000-4000-8000-0000000000e2', 'Pedro Dois', repeat('2', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'v1:aXY=:Y2lmcmE=:dGFn', 'ativo', 'teste'),
   ('cccccccc-0000-4000-8000-0000000000e3', 'Bruno Bloqueado', repeat('3', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'v1:aXY=:Y2lmcmE=:dGFn', 'bloqueado', 'teste');
-insert into public.admin_roles (user_id, papel) values
-  ('dddddddd-0000-4000-8000-0000000000e4', 'logistica'),
-  ('eeeeeeee-0000-4000-8000-0000000000e5', 'auditor'),
-  ('ffffffff-0000-4000-8000-0000000000e6', 'gestao');
+-- Papel só vale ativado (migração d34_infra; S-02).
+insert into public.admin_roles (user_id, papel, ativado_em) values
+  ('dddddddd-0000-4000-8000-0000000000e4', 'logistica', now()),
+  ('eeeeeeee-0000-4000-8000-0000000000e5', 'auditor', now()),
+  ('ffffffff-0000-4000-8000-0000000000e6', 'gestao', now());
 
 -- Pontos: um cupom aprovado para cada participante, com o crédito correspondente no livro-razão.
 insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, status, pontos_declarados, pontos_aprovados, reviewed_at) values

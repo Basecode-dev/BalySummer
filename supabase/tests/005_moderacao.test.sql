@@ -17,10 +17,11 @@ insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_e
   ('aaaaaaaa-0000-4000-8000-0000000000d1', 'Paula Um', repeat('1', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'v1:aXY=:Y2lmcmE=:dGFn', 'SP', 'teste'),
   ('bbbbbbbb-0000-4000-8000-0000000000d2', 'Pedro Dois', repeat('2', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'v1:aXY=:Y2lmcmE=:dGFn', 'RJ', 'teste'),
   ('cccccccc-0000-4000-8000-0000000000d3', 'Ana Auditora', repeat('3', 64), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'v1:aXY=:Y2lmcmE=:dGFn', 'SP', 'teste');
-insert into public.admin_roles (user_id, papel) values
-  ('cccccccc-0000-4000-8000-0000000000d3', 'auditor'),
-  ('dddddddd-0000-4000-8000-0000000000d4', 'auditor'),
-  ('eeeeeeee-0000-4000-8000-0000000000d5', 'gestao');
+-- Papel só vale ativado (migração d34_infra; S-02).
+insert into public.admin_roles (user_id, papel, ativado_em) values
+  ('cccccccc-0000-4000-8000-0000000000d3', 'auditor', now()),
+  ('dddddddd-0000-4000-8000-0000000000d4', 'auditor', now()),
+  ('eeeeeeee-0000-4000-8000-0000000000d5', 'gestao', now());
 
 -- A fila é global. Para o teste ser determinístico, os cupons que já estavam em análise ficam reservados (para uma
 -- conta que não audita) enquanto esta transação durar; ela é desfeita no fim.

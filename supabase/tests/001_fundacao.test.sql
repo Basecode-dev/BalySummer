@@ -5,19 +5,25 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(43);
 
--- Pessoas fictícias: A gestão, B auditor, C auditor sênior, D participante (sem papel), E logística.
+-- Pessoas fictícias: A gestão, B auditor, C leitura, D participante (sem papel), E logística.
+-- Sem auditor sênior (DECISOES-DIA-0 R1): o papel saiu na migração d34_infra.
 insert into auth.users (id, email) values
   ('aaaaaaaa-0000-4000-8000-000000000001', 'gestao@teste.local'),
   ('bbbbbbbb-0000-4000-8000-000000000002', 'auditor@teste.local'),
-  ('cccccccc-0000-4000-8000-000000000003', 'senior@teste.local'),
+  ('cccccccc-0000-4000-8000-000000000003', 'leitura@teste.local'),
   ('dddddddd-0000-4000-8000-000000000004', 'participante@teste.local'),
   ('eeeeeeee-0000-4000-8000-000000000005', 'logistica@teste.local');
 
-insert into public.admin_roles (user_id, papel) values
-  ('aaaaaaaa-0000-4000-8000-000000000001', 'gestao'),
-  ('bbbbbbbb-0000-4000-8000-000000000002', 'auditor'),
-  ('cccccccc-0000-4000-8000-000000000003', 'auditor_senior'),
-  ('eeeeeeee-0000-4000-8000-000000000005', 'logistica');
+insert into public.admin_roles (user_id, papel, ativado_em) values
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'gestao', now()),
+  ('bbbbbbbb-0000-4000-8000-000000000002', 'auditor', now()),
+  ('cccccccc-0000-4000-8000-000000000003', 'leitura', now()),
+  ('eeeeeeee-0000-4000-8000-000000000005', 'logistica', now());
+
+-- A RLS confere a sessão viva no banco (private.papel): sessões de teste com tests.sessao(uid, aal, idade, totp).
+select set_config('t.s_gestao',      tests.sessao('aaaaaaaa-0000-4000-8000-000000000001', 'aal2', interval '0', true)::text, true);
+select set_config('t.s_gestao_aal1', tests.sessao('aaaaaaaa-0000-4000-8000-000000000001', 'aal1', interval '0', false)::text, true);
+select set_config('t.s_auditor',     tests.sessao('bbbbbbbb-0000-4000-8000-000000000002', 'aal2', interval '0', true)::text, true);
 
 insert into public.audit_log (acao, entidade) values ('teste', 'teste');
 
@@ -64,8 +70,8 @@ reset role;
 -- =====================================================================================================================
 -- Como auditor
 -- =====================================================================================================================
-select set_config('request.jwt.claims',
-  '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', json_build_object('sub', 'bbbbbbbb-0000-4000-8000-000000000002',
+  'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_auditor'))::text, true);
 set local role authenticated;
 
 select is(private.has_role('auditor'), true, 'auditor com MFA é auditor');
@@ -91,14 +97,17 @@ select is(private.has_role('auditor'), false, 'auditor sem MFA não tem papel');
 reset role;
 
 -- =====================================================================================================================
--- Como auditor sênior e como logística
+-- Sem auditor sênior (R1); leitura e logística
 -- =====================================================================================================================
+select throws_ok(
+  $$ insert into public.admin_roles (user_id, papel) values ('dddddddd-0000-4000-8000-000000000004', 'auditor_senior') $$,
+  '23514', null, 'o papel auditor_senior não existe mais');
+select is_empty($$ select 1 from public.admin_roles where papel = 'auditor_senior' $$, 'nenhuma conta tem auditor_senior');
+
 select set_config('request.jwt.claims',
   '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated","aal":"aal2"}', true);
 set local role authenticated;
-select is(private.has_role('auditor'), true, 'auditor sênior pode tudo o que o auditor pode');
-select is(private.has_role('auditor_senior'), true, 'auditor sênior é auditor sênior');
-select is(private.has_role('gestao'), false, 'auditor sênior não é gestão');
+select is(private.has_role('gestao'), false, 'leitura não é gestão');
 reset role;
 
 select set_config('request.jwt.claims',
@@ -111,20 +120,22 @@ reset role;
 -- =====================================================================================================================
 -- Como gestão
 -- =====================================================================================================================
--- Sem MFA: nada.
-select set_config('request.jwt.claims',
-  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}', true);
+-- Sem MFA: nada (a sessão existe, mas é aal1).
+select set_config('request.jwt.claims', json_build_object('sub', 'aaaaaaaa-0000-4000-8000-000000000001',
+  'role', 'authenticated', 'aal', 'aal1', 'session_id', current_setting('t.s_gestao_aal1'))::text, true);
 set local role authenticated;
 select is_empty($$ select 1 from public.settings $$, 'gestão sem MFA não vê configurações');
 select throws_ok($$ select public.set_setting('captcha_ativo', 'false') $$, '42501', 'forbidden', 'gestão sem MFA não altera configuração');
 reset role;
 
-select set_config('request.jwt.claims',
-  '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}', true);
+select set_config('request.jwt.claims', json_build_object('sub', 'aaaaaaaa-0000-4000-8000-000000000001',
+  'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_gestao'))::text, true);
 set local role authenticated;
 
+-- has_role é pendente de conversão (funções da Fase 1) e mantém a hierarquia até os domínios converterem as funções.
+-- private.papel, que a substitui, não tem hierarquia (007_d34_infra).
 select is(private.has_role('auditor') and private.has_role('logistica') and private.has_role('leitura'), true,
-  'gestão pode tudo');
+  'gestão pode tudo nas funções ainda não convertidas');
 select is((select count(*) from public.admin_roles where created_at = now()), 4::bigint, 'gestão vê os papéis de todos');
 select isnt_empty($$ select 1 from public.audit_log $$, 'gestão vê a trilha de auditoria');
 select throws_ok(

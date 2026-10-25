@@ -124,9 +124,14 @@ export class Ambiente {
     return ids
   }
 
-  /** Dá um papel do painel a contas de teste. */
+  /**
+   * Dá um papel do painel a contas de teste, já ativado (como depois do cadastro do TOTP): desde a `d34_infra`, papel
+   * sem `ativado_em` não vale (S-02).
+   */
   async darPapel(ids: readonly string[], papel: string): Promise<void> {
-    await this.sql`insert into public.admin_roles ${this.sql(ids.map((user_id) => ({ user_id, papel })))}`
+    const ativadoEm = new Date()
+    const linhas = ids.map((user_id) => ({ user_id, papel, origem: 'teste', ativado_em: ativadoEm }))
+    await this.sql`insert into public.admin_roles ${this.sql(linhas)}`
   }
 
   /** Cupom gravado direto, já no estado pedido. Devolve o id. */

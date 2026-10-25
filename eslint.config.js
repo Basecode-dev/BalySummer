@@ -15,7 +15,14 @@ const GENERATE_LINK = {
 }
 
 export default defineConfig(
-  globalIgnores(['**/node_modules/', '**/dist/', 'coverage/', 'supabase/', 'prototipo-baly.html']),
+  globalIgnores([
+    '**/node_modules/',
+    '**/dist/',
+    'coverage/',
+    'supabase/.temp/',
+    'supabase/.branches/',
+    'prototipo-baly.html',
+  ]),
   {
     files: ['**/*.ts'],
     extends: [tseslint.configs.strictTypeChecked, tseslint.configs.stylisticTypeChecked],
