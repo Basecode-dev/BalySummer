@@ -8,6 +8,7 @@ import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { produtos } from './comandos/produtos.ts'
 import { seed } from './comandos/seed.ts'
+import { roteiro } from './roteiros/comando.ts'
 import { ErroDeUso, escrever, escreverErro } from './saida.ts'
 
 const RAIZ = resolve(import.meta.dirname, '..', '..', '..')
@@ -21,6 +22,7 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   seed,
   // Frente M
   'ataque matriz': ataqueMatriz,
+  roteiro,
   // Frente A: conta do participante (S-01) e sino
   'conta criar': comandosDaConta.criar,
   'conta confirmar': comandosDaConta.confirmar,

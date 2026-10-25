@@ -12,16 +12,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { criarClienteAdmin, criarClientePublico } from '@baly/core/db'
 import { ErroDeUso } from '../saida.ts'
+import { tokenTurnstileDeTeste } from './alvo.ts'
 import type { AlvoDaApi } from './alvo.ts'
 import { gerarCpf, mascararCpf } from './cpf.ts'
 
 export const DOMINIO_DE_TESTE = '@teste.local'
-
-/**
- * Token de teste oficial do Turnstile (documentação da Cloudflare). Se o CAPTCHA do Auth estiver ligado no dev, ele
- * passa só com o segredo de teste; um segredo real o recusa. Com o CAPTCHA desligado, o Auth o ignora.
- */
-export const TOKEN_DE_TESTE_TURNSTILE = 'XXXX.DUMMY.TOKEN.XXXX'
 
 export interface MarcaDeTeste {
   readonly origem: 'teste'
@@ -50,8 +45,8 @@ export function gerarDadosSinteticos(execucao: string, rotulo: string): DadosSin
   const sufixo = randomBytes(3).toString('hex')
   return {
     email: `persona-${execucao}-${rotulo}-${sufixo}${DOMINIO_DE_TESTE}`,
-    // Letras, dígitos e tamanho de sobra para qualquer regra de senha do Auth (mínimo 8, letras e números).
-    senha: `${randomBytes(24).toString('base64url')}Aa1`,
+    // 128 bits sorteados, só letras e números (35 caracteres): passa na regra do Auth e na do `conta criar` (S-01).
+    senha: `${randomBytes(16).toString('hex')}Aa1`,
     cpf: gerarCpf(),
     ip: ipSintetico(),
     aparelho: randomUUID(),
@@ -204,8 +199,13 @@ function descreverErroDoAuth(acao: string, erro: ErroDoAuth): ErroDeUso {
   return new ErroDeUso(`Não foi possível ${acao} (HTTP ${String(erro.status ?? '?')}, ${erro.code ?? 'sem código'}).`)
 }
 
-/** Contas pelo Auth do alvo: administração com a chave secreta, entrada com a chave publicável. */
+/**
+ * Contas pelo Auth do alvo: administração com a chave secreta, entrada com a chave publicável. A entrada manda o token
+ * fictício do Turnstile ao CAPTCHA do Auth (ligado pelo `config push`; desligado, o Auth o ignora): só no dev e na
+ * pilha local, e o alvo é conferido aqui, antes de qualquer requisição (P-047).
+ */
 export function provedorSupabase(alvo: AlvoDaApi): ProvedorDeContas {
+  const captchaToken = tokenTurnstileDeTeste(alvo)
   const admin = criarClienteAdmin({ SUPABASE_URL: alvo.url, SUPABASE_SECRET_KEY: alvo.chaveSecreta })
   return {
     async criar(email, senha, marca) {
@@ -225,7 +225,7 @@ export function provedorSupabase(alvo: AlvoDaApi): ProvedorDeContas {
       const entrada = await publico.auth.signInWithPassword({
         email,
         password: senha,
-        options: { captchaToken: TOKEN_DE_TESTE_TURNSTILE },
+        options: { captchaToken },
       })
       if (entrada.error !== null) throw descreverErroDoAuth('entrar com a conta de teste', entrada.error)
       const token = entrada.data.session.access_token

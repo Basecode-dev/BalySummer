@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
+import { EnvInvalidoError } from '@baly/core/config'
 import { ErroDeUso } from '../saida.ts'
-import { destinoDoBanco, ehLoopback, modoLocal, URL_LOCAL_PADRAO } from './destino.ts'
+import { destinoDoBanco, ehLoopback, URL_LOCAL_PADRAO } from './destino.ts'
 
 describe('destinoDoBanco', () => {
   test('sem BALY_MODO nem BALY_DB_URL, usa o projeto ligado', () => {
@@ -53,8 +54,8 @@ describe('destinoDoBanco', () => {
 
   test('BALY_MODO com outro valor é recusado (não existe modo "quase local")', () => {
     expect(() => destinoDoBanco({ BALY_MODO: 'producao' })).toThrow('BALY_MODO só aceita o valor "local".')
-    expect(() => modoLocal({ BALY_MODO: 'LOCAL ' })).toThrow(ErroDeUso)
-    expect(modoLocal({ BALY_MODO: ' ' })).toBe(false)
+    expect(() => destinoDoBanco({ BALY_MODO: 'LOCAL ' })).toThrow(EnvInvalidoError)
+    expect(destinoDoBanco({ BALY_MODO: ' ' })).toEqual({ modo: 'ligado' })
   })
 })
 

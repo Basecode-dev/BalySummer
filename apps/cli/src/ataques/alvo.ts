@@ -1,17 +1,13 @@
 /**
- * API que os ataques com personas usam: a do `BalySummer` (credenciais do dev) ou a da pilha local do CI
- * (`BALY_MODO=local`). Os ataques criam e apagam contas de teste, então só rodam nesses dois lugares (D37).
+ * API que os ataques, a matriz e os roteiros usam: a do `BalySummer` (credenciais do dev) ou a da pilha local do CI
+ * (`BALY_MODO=local`). Eles criam e apagam contas de teste, então só rodam nesses dois lugares (D37).
+ *
+ * As variáveis e o modo vêm do core (`carregarEnvApi`, o mesmo leitor dos serviços), e o ref do dev é o
+ * `REF_DESENVOLVIMENTO` (P-013, P-014): uma validação só para o modo local e uma lista só para o projeto de dev.
  */
-import { carregarEnv } from '@baly/core/config'
-import type { FonteDeEnv } from '@baly/core/config'
-import { exigirLoopback, modoLocal } from '../banco/destino.ts'
+import { carregarEnvApi, ehAmbienteDeDesenvolvimento, EnvInvalidoError, modoDoAmbiente } from '@baly/core/config'
+import type { EnvApi, FonteDeEnv } from '@baly/core/config'
 import { ErroDeUso } from '../saida.ts'
-
-/** Projetos onde os ataques podem criar contas de teste: só o desenvolvimento, que nunca vira produção (D37). */
-export const PROJETOS_DE_DESENVOLVIMENTO: readonly string[] = ['secupwrdwffdslkfnkja']
-
-/** Gateway da pilha local da Supabase CLI (`supabase start`). */
-export const API_LOCAL_PADRAO = 'http://127.0.0.1:54321'
 
 export interface AlvoDaApi {
   readonly modo: 'ligado' | 'local'
@@ -23,32 +19,51 @@ export interface AlvoDaApi {
   readonly chaveSecreta: string
 }
 
-export function alvoDaApi(env: FonteDeEnv): AlvoDaApi {
-  if (modoLocal(env)) {
-    const indicada = env.BALY_API_URL?.trim() ?? ''
-    const url = indicada === '' ? API_LOCAL_PADRAO : indicada
-    exigirLoopback(url, 'BALY_API_URL', ['http:', 'https:'])
-    const chavePublicavel = env.BALY_PUBLISHABLE_KEY?.trim() ?? ''
-    const chaveSecreta = env.BALY_SECRET_KEY?.trim() ?? ''
-    const faltam = [
-      ...(chavePublicavel === '' ? ['BALY_PUBLISHABLE_KEY'] : []),
-      ...(chaveSecreta === '' ? ['BALY_SECRET_KEY'] : []),
-    ]
-    if (faltam.length > 0) {
-      throw new ErroDeUso(`No modo local, preencha ${faltam.join(' e ')} com as chaves de \`supabase status -o env\`.`)
-    }
-    return { modo: 'local', projeto: null, url: url.replace(/\/+$/, ''), chavePublicavel, chaveSecreta }
-  }
+const ehDesenvolvimento = (alvo: Pick<AlvoDaApi, 'modo' | 'projeto'>) =>
+  ehAmbienteDeDesenvolvimento({ modo: alvo.modo, ref: alvo.projeto })
 
-  const credenciais = carregarEnv(env)
-  if (!PROJETOS_DE_DESENVOLVIMENTO.includes(credenciais.SUPABASE_PROJECT_REF)) {
+export function alvoDaApi(env: FonteDeEnv): AlvoDaApi {
+  let api: EnvApi
+  try {
+    api = carregarEnvApi(env)
+  } catch (erro) {
+    // No modo local, a dica de onde tirar as chaves; no ligado, o erro do core (nomes das variáveis) basta.
+    if (erro instanceof EnvInvalidoError && !erro.variaveis.includes('BALY_MODO') && modoDoAmbiente(env) === 'local') {
+      const nomes = erro.variaveis.join(' e ')
+      throw new ErroDeUso(
+        `No modo local, preencha ${nomes}: as chaves de \`supabase status -o env\` (BALY_API_URL só em loopback) ` +
+          'e o chaveiro e o pepper gerados só para o CI.',
+      )
+    }
+    throw erro
+  }
+  const alvo: AlvoDaApi = {
+    modo: api.modo,
+    projeto: api.ref,
+    url: api.SUPABASE_URL,
+    chavePublicavel: api.SUPABASE_PUBLISHABLE_KEY,
+    chaveSecreta: api.SUPABASE_SECRET_KEY,
+  }
+  if (!ehDesenvolvimento(alvo)) {
     throw new ErroDeUso('Os ataques com contas de teste só rodam no projeto de desenvolvimento ou na pilha local.')
   }
-  return {
-    modo: 'ligado',
-    projeto: credenciais.SUPABASE_PROJECT_REF,
-    url: credenciais.SUPABASE_URL,
-    chavePublicavel: credenciais.SUPABASE_PUBLISHABLE_KEY,
-    chaveSecreta: credenciais.SUPABASE_SECRET_KEY,
+  return alvo
+}
+
+/**
+ * Token de teste oficial do Turnstile (documentação da Cloudflare): os segredos de teste o aceitam, e um segredo de
+ * produção o recusa. As personas o mandam ao CAPTCHA do próprio Auth, e os roteiros, ao Turnstile dos serviços.
+ */
+export const TOKEN_DE_TESTE_TURNSTILE = 'XXXX.DUMMY.TOKEN.XXXX'
+
+/**
+ * O token fictício, só para o projeto de desenvolvimento e a pilha local, onde o segredo do Turnstile é o de teste
+ * (P-047). Em qualquer outro alvo, recusa antes de qualquer requisição: nenhum atalho de teste chega a outro projeto.
+ * Fica na CLI, nunca no core.
+ */
+export function tokenTurnstileDeTeste(alvo: Pick<AlvoDaApi, 'modo' | 'projeto'>): string {
+  if (!ehDesenvolvimento(alvo)) {
+    throw new ErroDeUso('O token de teste do Turnstile só vale no projeto de desenvolvimento ou na pilha local.')
   }
+  return TOKEN_DE_TESTE_TURNSTILE
 }
