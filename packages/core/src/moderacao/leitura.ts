@@ -1,4 +1,5 @@
 import type { Cripto } from '../cripto/index.ts'
+import { BUCKET_FOTOS } from '../cupom/armazem.ts'
 import { mascararCpf, nomeAbreviado } from '../cripto/mascaras.ts'
 import { decomporChave } from '../nfce/chave.ts'
 import { falha, ok } from '../nucleo/erros.ts'
@@ -153,8 +154,9 @@ export function criarFoto(fotos: AssinadorDeFotos): Servico<SaidaFoto, (typeof E
       if (!r.ok) return r
       const lido = respostaFoto.safeParse(r.dados)
       const caminho = lido.success ? lido.data.path : ''
-      if (REGEX_CAMINHO_DA_FOTO.exec(caminho)?.[1] !== foto_id) {
-        ajuda.registrar('caminho da foto fora do formato ou de outra foto')
+      const doBucket = !lido.success || lido.data.bucket === undefined || lido.data.bucket === BUCKET_FOTOS
+      if (!doBucket || REGEX_CAMINHO_DA_FOTO.exec(caminho)?.[1] !== foto_id) {
+        ajuda.registrar('caminho da foto fora do formato, de outra foto ou de outro bucket')
         return falha('erro_interno')
       }
       const expira_em = new Date(Date.now() + VALIDADE_DA_URL_DA_FOTO_S * 1000).toISOString()
