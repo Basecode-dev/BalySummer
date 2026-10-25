@@ -222,13 +222,27 @@ describe('admin entrar, 2º passo (Q2)', () => {
     })
   })
 
-  test('10 tentativas de TOTP por hora por conta; a 11ª → limite_excedido, sem chamar o Auth', async () => {
+  test('10 falhas de TOTP na hora (staff_totp_check): alerta à gestão na 10ª e limite_excedido sem chamar o Auth', async () => {
     eq.membro('ana@teste.local', 'auditor')
     const token = await primeiroPasso()
-    for (let i = 0; i < 10; i++) expect(erro(await segundo(token, TOTP_ERRADO))).toBe('totp_incorreto')
+    // Acertos não contam: só as falhas.
+    for (let i = 0; i < 9; i++) expect(erro(await segundo(token, TOTP_ERRADO))).toBe('totp_incorreto')
+    expect(eq.auditoria.filter((a) => a.acao === 'totp_falhas')).toHaveLength(0)
+    expect(erro(await segundo(token, TOTP_ERRADO))).toBe('totp_incorreto')
+    expect(eq.auditoria.filter((a) => a.acao === 'totp_falhas')).toHaveLength(1)
     const antes = eq.clientesMfa.length
-    expect(erro(await segundo(token, TOTP_CERTO))).toBe('limite_excedido')
+    expect(await segundo(token, TOTP_CERTO)).toEqual({ ok: false, erro: 'limite_excedido', aguarde_s: 1200 })
     expect(eq.clientesMfa.length).toBe(antes)
+    expect(eq.chamadasSql.filter((c) => c.funcao === 'staff_totp_check').at(-1)?.args).toMatchObject({
+      p_falhou: false,
+    })
+  })
+
+  test('um acerto não conta como falha de TOTP', async () => {
+    eq.membro('ana@teste.local', 'auditor')
+    const r = await segundo(await primeiroPasso(), TOTP_CERTO)
+    expect(r.ok).toBe(true)
+    expect(eq.chamadasSql.filter((c) => c.funcao === 'staff_totp_check').map((c) => c.args.p_falhou)).toEqual([false])
   })
 
   test('participante com sessão própria no 2º passo → sem_permissao (não vira equipe)', async () => {
@@ -421,10 +435,10 @@ describe('admin convidar (X2): só gestão com MFA', () => {
     const original = eq.deps.sql.rpc.getMockImplementation()
     eq.deps.sql.rpc.mockImplementation((funcao, args) =>
       funcao === 'staff_invite'
-        ? Promise.resolve({ data: { ok: false, motivo: 'ja_na_equipe' }, error: null })
+        ? Promise.resolve({ data: { ok: false, motivo: 'cpf_ja_na_equipe' }, error: null })
         : (original?.(funcao, args) ?? Promise.resolve({ data: null, error: null })),
     )
-    expect(erro(await convidar(token))).toBe('ja_na_equipe')
+    expect(erro(await convidar(token))).toBe('cpf_ja_na_equipe')
     expect(eq.porEmail('nova@teste.local')).toBeUndefined()
   })
 })
@@ -483,6 +497,45 @@ describe('admin papel (X3): dar e tirar', () => {
     })
     expect(eq.papeis.get(auditor)?.papel).toBe('logistica')
   })
+
+  test('dar papel a quem não é da equipe (ou foi revogado) → papel_invalido (staff_not_found do banco)', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const pedro = eq.participante('pedro@teste.local', CPF_PARTICIPANTE)
+    const r = await chamar(equipe.definirPapel)(eq.sessao(gestao, 'aal2'), {
+      usuario_id: pedro,
+      papel: 'auditor',
+      acao: 'dar',
+    })
+    expect(r).toEqual({ ok: false, erro: 'papel_invalido' })
+    expect(eq.papeis.has(pedro)).toBe(false)
+  })
+})
+
+describe('admin convidar: 10 por hora por gestor (staff_invite_check)', () => {
+  test('o 11º convite da hora → limite_excedido, com a espera, sem chamar o Auth', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const token = eq.sessao(gestao, 'aal2')
+    for (let i = 0; i < 10; i++) {
+      const r = await chamar(equipe.convidar)(token, {
+        email: `pessoa${String(i)}@teste.local`,
+        cpf: CPF_PARTICIPANTE,
+        nome: 'Pessoa Convidada',
+        papel: 'auditor',
+      })
+      expect(r.ok).toBe(true)
+      const linha = eq.papeis.get(eq.porEmail(`pessoa${String(i)}@teste.local`)?.id ?? '')
+      if (linha !== undefined) linha.revogado_em = AGORA.toISOString()
+    }
+    eq.auth.admin.inviteUserByEmail.mockClear()
+    const r = await chamar(equipe.convidar)(token, {
+      email: 'decima-primeira@teste.local',
+      cpf: CPF_NOVO,
+      nome: 'Pessoa Convidada',
+      papel: 'auditor',
+    })
+    expect(r).toEqual({ ok: false, erro: 'limite_excedido', aguarde_s: 600 })
+    expect(eq.auth.admin.inviteUserByEmail).not.toHaveBeenCalled()
+  })
 })
 
 describe('admin eu (Q6) e a sessão da equipe', () => {
@@ -499,6 +552,12 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
         telas: ['moderacao', 'estoque', 'catalogo'],
       },
     })
+  })
+
+  test('as telas vêm do banco (staff_me): a leitura vê painel e auditoria (contrato §2.15)', async () => {
+    const uid = eq.membro('leitura@teste.local', 'leitura')
+    const r = await chamar(equipe.eu)(eq.sessao(uid, 'aal2'))
+    expect(r.ok && r.dados.telas).toEqual(['dashboard', 'auditoria'])
   })
 
   test('com aal1: telas vazias e MFA pendente; participante → sem_permissao', async () => {

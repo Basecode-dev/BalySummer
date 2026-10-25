@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { consultarBloqueio, registrarFalha } from '../conta/acesso.ts'
 import { emailCanonico } from '../conta/email.ts'
 import {
@@ -9,6 +10,7 @@ import {
   TEMPO_MINIMO_MS,
 } from '../conta/regras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
+import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
 import type { AuthSessao } from '../db/authSessao.ts'
 import { faixaDoIp } from '../nucleo/ip.ts'
 import { servico, servicoPublico } from '../nucleo/servico.ts'
@@ -30,8 +32,20 @@ import { sessaoEquipeDe } from './sessaoEquipe.ts'
  * transforma a sessão `aal1` em `aal2`. Sem TOTP, o papel não vale: o banco confere a cada função (`private.papel`).
  */
 
-/** 10 tentativas de TOTP por hora por conta (a spec fala em falhas; sem função que conte só as falhas, contam todas). */
-const TENTATIVAS_DE_TOTP_POR_HORA = 10
+const TOTP_CHECK = z.object({ bloqueado: z.boolean(), aguarde_s: z.number().int().nullable() })
+
+/**
+ * Falhas de TOTP da conta na hora (`staff_totp_check` da frente B): com `falhou = false`, só consulta; com `true`,
+ * conta a falha. 10 falhas bloqueiam até a hora virar, e a 10ª gera o alerta à gestão (`totp_falhas`). Falha fechado.
+ */
+async function falhasDeTotp(ajuda: AjudaComSessao, falhou: boolean): Promise<Resultado<null, CodigoErro>> {
+  const r = await ajuda.sql.chamar('staff_totp_check', { p_falhou: falhou })
+  if (!r.ok) return r
+  const lido = TOTP_CHECK.safeParse(r.dados)
+  if (!lido.success) return falha('erro_interno')
+  if (!lido.data.bloqueado) return ok(null)
+  return falha('limite_excedido', { aguarde_s: lido.data.aguarde_s ?? 3600 })
+}
 
 /** Token que o Auth acabou de emitir e não passou na getClaims: a sessão não fica aberta. */
 async function encerrarSemVerificar(ajuda: { auth: () => AuthSessao; registrar: (d: string) => void }, token: string) {
@@ -119,9 +133,6 @@ export const entrarTotp = servico({
   entrada: entradaEntrarTotp,
   saida: saidaEntrarTotp,
   erros: ['totp_incorreto'],
-  limite: (_dados, { sessao }) => [
-    { uso: 'admin_totp', valor: sessao.user_id, maximo: TENTATIVAS_DE_TOTP_POR_HORA, janela_s: 3600 },
-  ],
   executar: async (dados, ajuda) => {
     const linha = await linhaDaEquipe(ajuda)
     if (!linha.ok) return linha
@@ -131,8 +142,18 @@ export const entrarTotp = servico({
     const [fator] = fatores.dados.verificados
     if (fator === undefined) return falha('totp_incorreto')
 
+    // 10 falhas na hora: nem chama o Auth.
+    const bloqueio = await falhasDeTotp(ajuda, false)
+    if (!bloqueio.ok) return bloqueio
+
     const { data, error } = await ajuda.mfa().challengeAndVerify({ factorId: fator, code: dados.totp })
-    if (error !== null) return falha(erroDoVerify(ajuda, error))
+    if (error !== null) {
+      const codigo = erroDoVerify(ajuda, error)
+      if (codigo !== 'totp_incorreto') return falha(codigo)
+      const contada = await falhasDeTotp(ajuda, true)
+      // A falha desta tentativa é `totp_incorreto` mesmo quando bloqueia (a próxima dá limite_excedido).
+      return !contada.ok && contada.erro !== 'limite_excedido' ? contada : falha('totp_incorreto')
+    }
     const concluida = await concluirEntradaDaEquipe(ajuda, data, 'admin.entrar')
     if (!concluida.ok) return concluida
     return ok({ sessao_expira_em: emIso(concluida.dados.expira_em), sessao: concluida.dados.sessao })

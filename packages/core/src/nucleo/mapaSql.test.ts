@@ -70,8 +70,21 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     ['convite_invalido', 'convite_invalido'],
     ['staff_session_expired', 'sessao_equipe_expirada'],
     ['mfa_required', 'mfa_obrigatorio'],
+    ['staff_not_found', 'papel_invalido'],
   ])('S-02: motivo %s vira %s', (motivo, contrato) => {
     expect(codigoDoMotivoSql(motivo)).toBe(contrato)
+  })
+
+  // Exceções lançadas pela migração equipe_painel da frente B (set_staff_role, staff_activate, set_setting).
+  test.each([
+    ['proprio_papel', '42501', 'proprio_papel'],
+    ['ultimo_gestor', '42501', 'ultimo_gestor'],
+    ['staff_not_found', 'P0002', 'papel_invalido'],
+    ['convite_invalido', 'P0001', 'convite_invalido'],
+    ['mfa_required', '42501', 'mfa_obrigatorio'],
+    ['setting_out_of_range', 'P0001', 'entrada_invalida'],
+  ])('equipe_painel: exceção %s (%s) vira %s', (sql, sqlstate, contrato) => {
+    expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
   })
 
   // P-021: motivos devolvidos pelas funções da conta_v2 (cadastro pendente e criação do perfil).

@@ -15,26 +15,36 @@ import {
   saidaEu,
   saidaLgpdListar,
   saidaPapel,
-  TELAS_POR_PAPEL,
+  TELAS,
 } from './esquemas.ts'
 
 /**
  * Serviços da gestão e o `admin eu` (S-02; CONTRATO-TELAS Q6, X2, X3, W1). As funções SQL são da migração
- * `moderacao_v2` da frente B: as assinaturas usadas aqui são as da S-02 (lista no relatório do Dia 3).
+ * `equipe_painel` da frente B (formatos conferidos na branch dela em 25/10).
  */
 
 /**
- * `staff_me(p_user_id, p_session_id)`: sessão válida (equipe ≤ 8 h) → nome, papel, `papel_valido`, `aal`, nº de
- * fatores verificados e fim da sessão. Formato assumido até a migração da B.
+ * `staff_me(p_user_id, p_session_id)` (frente B): sessão válida (equipe ≤ 8 h) e papel não revogado (senão
+ * `not_authenticated` / `forbidden`) → nome, papel, MFA, início e fim da sessão e as telas do papel (vazias sem o
+ * papel valendo: `aal1`, TOTP velho ou convite ainda não ativado).
  */
 const EU_DO_BANCO = z.object({
   nome: z.string().nullable(),
-  papel: z.enum(PAPEIS).nullable(),
+  papel: z.enum(PAPEIS),
   papel_valido: z.boolean(),
-  aal: z.enum(['aal1', 'aal2']),
-  fatores: z.number().int().min(0),
-  sessao_expira_em: z.string(),
+  mfa: z.object({ aal: z.enum(['aal1', 'aal2']), fatores: z.number().int().min(0) }),
+  sessao: z.object({ expira_em: z.string() }),
+  telas: z.array(z.enum(TELAS)),
 })
+
+/**
+ * `staff_me` não distingue a sessão encerrada da sessão da equipe vencida (8 h): os dois são `not_authenticated`.
+ * Só nessa recusa, o `papel_srv` (com todos os papéis) diz qual foi, para a tela pedir senha e código de novo (Q5).
+ */
+async function motivoDaSessaoRecusada(ajuda: AjudaComSessao) {
+  const papel = await ajuda.sql.chamar('papel_srv', { p_papeis: [...PAPEIS] })
+  return falha(!papel.ok && papel.erro === 'sessao_equipe_expirada' ? 'sessao_equipe_expirada' : 'sessao_encerrada')
+}
 
 /** `admin eu` (Q6): com `aal1`, telas vazias e "MFA pendente"; sem papel na equipe → `sem_permissao`. */
 export const eu = servico({
@@ -43,16 +53,16 @@ export const eu = servico({
   saida: saidaEu,
   executar: async (_dados, ajuda) => {
     const r = await ajuda.sql.chamar('staff_me')
-    if (!r.ok) return r
+    if (!r.ok) return r.erro === 'sessao_encerrada' ? motivoDaSessaoRecusada(ajuda) : r
     const lido = EU_DO_BANCO.safeParse(r.dados)
     if (!lido.success) return falha('erro_interno')
-    const { nome, papel, papel_valido, aal, fatores, sessao_expira_em } = lido.data
+    const { nome, papel, papel_valido, mfa, sessao, telas } = lido.data
     return ok({
       nome: nome ?? '',
-      papeis: papel === null ? [] : [papel],
-      mfa_ativo: aal === 'aal2' && fatores > 0,
-      sessao_expira_em,
-      telas: papel !== null && papel_valido ? [...TELAS_POR_PAPEL[papel]] : [],
+      papeis: [papel],
+      mfa_ativo: mfa.aal === 'aal2' && mfa.fatores > 0,
+      sessao_expira_em: sessao.expira_em,
+      telas: papel_valido ? telas : [],
     })
   },
 })
@@ -70,7 +80,7 @@ async function apagarConvidadoNovo(
 }
 
 /**
- * `admin convidar` (X2): só gestão; 10 por hora por gestor. `staff_invite_check` → `auth.admin.inviteUserByEmail`
+ * `admin convidar` (X2): só gestão; 10 por hora por gestor, contados pelo `staff_invite_check` (`rate_limited`). `staff_invite_check` → `auth.admin.inviteUserByEmail`
  * (na produção, o código vai pelo SMTP do Auth; no dev, o hook descarta e o código sai por `apps/cli/src/dev/`) →
  * `staff_invite`. O CPF vai ao banco só como HMAC.
  */
@@ -80,7 +90,6 @@ export const convidar = servico({
   saida: saidaConvidar,
   papeis: ['gestao'],
   erros: ['ja_na_equipe', 'cpf_ja_na_equipe', 'cpf_participante', 'email_indisponivel'],
-  limite: (_dados, { sessao }) => [{ uso: 'admin_convidar', valor: sessao.user_id, maximo: 10, janela_s: 3600 }],
   executar: async (dados, ajuda) => {
     const cpfHash = ajuda.cripto().hmacCpf(dados.cpf)
     const conferido = await ajuda.sql.chamar(

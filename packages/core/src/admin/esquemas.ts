@@ -17,6 +17,7 @@ import type { Papel } from '../nucleo/servico.ts'
 
 export const PAPEIS = ['auditor', 'logistica', 'gestao', 'leitura'] as const satisfies readonly Papel[]
 
+/** Telas do menu do painel (Q6). Quais valem para cada papel é decidido no banco (`staff_me`, `telas`). */
 export const TELAS = [
   'dashboard',
   'moderacao',
@@ -28,14 +29,6 @@ export const TELAS = [
   'lgpd',
 ] as const
 export type Tela = (typeof TELAS)[number]
-
-/** Menu do painel por papel (tabela de papéis da S-02, fonte única; sem hierarquia: a gestão não modera). */
-export const TELAS_POR_PAPEL: Readonly<Record<Papel, readonly Tela[]>> = {
-  auditor: ['moderacao', 'estoque', 'catalogo'],
-  logistica: ['resgates', 'estoque'],
-  gestao: ['dashboard', 'resgates', 'estoque', 'catalogo', 'auditoria', 'usuarios', 'lgpd'],
-  leitura: ['dashboard'],
-}
 
 /** Código de 6 dígitos do aplicativo autenticador. */
 export const esquemaTotp = z.string({ error: 'totp_incorreto' }).regex(/^\d{6}$/, { error: 'totp_incorreto' })

@@ -32,6 +32,13 @@ export const URI_TOTP = `otpauth://totp/Baly:equipe?secret=${SEGREDO_TOTP}&issue
 /** O QR desenhado (módulos pretos), como o Auth gera: a URI está codificada no desenho, não em texto. */
 export const QR_SVG = 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h7v7H0z"/></svg>'
 const OITO_HORAS = 8 * 3600_000
+/** private.telas_do_papel da frente B (contrato §2.15: a leitura também vê a auditoria). */
+const TELAS_DO_PAPEL: Readonly<Record<Papel, readonly string[]>> = {
+  auditor: ['moderacao', 'estoque', 'catalogo'],
+  logistica: ['resgates', 'estoque'],
+  gestao: ['dashboard', 'resgates', 'estoque', 'catalogo', 'auditoria', 'usuarios', 'lgpd'],
+  leitura: ['dashboard', 'auditoria'],
+}
 
 export function contexto(ip = '198.51.100.20'): Contexto {
   return { ip: criarIpConfiavel(ip), user_agent: 'teste/1.0', aparelho: 'aparelho-equipe' }
@@ -200,46 +207,63 @@ export function montarEquipe() {
       const motivo = motivoDoPapel(a.p_user_id, a.p_session_id, a.p_papeis as string[])
       return resp(motivo === null ? { ok: true } : { ok: false, motivo })
     },
+    // Formatos reais da migração `equipe_painel` da frente B (25/10): ver o relatório do Dia 3.
     staff_me: (a) => {
       const uid = String(a.p_user_id)
-      const s = sessaoPorSid(a.p_session_id)
-      if (!sessaoValida(a.p_user_id, a.p_session_id)) {
-        return s?.ativa === true && s.uid === uid ? recusa('staff_session_expired') : excecao('not_authenticated')
-      }
+      if (!sessaoValida(a.p_user_id, a.p_session_id)) return excecao('not_authenticated', '28000')
       const linha = papeis.get(uid)
-      if (linha === undefined || s === undefined) return excecao('forbidden', '42501')
+      const s = sessaoPorSid(a.p_session_id)
+      if (linha?.revogado_em !== null || s === undefined) return excecao('forbidden', '42501')
+      const valido = motivoDoPapel(uid, s.sid, [linha.papel]) === null
+      const totp = s.amr.filter((m) => m.method === 'totp').map((m) => m.timestamp * 1000)
       return resp({
         nome: linha.nome,
-        papel: linha.revogado_em === null ? linha.papel : null,
+        papel: linha.papel,
         ativado_em: linha.ativado_em,
-        papel_valido: motivoDoPapel(uid, s.sid, [linha.papel]) === null,
-        aal: s.aal,
-        fatores: verificados(uid).length,
-        totp_em: null,
-        sessao_criada_em: iso(s.criadaEm),
-        sessao_expira_em: iso(s.criadaEm + OITO_HORAS),
+        papel_valido: valido,
+        mfa: {
+          aal: s.aal,
+          fatores: verificados(uid).length,
+          totp_em: totp.length === 0 ? null : iso(Math.max(...totp)),
+        },
+        sessao: { criada_em: iso(s.criadaEm), expira_em: iso(s.criadaEm + OITO_HORAS) },
+        telas: valido ? TELAS_DO_PAPEL[linha.papel] : [],
       })
     },
     staff_invite_check: (a) => {
       if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
+      // 10 por hora por gestor, contados mesmo na recusa.
+      const chave = `convite:${String(a.p_actor)}|${String(Math.floor(agora() / 3600_000))}`
+      const total = (contadores.get(chave) ?? 0) + 1
+      contadores.set(chave, total)
+      if (total > 10) return resp({ ok: false, motivo: 'rate_limited', aguarde_s: 600 })
       const u = porEmail(String(a.p_email))
-      if (u !== undefined && papeis.has(u.id)) return recusa('ja_na_equipe')
+      if (u !== undefined && papeis.get(u.id)?.revogado_em === null) return recusa('ja_na_equipe')
       const cpf = String(a.p_cpf_hash)
       if ([...papeis.values()].some((l) => l.cpf_hash === cpf && l.revogado_em === null))
         return recusa('cpf_ja_na_equipe')
       if ([...perfis.values()].some((p) => p.cpf_hash === cpf)) return recusa('cpf_participante')
-      if (u !== undefined && perfis.has(u.id)) return recusa('email_indisponivel')
+      // Qualquer outra conta do Auth com o e-mail (participante, cadastro pendente, equipe revogada).
+      if (u !== undefined) return recusa('email_indisponivel')
       return resp({ ok: true })
     },
     staff_invite: (a) => {
       if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
       const uid = String(a.p_user_id)
-      if (papeis.has(uid) || perfis.has(uid)) return recusa('ja_na_equipe')
+      const u = porId(uid)
+      const convidado = typeof u?.convidadoEm === 'number' && !u.confirmado
+      if (!convidado || papeis.has(uid) || perfis.has(uid)) {
+        return excecao('invalid_input', '22023')
+      }
+      const cpf = String(a.p_cpf_hash)
+      if ([...papeis.values()].some((l) => l.cpf_hash === cpf && l.revogado_em === null))
+        return recusa('cpf_ja_na_equipe')
+      if ([...perfis.values()].some((p) => p.cpf_hash === cpf)) return recusa('cpf_participante')
       const expira = iso(agora() + 24 * 3600_000)
       papeis.set(uid, {
         papel: a.p_papel as Papel,
         nome: String(a.p_nome),
-        cpf_hash: String(a.p_cpf_hash),
+        cpf_hash: cpf,
         ativado_em: null,
         revogado_em: null,
         convite_expira_em: expira,
@@ -252,35 +276,42 @@ export function montarEquipe() {
       if (!sessaoValida(uid, a.p_session_id)) return excecao('not_authenticated', '28000')
       const linha = papeis.get(uid)
       if (linha?.revogado_em !== null) return excecao('forbidden', '42501')
-      if (linha.ativado_em === null && Date.parse(linha.convite_expira_em ?? '') <= agora())
-        return recusa('convite_invalido')
+      if (linha.ativado_em !== null) return resp({ ok: true, ativado_em: linha.ativado_em, novo: false })
+      if (Date.parse(linha.convite_expira_em ?? '') <= agora()) return excecao('convite_invalido')
       const s = sessaoPorSid(a.p_session_id)
       if (s?.aal !== 'aal2' || !s.amr.some((m) => m.method === 'totp') || verificados(uid).length === 0)
-        return recusa('mfa_required')
-      linha.ativado_em ??= iso(agora())
+        return excecao('mfa_required', '42501')
+      linha.ativado_em = iso(agora())
       auditoria.push({ ator: uid, acao: 'fator_cadastrado' })
-      return resp({ ok: true })
+      return resp({ ok: true, ativado_em: linha.ativado_em, novo: true })
     },
     set_staff_role: (a) => {
       if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
       const alvo = String(a.p_alvo)
-      if (alvo === a.p_actor) return recusa('proprio_papel')
+      if (alvo === a.p_actor) return excecao('proprio_papel', '42501')
       const linha = papeis.get(alvo)
-      if (linha === undefined) return excecao('forbidden', '42501')
-      const antes = linha.revogado_em === null ? linha.papel : 'nenhum'
-      const ehUltimaGestao =
-        linha.papel === 'gestao' &&
-        linha.revogado_em === null &&
-        linha.ativado_em !== null &&
-        gestoesAtivas().length <= 1
-      if (a.p_papel !== 'gestao' && ehUltimaGestao) return recusa('ultimo_gestor')
+      if (linha?.revogado_em !== null) return excecao('staff_not_found', 'P0002')
+      const antes = linha.papel
+      const ehUltimaGestao = antes === 'gestao' && linha.ativado_em !== null && gestoesAtivas().length <= 1
+      if (a.p_papel !== 'gestao' && ehUltimaGestao) return excecao('ultimo_gestor', '42501')
       if (a.p_papel === 'nenhum') linha.revogado_em = iso(agora())
-      else {
-        linha.papel = a.p_papel as Papel
-        linha.revogado_em = null
+      else linha.papel = a.p_papel as Papel
+      if (a.p_papel !== antes) auditoria.push({ ator: String(a.p_actor), acao: 'papel_alterado' })
+      return resp({ nome: linha.nome, antes, depois: a.p_papel })
+    },
+    staff_totp_check: (a) => {
+      const uid = String(a.p_user_id)
+      if (!sessaoValida(uid, a.p_session_id)) return excecao('not_authenticated', '28000')
+      if (typeof a.p_falhou !== 'boolean') return excecao('invalid_input', '22023')
+      if (papeis.get(uid)?.revogado_em !== null) return excecao('forbidden', '42501')
+      const chave = `totp:${uid}|${String(Math.floor(agora() / 3600_000))}`
+      let falhas = contadores.get(chave) ?? 0
+      if (a.p_falhou) {
+        falhas++
+        contadores.set(chave, falhas)
+        if (falhas === 10) auditoria.push({ ator: uid, acao: 'totp_falhas' })
       }
-      auditoria.push({ ator: String(a.p_actor), acao: 'papel_alterado' })
-      return resp({ ok: true, nome: linha.nome, antes, depois: a.p_papel })
+      return resp({ falhas, bloqueado: falhas >= 10, aguarde_s: falhas >= 10 ? 1200 : null })
     },
     lgpd_requests_list: (a) => {
       if (!sessaoValida(a.p_actor, a.p_session_id)) return excecao('not_authenticated', '28000')

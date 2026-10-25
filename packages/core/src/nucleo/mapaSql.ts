@@ -31,8 +31,9 @@ export const MAPA_SQL = {
   sem_pendente: 'cadastro_expirado',
   cpf_divergente: 'cadastro_nao_concluido',
   conta_equipe: 'cadastro_nao_concluido',
-  // Equipe (S-02; funções da moderacao_v2 da frente B: staff_invite_check, staff_invite, staff_activate,
-  // set_staff_role). O contrato §1.4 deixou os nomes SQL para a B; assumidos iguais aos do contrato.
+  // Equipe (S-02; migração equipe_painel da frente B): staff_invite_check e staff_invite devolvem; set_staff_role e
+  // staff_activate lançam. `staff_not_found`: o alvo do `admin papel` não está na equipe (ou foi revogado).
+  staff_not_found: 'papel_invalido',
   ja_na_equipe: 'ja_na_equipe',
   cpf_ja_na_equipe: 'cpf_ja_na_equipe',
   cpf_participante: 'cpf_participante',
@@ -109,6 +110,7 @@ export const MAPA_SQL = {
   product_not_found: 'sku_inexistente',
   invalid_points: 'pontos_invalidos',
   setting_invalid_type: 'entrada_invalida',
+  setting_out_of_range: 'entrada_invalida',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL
