@@ -8,6 +8,7 @@ import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
 import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
+import { comandosDaModeracao } from './comandos/moderacao.ts'
 import { produtos } from './comandos/produtos.ts'
 import { seed } from './comandos/seed.ts'
 import { roteiro } from './roteiros/comando.ts'
@@ -25,6 +26,14 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // Frente M
   'ataque matriz': ataqueMatriz,
   roteiro,
+  'moderacao fila': comandosDaModeracao.fila,
+  'moderacao proximo': comandosDaModeracao.proximo,
+  'moderacao abrir': comandosDaModeracao.abrir,
+  'moderacao ver': comandosDaModeracao.ver,
+  'moderacao foto': comandosDaModeracao.foto,
+  'moderacao ficha': comandosDaModeracao.ficha,
+  'moderacao motivos': comandosDaModeracao.motivos,
+  'moderacao decidir': comandosDaModeracao.decidir,
   // Frente A: conta do participante (S-01) e sino
   'conta criar': comandosDaConta.criar,
   'conta confirmar': comandosDaConta.confirmar,

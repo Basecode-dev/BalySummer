@@ -14,7 +14,7 @@ import type { DadosSinteticos } from '../ataques/personas.ts'
 import type { ExecutorDaCli } from './executor.ts'
 import { apagarContaDoRoteiro } from './limpeza.ts'
 import type { FonteDeContas } from './limpeza.ts'
-import { executarPassos, exigirRecusa, exigirSucesso } from './passos.ts'
+import { executarPassos, exigirRecusa, exigirSucesso, linhasDosPassos } from './passos.ts'
 import type { DefinicaoDoPasso, Objeto, PassoExecutado, Verificacao } from './passos.ts'
 
 /**
@@ -174,21 +174,13 @@ export async function rodarRoteiro1(deps: DependenciasDoRoteiro): Promise<Result
   }
 }
 
-const MARCA: Readonly<Record<PassoExecutado['estado'], string>> = { ok: '✓', falhou: '✗', pulado: '–' }
-
 export function formatarRoteiro(r: ResultadoDoRoteiro): string {
   const onde = r.alvo.modo === 'local' ? 'pilha local' : `projeto ligado ${r.alvo.projeto ?? ''}`.trimEnd()
-  const largura = Math.max(...r.passos.map((p) => `${String(p.n)}. ${p.comando}`.length))
-  const linhas = r.passos.map((p) => {
-    const nome = `${String(p.n)}. ${p.comando}`.padEnd(largura)
-    if (p.estado === 'pulado') return `  ${MARCA.pulado} ${nome}  ${' '.repeat(9)}  não executado`
-    return `  ${MARCA[p.estado]} ${nome}  ${String(p.ms ?? 0).padStart(6)} ms  ${p.evidencia}`
-  })
   return [
     `Roteiro 1 · Conta · ${onde} · execução ${r.execucao}`,
     `Persona: ${r.persona.rotulo} · CPF ${r.persona.cpf} · IP ${r.persona.ip} · aparelho ${r.persona.aparelho}`,
     '',
-    ...linhas,
+    ...linhasDosPassos(r.passos),
     '',
     `Limpeza: ${r.limpeza.ok ? '✓' : '✗'} ${r.limpeza.evidencia}`,
     r.ok ? 'Roteiro 1 PASSOU.' : 'Roteiro 1 NÃO PASSOU: veja o passo que falhou acima.',

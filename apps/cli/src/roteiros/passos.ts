@@ -54,11 +54,28 @@ export interface Verificacao {
   readonly evidencia: string
 }
 
+/**
+ * O que um passo guardou para os seguintes (ex.: `foto_id`, `protocolo`, `pontos`), lido da saída `--json` de
+ * passos anteriores. Nunca guarda segredo: só ids, protocolos e números que a própria CLI pode imprimir.
+ */
+export type Memoria = Readonly<Record<string, string | number>>
+
+/** Um trecho que não pode aparecer na saída de um passo, com o nome que vai para a evidência (nunca o valor). */
+export interface Proibido {
+  readonly nome: string
+  readonly valor: string
+}
+
 export interface DefinicaoDoPasso {
   /** Como aparece na saída (ex.: `conta criar`). */
   readonly comando: string
-  readonly chamada: ChamadaDaCli
-  verificar(resposta: RespostaLida): Verificacao
+  /** Fixa, ou montada com o que os passos anteriores guardaram. */
+  readonly chamada: ChamadaDaCli | ((memoria: Memoria) => ChamadaDaCli)
+  verificar(resposta: RespostaLida, memoria: Memoria): Verificacao
+  /** Depois de um passo certo: o que ele deixa para os seguintes. */
+  guardar?(dados: Objeto): Memoria
+  /** Trechos proibidos só neste passo (ex.: a chave inteira na saída do auditor). */
+  readonly proibidos?: readonly Proibido[]
 }
 
 export type EstadoDoPasso = 'ok' | 'falhou' | 'pulado'
@@ -79,7 +96,15 @@ export interface Proibidos {
   readonly senha: string
   /** Só dígitos. */
   readonly cpf: string
+  /** Outros valores da execução (ex.: a senha do auditor de teste). */
+  readonly outros?: readonly Proibido[]
 }
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+/** `{uid}/{uuid}.jpg`, o caminho das fotos nos buckets (S-03). */
+const CAMINHO_DE_FOTO = new RegExp(`${UUID}/${UUID}\\.jpg`, 'i')
+/** URL assinada do Storage (leitura ou upload) ou qualquer `token=` numa URL. */
+const URL_ASSINADA = /\/storage\/v1\/object\/(upload\/)?sign\/|[?&]token=/
 
 /** O que vazou, pelo nome: nunca o valor. */
 export function vazamentos(saida: string, proibidos: Proibidos): string[] {
@@ -88,8 +113,12 @@ export function vazamentos(saida: string, proibidos: Proibidos): string[] {
   return [
     ...(proibidos.senha !== '' && saida.includes(proibidos.senha) ? ['a senha'] : []),
     ...(cpf !== '' && (saida.includes(cpf) || saida.includes(cpfFormatado)) ? ['o CPF completo'] : []),
+    ...(proibidos.outros ?? []).filter((p) => p.valor !== '' && saida.includes(p.valor)).map((p) => p.nome),
     ...(/eyJ[\w-]{10,}\.[\w-]{10,}\./.test(saida) ? ['um JWT'] : []),
     ...(saida.includes('sb_secret_') ? ['a chave secreta'] : []),
+    ...(URL_ASSINADA.test(saida) ? ['uma URL assinada'] : []),
+    ...(CAMINHO_DE_FOTO.test(saida) ? ['um caminho de foto'] : []),
+    ...(/otpauth:\/\/|<svg/i.test(saida) ? ['o segredo ou o QR do TOTP'] : []),
   ]
 }
 
@@ -122,12 +151,25 @@ export function exigirRecusa(r: RespostaLida, codigos: readonly string[]): Verif
   return { ok: true, evidencia: `recusado como esperado: ${r.codigoDeErro}` }
 }
 
+const MARCA: Readonly<Record<EstadoDoPasso, string>> = { ok: '✓', falhou: '✗', pulado: '–' }
+
+/** Uma linha por passo, com a marca, o tempo e a evidência (a saída legível de todos os roteiros). */
+export function linhasDosPassos(passos: readonly PassoExecutado[]): string[] {
+  const largura = Math.max(...passos.map((p) => `${String(p.n)}. ${p.comando}`.length))
+  return passos.map((p) => {
+    const nome = `${String(p.n)}. ${p.comando}`.padEnd(largura)
+    if (p.estado === 'pulado') return `  ${MARCA.pulado} ${nome}  ${' '.repeat(9)}  não executado`
+    return `  ${MARCA[p.estado]} ${nome}  ${String(p.ms ?? 0).padStart(6)} ms  ${p.evidencia}`
+  })
+}
+
 export async function executarPassos(
   executor: ExecutorDaCli,
   passos: readonly DefinicaoDoPasso[],
   proibidos: Proibidos,
 ): Promise<PassoExecutado[]> {
   const executados: PassoExecutado[] = []
+  let memoria: Memoria = {}
   let parou = false
   for (const [i, passo] of passos.entries()) {
     const base = { n: i + 1, comando: passo.comando }
@@ -137,14 +179,18 @@ export async function executarPassos(
     }
     let resposta: RespostaDaCli
     try {
-      resposta = await executor(passo.chamada)
+      resposta = await executor(typeof passo.chamada === 'function' ? passo.chamada(memoria) : passo.chamada)
     } catch {
       resposta = { codigo: null, saida: '', erro: 'falha ao chamar a CLI', ms: 0 }
     }
     const lida = lerResposta(resposta)
-    const vazou = vazamentos(`${resposta.saida}\n${resposta.erro}`, proibidos)
+    const doPasso = { ...proibidos, outros: [...(proibidos.outros ?? []), ...(passo.proibidos ?? [])] }
+    const vazou = vazamentos(`${resposta.saida}\n${resposta.erro}`, doPasso)
     const verificacao: Verificacao =
-      vazou.length > 0 ? { ok: false, evidencia: `a saída trouxe ${vazou.join(', ')}` } : passo.verificar(lida)
+      vazou.length > 0 ? { ok: false, evidencia: `a saída trouxe ${vazou.join(', ')}` } : passo.verificar(lida, memoria)
+    if (verificacao.ok && passo.guardar !== undefined && lida.dados !== null) {
+      memoria = { ...memoria, ...passo.guardar(lida.dados) }
+    }
     executados.push({
       ...base,
       estado: verificacao.ok ? 'ok' : 'falhou',
