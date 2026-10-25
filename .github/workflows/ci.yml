@@ -164,18 +164,21 @@ jobs:
             echo "BALY_SECRET_KEY=$secreta"
           } >> "$GITHUB_ENV"
 
-      # Chaveiro de criptografia e pepper do CPF só desta execução: gerados aqui, mascarados antes de qualquer uso e
+      # Chaveiro de criptografia, pepper do CPF e chave dos sinais só desta execução: gerados aqui, mascarados antes de qualquer uso e
       # descartados com o runner. Nunca ficam no arquivo nem nos segredos do repositório (a pilha só tem dado
       # sintético). Formatos do `packages/core/src/config/env.ts`: `v1:<32 bytes em base64>` e 32 bytes em base64.
       - name: Chaves da aplicação (geradas a cada execução)
         run: |
           chave="$(openssl rand -base64 32)"
           pepper="$(openssl rand -base64 32)"
+          sinais="$(openssl rand -base64 32)"
           echo "::add-mask::$chave"
           echo "::add-mask::$pepper"
+          echo "::add-mask::$sinais"
           {
             echo "APP_ENCRYPTION_KEY=v1:$chave"
             echo "CPF_HMAC_PEPPER=$pepper"
+            echo "SIGNALS_HMAC_KEY=$sinais"
           } >> "$GITHUB_ENV"
 
       - name: Esperar Auth, PostgREST e Storage pelo gateway
@@ -194,9 +197,10 @@ jobs:
       - name: Matriz de chamada direta
         run: pnpm cli ataque matriz --json
 
-      # Próximo: roteiros de aceite, um passo por roteiro, quando o comando `roteiro` existir (frente M).
-      # - name: Roteiro 1
-      #   run: pnpm cli roteiro 1 --json
+      # Roteiros de aceite (plano v3 §8), um passo por roteiro, contra a pilha local: persona nova a cada execução,
+      # código do e-mail pelo atalho do dev (só dev e pilha local) e limpeza da conta criada.
+      - name: Roteiro 1 (conta)
+        run: pnpm cli roteiro 1 --json
 
       - name: Estado e registros dos contêineres (só se algo falhou)
         if: failure()

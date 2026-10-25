@@ -170,3 +170,9 @@ trabalho sem mexer na segurança essencial. **Onde esta seção divergir das se�
   - `contas_ligadas.situacao` na ficha: `ativo`, `sinalizado` ou `bloqueado` (só a equipe vê);
   - TOTP só pelo QR (`qr_svg`), sem chave para digitar: a equipe cadastra pelo computador e lê o QR com o celular. Chave manual pode entrar depois;
   - leitura do QR da foto no navegador do auditor depende do CORS da URL assinada do Storage: conferir na integração (31/10); sem CORS, a tela mostra "QR não lido" e nada muda na decisão.
+
+### 4.6 Decisões do responsável no Dia 3 (25/10/2026)
+- **Conta de teste com cupom (P-076):** nenhuma exceção nos gatilhos só de inserção (`points_ledger`, `photo_views`, `receipt_opens`). No dev, a persona que já tem cupom, foto ou movimento no livro-razão **não é apagada**: fica marcada como teste. O `conta apagar-teste` recusa com mensagem clara nesse caso. A produção nasce vazia (D37).
+- **Schema `tests` (P-035):** fica como está, também na produção. Só o dono do banco executa o `tests.sessao`, ele fica fora da API, e o `000_invariantes` confere os privilégios no CI.
+- **`consulta_uf` (P-073):** RS e RR entram (a consulta pela SVRS exige login gov.br, e o auditor usa a conta dele); AC, CE e MA ficam sem linha (página oficial só em http; o auditor usa o endereço impresso no cupom), e o CHECK de https continua.
+- **Textos da moderação (P-084):** aprovados "C-n corrigido · N pontos creditados" e "C-n devolvido à fila".
