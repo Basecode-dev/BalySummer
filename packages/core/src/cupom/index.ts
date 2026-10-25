@@ -9,6 +9,7 @@
 import type { Servico } from '../nucleo/servico.ts'
 import type { ArmazemDeFotos } from './armazem.ts'
 import { checarChave } from './checarChave.ts'
+import { enviarCupom, reenviarCupom } from './envio.ts'
 import type { SaidaPedirUpload, SaidaProcessarFoto } from './esquemas.ts'
 import { criarProcessarFoto } from './processar.ts'
 import type { CodigoDoProcessar } from './processar.ts'
@@ -24,6 +25,7 @@ export type {
   StorageDoSupabase,
 } from './armazem.ts'
 export { checarChave, ERROS_DA_CHAVE } from './checarChave.ts'
+export { enviarCupom, ERROS_DO_ENVIO, ERROS_DO_REENVIO, reenviarCupom } from './envio.ts'
 export * from './esquemas.ts'
 export { criarProcessarFoto, ERROS_DO_PROCESSAR } from './processar.ts'
 export type { CodigoDoProcessar, ExtrasDoProcessarFoto } from './processar.ts'
@@ -41,13 +43,17 @@ export interface ServicosDoCupom {
   readonly checarChave: typeof checarChave
   readonly pedirUpload: Servico<SaidaPedirUpload, 'limite_uploads'>
   readonly processarFoto: Servico<SaidaProcessarFoto, CodigoDoProcessar>
+  readonly enviarCupom: typeof enviarCupom
+  readonly reenviarCupom: typeof reenviarCupom
 }
 
-/** Os serviços do cupom, com o Storage do cliente secreto e o HMAC do contexto dados pelo adaptador. */
+/** Os cinco serviços do cupom, com o Storage do cliente secreto e o HMAC do contexto dados pelo adaptador. */
 export function criarServicosDoCupom(extras: ExtrasDoCupom): ServicosDoCupom {
   return {
     checarChave,
     pedirUpload: criarPedirUpload(extras),
     processarFoto: criarProcessarFoto(extras),
+    enviarCupom,
+    reenviarCupom,
   }
 }
