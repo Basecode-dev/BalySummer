@@ -93,6 +93,8 @@ export function fotoDoRoteiro(execucao: string): Uint8Array {
   ])
 }
 
+const NOME_DO_PARTICIPANTE = 'Persona Roteiro Dois'
+
 interface Personas {
   readonly participante: DadosSinteticos
   readonly auditor: DadosSinteticos
@@ -136,7 +138,12 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
   const { comandos: c, opcoes: o } = CONTRATO_DA_CLI_2
   const json = (args: readonly string[], ...opcoes: string[]) => [...args, ...opcoes, '--json']
   const cpfMascarado = mascararCpf(p.cpf)
-  const chaveInteira = [{ nome: 'a chave inteira', valor: e.chave }]
+  // O auditor vê o participante só mascarado (S06-03): nome abreviado, CPF parcial, nunca e-mail nem a chave inteira.
+  const doAuditor = [
+    { nome: 'a chave inteira', valor: e.chave },
+    { nome: 'o e-mail do participante', valor: p.email },
+    { nome: 'o nome completo do participante', valor: NOME_DO_PARTICIPANTE },
+  ]
   const id = (m: Memoria) => String(m.id ?? '')
   const protocolo = (m: Memoria) => String(m.protocolo ?? '')
 
@@ -146,7 +153,7 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
       chamada: {
         args: json(
           ['conta', 'criar'],
-          ...['--nome', 'Persona Roteiro Dois', '--cpf', p.cpf, '--nascimento', '1990-01-15'],
+          ...['--nome', NOME_DO_PARTICIPANTE, '--cpf', p.cpf, '--nascimento', '1990-01-15'],
           ...['--email', p.email, '--aceite-termos', '--turnstile', e.turnstile],
         ),
         entrada: `${p.senha}\n`,
@@ -277,7 +284,7 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
             ? { ok: true, evidencia: `${protocolo(m)} reservado até ${String(d.reservado_ate)}` }
             : falhou('a reserva não é do cupom enviado'),
         ),
-      proibidos: chaveInteira,
+      proibidos: doAuditor,
     },
     {
       comando: 'moderacao ver',
@@ -301,7 +308,7 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
           }
         }),
       guardar: (d) => ({ foto_moderacao: texto(objeto(lista(d.fotos)[0])?.foto_id) ?? '' }),
-      proibidos: chaveInteira,
+      proibidos: doAuditor,
     },
     {
       comando: 'moderacao foto',
@@ -315,7 +322,7 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
             ? { ok: true, evidencia: 'foto vista (URL de 60 s não impressa)' }
             : falhou('a foto não veio como vista'),
         ),
-      proibidos: chaveInteira,
+      proibidos: doAuditor,
     },
     {
       comando: 'moderacao ficha',
@@ -331,7 +338,7 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
             evidencia: `ficha aberta (auditada): ${String(cupons.length)} cupons, ${String(lista(d.contas_ligadas).length)} contas ligadas`,
           }
         }),
-      proibidos: chaveInteira,
+      proibidos: doAuditor,
     },
     {
       comando: 'moderacao decidir',
@@ -349,7 +356,7 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
           }
           return { ok: true, evidencia: `aprovado com a página "confere": ${String(m.pontos)} pontos creditados` }
         }),
-      proibidos: chaveInteira,
+      proibidos: doAuditor,
     },
     {
       comando: 'cartela',
@@ -428,7 +435,10 @@ export async function rodarRoteiro2(deps: DependenciasDoRoteiro2): Promise<Resul
       preparacao = { ok: true, evidencia: 'auditor de teste criado (papel sem TOTP); foto montada em bytes' }
     } catch (erro) {
       const motivo = erro instanceof ErroDeUso ? erro.message : 'erro inesperado'
-      preparacao = { ok: false, evidencia: `auditor de teste não criado (${motivo})` }
+      preparacao = {
+        ok: false,
+        evidencia: idDoAuditor === null ? `auditor de teste não criado (${motivo})` : 'foto temporária não gravada',
+      }
     }
     const definicoes = passosDoRoteiro2({ execucao, personas, turnstile, chave, arquivoDaFoto: arquivoDaFoto ?? '' })
     passos = preparacao.ok

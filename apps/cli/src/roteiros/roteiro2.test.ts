@@ -295,6 +295,16 @@ describe('Roteiro 2 · cupom e moderação, caixa-preta pela própria CLI (S06-0
     })
     expect(vazaCaminho.resultado.passos[11]?.evidencia).toBe('a saída trouxe um caminho de foto')
 
+    let emailDoParticipante = ''
+    const vazaEmail = await rodar({
+      'conta criar': (c) => {
+        emailDoParticipante = valorDe(c, '--email') ?? ''
+        return okJson({})
+      },
+      'moderacao ver': () => okJson({ participante: { email: emailDoParticipante } }),
+    })
+    expect(vazaEmail.resultado.passos[10]?.evidencia).toBe('a saída trouxe o e-mail do participante')
+
     const vazaTotp = await rodar({
       'admin mfa': () => okJson({ mfa_ativo: true, qr_svg: '<svg>otpauth://totp/x</svg>' }),
     })
