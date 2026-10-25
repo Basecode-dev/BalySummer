@@ -19,7 +19,7 @@ Baly · Colega (front).
 
 ## 1. Fechamento do Dia 1 (hoje, 25/10)
 
-- [ ] **P-010** Sincronizar o relógio do Windows (estava ~2 min atrasado; o TOTP da equipe falha assim). Precisa estar feito antes do Dia 3 (equipe e MFA) — R — 27/10
+- [ ] **P-010** Sincronizar o relógio do Windows (estava ~2 min atrasado; o TOTP da equipe falha assim). Precisa estar feito antes do Dia 3 (equipe e MFA) — R — 27/10 · **andamento:** 25/10, o responsável sincronizou, mas a medição contra o servidor da Supabase ainda deu 118 s de atraso (3 leituras); a sincronização do Windows não pegou. Passos alternativos enviados (servidor `a.ntp.br` ou `w32tm /resync /force` como administrador)
 
 ## 2. CI e ferramentas (coordenador)
 
@@ -29,7 +29,7 @@ Baly · Colega (front).
 ## 3. Contrato e specs (coordenador)
 
 - [ ] **P-048** `MAPA_SQL` (bloco da A) com as linhas novas do contrato §1.4 (v1.4): `product_not_found` → `sku_inexistente`, `invalid_points` → `pontos_invalidos`, `setting_invalid_type` → `entrada_invalida` com o código em `campos.valor`; hoje as três viram `erro_interno`. Junto com a conversão de `set_product_points` e `set_setting` — A — 27/10
-- [ ] **P-023** Textos novos de aviso da `conta_v2` para aprovação do responsável: CPF já usado, pedido LGPD registrado, senha alterada, tentativas de login — R — 27/10 · **acréscimo 25/10:** o texto novo do `codigo_incorreto` (P-068) entra nesta aprovação
+- [ ] **P-023** Textos novos de aviso da `conta_v2` para aprovação do responsável: CPF já usado, pedido LGPD registrado, senha alterada, tentativas de login — R — 27/10 · **acréscimo 25/10:** o texto novo do `codigo_incorreto` (P-068) entra nesta aprovação · **andamento:** 25/10, os 5 textos para aprovação: (1) "Tentativas de acesso: Houve muitas tentativas de entrar na sua conta com senha errada. Se não foi você, troque sua senha."; (2) "Tentativa de cadastro com seu CPF: Alguém tentou criar uma conta com o seu CPF. Sua conta continua segura. Se não foi você, fale com o suporte."; (3) "Senha alterada: A senha da sua conta foi alterada. Se não foi você, fale com o suporte."; (4) "Pedido recebido: Recebemos o seu pedido LGPD-000123. A resposta chega em até 15 dias."; (5) erro do código: "Código incorreto ou vencido. Confira ou peça um novo."
 
 ## 4. Dia 2 (26/10): pedidos entre frentes
 
@@ -42,7 +42,7 @@ Baly · Colega (front).
 - [ ] **P-065** Dados da `consulta_uf`: endereço da página pública de consulta da NFC-e das 27 UFs, cada um com fonte citada (Portal Nacional e SEFAZ de cada estado) — U — 27/10
 - [ ] **P-066** Função para aceitar termos novos (F5, `conta.aceitarTermos`) e os campos do A1 no `account_summary` (`em_analise`, `total_cupons`, `total_resgates`, `termos_pendentes`) — B — 27/10
 - [ ] **P-070** `admin lgpd listar`, o job `limpar-pendentes` e o caso de borda: usuário antigo do Auth, sem confirmação e sem cadastro pendente, recebe "ok" no `conta criar` mas só se cadastra depois da limpeza de 24 h — A — 27/10
-- [ ] **P-071** Guardar uma cópia da `SIGNALS_HMAC_KEY` (acrescentada ao `.env.local` em 25/10) no gerenciador de senhas, como as chaves da Fase 0 — R — 26/10
+- [ ] **P-071** Guardar uma cópia da `SIGNALS_HMAC_KEY` (acrescentada ao `.env.local` em 25/10) no gerenciador de senhas, como as chaves da Fase 0 — R — 26/10 · **andamento:** 25/10, a chave é a última linha do `.env.local` da raiz do projeto (`SIGNALS_HMAC_KEY=`); o responsável copia o valor para o gerenciador. Risco baixo: é chave do dev, só com dados sintéticos, e a produção terá as dela
 
 ## 5. Antes da produção (30/10)
 
