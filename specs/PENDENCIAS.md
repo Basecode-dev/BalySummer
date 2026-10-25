@@ -54,7 +54,7 @@ Baly · Colega (front).
 - [ ] **P-108** A `url_upload` aceita um novo PUT depois de processada (HTTP 200: o processar apaga o original e libera o caminho), e o arquivo fica órfão até o job (3 h, P-093). Avaliar deixar o original para o job apagar, para o PUT repetido dar 409 — U — 27/10
 - [ ] **P-109** `ataque painel` (S08-04): chamadas diretas e papéis errados contra os serviços do painel (a matriz já cobre as funções SQL) — M — 27/10
 - [ ] **P-110** (opcional) Roteiro 2 no motor comum dos Roteiros 3 e 4 — M — 28/10
-- [ ] **P-111** Roteiro 3 (resgate) no job de integração do CI, no PR #29 depois do merge do #30 — C — 26/10
+- [ ] **P-111** Roteiro 3 (resgate) no job de integração do CI, no PR #29 depois do merge do #30 — C — 26/10 · **andamento:** 25/10, o Roteiro 3 passou 25 de 25 no dev com os cinco PRs juntos (execução `fd84c0b4`); falta só o passo no CI
 
 ## 5. Antes da produção (30/10)
 
