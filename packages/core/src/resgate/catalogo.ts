@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { entradaVazia } from '../conta/esquemas.ts'
 import { falha, ok } from '../nucleo/erros.ts'
-import type { Papel } from '../nucleo/servico.ts'
+import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import type { Papel, ResultadoSql } from '../nucleo/servico.ts'
 import { servico } from '../nucleo/servico.ts'
 import {
   entradaAjustar,
@@ -31,6 +32,13 @@ import {
 
 const EDITORES: readonly [Papel, ...Papel[]] = ['auditor', 'gestao']
 
+/** A lista do banco, só com os campos do contrato (o que não está no esquema não sai). */
+function lista<T>(r: ResultadoSql, esquema: z.ZodType<T>): Resultado<T, CodigoErro> {
+  if (!r.ok) return r
+  const lido = esquema.safeParse(r.dados)
+  return lido.success ? ok(lido.data) : falha('erro_interno')
+}
+
 // ── Estoque ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** T1 e G4: a lista do estoque, também a lista de prêmios da equipe. */
@@ -39,7 +47,7 @@ export const estoqueListar = servico({
   entrada: entradaVazia,
   saida: saidaEstoqueListar,
   papeis: ['logistica', 'auditor', 'gestao'],
-  executar: async (_dados, { sql }) => sql.chamar('stock_list'),
+  executar: async (_dados, { sql }) => lista(await sql.chamar('stock_list'), saidaEstoqueListar),
 })
 
 const ESTOQUE = z.object({
@@ -96,7 +104,7 @@ export const produtosListar = servico({
   entrada: entradaVazia,
   saida: saidaProdutosEquipe,
   papeis: EDITORES,
-  executar: async (_dados, { sql }) => sql.chamar('catalog_staff_list'),
+  executar: async (_dados, { sql }) => lista(await sql.chamar('catalog_staff_list'), saidaProdutosEquipe),
 })
 
 const PONTOS = z.object({
@@ -131,7 +139,8 @@ export const produtosHistorico = servico({
   entrada: entradaSku,
   saida: saidaHistoricoDePontos,
   papeis: EDITORES,
-  executar: async (dados, { sql }) => sql.chamar('product_points_history_list', { p_sku: dados.sku }),
+  executar: async (dados, { sql }) =>
+    lista(await sql.chamar('product_points_history_list', { p_sku: dados.sku }), saidaHistoricoDePontos),
 })
 
 const PRODUTO_ATIVO = z.object({ ok: z.literal(true), sku: z.string(), ativo: z.boolean() })
