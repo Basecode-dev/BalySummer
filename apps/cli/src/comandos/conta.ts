@@ -12,12 +12,13 @@ import { gerarDadosSinteticos } from '../ataques/personas.ts'
 import type { Comando } from '../comando.ts'
 import { exigirAmbienteDeDesenvolvimento } from '../dev/ambiente.ts'
 import { confirmarCadastroPeloDev } from '../dev/codigoEmail.ts'
-import { apagarContaDeTeste } from '../dev/contaDeTeste.ts'
+import { apagarContaDeTeste, registrosPeloBanco } from '../dev/contaDeTeste.ts'
 import { ErroDeUso } from '../saida.ts'
 import {
   ambienteDaCli,
   chamadaComSessao,
   exigirOpcao,
+  imprimirContaMantida,
   imprimirResultado,
   linhasDaEntrada,
   OPCOES_COMUNS,
@@ -336,18 +337,32 @@ const resumo: Comando = {
       r,
       values.json,
       (d) =>
-        `Olá, ${d.primeiro_nome} (${d.iniciais}) · saldo ${String(d.disponivel)} · ${String(d.nao_lidas)} avisos não lidos`,
+        `Olá, ${d.primeiro_nome} (${d.iniciais}) · saldo ${String(d.disponivel)} (+${String(d.em_analise)} em análise) · ` +
+        `${String(d.nao_lidas)} avisos não lidos · ${String(d.total_cupons)} cupons · ${String(d.total_resgates)} resgates` +
+        (d.termos_pendentes ? ' · termos novos: conta perfil --aceitar-termos' : ''),
     )
   },
 }
 
 const perfil: Comando = {
-  uso: 'conta perfil [--marketing sim|nao]',
-  resumo: 'Meus dados (F1), mascarados; com --marketing, registra o consentimento (F2)',
+  uso: 'conta perfil [--marketing sim|nao | --aceitar-termos]',
+  resumo:
+    'Meus dados (F1), mascarados; --marketing registra o consentimento (F2); --aceitar-termos, a versão nova (F5)',
   async executar({ args }) {
-    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, marketing: { type: 'string' } } })
+    const { values } = parseArgs({
+      args: [...args],
+      options: {
+        ...OPCOES_COMUNS,
+        marketing: { type: 'string' },
+        'aceitar-termos': { type: 'boolean', default: false },
+      },
+    })
     const amb = ambienteDaCli()
     const { token, ctx } = chamadaComSessao(amb.pasta, values.sessao)
+    if (values['aceitar-termos']) {
+      const r = await conta.aceitarTermos(amb.deps, { entrada: { aceite_termos: true }, token, ctx })
+      return imprimirResultado(r, values.json, () => 'Aceite registrado com data e hora.')
+    }
     if (values.marketing !== undefined) {
       if (values.marketing !== 'sim' && values.marketing !== 'nao')
         throw new ErroDeUso('--marketing aceita sim ou nao.')
@@ -395,8 +410,8 @@ const pedirLgpd: Comando = {
 
 const apagarTeste: Comando = {
   uso: 'conta apagar-teste --confirmar',
-  resumo: 'Só no dev: apaga a conta de teste desta sessão da CLI (e o arquivo da sessão)',
-  async executar({ args }) {
+  resumo: 'Só no dev: apaga a conta de teste desta sessão (com cupom ou foto, ela fica: P-076, saída 3)',
+  async executar({ raiz, args }) {
     const { values } = parseArgs({
       args: [...args],
       options: { ...OPCOES_COMUNS, confirmar: { type: 'boolean', default: false } },
@@ -408,7 +423,13 @@ const apagarTeste: Comando = {
     if (sessao?.user_id === null || sessao === null) {
       throw new ErroDeUso('Esta sessão não tem uma conta confirmada para apagar.')
     }
-    const resultado = await apagarContaDeTeste(amb.env, { user_id: sessao.user_id, email: sessao.email })
+    const resultado = await apagarContaDeTeste(
+      amb.env,
+      { user_id: sessao.user_id, email: sessao.email },
+      registrosPeloBanco(raiz, process.env),
+    )
+    // P-076: a conta com cupom ou foto fica no dev (marcada como teste); a sessão também fica, para consulta.
+    if (resultado === 'mantida') return imprimirContaMantida(values.json)
     apagarSessao(amb.pasta, values.sessao)
     return imprimirResultado({ ok: true, dados: { conta: resultado } }, values.json, (d) =>
       d.conta === 'apagada' ? 'Conta de teste apagada.' : 'A conta de teste já não existia.',

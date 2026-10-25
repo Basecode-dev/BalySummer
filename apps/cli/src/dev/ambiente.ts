@@ -9,6 +9,16 @@ import { ErroDeUso } from '../saida.ts'
 
 /** Código só da CLI de desenvolvimento, fora do contrato das telas (DECISOES-DIA-0 §4.4). */
 export const AMBIENTE_NAO_PERMITIDO = 'ambiente_nao_permitido'
+/** Texto da S-02 para o código acima. */
+export const MENSAGEM_AMBIENTE_NAO_PERMITIDO = 'Comando de teste: só no projeto de desenvolvimento.'
+
+/** Recusa de um atalho de desenvolvimento: a CLI imprime `ambiente_nao_permitido` (também no `--json`). */
+export class ErroAmbienteNaoPermitido extends ErroDeUso {
+  constructor(detalhe: string) {
+    super(`${AMBIENTE_NAO_PERMITIDO}: ${detalhe}`)
+    this.name = 'ErroAmbienteNaoPermitido'
+  }
+}
 
 /**
  * Aceita só o `BalySummer` (`REF_DESENVOLVIMENTO`) ou a pilha local descartável do CI (`BALY_MODO=local`, que só
@@ -17,8 +27,8 @@ export const AMBIENTE_NAO_PERMITIDO = 'ambiente_nao_permitido'
 export function exigirAmbienteDeDesenvolvimento(env: Pick<EnvApi, 'modo' | 'ref'>): void {
   if (env.modo === 'local') return
   if (env.ref !== REF_DESENVOLVIMENTO) {
-    throw new ErroDeUso(
-      `${AMBIENTE_NAO_PERMITIDO}: os atalhos de desenvolvimento só rodam no projeto de desenvolvimento ou na pilha local.`,
+    throw new ErroAmbienteNaoPermitido(
+      'os atalhos de desenvolvimento só rodam no projeto de desenvolvimento ou na pilha local.',
     )
   }
 }

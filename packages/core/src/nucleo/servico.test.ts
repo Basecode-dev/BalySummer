@@ -276,6 +276,38 @@ describe('servico(): erros mapeados e nada vaza', () => {
     }
   })
 
+  test('com ator p_actor, p_user_id é o alvo (staff_invite); p_actor e p_session_id continuam só da sessão', async () => {
+    const alvo = randomUUID()
+    const { deps } = dubles('aal2')
+    const convite = servico({
+      nome: 'teste.alvo',
+      entrada: z.strictObject({}),
+      papeis: ['gestao'],
+      executar: async (_dados, { sql }) => sql.chamar('staff_invite', { p_user_id: alvo }, { ator: 'p_actor' }),
+    })
+    await convite(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(deps.sql.rpc).toHaveBeenCalledWith('staff_invite', {
+      p_user_id: alvo,
+      p_actor: USUARIO,
+      p_session_id: SESSAO,
+    })
+
+    for (const parametro of ['p_actor', 'p_session_id']) {
+      const { deps: outras } = dubles('aal2')
+      const forjado = servico({
+        nome: 'teste.forjado_ator',
+        entrada: z.strictObject({}),
+        papeis: ['gestao'],
+        executar: async (_dados, { sql }) => sql.chamar('funcao', { [parametro]: randomUUID() }, { ator: 'p_actor' }),
+      })
+      expect(await forjado(outras, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({
+        ok: false,
+        erro: 'erro_interno',
+      })
+      expect(outras.sql.rpc).not.toHaveBeenCalled()
+    }
+  })
+
   test('funções da equipe que usam p_actor recebem o ator da sessão', async () => {
     const { deps } = dubles('aal2')
     const lista = servico({

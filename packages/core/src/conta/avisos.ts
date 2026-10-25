@@ -20,7 +20,8 @@ function idDoCursor(cursor: string): number | null {
   return Number.isSafeInteger(id) ? id : null
 }
 
-const esquemaCursor = z
+/** Cursor opaco por id (avisos, pedidos LGPD): o id decrescente da página anterior. */
+export const esquemaCursor = z
   .string()
   .transform((cursor) => idDoCursor(cursor))
   .refine((id) => id !== null)

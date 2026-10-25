@@ -7,6 +7,7 @@ import type { Dependencias } from '@baly/core/nucleo'
 import { ErroDeUso } from '../saida.ts'
 import { exigirAmbienteDeDesenvolvimento } from './ambiente.ts'
 import { confirmarCadastroPeloDev } from './codigoEmail.ts'
+import { CODIGO_DE_SAIDA_CONTA_MANTIDA, imprimirContaMantida } from '../comandos/contaCli.ts'
 import { apagarContaDeTeste } from './contaDeTeste.ts'
 
 /** Ambiente bem formado de um projeto qualquer (montado na hora: nada com cara de credencial no repositório). */
@@ -24,6 +25,8 @@ function envDoProjeto(ref: string): EnvApi {
 const OUTRO_PROJETO = 'zzzzzzzzzzzzzzzzzzzz'
 const CTX = { ip: criarIpConfiavel('2001:db8::10'), user_agent: 'teste/1.0', aparelho: 'a1' }
 const sinais = criarSinais(Buffer.alloc(32, 5).toString('base64'))
+/** Conta sem cupom, foto nem livro-razão: pode ser apagada (P-076). */
+const SEM_CUPOM = { temCupomOuFoto: () => Promise.resolve(false) }
 
 describe('apps/cli/src/dev: só no projeto de desenvolvimento (P-030)', () => {
   test('recusa qualquer projeto que não seja o de desenvolvimento; aceita o dev e a pilha local', () => {
@@ -133,7 +136,9 @@ describe('conta apagar-teste: só a conta de teste da própria sessão', () => {
       getUserById: () => Promise.resolve({ data: { user: { email: 'outra@teste.local' } }, error: null }),
       deleteUser,
     }
-    await expect(apagarContaDeTeste(env, { user_id: ID, email: 'a@teste.local' }, admin)).rejects.toThrow('não confere')
+    await expect(apagarContaDeTeste(env, { user_id: ID, email: 'a@teste.local' }, SEM_CUPOM, admin)).rejects.toThrow(
+      'não confere',
+    )
     expect(deleteUser).not.toHaveBeenCalled()
   })
 
@@ -143,21 +148,61 @@ describe('conta apagar-teste: só a conta de teste da própria sessão', () => {
       getUserById: () => Promise.resolve({ data: { user: { email: 'a@teste.local' } }, error: null }),
       deleteUser,
     }
-    expect(await apagarContaDeTeste(env, { user_id: ID, email: 'a@teste.local' }, certa)).toBe('apagada')
+    expect(await apagarContaDeTeste(env, { user_id: ID, email: 'a@teste.local' }, SEM_CUPOM, certa)).toBe('apagada')
     expect(deleteUser).toHaveBeenCalledWith(ID)
     const sumida = {
       getUserById: () => Promise.resolve({ data: { user: null }, error: { status: 404, code: 'user_not_found' } }),
       deleteUser,
     }
-    expect(await apagarContaDeTeste(env, { user_id: ID, email: 'a@teste.local' }, sumida)).toBe('nao_encontrada')
+    expect(await apagarContaDeTeste(env, { user_id: ID, email: 'a@teste.local' }, SEM_CUPOM, sumida)).toBe(
+      'nao_encontrada',
+    )
+  })
+
+  test('P-076: conta de teste com cupom ou foto fica no dev, sem chamar o deleteUser (que daria HTTP 500)', async () => {
+    const deleteUser = vi.fn(() => Promise.resolve({ error: { status: 500, code: 'unexpected_failure' } }))
+    const admin = {
+      getUserById: () => Promise.resolve({ data: { user: { email: 'a@teste.local' } }, error: null }),
+      deleteUser,
+    }
+    const comCupom = { temCupomOuFoto: vi.fn(() => Promise.resolve(true)) }
+    expect(await apagarContaDeTeste(env, { user_id: ID, email: 'a@teste.local' }, comCupom, admin)).toBe('mantida')
+    expect(comCupom.temCupomOuFoto).toHaveBeenCalledWith(ID)
+    expect(deleteUser).not.toHaveBeenCalled()
+  })
+
+  test('P-076: a saída da conta mantida é clara, com código de saída próprio, também no --json', () => {
+    let escrito = ''
+    const capturar = (texto: string | Uint8Array) => {
+      escrito += String(texto)
+      return true
+    }
+    vi.spyOn(process.stdout, 'write').mockImplementation(capturar)
+    vi.spyOn(process.stderr, 'write').mockImplementation(capturar)
+    try {
+      expect(imprimirContaMantida(true)).toBe(CODIGO_DE_SAIDA_CONTA_MANTIDA)
+      expect(JSON.parse(escrito)).toEqual({
+        ok: false,
+        erro: 'conta_teste_mantida',
+        mensagem: 'Conta de teste com cupom fica no dev (decisão P-076): não foi apagada.',
+      })
+      escrito = ''
+      expect(imprimirContaMantida(false)).toBe(3)
+      expect(escrito).toContain('decisão P-076')
+      expect(escrito).not.toContain('HTTP 500')
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   test('recusa fora do dev e e-mail que não é de teste', async () => {
     const admin = { getUserById: vi.fn(), deleteUser: vi.fn() }
     await expect(
-      apagarContaDeTeste(envDoProjeto(OUTRO_PROJETO), { user_id: ID, email: 'a@teste.local' }, admin),
+      apagarContaDeTeste(envDoProjeto(OUTRO_PROJETO), { user_id: ID, email: 'a@teste.local' }, SEM_CUPOM, admin),
     ).rejects.toThrow(/ambiente_nao_permitido/)
-    await expect(apagarContaDeTeste(env, { user_id: ID, email: 'a@gmail.com' }, admin)).rejects.toThrow(ErroDeUso)
+    await expect(apagarContaDeTeste(env, { user_id: ID, email: 'a@gmail.com' }, SEM_CUPOM, admin)).rejects.toThrow(
+      ErroDeUso,
+    )
     expect(admin.getUserById).not.toHaveBeenCalled()
   })
 })

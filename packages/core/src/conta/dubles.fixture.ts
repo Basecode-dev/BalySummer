@@ -116,6 +116,8 @@ export function montarAmbiente() {
   const consentimentos: { uid: string; concedido: boolean; versao: string; em: string }[] = []
   const pedidosLgpd: { id: number; uid: string; tipo: string; status: string; em: string }[] = []
   const papeis = new Set<string>()
+  /** Quem ainda não aceitou a versão vigente do regulamento e da privacidade (F5). */
+  const termosPendentes = new Set<string>()
   /** e-mail + tipo → código válido (o que o e-mail levaria). */
   const codigos = new Map<string, string>()
   const chamadasSql: { funcao: string; args: Readonly<Record<string, unknown>> }[] = []
@@ -229,7 +231,26 @@ export function montarAmbiente() {
       const perfil = perfis.get(String(a.p_user_id))
       if (perfil === undefined) return excecao('profile_not_found', '42501')
       const naoLidas = avisos.filter((x) => x.uid === a.p_user_id && !x.lida).length
-      return resp({ nome: perfil.nome, saldo: 0, nao_lidas: naoLidas })
+      return resp({
+        nome: perfil.nome,
+        saldo: 0,
+        nao_lidas: naoLidas,
+        em_analise: 0,
+        total_cupons: 0,
+        total_resgates: 0,
+        termos_pendentes: termosPendentes.has(String(a.p_user_id)),
+      })
+    },
+    accept_terms: (a) => {
+      if (!sessaoValida(a.p_user_id, a.p_session_id)) return excecao('not_authenticated', '28000')
+      const ipHash = a.p_ip_hash
+      if (ipHash !== null && (typeof ipHash !== 'string' || !/^[0-9a-f]{64}$/.test(ipHash))) {
+        return excecao('invalid_input', '22023')
+      }
+      const uid = String(a.p_user_id)
+      if (!perfis.has(uid)) return excecao('profile_not_found', '42501')
+      const gravados = termosPendentes.delete(uid) ? 2 : 0
+      return resp({ ok: true, termos_pendentes: false, gravados })
     },
     aviso_senha_alterada: (a) => {
       if (!sessaoValida(a.p_user_id, a.p_session_id)) return excecao('not_authenticated', '28000')
@@ -437,6 +458,7 @@ export function montarAmbiente() {
     consentimentos,
     pedidosLgpd,
     papeis,
+    termosPendentes,
     codigos,
     chamadasSql,
     avisar,

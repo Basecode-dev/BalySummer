@@ -42,10 +42,21 @@ function segundosAte(ate: string | null | undefined): number {
   return Number.isFinite(fim) ? Math.max(1, Math.ceil((fim - Date.now()) / 1000)) : 900
 }
 
-type FuncoesDoLogin = 'login_check_srv' | 'login_fail_srv' | 'login_alerta_srv' | 'rate_hit_srv'
+export type FuncoesDoLogin = 'login_check_srv' | 'login_fail_srv' | 'login_alerta_srv' | 'rate_hit_srv'
+
+/** Bloqueio da chave (e-mail + faixa; na equipe, com o prefixo `admin:`, S-02), sem chamar o Auth. */
+export async function consultarBloqueio(
+  ajuda: AjudaPublica<FuncoesDoLogin>,
+  chave: string,
+): Promise<Resultado<null, CodigoErro>> {
+  const consulta = await ajuda.sql.chamar('login_check_srv', { p_chave: chave })
+  if (!consulta.ok) return consulta
+  const bloqueio = BLOQUEIO.parse(consulta.dados)
+  return bloqueio.bloqueado ? falha('acesso_bloqueado', { aguarde_s: segundosAte(bloqueio.ate) }) : ok(null)
+}
 
 /** Conta a falha (bloqueio por e-mail + faixa; teto por e-mail) e devolve a resposta única. */
-async function registrarFalha(
+export async function registrarFalha(
   ajuda: AjudaPublica<FuncoesDoLogin>,
   email: string,
   chave: string,
@@ -79,10 +90,8 @@ export const entrar = servicoPublico({
   executar: (dados, ajuda) =>
     comTempoMinimo(TEMPO_MINIMO_MS, async () => {
       const chave = ajuda.sinais().chave('login', `${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
-      const consulta = await ajuda.sql.chamar('login_check_srv', { p_chave: chave })
-      if (!consulta.ok) return consulta
-      const bloqueio = BLOQUEIO.parse(consulta.dados)
-      if (bloqueio.bloqueado) return falha('acesso_bloqueado', { aguarde_s: segundosAte(bloqueio.ate) })
+      const bloqueio = await consultarBloqueio(ajuda, chave)
+      if (!bloqueio.ok) return bloqueio
 
       const { data, error } = await ajuda.auth().signInWithPassword({ email: dados.email, password: dados.senha })
       if (error !== null) {

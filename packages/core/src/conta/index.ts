@@ -5,10 +5,9 @@
  * Sessão e token do cadastro saem nos dados **só para o adaptador** (`sessao`, `token_cadastro`): a tela os grava em
  * cookie `HttpOnly` e a CLI no arquivo de sessão; nenhum dos dois é mostrado. Os esquemas puros servem à tela.
  *
- * Ainda sem função no banco (pedidos à frente B): `conta.aceitarTermos` (F5) e os campos do A1 que a migração 5 traz
- * (`em_analise`, `total_cupons`, `total_resgates`, `termos_pendentes`).
+ * `conta.aceitarTermos` (F5) e os campos novos do A1 dependem da migração `leituras_participante` da frente B.
  */
-import { alterarMarketing, pedirLgpd, perfil, resumo } from './perfil.ts'
+import { aceitarTermos, alterarMarketing, pedirLgpd, perfil, resumo } from './perfil.ts'
 import { entrar, recuperar, redefinirSenha, sair } from './acesso.ts'
 import { listar, marcarLidas } from './avisos.ts'
 import { concluirCadastro, confirmar, criar, reenviarCodigo } from './cadastro.ts'
@@ -24,6 +23,7 @@ export const conta = {
   resumo,
   perfil,
   alterarMarketing,
+  aceitarTermos,
   pedirLgpd,
   /** Só para o atalho de desenvolvimento (`apps/cli/src/dev/`): a tela usa o `confirmar`. */
   concluirCadastro,
@@ -35,3 +35,6 @@ export * from './esquemas.ts'
 export { emailCanonico } from './email.ts'
 export { cursorDoId, entradaListarAvisos, saidaAvisos } from './avisos.ts'
 export { TEMPO_MINIMO_MS } from './regras.ts'
+/** Job `limpar-pendentes` (S01-16): não é serviço de tela; a CLI e, depois, um cron chamam. */
+export { limparPendentes } from './limpeza.ts'
+export type { AdminDaLimpeza, DependenciasDaLimpeza, ResultadoDaLimpeza } from './limpeza.ts'

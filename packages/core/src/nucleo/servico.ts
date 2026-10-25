@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { Cripto } from '../cripto/index.ts'
 import type { Sinais } from '../cripto/sinais.ts'
-import type { AuthSessao } from '../db/authSessao.ts'
+import type { AuthSessao, MfaDoUsuario } from '../db/authSessao.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
 import type { DbUsuario } from '../db/dbUsuario.ts'
 import { CODIGOS_SO_EQUIPE, ehCodigoComum, falha, ok } from './erros.ts'
@@ -58,6 +58,8 @@ export interface Dependencias {
   readonly registrarAcesso: (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<boolean>
   readonly sql: { rpc(funcao: string, args: Readonly<Record<string, unknown>>): Promise<RespostaSql> }
   readonly auth: (ip: IpConfiavel) => AuthSessao
+  /** MFA do Auth em nome do dono do token (S-02). Ausente: quem precisa falha fechado. */
+  readonly mfa?: (ip: IpConfiavel, token: string) => MfaDoUsuario
   readonly dbUsuario: (token: string) => DbUsuario
   readonly falhou?: (registro: RegistroDeFalha) => void
   /** Cifra e HMAC do CPF (`APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`). Ausente: quem precisa falha fechado. */
@@ -92,6 +94,13 @@ export interface AjudaComSessao {
   auth(): AuthSessao
   /** Leitura com RLS pelo token desta chamada. */
   dbUsuario(): DbUsuario
+  /** MFA do Auth em nome do dono do token desta chamada (enroll, challenge, verify; S-02). */
+  mfa(): MfaDoUsuario
+  /**
+   * Verifica um token que o Auth acabou de devolver (ex.: o `aal2` do verify do TOTP) pela mesma `getClaims` de
+   * qualquer outro. A ajuda continua com a sessão desta chamada.
+   */
+  verificar(token: string): ReturnType<VerificadorDeSessao>
   /** Encerra no Auth a sessão desta chamada (`local`) ou todas as da conta (`global`). Falso se o Auth recusou. */
   encerrar(escopo: 'local' | 'global'): Promise<boolean>
   /** Marco Civil, para quem registra no meio da execução (ex.: entrar). Falso = falhou: recuse a ação. */
@@ -304,7 +313,7 @@ function ajudaComSessao(
     ctx,
     sql: {
       chamar: (funcao, args = {}, opcoes = {}) => {
-        semParametrosDeSessao(args)
+        semParametrosDeSessao(args, opcoes.ator ?? 'p_user_id')
         const comSessao = { ...args, [opcoes.ator ?? 'p_user_id']: sessao.user_id, p_session_id: sessao.session_id }
         const sobrescrita = { ...PADRAO_COM_SESSAO, ...opcoes.sobrescrita }
         return chamarFuncao(deps, funcao, comSessao, sobrescrita, registrar)
@@ -312,6 +321,11 @@ function ajudaComSessao(
     },
     auth: () => deps.auth(ctx.ip),
     dbUsuario: () => deps.dbUsuario(token),
+    mfa: () => {
+      if (deps.mfa === undefined) throw new Error('dependencia_ausente_mfa')
+      return deps.mfa(ctx.ip, token)
+    },
+    verificar: (novo) => deps.verificarSessao(novo),
     encerrar: async (escopo) => {
       const { error } = await deps.auth(ctx.ip).admin.signOut(token, escopo)
       // Sessão que o Auth já não conhece (401, 403, 404) já está encerrada.
@@ -328,9 +342,12 @@ function ajudaComSessao(
   }
 }
 
-function semParametrosDeSessao(args: Readonly<Record<string, unknown>>): void {
-  // Quem passa p_user_id ou p_session_id é a sessão verificada, nunca o serviço (evita IDOR por engano).
-  if (PARAMETROS_DA_SESSAO.some((parametro) => Object.hasOwn(args, parametro))) {
+function semParametrosDeSessao(args: Readonly<Record<string, unknown>>, ator: 'p_user_id' | 'p_actor'): void {
+  // Quem passa o ator e o p_session_id é a sessão verificada, nunca o serviço (evita IDOR por engano). Nas funções
+  // da equipe (ator `p_actor`), `p_user_id` é o alvo da ação (ex.: o convidado do `staff_invite`, S-02); `p_actor`
+  // continua proibido em qualquer caso.
+  const proibidos = ator === 'p_actor' ? PARAMETROS_DA_SESSAO.filter((p) => p !== 'p_user_id') : PARAMETROS_DA_SESSAO
+  if (proibidos.some((parametro) => Object.hasOwn(args, parametro))) {
     throw new Error('parametro_de_sessao_no_servico')
   }
 }
