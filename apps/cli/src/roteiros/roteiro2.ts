@@ -7,8 +7,8 @@
  *    `moderacao abrir --protocolo --motivo "roteiro de aceite 2"` → `ver` → `foto` → `ficha` →
  *    `decidir --aprovar --pagina confere`;
  * 3. participante: `cartela` com os pontos creditados → `conta sair`;
- * 4. limpeza: auditor, foto temporária e pastas de sessão desta execução. O participante aprovado fica (o crédito no
- *    livro-razão só aceita inserção), marcado como teste (`@teste.local`, `origem = 'teste'`).
+ * 4. limpeza: auditor, foto temporária e pastas de sessão desta execução. O participante com cupom ou foto fica no dev
+ *    (P-076: as tabelas só de inserção prendem a conta), marcado como teste (`@teste.local`, `origem = 'teste'`).
  *
  * Personas novas a cada execução, cada uma com IP, aparelho e pasta de sessões próprios (sem conta ligada entre elas).
  */
@@ -467,12 +467,8 @@ export async function rodarRoteiro2(deps: DependenciasDoRoteiro2): Promise<Resul
       )
     }
     if (idDoAuditor !== null) limpezas.push(await deps.equipe.apagar(idDoAuditor, personas.auditor.email, execucao))
-    const aprovado = passos.some((p) => p.comando === 'moderacao decidir' && p.estado === 'ok')
-    limpezas.push(
-      aprovado
-        ? { ok: true, evidencia: 'participante mantido: o crédito no livro-razão só aceita inserção (conta de teste)' }
-        : await apagarContaDoRoteiro(deps.contas, personas.participante.email, execucao, inicio),
-    )
+    // A conta do participante com cupom ou foto fica no dev (P-076); sem eles, é apagada.
+    limpezas.push(await apagarContaDoRoteiro(deps.contas, personas.participante.email, execucao, inicio))
     for (const frente of [frentes.participante, frentes.auditor]) {
       limpezas.push(
         semExcecao(() => {
