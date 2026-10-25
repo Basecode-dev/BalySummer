@@ -1,0 +1,330 @@
+import { z } from 'zod'
+import { esquemaCursor } from '../conta/avisos.ts'
+
+/**
+ * Esquemas do resgate, da logística, do estoque, do catálogo da equipe e dos prêmios (S-07; CONTRATO-TELAS P4, L1 a
+ * L5, T1, T2, G1 a G8 e U4). Puros: a tela importa os mesmos para pré-validar. Do cliente nunca vêm `user_id`, custo
+ * em pontos, saldo, status, estoque, cifra ou hash do endereço, forma de entrega nem horários.
+ */
+
+export const UFS = [
+  'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA',
+  'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO',
+] as const // prettier-ignore
+
+export const STATUS_DO_RESGATE = ['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
+export type StatusDoResgate = (typeof STATUS_DO_RESGATE)[number]
+
+/** Motivos do ajuste de estoque (G8): lista fechada, nada de texto livre na auditoria. */
+export const MOTIVOS_DO_AJUSTE = ['avaria', 'contagem', 'devolucao_fornecedor', 'correcao'] as const
+
+/** Teto de uma reposição (parâmetro `reposicao_max` da migração; o banco confere de novo). */
+export const REPOSICAO_MAXIMA = 10_000
+
+const ts = z.string()
+const id = z.int().positive()
+const INCOMPLETO = { error: 'endereco_incompleto' } as const
+
+/** Texto do endereço: espaços nas pontas e repetidos saem; sem caractere de controle. */
+function textoDoEndereco(minimo: number, maximo: number) {
+  return z
+    .string(INCOMPLETO)
+    .transform((texto) => texto.replace(/\s+/g, ' ').trim())
+    .pipe(
+      z
+        .string()
+        .min(minimo, INCOMPLETO)
+        .max(maximo, INCOMPLETO)
+        .refine((texto) => !/\p{Cc}/u.test(texto), INCOMPLETO),
+    )
+}
+
+/** P4: endereço em claro (o servidor cifra). CEP com ou sem hífen; número com letras ou "S/N". */
+export const esquemaEndereco = z.strictObject(
+  {
+    cep: z
+      .string(INCOMPLETO)
+      .transform((cep) => cep.replace(/[\s.-]/g, ''))
+      .pipe(z.string().regex(/^\d{8}$/, INCOMPLETO)),
+    logradouro: textoDoEndereco(3, 120),
+    numero: z
+      .string(INCOMPLETO)
+      .transform((numero) => numero.trim().toUpperCase())
+      .pipe(z.string().regex(/^(?:[0-9A-Z/ -]{1,10}|S\/N)$/, INCOMPLETO))
+      .refine((numero) => /[0-9A-Z]/.test(numero), INCOMPLETO),
+    complemento: textoDoEndereco(0, 60).optional(),
+    bairro: textoDoEndereco(2, 80),
+    cidade: textoDoEndereco(2, 80),
+    uf: z.enum(UFS, INCOMPLETO),
+  },
+  INCOMPLETO,
+)
+export type Endereco = z.output<typeof esquemaEndereco>
+
+const esquemaLimite = z.int().min(1).max(200)
+
+// ── Resgate do participante (P4) ────────────────────────────────────────────────────────────────────────────────
+
+/** P4 (Turnstile `resgate`, separado pelo pipeline). A senha é conferida de novo pelo Auth e nunca sai. */
+export const entradaPedirResgate = z.strictObject({
+  premio_id: id,
+  idem: z.uuid(),
+  endereco: esquemaEndereco,
+  senha: z.string().min(1).max(72),
+})
+
+const evento = z.object({ status: z.enum(STATUS_DO_RESGATE), em: ts })
+
+export const saidaPedirResgate = z.object({
+  id,
+  protocolo: z.string(),
+  status: z.enum(STATUS_DO_RESGATE),
+  eventos: z.array(evento),
+  saldo_apos: z.int(),
+  /** Mascarado: "a***@teste.local". */
+  email: z.string(),
+})
+export type SaidaPedirResgate = z.output<typeof saidaPedirResgate>
+
+// ── Logística (L1 a L5) e sinalização (U4) ──────────────────────────────────────────────────────────────────────
+
+export const esquemaProtocoloResgate = z.string().regex(/^BALY-2026-\d{6,12}$/)
+
+export const entradaLogisticaListar = z.strictObject({
+  status: z.enum(STATUS_DO_RESGATE).optional(),
+  protocolo: esquemaProtocoloResgate.optional(),
+  cursor: esquemaCursor.optional(),
+  limite: esquemaLimite.optional(),
+})
+
+export const saidaLogisticaListar = z.object({
+  itens: z.array(
+    z.object({
+      id,
+      protocolo: z.string(),
+      /** Nome abreviado ("Juliana P."): o completo só no `logistica ver`. */
+      participante: z.string(),
+      premio: z.object({ modelo: z.string() }),
+      em: ts,
+      status: z.enum(STATUS_DO_RESGATE),
+      rastreio: z.string().nullable(),
+    }),
+  ),
+  proximo_cursor: z.string().nullable(),
+})
+export type SaidaLogisticaListar = z.output<typeof saidaLogisticaListar>
+
+export const entradaLogisticaVer = z.strictObject({
+  id,
+  cursor: esquemaCursor.optional(),
+  limite: esquemaLimite.optional(),
+})
+
+const enderecoDecifrado = z.object({
+  cep: z.string(),
+  logradouro: z.string(),
+  numero: z.string(),
+  complemento: z.string().nullable(),
+  bairro: z.string(),
+  cidade: z.string(),
+  uf: z.string(),
+})
+
+export const saidaLogisticaVer = z.object({
+  id,
+  protocolo: z.string(),
+  status: z.enum(STATUS_DO_RESGATE),
+  pontos: z.int(),
+  premio: z.object({ nome: z.string(), modelo: z.string() }),
+  /** **L**: nome completo, só para a logística. */
+  destinatario: z.string(),
+  /** **L**: decifrado só aqui; nulo se a cifra não abre (resgate antigo, de antes da `resgate_v2`). */
+  endereco: enderecoDecifrado.nullable(),
+  /** Quantas outras contas já pediram resgate para o mesmo endereço (CEP, número e complemento). */
+  enderecos_outras_contas: z.int().min(0),
+  eventos: z.array(z.object({ status: z.enum(STATUS_DO_RESGATE), em: ts, por: z.string().nullable() })),
+  rastreio: z.string().nullable(),
+  cupons_aprovados: z.object({
+    itens: z.array(
+      z.object({
+        protocolo: z.string(),
+        emissao: z.string(),
+        loja: z.object({ cnpj: z.string(), nome: z.string().nullable(), uf: z.string() }),
+        pontos: z.int(),
+        aprovado_em: ts.nullable(),
+      }),
+    ),
+    proximo_cursor: z.string().nullable(),
+  }),
+})
+export type SaidaLogisticaVer = z.output<typeof saidaLogisticaVer>
+
+export const entradaId = z.strictObject({ id })
+
+export const saidaConferir = z.object({ id, status: z.literal('aprovado') })
+
+export const entradaAvancar = z.strictObject({
+  id,
+  rastreio: z
+    .string({ error: 'rastreio_obrigatorio' })
+    .trim()
+    .min(3, { error: 'rastreio_obrigatorio' })
+    .max(60, { error: 'rastreio_obrigatorio' })
+    .refine((rastreio) => !/\p{Cc}/u.test(rastreio), { error: 'rastreio_obrigatorio' })
+    .optional(),
+})
+
+export const saidaAvancar = z.object({
+  id,
+  status: z.enum(['separado', 'enviado', 'entregue']),
+  rastreio: z.string().nullable(),
+})
+
+/** Texto livre da equipe (cancelamento, sinalização): 10 a 200 caracteres, conferidos também no banco. */
+export const esquemaMotivo = z
+  .string({ error: 'motivo_obrigatorio' })
+  .trim()
+  .min(10, { error: 'motivo_obrigatorio' })
+  .max(200, { error: 'motivo_obrigatorio' })
+  .refine((motivo) => !/\p{Cc}/u.test(motivo), { error: 'motivo_obrigatorio' })
+
+export const entradaCancelar = z.strictObject({ id, motivo: esquemaMotivo })
+
+export const saidaCancelar = z.object({ id, status: z.literal('cancelado'), pontos_devolvidos: z.int() })
+
+/** U4: protocolo de um cupom (`C-123`) ou de um resgate (`BALY-2026-000123`) do participante. */
+export const entradaSinalizar = z.strictObject({
+  protocolo: z.union([z.string().regex(/^C-\d{1,12}$/), esquemaProtocoloResgate]),
+  motivo: esquemaMotivo,
+})
+
+/** Conta bloqueada continua bloqueada (a sinalização é idempotente e não rebaixa o bloqueio). */
+export const saidaSinalizar = z.object({ situacao: z.enum(['sinalizado', 'bloqueado']) })
+
+// ── Estoque (T1, T2, G8) ────────────────────────────────────────────────────────────────────────────────────────
+
+const ESTADOS_DO_ESTOQUE = ['disponivel', 'ultimas_unidades', 'esgotado'] as const
+
+export const saidaEstoqueListar = z.array(
+  z.object({
+    premio_id: id,
+    nome: z.string(),
+    modelo: z.string(),
+    faixa_pontos: z.int(),
+    imagem_url: z.string().nullable(),
+    estoque_total: z.int(),
+    reservado: z.int(),
+    entregue: z.int(),
+    disponivel: z.int(),
+    pct_restante: z.number(),
+    estado: z.enum(ESTADOS_DO_ESTOQUE),
+    ativo: z.boolean(),
+    valor_mercado: z.number().nullable(),
+    teve_resgate: z.boolean(),
+  }),
+)
+export type SaidaEstoqueListar = z.output<typeof saidaEstoqueListar>
+
+export const entradaRepor = z.strictObject({
+  premio_id: id,
+  quantidade: z
+    .int({ error: 'quantidade_invalida' })
+    .min(1, { error: 'quantidade_invalida' })
+    .max(REPOSICAO_MAXIMA, { error: 'quantidade_invalida' }),
+})
+
+export const entradaAjustar = z.strictObject({
+  premio_id: id,
+  estoque_total: z
+    .int({ error: 'quantidade_invalida' })
+    .min(0, { error: 'quantidade_invalida' })
+    .max(1_000_000, { error: 'quantidade_invalida' }),
+  motivo: z.enum(MOTIVOS_DO_AJUSTE).optional(),
+})
+
+export const saidaEstoque = z.object({
+  estoque_total: z.int(),
+  disponivel: z.int(),
+  estado: z.enum(ESTADOS_DO_ESTOQUE),
+})
+
+// ── Produtos da equipe (G1 a G3) ────────────────────────────────────────────────────────────────────────────────
+
+export const esquemaSku = z.string({ error: 'sku_inexistente' }).regex(/^[a-z][a-z0-9_]{1,30}$/, {
+  error: 'sku_inexistente',
+})
+
+export const saidaProdutosEquipe = z.array(
+  z.object({
+    sku: z.string(),
+    nome: z.string(),
+    embalagem: z.string(),
+    pontos: z.int(),
+    acelerador: z.boolean(),
+    ativo: z.boolean(),
+    qtd_alerta: z.int(),
+    ordem: z.int(),
+    imagem_url: z.string().nullable(),
+    pontos_alterados: z.object({ em: ts, por: z.string().nullable() }).nullable(),
+  }),
+)
+export type SaidaProdutosEquipe = z.output<typeof saidaProdutosEquipe>
+
+export const entradaPontosDoProduto = z.strictObject({
+  sku: esquemaSku,
+  pontos: z
+    .int({ error: 'pontos_invalidos' })
+    .min(1, { error: 'pontos_invalidos' })
+    .max(1000, { error: 'pontos_invalidos' }),
+})
+
+export const saidaPontosDoProduto = z.object({
+  sku: z.string(),
+  pontos_antes: z.int(),
+  pontos_depois: z.int(),
+  vale_desde: ts,
+})
+
+export const entradaSku = z.strictObject({ sku: esquemaSku })
+
+export const saidaHistoricoDePontos = z.array(
+  z.object({ pontos_antes: z.int(), pontos_depois: z.int(), por: z.string().nullable(), em: ts }),
+)
+
+export const saidaProdutoAtivo = z.object({ sku: z.string(), ativo: z.boolean() })
+
+// ── Prêmios (G5 a G7 e apagar) ──────────────────────────────────────────────────────────────────────────────────
+
+const nomeDoPremio = z.string().trim().min(2).max(80)
+const faixaPontos = z.int().min(1).max(100_000)
+/** Reais com até 2 casas (centavos inteiros). */
+const valorMercado = z
+  .number()
+  .min(0)
+  .max(99_999.99)
+  .refine((valor) => Math.abs(Math.round(valor * 100) - valor * 100) < 1e-6)
+const ordem = z.int().min(0).max(100_000)
+
+export const entradaCriarPremio = z.strictObject({
+  nome: nomeDoPremio,
+  faixa_pontos: faixaPontos,
+  modelo: nomeDoPremio,
+  valor_mercado: valorMercado,
+  estoque_inicial: z.int().min(0).max(1_000_000),
+  ordem: ordem.optional(),
+})
+
+export const entradaEditarPremio = z
+  .strictObject({
+    id,
+    nome: nomeDoPremio.optional(),
+    faixa_pontos: faixaPontos.optional(),
+    modelo: nomeDoPremio.optional(),
+    valor_mercado: valorMercado.optional(),
+    ordem: ordem.optional(),
+  })
+  .refine((d) => [d.nome, d.faixa_pontos, d.modelo, d.valor_mercado, d.ordem].some((campo) => campo !== undefined))
+
+export const saidaPremioId = z.object({ id })
+export const saidaPremioAtivo = z.object({ id, ativo: z.boolean() })
+export const saidaPremioApagado = z.object({ id, apagado: z.literal(true) })

@@ -1,0 +1,246 @@
+import { z } from 'zod'
+import { entradaVazia } from '../conta/esquemas.ts'
+import { falha, ok } from '../nucleo/erros.ts'
+import type { Papel } from '../nucleo/servico.ts'
+import { servico } from '../nucleo/servico.ts'
+import {
+  entradaAjustar,
+  entradaCriarPremio,
+  entradaEditarPremio,
+  entradaId,
+  entradaPontosDoProduto,
+  entradaRepor,
+  entradaSku,
+  saidaEstoque,
+  saidaEstoqueListar,
+  saidaHistoricoDePontos,
+  saidaPontosDoProduto,
+  saidaPremioApagado,
+  saidaPremioAtivo,
+  saidaPremioId,
+  saidaProdutoAtivo,
+  saidaProdutosEquipe,
+} from './esquemas.ts'
+
+/**
+ * Estoque (T1, T2, G8), produtos da equipe (G1 a G3) e prêmios (G5 a G7 e apagar), S-07. Papéis (DECISOES §2, R2):
+ * repor = logística e gestão; ajustar = auditor e gestão; produtos e prêmios = auditor e gestão; listar o estoque =
+ * logística, auditor e gestão. O banco confere tudo de novo (`private.papel`) e grava auditoria e alertas à gestão; o
+ * serviço só valida a forma e devolve os campos do contrato.
+ */
+
+const EDITORES: readonly [Papel, ...Papel[]] = ['auditor', 'gestao']
+
+// ── Estoque ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** T1 e G4: a lista do estoque, também a lista de prêmios da equipe. */
+export const estoqueListar = servico({
+  nome: 'estoque.listar',
+  entrada: entradaVazia,
+  saida: saidaEstoqueListar,
+  papeis: ['logistica', 'auditor', 'gestao'],
+  executar: async (_dados, { sql }) => sql.chamar('stock_list'),
+})
+
+const ESTOQUE = z.object({
+  ok: z.literal(true),
+  estoque_total: z.int(),
+  disponivel: z.int(),
+  estado: z.enum(['disponivel', 'ultimas_unidades', 'esgotado']),
+})
+
+function lerEstoque(dados: unknown) {
+  const lido = ESTOQUE.safeParse(dados)
+  if (!lido.success) return falha('erro_interno')
+  const { estoque_total, disponivel, estado } = lido.data
+  return ok({ estoque_total, disponivel, estado })
+}
+
+/** T2: soma ao total (1 até o teto); acima do parâmetro de reposição grande, o banco alerta a gestão. */
+export const estoqueRepor = servico({
+  nome: 'estoque.repor',
+  entrada: entradaRepor,
+  saida: saidaEstoque,
+  erros: ['quantidade_invalida', 'premio_indisponivel'],
+  papeis: ['logistica', 'gestao'],
+  registrarAcesso: 'estoque.repor',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('restock', { p_reward_id: dados.premio_id, p_quantidade: dados.quantidade })
+    return r.ok ? lerEstoque(r.dados) : r
+  },
+})
+
+/** G8: novo total, nunca abaixo do reservado; motivo da lista fechada; sempre alerta à gestão. */
+export const estoqueAjustar = servico({
+  nome: 'estoque.ajustar',
+  entrada: entradaAjustar,
+  saida: saidaEstoque,
+  erros: ['estoque_abaixo_reservado', 'quantidade_invalida', 'premio_indisponivel'],
+  papeis: EDITORES,
+  registrarAcesso: 'estoque.ajustar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('adjust_stock', {
+      p_reward_id: dados.premio_id,
+      p_total: dados.estoque_total,
+      p_motivo: dados.motivo ?? null,
+    })
+    return r.ok ? lerEstoque(r.dados) : r
+  },
+})
+
+// ── Produtos da equipe ──────────────────────────────────────────────────────────────────────────────────────────
+
+/** G1: com o limite de alerta e a última mudança de pontos. */
+export const produtosListar = servico({
+  nome: 'produtos.listarEquipe',
+  entrada: entradaVazia,
+  saida: saidaProdutosEquipe,
+  papeis: EDITORES,
+  executar: async (_dados, { sql }) => sql.chamar('catalog_staff_list'),
+})
+
+const PONTOS = z.object({
+  ok: z.literal(true),
+  sku: z.string(),
+  pontos_antes: z.int(),
+  pontos_depois: z.int(),
+  vale_desde: z.string(),
+})
+
+/** G2: vale só para cupons enviados a partir de agora (os pontos do cupom são congelados no envio). */
+export const produtosPontos = servico({
+  nome: 'produtos.pontos',
+  entrada: entradaPontosDoProduto,
+  saida: saidaPontosDoProduto,
+  erros: ['sku_inexistente', 'pontos_invalidos'],
+  papeis: EDITORES,
+  registrarAcesso: 'produtos.pontos',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('set_product_points', { p_sku: dados.sku, p_pontos: dados.pontos })
+    if (!r.ok) return r
+    const lido = PONTOS.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const { sku, pontos_antes, pontos_depois, vale_desde } = lido.data
+    return ok({ sku, pontos_antes, pontos_depois, vale_desde })
+  },
+})
+
+/** G2 (pode cair): as últimas 200 mudanças de pontos do produto. */
+export const produtosHistorico = servico({
+  nome: 'produtos.historico',
+  entrada: entradaSku,
+  saida: saidaHistoricoDePontos,
+  papeis: EDITORES,
+  executar: async (dados, { sql }) => sql.chamar('product_points_history_list', { p_sku: dados.sku }),
+})
+
+const PRODUTO_ATIVO = z.object({ ok: z.literal(true), sku: z.string(), ativo: z.boolean() })
+
+function ativacaoDoProduto(ativo: boolean) {
+  return servico({
+    nome: ativo ? 'produtos.ativar' : 'produtos.desativar',
+    entrada: entradaSku,
+    saida: saidaProdutoAtivo,
+    erros: ['sku_inexistente'],
+    papeis: EDITORES,
+    registrarAcesso: ativo ? 'produtos.ativar' : 'produtos.desativar',
+    executar: async (dados, { sql }) => {
+      const r = await sql.chamar('set_product_active', { p_sku: dados.sku, p_ativo: ativo })
+      if (!r.ok) return r
+      const lido = PRODUTO_ATIVO.safeParse(r.dados)
+      return lido.success ? ok({ sku: lido.data.sku, ativo: lido.data.ativo }) : falha('erro_interno')
+    },
+  })
+}
+
+/** G3. */
+export const produtosAtivar = ativacaoDoProduto(true)
+export const produtosDesativar = ativacaoDoProduto(false)
+
+// ── Prêmios ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const PREMIO_ID = z.object({ ok: z.literal(true), id: z.int().positive() })
+
+/** G5: nasce **inativo** (ativar é outro passo, cada um com alerta à gestão). */
+export const premiosCriar = servico({
+  nome: 'premios.criar',
+  entrada: entradaCriarPremio,
+  saida: saidaPremioId,
+  papeis: EDITORES,
+  registrarAcesso: 'premios.criar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('create_reward', {
+      p_nome: dados.nome,
+      p_faixa_pontos: dados.faixa_pontos,
+      p_modelo: dados.modelo,
+      p_valor_mercado: dados.valor_mercado,
+      p_estoque_inicial: dados.estoque_inicial,
+      p_ordem: dados.ordem ?? 0,
+    })
+    if (!r.ok) return r
+    const lido = PREMIO_ID.safeParse(r.dados)
+    return lido.success ? ok({ id: lido.data.id }) : falha('erro_interno')
+  },
+})
+
+/** G6: nulo = não muda; a faixa só muda se o prêmio nunca teve resgate (`premio_com_resgate`). */
+export const premiosEditar = servico({
+  nome: 'premios.editar',
+  entrada: entradaEditarPremio,
+  saida: saidaPremioId,
+  erros: ['premio_com_resgate', 'premio_indisponivel'],
+  papeis: EDITORES,
+  registrarAcesso: 'premios.editar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('update_reward', {
+      p_id: dados.id,
+      p_nome: dados.nome ?? null,
+      p_faixa_pontos: dados.faixa_pontos ?? null,
+      p_modelo: dados.modelo ?? null,
+      p_valor_mercado: dados.valor_mercado ?? null,
+      p_ordem: dados.ordem ?? null,
+    })
+    if (!r.ok) return r
+    const lido = PREMIO_ID.safeParse(r.dados)
+    return lido.success ? ok({ id: lido.data.id }) : falha('erro_interno')
+  },
+})
+
+const PREMIO_ATIVO = z.object({ ok: z.literal(true), id: z.int().positive(), ativo: z.boolean() })
+
+function ativacaoDoPremio(ativo: boolean) {
+  return servico({
+    nome: ativo ? 'premios.ativar' : 'premios.desativar',
+    entrada: entradaId,
+    saida: saidaPremioAtivo,
+    erros: ['premio_indisponivel'],
+    papeis: EDITORES,
+    registrarAcesso: ativo ? 'premios.ativar' : 'premios.desativar',
+    executar: async (dados, { sql }) => {
+      const r = await sql.chamar('set_reward_active', { p_id: dados.id, p_ativo: ativo })
+      if (!r.ok) return r
+      const lido = PREMIO_ATIVO.safeParse(r.dados)
+      return lido.success ? ok({ id: lido.data.id, ativo: lido.data.ativo }) : falha('erro_interno')
+    },
+  })
+}
+
+/** G7: prêmio que teve resgate nunca é apagado, só desativado. */
+export const premiosAtivar = ativacaoDoPremio(true)
+export const premiosDesativar = ativacaoDoPremio(false)
+
+/** G9 (acréscimo ao contrato): só o prêmio nunca usado (nenhum resgate, nem cancelado). */
+export const premiosApagar = servico({
+  nome: 'premios.apagar',
+  entrada: entradaId,
+  saida: saidaPremioApagado,
+  erros: ['premio_com_resgate', 'premio_indisponivel'],
+  papeis: EDITORES,
+  registrarAcesso: 'premios.apagar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('delete_reward', { p_id: dados.id })
+    if (!r.ok) return r
+    const lido = PREMIO_ID.safeParse(r.dados)
+    return lido.success ? ok({ id: lido.data.id, apagado: true as const }) : falha('erro_interno')
+  },
+})

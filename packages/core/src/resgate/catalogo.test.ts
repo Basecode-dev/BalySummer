@@ -1,0 +1,269 @@
+import { describe, expect, test } from 'vitest'
+import { contexto, montarResgate } from './dubles.fixture.ts'
+import { estoque, premios, produtosEquipe } from './index.ts'
+
+type Amb = ReturnType<typeof montarResgate>
+const chamar = <T>(
+  servico: (
+    deps: Amb['deps'],
+    chamada: { entrada: unknown; token: string | null; ctx: ReturnType<typeof contexto> },
+  ) => T,
+  amb: Amb,
+  token: string,
+  entrada: unknown,
+) => servico(amb.deps, { entrada, token, ctx: contexto() })
+
+const ITEM_DO_ESTOQUE = {
+  premio_id: 3,
+  nome: 'Garrafa',
+  modelo: 'Inox 500 ml',
+  faixa_pontos: 30,
+  imagem_url: null,
+  estoque_total: 500,
+  reservado: 10,
+  entregue: 2,
+  disponivel: 490,
+  pct_restante: 98,
+  estado: 'disponivel',
+  ativo: true,
+  valor_mercado: 19.9,
+  teve_resgate: true,
+}
+
+describe('estoque (T1, T2, G8)', () => {
+  test('listar: logística, auditor e gestão; leitura não', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_list', () => ({ data: [ITEM_DO_ESTOQUE], error: null }))
+    for (const conta of [amb.logistica, amb.auditor, amb.gestao]) {
+      expect(await chamar(estoque.listar, amb, conta.token, {})).toEqual({ ok: true, dados: [ITEM_DO_ESTOQUE] })
+    }
+    expect(await chamar(estoque.listar, amb, amb.leitura.token, {})).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('repor: logística e gestão; auditor não repõe', async () => {
+    const amb = montarResgate()
+    amb.responder('restock', () => ({
+      data: { ok: true, id: 3, estoque_total: 600, disponivel: 590, estado: 'disponivel' },
+      error: null,
+    }))
+    const r = await chamar(estoque.repor, amb, amb.logistica.token, { premio_id: 3, quantidade: 100 })
+    expect(r).toEqual({ ok: true, dados: { estoque_total: 600, disponivel: 590, estado: 'disponivel' } })
+    expect(amb.chamadasDe('restock')[0]?.args).toMatchObject({ p_reward_id: 3, p_quantidade: 100 })
+    expect(await chamar(estoque.repor, amb, amb.auditor.token, { premio_id: 3, quantidade: 1 })).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+  })
+
+  test('S07-P11: repor 0 ou acima do teto → quantidade_invalida no campo; o banco também recusa', async () => {
+    const amb = montarResgate()
+    for (const quantidade of [0, 10_001, 1.5]) {
+      expect(await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade })).toEqual({
+        ok: false,
+        erro: 'entrada_invalida',
+        campos: { quantidade: 'quantidade_invalida' },
+      })
+    }
+    amb.lancar('restock', 'invalid_quantity', '22023')
+    expect(await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade: 5 })).toEqual({
+      ok: false,
+      erro: 'quantidade_invalida',
+    })
+  })
+
+  test('ajustar: auditor e gestão; logística não ajusta; abaixo do reservado → estoque_abaixo_reservado', async () => {
+    const amb = montarResgate()
+    amb.lancar('adjust_stock', 'stock_below_reserved')
+    const entrada = { premio_id: 3, estoque_total: 5, motivo: 'contagem' }
+    expect(await chamar(estoque.ajustar, amb, amb.auditor.token, entrada)).toEqual({
+      ok: false,
+      erro: 'estoque_abaixo_reservado',
+    })
+    expect(amb.chamadasDe('adjust_stock')[0]?.args).toMatchObject({ p_reward_id: 3, p_total: 5, p_motivo: 'contagem' })
+    expect(await chamar(estoque.ajustar, amb, amb.logistica.token, entrada)).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+  })
+
+  test('ajustar: motivo fora da lista fechada → entrada_invalida; sem motivo, nulo', async () => {
+    const amb = montarResgate()
+    const r = await chamar(estoque.ajustar, amb, amb.gestao.token, { premio_id: 3, estoque_total: 5, motivo: 'texto' })
+    expect(r).toMatchObject({ ok: false, erro: 'entrada_invalida' })
+    amb.responder('adjust_stock', () => ({
+      data: { ok: true, id: 3, estoque_total: 5, disponivel: 0, estado: 'esgotado' },
+      error: null,
+    }))
+    await chamar(estoque.ajustar, amb, amb.gestao.token, { premio_id: 3, estoque_total: 5 })
+    expect(amb.chamadasDe('adjust_stock')[0]?.args.p_motivo).toBeNull()
+  })
+
+  test('prêmio inexistente → premio_indisponivel', async () => {
+    const amb = montarResgate()
+    amb.lancar('restock', 'reward_not_found', 'P0002')
+    expect(await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 99, quantidade: 1 })).toEqual({
+      ok: false,
+      erro: 'premio_indisponivel',
+    })
+  })
+})
+
+describe('produtos da equipe (G1 a G3)', () => {
+  test('pontos: auditor e gestão; vale só para cupons novos (vale_desde)', async () => {
+    const amb = montarResgate()
+    amb.responder('set_product_points', () => ({
+      data: { ok: true, sku: 'trad', pontos_antes: 1, pontos_depois: 2, vale_desde: '2026-10-26T12:00:00.000Z' },
+      error: null,
+    }))
+    const r = await chamar(produtosEquipe.pontos, amb, amb.auditor.token, { sku: 'trad', pontos: 2 })
+    expect(r).toEqual({
+      ok: true,
+      dados: { sku: 'trad', pontos_antes: 1, pontos_depois: 2, vale_desde: '2026-10-26T12:00:00.000Z' },
+    })
+    expect(await chamar(produtosEquipe.pontos, amb, amb.logistica.token, { sku: 'trad', pontos: 2 })).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+  })
+
+  test('pontos fora de 1 a 1.000 → pontos_invalidos no campo; SKU inexistente → sku_inexistente', async () => {
+    const amb = montarResgate()
+    expect(await chamar(produtosEquipe.pontos, amb, amb.gestao.token, { sku: 'trad', pontos: 1001 })).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { pontos: 'pontos_invalidos' },
+    })
+    amb.lancar('set_product_points', 'product_not_found', 'P0002')
+    expect(await chamar(produtosEquipe.pontos, amb, amb.gestao.token, { sku: 'nada', pontos: 2 })).toEqual({
+      ok: false,
+      erro: 'sku_inexistente',
+    })
+  })
+
+  test('ativar e desativar mandam o booleano certo', async () => {
+    const amb = montarResgate()
+    amb.responder('set_product_active', (args) => ({
+      data: { ok: true, sku: args.p_sku, ativo: args.p_ativo },
+      error: null,
+    }))
+    expect(await chamar(produtosEquipe.desativar, amb, amb.gestao.token, { sku: 'limao' })).toEqual({
+      ok: true,
+      dados: { sku: 'limao', ativo: false },
+    })
+    expect(await chamar(produtosEquipe.ativar, amb, amb.gestao.token, { sku: 'limao' })).toEqual({
+      ok: true,
+      dados: { sku: 'limao', ativo: true },
+    })
+  })
+
+  test('listar e historico (auditor e gestão)', async () => {
+    const amb = montarResgate()
+    const produto = {
+      sku: 'trad',
+      nome: 'Tradicional',
+      embalagem: '1 L',
+      pontos: 1,
+      acelerador: false,
+      ativo: true,
+      qtd_alerta: 20,
+      ordem: 1,
+      imagem_url: null,
+      pontos_alterados: { em: '2026-10-26T12:00:00.000Z', por: '[teste] Auditor' },
+    }
+    amb.responder('catalog_staff_list', () => ({ data: [produto], error: null }))
+    amb.responder('product_points_history_list', () => ({
+      data: [{ pontos_antes: 1, pontos_depois: 2, por: null, em: '2026-10-26T12:00:00.000Z' }],
+      error: null,
+    }))
+    expect(await chamar(produtosEquipe.listar, amb, amb.auditor.token, {})).toEqual({ ok: true, dados: [produto] })
+    const h = await chamar(produtosEquipe.historico, amb, amb.gestao.token, { sku: 'trad' })
+    expect(h).toEqual({
+      ok: true,
+      dados: [{ pontos_antes: 1, pontos_depois: 2, por: null, em: '2026-10-26T12:00:00.000Z' }],
+    })
+  })
+})
+
+describe('prêmios (G5 a G7 e apagar)', () => {
+  test('criar nasce inativo e devolve o id; logística não cria', async () => {
+    const amb = montarResgate()
+    amb.responder('create_reward', () => ({ data: { ok: true, id: 9, ativo: false }, error: null }))
+    const entrada = {
+      nome: 'Garrafa',
+      faixa_pontos: 30,
+      modelo: 'Inox 500 ml',
+      valor_mercado: 19.9,
+      estoque_inicial: 5,
+    }
+    expect(await chamar(premios.criar, amb, amb.auditor.token, entrada)).toEqual({ ok: true, dados: { id: 9 } })
+    expect(amb.chamadasDe('create_reward')[0]?.args).toMatchObject({
+      p_nome: 'Garrafa',
+      p_faixa_pontos: 30,
+      p_modelo: 'Inox 500 ml',
+      p_valor_mercado: 19.9,
+      p_estoque_inicial: 5,
+      p_ordem: 0,
+    })
+    expect(await chamar(premios.criar, amb, amb.logistica.token, entrada)).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('editar: nulo = não muda; sem nenhum campo → entrada_invalida; faixa com resgate → premio_com_resgate', async () => {
+    const amb = montarResgate()
+    expect(await chamar(premios.editar, amb, amb.gestao.token, { id: 9 })).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
+    })
+    amb.lancar('update_reward', 'reward_in_use')
+    expect(await chamar(premios.editar, amb, amb.gestao.token, { id: 9, faixa_pontos: 40 })).toEqual({
+      ok: false,
+      erro: 'premio_com_resgate',
+    })
+    expect(amb.chamadasDe('update_reward')[0]?.args).toMatchObject({
+      p_id: 9,
+      p_nome: null,
+      p_faixa_pontos: 40,
+      p_modelo: null,
+      p_valor_mercado: null,
+      p_ordem: null,
+    })
+  })
+
+  test('ativar e desativar', async () => {
+    const amb = montarResgate()
+    amb.responder('set_reward_active', (args) => ({
+      data: { ok: true, id: args.p_id, ativo: args.p_ativo },
+      error: null,
+    }))
+    expect(await chamar(premios.ativar, amb, amb.auditor.token, { id: 9 })).toEqual({
+      ok: true,
+      dados: { id: 9, ativo: true },
+    })
+    expect(await chamar(premios.desativar, amb, amb.auditor.token, { id: 9 })).toEqual({
+      ok: true,
+      dados: { id: 9, ativo: false },
+    })
+  })
+
+  test('S07-P10: apagar prêmio com resgate → premio_com_resgate; nunca usado → apagado', async () => {
+    const amb = montarResgate()
+    amb.lancar('delete_reward', 'reward_in_use')
+    expect(await chamar(premios.apagar, amb, amb.auditor.token, { id: 9 })).toEqual({
+      ok: false,
+      erro: 'premio_com_resgate',
+    })
+    amb.responder('delete_reward', () => ({ data: { ok: true, id: 10, apagado: true }, error: null }))
+    expect(await chamar(premios.apagar, amb, amb.auditor.token, { id: 10 })).toEqual({
+      ok: true,
+      dados: { id: 10, apagado: true },
+    })
+  })
+
+  test('prêmio inexistente → premio_indisponivel', async () => {
+    const amb = montarResgate()
+    amb.lancar('set_reward_active', 'reward_not_found', 'P0002')
+    expect(await chamar(premios.ativar, amb, amb.gestao.token, { id: 99 })).toEqual({
+      ok: false,
+      erro: 'premio_indisponivel',
+    })
+  })
+})

@@ -24,7 +24,9 @@
     "./moderacao/esquemas": "./src/moderacao/esquemas.ts",
     "./nfce": "./src/nfce/index.ts",
     "./nfce/sintetico": "./src/nfce/sintetico.ts",
-    "./nucleo": "./src/nucleo/index.ts"
+    "./nucleo": "./src/nucleo/index.ts",
+    "./resgate": "./src/resgate/index.ts",
+    "./resgate/esquemas": "./src/resgate/esquemas.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.117.2",

@@ -1,0 +1,248 @@
+import { z } from 'zod'
+import { cursorDoId } from '../conta/avisos.ts'
+import { nomeAbreviado } from '../cripto/mascaras.ts'
+import { falha, ok } from '../nucleo/erros.ts'
+import type { CodigoErro } from '../nucleo/erros.ts'
+import type { SobrescritaSql } from '../nucleo/mapaSql.ts'
+import { servico } from '../nucleo/servico.ts'
+import { decifrarEndereco } from './endereco.ts'
+import {
+  entradaAvancar,
+  entradaCancelar,
+  entradaId,
+  entradaLogisticaListar,
+  entradaLogisticaVer,
+  entradaSinalizar,
+  saidaAvancar,
+  saidaCancelar,
+  saidaConferir,
+  saidaLogisticaListar,
+  saidaLogisticaVer,
+  saidaSinalizar,
+  STATUS_DO_RESGATE,
+} from './esquemas.ts'
+import type { SaidaLogisticaListar, SaidaLogisticaVer } from './esquemas.ts'
+
+/**
+ * Logística (S-07; CONTRATO-TELAS L1 a L5) e a sinalização da conta pela gestão (U4). As regras ficam no banco
+ * (papel, travas, estados, conta sinalizada, teto de endereços); o serviço valida a forma, abrevia o nome na lista,
+ * decifra o endereço só no `logistica ver` e mapeia as recusas. `account_flagged` vira `conta_sinalizada` só aqui
+ * (conferir e avançar: código da equipe, §4.5).
+ */
+
+/** Conta sinalizada depois do pedido: a logística vê o motivo real (só resta cancelar, §4.4). */
+const SINALIZADA: SobrescritaSql = { account_flagged: 'conta_sinalizada' }
+
+const status = z.enum(STATUS_DO_RESGATE)
+
+const LISTA = z.object({
+  itens: z.array(
+    z.object({
+      id: z.int().positive(),
+      protocolo: z.string(),
+      participante: z.string(),
+      premio: z.object({ modelo: z.string() }),
+      em: z.string(),
+      status,
+      rastreio: z.string().nullable(),
+    }),
+  ),
+  proximo: z.int().positive().nullable(),
+})
+
+/** L1 (logística e gestão): sem endereço; o nome completo do banco sai abreviado ("Juliana P."). */
+export const listar = servico({
+  nome: 'logistica.listar',
+  entrada: entradaLogisticaListar,
+  saida: saidaLogisticaListar,
+  papeis: ['logistica', 'gestao'],
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('redemptions_for_logistics', {
+      p_status: dados.status ?? null,
+      p_protocolo: dados.protocolo ?? null,
+      p_cursor: dados.cursor ?? null,
+      p_limite: dados.limite ?? 20,
+    })
+    if (!r.ok) return r
+    const lido = LISTA.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const itens = lido.data.itens.map((item) => ({ ...item, participante: nomeAbreviado(item.participante) }))
+    const proximo = lido.data.proximo
+    return ok<SaidaLogisticaListar>({ itens, proximo_cursor: proximo === null ? null : cursorDoId(proximo) })
+  },
+})
+
+const DETALHE = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  protocolo: z.string(),
+  status,
+  pontos: z.int(),
+  rastreio: z.string().nullable(),
+  premio: z.object({ nome: z.string(), modelo: z.string() }),
+  participante: z.object({ id: z.uuid(), nome: z.string() }),
+  endereco_enc: z.string().nullable(),
+  enderecos_outras_contas: z.int().min(0),
+  eventos: z.array(z.object({ status, em: z.string(), por: z.string().nullable() })),
+  cupons_aprovados: z.object({
+    itens: z.array(
+      z.object({
+        protocolo: z.string(),
+        emissao: z.string(),
+        loja: z.object({ cnpj: z.string(), uf: z.string(), nome: z.string().nullable() }),
+        pontos: z.int(),
+        aprovado_em: z.string().nullable(),
+      }),
+    ),
+    proximo_antes_de: z.int().positive().nullable(),
+  }),
+})
+
+/**
+ * L2 (só logística): o endereço é decifrado aqui, com a AAD do dono; cada leitura vai para a auditoria e conta no
+ * teto de 120 por hora (`address_cap` devolvido → `limite_excedido`). Cifra que não abre → `endereco: null`.
+ */
+export const ver = servico({
+  nome: 'logistica.ver',
+  entrada: entradaLogisticaVer,
+  saida: saidaLogisticaVer,
+  erros: ['resgate_nao_encontrado'],
+  papeis: ['logistica'],
+  registrarAcesso: 'logistica.ver',
+  executar: async (dados, ajuda) => {
+    const r = await ajuda.sql.chamar('redemption_detail_logistics', {
+      p_id: dados.id,
+      p_antes_de: dados.cursor ?? null,
+      p_limite: dados.limite ?? 20,
+    })
+    if (!r.ok) return r
+    const lido = DETALHE.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const d = lido.data
+    const endereco =
+      d.endereco_enc === null ? null : decifrarEndereco(ajuda.cripto(), d.participante.id, d.endereco_enc)
+    if (d.endereco_enc !== null && endereco === null) ajuda.registrar('endereco_nao_decifrado')
+    const proximo = d.cupons_aprovados.proximo_antes_de
+    return ok<SaidaLogisticaVer>({
+      id: d.id,
+      protocolo: d.protocolo,
+      status: d.status,
+      pontos: d.pontos,
+      premio: d.premio,
+      destinatario: d.participante.nome,
+      endereco,
+      enderecos_outras_contas: d.enderecos_outras_contas,
+      eventos: d.eventos,
+      rastreio: d.rastreio,
+      cupons_aprovados: {
+        itens: d.cupons_aprovados.itens.map(({ protocolo, emissao, loja, pontos, aprovado_em }) => ({
+          protocolo,
+          emissao,
+          loja: { cnpj: loja.cnpj, nome: loja.nome, uf: loja.uf },
+          pontos,
+          aprovado_em,
+        })),
+        proximo_cursor: proximo === null ? null : cursorDoId(proximo),
+      },
+    })
+  },
+})
+
+const ERROS_DO_ESTADO = [
+  'resgate_nao_encontrado',
+  'conta_sinalizada',
+  'conta_restrita',
+] as const satisfies readonly CodigoErro[]
+
+/** L3 (só logística): a conferência é a passagem `solicitado` → `aprovado`, depois de ver os cupons aprovados. */
+export const conferir = servico({
+  nome: 'logistica.conferir',
+  entrada: entradaId,
+  saida: saidaConferir,
+  erros: [...ERROS_DO_ESTADO, 'resgate_fora_de_conferencia'],
+  papeis: ['logistica'],
+  registrarAcesso: 'logistica.conferir',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('release_redemption', { p_id: dados.id }, { sobrescrita: SINALIZADA })
+    return r.ok ? ok({ id: dados.id, status: 'aprovado' as const }) : r
+  },
+})
+
+const AVANCO = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  status: z.enum(['separado', 'enviado', 'entregue']),
+  rastreio: z.string().nullable(),
+})
+
+/** L4 (só logística): aprovado → separado → enviado (rastreio obrigatório) → entregue. */
+export const avancar = servico({
+  nome: 'logistica.avancar',
+  entrada: entradaAvancar,
+  saida: saidaAvancar,
+  erros: [...ERROS_DO_ESTADO, 'rastreio_obrigatorio', 'resgate_em_conferencia', 'resgate_final'],
+  papeis: ['logistica'],
+  registrarAcesso: 'logistica.avancar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar(
+      'advance_redemption',
+      { p_id: dados.id, p_rastreio: dados.rastreio ?? null },
+      { sobrescrita: SINALIZADA },
+    )
+    if (!r.ok) return r
+    const lido = AVANCO.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
+    const { id, status: novo, rastreio } = lido.data
+    return ok({ id, status: novo, rastreio })
+  },
+})
+
+const CANCELADO = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  status: z.literal('cancelado'),
+  pontos_devolvidos: z.int(),
+})
+
+/** L5 (só logística): de solicitado, aprovado ou separado, com motivo; devolve os pontos; alerta à gestão. */
+export const cancelar = servico({
+  nome: 'logistica.cancelar',
+  entrada: entradaCancelar,
+  saida: saidaCancelar,
+  erros: ['motivo_obrigatorio', 'nao_cancelavel', 'resgate_nao_encontrado'],
+  papeis: ['logistica'],
+  registrarAcesso: 'logistica.cancelar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('cancel_redemption', { p_id: dados.id, p_motivo: dados.motivo })
+    if (!r.ok) return r
+    const lido = CANCELADO.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
+    const { id, pontos_devolvidos } = lido.data
+    return ok({ id, status: 'cancelado' as const, pontos_devolvidos })
+  },
+})
+
+const SINALIZACAO = z.object({ ok: z.literal(true), situacao: z.enum(['sinalizado', 'bloqueado']), novo: z.boolean() })
+
+/**
+ * `participante sinalizar` (U4, só gestão): pelo protocolo de um cupom ou de um resgate; idempotente; nenhum aviso ao
+ * participante; os cupons dele na fila ganham o sinal `conta_sinalizada` (no banco, na mesma transação).
+ */
+export const sinalizar = servico({
+  nome: 'participante.sinalizar',
+  entrada: entradaSinalizar,
+  saida: saidaSinalizar,
+  erros: ['resgate_nao_encontrado', 'cupom_nao_encontrado', 'motivo_obrigatorio'],
+  papeis: ['gestao'],
+  registrarAcesso: 'participante.sinalizar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar(
+      'flag_participant',
+      { p_protocolo: dados.protocolo, p_motivo: dados.motivo },
+      { ator: 'p_actor' },
+    )
+    if (!r.ok) return r
+    const lido = SINALIZACAO.safeParse(r.dados)
+    return lido.success ? ok({ situacao: lido.data.situacao }) : falha('erro_interno')
+  },
+})
