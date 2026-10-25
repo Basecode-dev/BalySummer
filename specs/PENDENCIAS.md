@@ -29,12 +29,16 @@ Baly · Colega (front).
 
 ## 4. Dia 2 (26/10): pedidos entre frentes
 
-- [ ] **P-061** Job do serviço que apaga do Storage os originais recusados ou vencidos e as fotos órfãs (o banco já marca os uploads parados; a B entrega a função que lista os arquivos quando pedida) — U/A — 27/10
+- [ ] **P-061** Job do serviço que apaga do Storage os originais recusados ou vencidos e as fotos órfãs (o banco já marca os uploads parados; a B entrega a função que lista os arquivos quando pedida) — U/A — 27/10 · **andamento:** 25/10, PR #26 (job `limpar-fotos`, testado com dublês); fecha com o `--ensaiar` no dev depois do merge das funções da B
 - [ ] **P-083** Levar para o `ataque` os cenários de cupom e de leitura que a U rodou em scripts descartáveis (S03-A*, S04-A*, S05-A*), para o CI repetir — M — 27/10
 - [ ] **P-084** Contrato: §1.4 com os códigos SQL da moderação e da equipe; M4/M5 com `cupom_nao_encontrado` (e `conflito_interesse` na foto); e os textos novos "C-n corrigido · N pontos creditados" e "C-n devolvido à fila" para o responsável aprovar — C/R — 26/10 · **andamento:** 25/10, os dois textos aprovados pelo responsável (DECISOES §4.6); falta o contrato §1.4 e as telas M4/M5
 - [ ] **P-085** Rodar `job limpar-pendentes --confirmar` no dev (apaga cadastros pendentes vencidos, todos sintéticos), só com o ok do responsável — R — 27/10
 - [ ] **P-088** Serviços do resgate (Dia 4): `MAPA_SQL` com `not_in_review` → `resgate_fora_de_conferencia`, `not_released` → `resgate_em_conferencia`, `address_cap` → `limite_excedido`, `stock_below_reserved` → `estoque_abaixo_reservado`, `reward_in_use` → `premio_com_resgate`, `invalid_input` → `entrada_invalida`; `account_flagged` → `conta_sinalizada` também no `logistica avancar`; o limite de 10 resgates por hora contado pelo serviço (as recusas lançadas desfazem a contagem do banco) — A — 26/10
 - [ ] **P-089** Parâmetro `reposicao_alerta_acima` = 500 (reposição de estoque que alerta a gestão) é provisório: confirmar com a Baly — Baly — 29/10
+- [ ] **P-091** `storage_cleanup_candidates` e `storage_cleanup_done` (funções `service_role` sem sessão) na `FUNCOES_SEM_SESSAO` do núcleo e no teste dela — A — 26/10
+- [ ] **P-092** (opcional) Código de campo `cep_invalido` ("CEP inválido: são 8 números.") e o export `./endereco` no `packages/core/package.json` — A — 27/10
+- [ ] **P-093** `storage_cleanup_candidates`: listar `original_vencido` só depois de a vida do token de upload do Storage (2 h) passar, com margem (≥ 3 h da emissão), para um PUT atrasado não virar arquivo nunca listado — B — 26/10
+- [ ] **P-094** Specs: a S-05 ainda diz "`leituras/cep`, frente A"; a consulta de CEP ficou com a U em `packages/core/src/endereco/` — C — 26/10
 
 ## 5. Antes da produção (30/10)
 
