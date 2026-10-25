@@ -138,6 +138,9 @@ GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígito
   `service_role`, `auth.uid()` e `auth.jwt()` são **nulos**; `revoke` deixa a assinatura antiga viva (use `DROP`);
   Free: **500 MB** de banco e pausa por inatividade; `@supabase/ssr` **não é HttpOnly** por padrão; backup **não
   inclui fotos**; disco dos servidores pequenos esgota; `pg_cron` em **UTC**; `pg_dump` só pelo pooler.
+- **Driver `postgres.js` (CLI e ataques):** um texto JSON num parâmetro `::jsonb` é serializado de novo e chega ao
+  banco como string, não como lista ou objeto: passe o valor com `sql.json(valor)` (no Dia 3, todo envio de cupom dos
+  ataques voltou `items_invalid` por isso).
 - **Fotos:** decodificador de imagem no servidor já deu RCE (`sharp` por SVG, libwebp): por isso **o servidor não
   decodifica** (S1): assinatura JPEG, dimensões pelo SOF, metadados removidos por segmento e hashes, em TypeScript
   puro. Quem decodifica é o navegador (do participante ao comprimir, do auditor ao ver).
