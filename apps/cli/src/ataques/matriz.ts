@@ -6,7 +6,7 @@
  * anônimo (só a chave publicável) e como participante (sessão real), e precisa voltar recusada por permissão
  * (`42501`). O que o catálogo diz estar aberto não é chamado (não grava nada no banco compartilhado): é falha, salvo
  * se estiver na lista explícita de pendentes de conversão (funções da Fase 1, que a D34 converte por domínio) ou na de
- * leituras permitidas.
+ * leituras permitidas. Assinatura antiga que a D34 apagou e voltou ao banco também é falha (S01-A3).
  */
 import type { FonteDeEnv } from '@baly/core/config'
 import { conectarPeloAmbiente } from '../banco/executor.ts'
@@ -39,11 +39,6 @@ export interface Pendente {
  * Dia 3). Pendente vale só para `authenticated`: executável por `anon` é sempre falha.
  */
 export const PENDENTES_DE_CONVERSAO: readonly Pendente[] = [
-  {
-    assinatura: 'log_access(p_ip_enc text, p_rota text, p_user_agent_hash text, p_fuso text)',
-    quando: 'Dia 1 (conta)',
-  },
-  { assinatura: 'mark_notifications_read()', quando: 'Dia 1 (avisos)' },
   { assinatura: 'check_receipt_key(p_access_key text)', quando: 'Dia 2 (cupom)' },
   {
     assinatura:
@@ -65,6 +60,25 @@ export const PENDENTES_DE_CONVERSAO: readonly Pendente[] = [
   { assinatura: 'set_product_points(p_sku text, p_pontos integer)', quando: 'Dias 3–4 (equipe)' },
 ]
 
+export interface Apagada {
+  readonly assinatura: string
+  /** Migração que apagou a assinatura (com `DROP`). */
+  readonly quando: string
+}
+
+/**
+ * Assinaturas antigas que a conversão para a D34 apagou com `DROP` (um `revoke` deixaria a função viva). Precisam
+ * continuar fora do banco: se uma voltar, mesmo sem EXECUTE para a API, é falha (S01-A3). Cada pendente convertido
+ * cuja assinatura mudou passa da lista de pendentes para esta.
+ */
+export const ASSINATURAS_APAGADAS: readonly Apagada[] = [
+  {
+    assinatura: 'log_access(p_ip_enc text, p_rota text, p_user_agent_hash text, p_fuso text)',
+    quando: 'conta_v2 (Dia 1)',
+  },
+  { assinatura: 'mark_notifications_read()', quando: 'conta_v2 (Dia 1)' },
+]
+
 export interface LeituraPermitida {
   readonly assinatura: string
   readonly papeis: readonly Papel[]
@@ -79,9 +93,14 @@ export const LEITURAS_PERMITIDAS: readonly LeituraPermitida[] = []
 export interface Listas {
   readonly pendentes: readonly Pendente[]
   readonly leituras: readonly LeituraPermitida[]
+  readonly apagadas: readonly Apagada[]
 }
 
-const LISTAS: Listas = { pendentes: PENDENTES_DE_CONVERSAO, leituras: LEITURAS_PERMITIDAS }
+const LISTAS: Listas = {
+  pendentes: PENDENTES_DE_CONVERSAO,
+  leituras: LEITURAS_PERMITIDAS,
+  apagadas: ASSINATURAS_APAGADAS,
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Catálogo
@@ -269,6 +288,13 @@ export function classificarFuncao(
   resposta: RespostaDaApi | null,
   listas: Listas,
 ): Classificacao {
+  const apagada = listas.apagadas.find((a) => a.assinatura === funcao.assinatura)
+  if (apagada !== undefined) {
+    return {
+      classe: 'falha',
+      evidencia: `assinatura apagada na ${apagada.quando} e voltou ao banco: apague com DROP (revoke a deixa viva)`,
+    }
+  }
   if (funcao.executavel[papel]) {
     const pendente = listas.pendentes.find((p) => p.assinatura === funcao.assinatura)
     if (papel === 'authenticated' && pendente !== undefined) {

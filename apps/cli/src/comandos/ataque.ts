@@ -1,13 +1,14 @@
 import { parseArgs } from 'node:util'
 import { fase0 } from '../ataques/fase0.ts'
 import { fase1 } from '../ataques/fase1.ts'
+import { foto } from '../ataques/foto.ts'
 import { formatarMatriz, rodarMatriz } from '../ataques/matriz.ts'
 import type { Cenario, ResultadoDoCenario } from '../ataques/tipos.ts'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso, escrever, escreverJson } from '../saida.ts'
 
-/** Cenários do portão de cada fase (plano §8). Cada fase acrescenta os seus. */
-const FASES: Readonly<Record<string, readonly Cenario[]>> = { fase0, fase1 }
+/** Cenários do portão de cada fase (plano §8). Cada fase acrescenta os seus. Frente M: `foto` (P-031). */
+const FASES: Readonly<Record<string, readonly Cenario[]>> = { fase0, fase1, foto }
 
 export interface CenarioExecutado extends ResultadoDoCenario {
   readonly id: string
@@ -31,7 +32,7 @@ export function formatarAtaques(fase: string, executados: readonly CenarioExecut
 
 export const ataque: Comando = {
   uso: 'ataque <fase> [--json]',
-  resumo: 'Roda os cenários de ataque do portão de uma fase (ex.: fase0)',
+  resumo: 'Roda os cenários de ataque de uma fase (fase0, fase1, foto)',
   async executar({ raiz, args }) {
     const { values, positionals } = parseArgs({
       args: [...args],
