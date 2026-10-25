@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { contemCpf } from './cpf.ts'
 import {
   argumentosDeEntrada,
+  ASSINATURAS_APAGADAS,
   avisosDasListas,
   classeDaLinha,
   classificarFuncao,
@@ -50,8 +51,11 @@ function tabela(escritaLogado: Partial<Record<'insert' | 'update' | 'delete', bo
   }
 }
 
-const semListas: Listas = { pendentes: [], leituras: [] }
-const comPendente: Listas = { pendentes: [{ assinatura: 'f(p_id bigint)', quando: 'Dia 2 (cupom)' }], leituras: [] }
+const semListas: Listas = { pendentes: [], leituras: [], apagadas: [] }
+const comPendente: Listas = {
+  ...semListas,
+  pendentes: [{ assinatura: 'f(p_id bigint)', quando: 'Dia 2 (cupom)' }],
+}
 
 describe('ehRecusaDePermissao', () => {
   test('aceita a recusa do Postgres por falta de privilégio (401 anônimo, 403 logado)', () => {
@@ -127,7 +131,7 @@ describe('classificarFuncao', () => {
   })
 
   test('leitura permitida precisa ser stable; volatile é falha', () => {
-    const listas: Listas = { pendentes: [], leituras: [{ assinatura: 'f(p_id bigint)', papeis: ['anon'] }] }
+    const listas: Listas = { ...semListas, leituras: [{ assinatura: 'f(p_id bigint)', papeis: ['anon'] }] }
     const aberta = { anon: true, authenticated: false, service_role: false }
     expect(classificarFuncao(funcao({ executavel: aberta, volatil: false }), 'anon', null, listas).classe).toBe(
       'leitura',
@@ -138,7 +142,7 @@ describe('classificarFuncao', () => {
   })
 
   test('leitura permitida só para os papéis listados', () => {
-    const listas: Listas = { pendentes: [], leituras: [{ assinatura: 'f(p_id bigint)', papeis: ['authenticated'] }] }
+    const listas: Listas = { ...semListas, leituras: [{ assinatura: 'f(p_id bigint)', papeis: ['authenticated'] }] }
     const f = funcao({ volatil: false, executavel: { anon: true, authenticated: true, service_role: false } })
     expect(classificarFuncao(f, 'authenticated', null, listas).classe).toBe('leitura')
     expect(classificarFuncao(f, 'anon', null, listas).classe).toBe('falha')
@@ -186,6 +190,29 @@ describe('listas', () => {
   test('pendente ainda executável não gera aviso', () => {
     const aberta = funcao({ executavel: { anon: false, authenticated: true, service_role: false } })
     expect(avisosDasListas([aberta], comPendente)).toEqual([])
+  })
+
+  test('as assinaturas que a conta_v2 apagou saíram da lista de pendentes e ficam na de apagadas (P-043)', () => {
+    const pendentes = PENDENTES_DE_CONVERSAO.map((p) => p.assinatura)
+    expect(ASSINATURAS_APAGADAS.map((a) => a.assinatura)).toEqual([
+      'log_access(p_ip_enc text, p_rota text, p_user_agent_hash text, p_fuso text)',
+      'mark_notifications_read()',
+    ])
+    for (const { assinatura } of ASSINATURAS_APAGADAS) expect(pendentes).not.toContain(assinatura)
+  })
+
+  test('assinatura apagada que volta ao banco é falha, mesmo sem EXECUTE para a API (S01-A3: DROP, não revoke)', () => {
+    const listas: Listas = { ...semListas, apagadas: [{ assinatura: 'f(p_id bigint)', quando: 'conta_v2 (Dia 1)' }] }
+    const fechada = classificarFuncao(funcao(), 'anon', recusaAnon, listas)
+    expect(fechada.classe).toBe('falha')
+    expect(fechada.evidencia).toContain('apagada na conta_v2 (Dia 1) e voltou ao banco')
+    const aberta = funcao({ executavel: { anon: false, authenticated: true, service_role: false } })
+    expect(classificarFuncao(aberta, 'authenticated', null, listas).classe).toBe('falha')
+  })
+
+  test('assinatura apagada ausente do banco não gera aviso: é o estado esperado', () => {
+    const listas: Listas = { ...semListas, apagadas: [{ assinatura: 'g()', quando: 'conta_v2 (Dia 1)' }] }
+    expect(avisosDasListas([funcao()], listas)).toEqual([])
   })
 
   test('a lista de pendentes só encolhe: nada fora das funções da Fase 1 do início do Dia 1', () => {
