@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./admin": "./src/admin/index.ts",
     "./catalogo": "./src/catalogo/produtos.ts",
     "./config": "./src/config/env.ts",
     "./conta": "./src/conta/index.ts",
