@@ -339,7 +339,7 @@ export function passoAprovar(a: Ator, cupom: ChavesDoCupom, proibidos: readonly 
 // ── Motor ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface MembroDoRoteiro {
-  /** Rótulo da persona e da pasta de sessões (ex.: `auditor`, `logistica`). */
+  /** Rótulo da persona e da pasta de sessões (ex.: `auditor`, `gestao-a`): minúsculas, números e hífen. */
   readonly rotulo: string
   readonly papel: PapelDeTeste
 }
@@ -357,7 +357,8 @@ export interface EntradasDoRoteiro {
 }
 
 export interface DefinicaoDoRoteiro {
-  readonly numero: number
+  /** 3, 4 ou `painel`: vai para o rótulo das personas e das pastas (`roteiro4-…`, `roteiropainel-…`). */
+  readonly numero: IdDoRoteiro
   readonly titulo: string
   readonly equipe: readonly MembroDoRoteiro[]
   /** Quantas fotos montadas em bytes (cada uma com SHA-256 próprio). */
@@ -381,7 +382,7 @@ export interface DependenciasDoRoteiro {
 }
 
 export interface ResultadoDoRoteiro {
-  readonly roteiro: number
+  readonly roteiro: IdDoRoteiro
   readonly ok: boolean
   readonly execucao: string
   readonly alvo: { readonly modo: AlvoDaApi['modo']; readonly projeto: string | null }
@@ -395,7 +396,9 @@ export interface ResultadoDoRoteiro {
   readonly limpeza: Verificacao
 }
 
-export const frenteDoRoteiro = (numero: number, execucao: string, rotulo: string): string =>
+export type IdDoRoteiro = number | 'painel'
+
+export const frenteDoRoteiro = (numero: IdDoRoteiro, execucao: string, rotulo: string): string =>
   `roteiro${String(numero)}-${execucao}-${rotulo}`
 
 const semExcecao = (acao: () => void, rotulo: string): Verificacao => {
