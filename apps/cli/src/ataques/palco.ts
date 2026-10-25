@@ -279,7 +279,12 @@ export class PalcoDeParticipantes {
         const atual = await provedor.conta(id)
         const marca =
           typeof atual.marca === 'object' && atual.marca !== null ? (atual.marca as Record<string, unknown>) : {}
-        if (atual.email !== email || !email.endsWith(DOMINIO_DE_TESTE) || marca.execucao !== this.execucao) {
+        if (
+          atual.email !== email ||
+          !email.endsWith(DOMINIO_DE_TESTE) ||
+          marca.origem !== 'teste' ||
+          marca.execucao !== this.execucao
+        ) {
           falhas.push(`${inicio}: e-mail ou marca de teste não conferem`)
           continue
         }
