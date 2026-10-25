@@ -17,6 +17,17 @@ export const MAPA_SQL = {
   /** Participante recebe `conta_restrita`; `logistica conferir` sobrescreve para `conta_sinalizada` (§4.5). */
   account_flagged: 'conta_restrita',
   cpf_indisponivel: 'cadastro_nao_concluido',
+  // conta_v2 (P-021): recusas devolvidas pelo cadastro pendente e pela create_profile. Os serviços da conta tratam
+  // cada uma pelo motivo (apagar o usuário novo, encerrar a sessão); estes são os destinos de quem não trata.
+  usuario_invalido: 'cadastro_nao_concluido',
+  pendente_existente: 'cadastro_nao_concluido',
+  inelegivel: 'cadastro_nao_concluido',
+  cpf_impedido: 'cpf_impedido',
+  email_nao_confirmado: 'cadastro_nao_concluido',
+  cadastro_expirado: 'cadastro_expirado',
+  sem_pendente: 'cadastro_expirado',
+  cpf_divergente: 'cadastro_nao_concluido',
+  conta_equipe: 'cadastro_nao_concluido',
   idempotency_conflict: 'erro_interno',
   invalid_decision: 'entrada_invalida',
   invalid_delivery: 'entrada_invalida',

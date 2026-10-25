@@ -136,6 +136,15 @@ const DEFINICOES = {
       'chave secreta do Turnstile (painel da Cloudflare); no dev, a de teste 1x0000000000000000000000000000000AA',
     esquema: z.string().regex(/^[0-9]x[0-9A-Za-z_-]{20,80}$/),
   },
+  // Fase 2 (P-028): HMAC dos contadores e dos sinais (IP, aparelho, e-mail), com prefixo por uso. Gerada localmente,
+  // como o chaveiro e o pepper; só quem usa limite, registro de acesso ou sinais exige.
+  SIGNALS_HMAC_KEY: {
+    fase: 2,
+    origem: 'gerada',
+    secreta: true,
+    formato: '32 bytes em base64',
+    esquema: z.string().refine(ehChaveDe32Bytes),
+  },
 } as const satisfies Record<string, DefinicaoVariavel>
 
 type Definicoes = typeof DEFINICOES
@@ -329,6 +338,13 @@ export function lerSegredoTurnstile(fonte: FonteDeEnv = process.env): string {
   const [conferencia] = conferir(fonte, ['TURNSTILE_SECRET_KEY'])
   if (conferencia?.estado !== 'ok') throw new EnvInvalidoError(['TURNSTILE_SECRET_KEY'])
   return fonte.TURNSTILE_SECRET_KEY ?? ''
+}
+
+/** Chave dos sinais e contadores, lida só por quem a usa. Lança `EnvInvalidoError` com o nome, nunca com o valor. */
+export function lerChaveSinais(fonte: FonteDeEnv = process.env): string {
+  const [conferencia] = conferir(fonte, ['SIGNALS_HMAC_KEY'])
+  if (conferencia?.estado !== 'ok') throw new EnvInvalidoError(['SIGNALS_HMAC_KEY'])
+  return fonte.SIGNALS_HMAC_KEY ?? ''
 }
 
 export interface ArquivoDeAmbiente {

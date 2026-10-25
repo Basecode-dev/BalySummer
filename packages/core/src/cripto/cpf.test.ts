@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { hmacCpf, hmacSha256Hex, lerPepper } from './hmac.ts'
 import { completarCpf, cpfValido, normalizarCpf } from './cpf.ts'
-import { mascararCelular, mascararCpf, nomeAbreviado } from './mascaras.ts'
+import { iniciais, mascararCelular, mascararCpf, mascararEmail, nomeAbreviado, primeiroNome } from './mascaras.ts'
 
 describe('CPF: dígitos verificadores (só dados sintéticos)', () => {
   test.each([
@@ -77,5 +77,19 @@ describe('máscaras do protótipo (participante e equipe)', () => {
     expect(nomeAbreviado('  maria   da   silva ')).toBe('maria S.')
     expect(nomeAbreviado('Ana')).toBe('Ana')
     expect(nomeAbreviado('   ')).toBe('')
+  })
+
+  test('e-mail: só a primeira letra e o domínio ("a***@teste.local")', () => {
+    expect(mascararEmail('ana.souza@teste.local')).toBe('a***@teste.local')
+    expect(mascararEmail('A@Exemplo.com')).toBe('a***@exemplo.com')
+    expect(mascararEmail('sem-arroba')).toBe('***')
+  })
+
+  test('primeiro nome e iniciais do cabeçalho (conta resumo)', () => {
+    expect(primeiroNome('  Carlos Eduardo Moreira ')).toBe('Carlos')
+    expect(iniciais('Carlos Eduardo Moreira')).toBe('CM')
+    expect(iniciais('ana ribeiro')).toBe('AR')
+    expect(iniciais('Ana')).toBe('A')
+    expect(iniciais('   ')).toBe('')
   })
 })

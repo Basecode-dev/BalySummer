@@ -1,9 +1,11 @@
 import type { z } from 'zod'
+import type { Cripto } from '../cripto/index.ts'
+import type { Sinais } from '../cripto/sinais.ts'
 import type { AuthSessao } from '../db/authSessao.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
 import type { DbUsuario } from '../db/dbUsuario.ts'
 import { CODIGOS_SO_EQUIPE, ehCodigoComum, falha, ok } from './erros.ts'
-import type { CodigoErro, Falha, Resultado } from './erros.ts'
+import type { CodigoErro, Falha, Ok, Resultado } from './erros.ts'
 import type { IpConfiavel } from './ip.ts'
 import { codigoDoErroSql, codigoDoMotivoSql } from './mapaSql.ts'
 import type { ErroDoBanco, SobrescritaSql } from './mapaSql.ts'
@@ -58,6 +60,10 @@ export interface Dependencias {
   readonly auth: (ip: IpConfiavel) => AuthSessao
   readonly dbUsuario: (token: string) => DbUsuario
   readonly falhou?: (registro: RegistroDeFalha) => void
+  /** Cifra e HMAC do CPF (`APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`). Ausente: quem precisa falha fechado. */
+  readonly cripto?: () => Cripto
+  /** HMAC dos contadores e sinais (`SIGNALS_HMAC_KEY`), lido na hora. Ausente ou sem a chave: falha fechado. */
+  readonly sinais?: () => Sinais
 }
 
 export interface OpcoesDaChamada {
@@ -66,7 +72,12 @@ export interface OpcoesDaChamada {
   readonly sobrescrita?: SobrescritaSql
 }
 
-export type ResultadoSql = Resultado<unknown, CodigoErro>
+/**
+ * Resultado de uma função SQL. Na recusa devolvida (`{ok:false, motivo}`), `motivo` traz o código cru do banco
+ * (validado como snake_case) para o serviço decidir o que fazer; ele nunca sai na resposta (o `normalizar` remonta a
+ * falha só com `erro`, `campos` e `aguarde_s`).
+ */
+export type ResultadoSql = Ok<unknown> | (Falha<CodigoErro> & { readonly motivo?: string })
 
 /** Chama funções `service_role` com `p_user_id` (ou `p_actor`) e `p_session_id` da sessão verificada (D34). */
 export interface ChamadorSql {
@@ -81,19 +92,31 @@ export interface AjudaComSessao {
   auth(): AuthSessao
   /** Leitura com RLS pelo token desta chamada. */
   dbUsuario(): DbUsuario
+  /** Encerra no Auth a sessão desta chamada (`local`) ou todas as da conta (`global`). Falso se o Auth recusou. */
+  encerrar(escopo: 'local' | 'global'): Promise<boolean>
+  /** Marco Civil, para quem registra no meio da execução (ex.: entrar). Falso = falhou: recuse a ação. */
+  registrarAcesso(rota: string): Promise<boolean>
+  cripto(): Cripto
+  sinais(): Sinais
+  /** Registro de falha sem dado pessoal (código do Auth, motivo do banco), para o `falhou` do adaptador. */
+  registrar(detalhe: string): void
 }
 
 /**
  * Exceções declaradas da D34 (DECISOES-DIA-0 §2, S-01): funções `service_role` **sem sessão**, cada uma com
- * conferências próprias e listada na matriz do `000_invariantes`. Nome novo só junto com a linha da matriz.
+ * conferências próprias e listada na matriz do `000_invariantes` (`sem_sessao_declaradas`). Nome novo só junto com a
+ * linha da matriz.
  */
 export const FUNCOES_SEM_SESSAO = [
+  'cpf_impedido_srv',
   'signup_pending_save',
   'signup_pending_status',
   'signup_pending_expired',
   'rate_hit_srv',
   'login_check_srv',
   'login_fail_srv',
+  'login_alerta_srv',
+  'limpar_contadores_srv',
 ] as const
 export type FuncaoSemSessao = (typeof FUNCOES_SEM_SESSAO)[number]
 
@@ -109,6 +132,17 @@ export interface AjudaPublica<F extends FuncaoSemSessao> {
   readonly ctx: Contexto
   readonly sql: ChamadorSemSessao<F>
   auth(): AuthSessao
+  cripto(): Cripto
+  sinais(): Sinais
+  registrar(detalhe: string): void
+  /**
+   * Para os serviços públicos que criam a sessão (confirmar, entrar, redefinir a senha): o access token que o Auth
+   * acabou de devolver passa pela mesma verificação de qualquer outro (`getClaims`), e a ajuda devolvida chama as
+   * funções com `p_user_id` + `p_session_id` dele (D34).
+   */
+  comSessao(
+    token: string,
+  ): Promise<Resultado<AjudaComSessao, 'nao_autenticado' | 'sessao_encerrada' | 'servico_pausado'>>
 }
 
 interface DefinicaoBase<Entrada, S, C extends CodigoErro> {
@@ -240,11 +274,58 @@ async function chamarFuncao(
   if (!ehRecusaDevolvida(resposta.data)) return ok(resposta.data)
   const { motivo, aguarde_s } = resposta.data
   const codigo = codigoDoMotivoSql(motivo, sobrescrita)
-  if (codigo === 'erro_interno')
-    registrar('execucao', `motivo sem mapa: ${/^[a-z_]{3,60}$/.test(motivo) ? motivo : '?'}`)
-  return typeof aguarde_s === 'number' && Number.isFinite(aguarde_s) && aguarde_s >= 0
-    ? falha(codigo, { aguarde_s: Math.ceil(aguarde_s) })
-    : falha(codigo)
+  const motivoSeguro = /^[a-z_]{3,60}$/.test(motivo) ? motivo : undefined
+  if (codigo === 'erro_interno') registrar('execucao', `motivo sem mapa: ${motivoSeguro ?? '?'}`)
+  const recusa =
+    typeof aguarde_s === 'number' && Number.isFinite(aguarde_s) && aguarde_s >= 0
+      ? falha(codigo, { aguarde_s: Math.ceil(aguarde_s) })
+      : falha(codigo)
+  return motivoSeguro === undefined ? recusa : { ...recusa, motivo: motivoSeguro }
+}
+
+/** Uma dependência opcional que o serviço precisa: ausente, lança (o `servico()` responde `erro_interno`). */
+function exigir<T>(fabrica: (() => T) | undefined, nome: string): T {
+  if (fabrica === undefined) throw new Error(`dependencia_ausente_${nome}`)
+  return fabrica()
+}
+
+/** Com a sessão verificada no banco, `not_authenticated` quer dizer sessão encerrada (sair, troca de senha). */
+const PADRAO_COM_SESSAO: SobrescritaSql = { not_authenticated: 'sessao_encerrada' }
+
+function ajudaComSessao(
+  deps: Dependencias,
+  sessao: SessaoVerificada,
+  token: string,
+  ctx: Contexto,
+  registrar: Registrar,
+): AjudaComSessao {
+  return {
+    sessao,
+    ctx,
+    sql: {
+      chamar: (funcao, args = {}, opcoes = {}) => {
+        semParametrosDeSessao(args)
+        const comSessao = { ...args, [opcoes.ator ?? 'p_user_id']: sessao.user_id, p_session_id: sessao.session_id }
+        const sobrescrita = { ...PADRAO_COM_SESSAO, ...opcoes.sobrescrita }
+        return chamarFuncao(deps, funcao, comSessao, sobrescrita, registrar)
+      },
+    },
+    auth: () => deps.auth(ctx.ip),
+    dbUsuario: () => deps.dbUsuario(token),
+    encerrar: async (escopo) => {
+      const { error } = await deps.auth(ctx.ip).admin.signOut(token, escopo)
+      // Sessão que o Auth já não conhece (401, 403, 404) já está encerrada.
+      if (error === null || [401, 403, 404].includes(error.status ?? 0)) return true
+      registrar('execucao', `signOut ${String(error.status ?? '?')} ${error.code ?? 'sem codigo'}`)
+      return false
+    },
+    registrarAcesso: (rota) => deps.registrarAcesso(sessao, ctx, rota),
+    cripto: () => exigir(deps.cripto, 'cripto'),
+    sinais: () => exigir(deps.sinais, 'sinais'),
+    registrar: (detalhe) => {
+      registrar('execucao', detalhe)
+    },
+  }
 }
 
 function semParametrosDeSessao(args: Readonly<Record<string, unknown>>): void {
@@ -333,20 +414,7 @@ export function servico<Entrada, S, C extends CodigoErro = never>(def: Definicao
       }
 
       etapa = 'execucao'
-      const sql: ChamadorSql = {
-        chamar: (funcao, args = {}, opcoes = {}) => {
-          semParametrosDeSessao(args)
-          const comSessao = { ...args, [opcoes.ator ?? 'p_user_id']: sessao.user_id, p_session_id: sessao.session_id }
-          return chamarFuncao(deps, funcao, comSessao, opcoes.sobrescrita, registrar)
-        },
-      }
-      const resultado = await def.executar(lida.dados, {
-        sessao,
-        ctx,
-        sql,
-        auth: () => deps.auth(ctx.ip),
-        dbUsuario: () => deps.dbUsuario(token),
-      })
+      const resultado = await def.executar(lida.dados, ajudaComSessao(deps, sessao, token, ctx, registrar))
 
       etapa = 'saida'
       return normalizar(def, resultado, def.papeis !== undefined, registrar)
@@ -390,7 +458,21 @@ export function servicoPublico<Entrada, S, C extends CodigoErro = never, F exten
           return chamarFuncao(deps, funcao, args, opcoes.sobrescrita, registrar)
         },
       }
-      const resultado = await def.executar(lida.dados, { ctx, sql, auth: () => deps.auth(ctx.ip) })
+      const resultado = await def.executar(lida.dados, {
+        ctx,
+        sql,
+        auth: () => deps.auth(ctx.ip),
+        cripto: () => exigir(deps.cripto, 'cripto'),
+        sinais: () => exigir(deps.sinais, 'sinais'),
+        registrar: (detalhe) => {
+          registrar('execucao', detalhe)
+        },
+        comSessao: async (novo) => {
+          const verificada = await deps.verificarSessao(novo)
+          if (!verificada.ok) return verificada
+          return ok(ajudaComSessao(deps, verificada.dados, novo, ctx, registrar))
+        },
+      })
 
       etapa = 'saida'
       return normalizar(def, resultado, false, registrar)

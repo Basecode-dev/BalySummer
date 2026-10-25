@@ -48,4 +48,21 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     expect(codigoDoMotivoSql('key_already_used')).toBe('chave_ja_usada')
     expect(codigoDoMotivoSql('motivo_que_nao_existe')).toBe('erro_interno')
   })
+
+  // P-021: motivos devolvidos pelas funções da conta_v2 (cadastro pendente e criação do perfil).
+  test.each([
+    ['usuario_invalido', 'cadastro_nao_concluido'],
+    ['pendente_existente', 'cadastro_nao_concluido'],
+    ['inelegivel', 'cadastro_nao_concluido'],
+    ['cpf_impedido', 'cpf_impedido'],
+    ['email_nao_confirmado', 'cadastro_nao_concluido'],
+    ['cadastro_expirado', 'cadastro_expirado'],
+    ['sem_pendente', 'cadastro_expirado'],
+    ['cpf_divergente', 'cadastro_nao_concluido'],
+    ['conta_equipe', 'cadastro_nao_concluido'],
+    ['cpf_indisponivel', 'cadastro_nao_concluido'],
+    ['rate_limited', 'limite_excedido'],
+  ])('motivo %s da conta_v2 vira %s (nunca erro_interno)', (motivo, contrato) => {
+    expect(codigoDoMotivoSql(motivo)).toBe(contrato)
+  })
 })
