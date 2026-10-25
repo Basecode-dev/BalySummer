@@ -169,10 +169,11 @@ async function enviarCupom(
   foto: string,
   qtd = 1,
 ): Promise<Tentativa<RespostaDoEnvio>> {
-  const itens = JSON.stringify([{ sku: 'trad', qtd }])
   const resposta = await amb.como({ papel: 'service_role' }, async (tx) => {
+    // Os itens vão como objeto (`tx.json`): um texto JSON num parâmetro `::jsonb` é serializado de novo pelo driver e
+    // chega ao banco como string, não como lista (o envio volta `items_invalid`).
     const [linha] = await tx<{ r: RespostaDoEnvio }[]>`
-      select public.submit_receipt(${conta.sub}, ${conta.sid}, ${chave}, ${itens}::jsonb,
+      select public.submit_receipt(${conta.sub}, ${conta.sid}, ${chave}, ${tx.json([{ sku: 'trad', qtd }])}::jsonb,
                                    ${[foto]}::uuid[], ${randomUUID()}) as r`
     return linha?.r ?? { ok: false, motivo: 'sem_resposta' }
   })
