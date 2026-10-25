@@ -17,7 +17,7 @@ describe('executorDaCli: a própria CLI num processo próprio', () => {
   test('roteiro que não existe: erro de uso na saída de erro, código 1', async () => {
     const r = await executar({ args: ['roteiro', '9'] })
     expect(r.codigo).toBe(1)
-    expect(r.erro).toContain('O roteiro 9 ainda não existe. Disponíveis: 1')
+    expect(r.erro).toContain('O roteiro 9 não existe. Disponíveis: 1, 2, 3, 4.')
     expect(r.saida).toBe('')
   })
 

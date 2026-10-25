@@ -1,6 +1,6 @@
 /**
- * O auditor de teste dos roteiros 2 e 4 (S-02, S-06): nasce como as contas de teste da semana, pela API de
- * administração do Auth (já confirmado, com a marca de teste em `app_metadata`) e com o papel `auditor` em
+ * A equipe de teste dos roteiros 2 a 4 (S-02, S-06, S-07): auditor e logística nascem como as contas de teste da
+ * semana, pela API de administração do Auth (já confirmadas, com a marca de teste em `app_metadata`) e com o papel em
  * `admin_roles` (`origem = 'teste'`, convite vigente, ainda sem `ativado_em`). O papel só passa a valer depois que a
  * própria CLI cadastra o TOTP (`admin mfa`, frente A): o roteiro não pula nenhuma conferência do banco.
  *
@@ -21,28 +21,50 @@ export interface FonteDeEquipe {
   apagar(id: string, email: string, execucao: string): Promise<Verificacao>
 }
 
+/** Papéis que os roteiros dão às contas de teste (S-02). */
+export type PapelDeTeste = 'auditor' | 'logistica' | 'gestao' | 'leitura'
+
+/** Roteiros 3 e 4: qualquer papel da equipe (o 3 precisa da logística além do auditor). */
+export interface FonteDeEquipeComPapel extends FonteDeEquipe {
+  criarMembro(email: string, senha: string, execucao: string, papel: PapelDeTeste): Promise<string>
+}
+
 export interface GravadorDePapel {
-  gravarAuditor(id: string): Promise<void>
+  gravarPapel(id: string, papel: PapelDeTeste): Promise<void>
+}
+
+const NOME_DO_PAPEL: Readonly<Record<PapelDeTeste, string>> = {
+  auditor: 'Auditor',
+  logistica: 'Logística',
+  gestao: 'Gestão',
+  leitura: 'Leitura',
+}
+
+/** Nome gravado em `admin_roles.nome`: aparece na auditoria como autor ("[teste] A."). */
+export function nomeDoMembroDeTeste(papel: PapelDeTeste): string {
+  return `[teste] ${NOME_DO_PAPEL[papel]} do roteiro`
 }
 
 const inicioDoId = (id: string) => `${id.slice(0, 8)}…`
 
 /** Separado do Auth para os testes: a conferência da marca e a ordem (conta → papel → desfaz) valem para os dois. */
-export function fonteDeEquipe(provedor: ProvedorDeContas, papel: GravadorDePapel): FonteDeEquipe {
+export function fonteDeEquipe(provedor: ProvedorDeContas, gravador: GravadorDePapel): FonteDeEquipeComPapel {
+  async function criarMembro(email: string, senha: string, execucao: string, papel: PapelDeTeste) {
+    if (!email.endsWith(DOMINIO_DE_TESTE) || !email.includes(`-${execucao}-`)) {
+      throw new ErroDeUso('A equipe do roteiro precisa de um e-mail de teste desta execução.')
+    }
+    const id = await provedor.criar(email, senha, { origem: 'teste', execucao })
+    try {
+      await gravador.gravarPapel(id, papel)
+    } catch {
+      await provedor.apagar(id).catch(() => undefined)
+      throw new ErroDeUso(`Não foi possível dar o papel ${papel} à conta de teste (a conta foi apagada).`)
+    }
+    return id
+  }
   return {
-    async criarAuditor(email, senha, execucao) {
-      if (!email.endsWith(DOMINIO_DE_TESTE) || !email.includes(`-${execucao}-`)) {
-        throw new ErroDeUso('O auditor do roteiro precisa de um e-mail de teste desta execução.')
-      }
-      const id = await provedor.criar(email, senha, { origem: 'teste', execucao })
-      try {
-        await papel.gravarAuditor(id)
-      } catch {
-        await provedor.apagar(id).catch(() => undefined)
-        throw new ErroDeUso('Não foi possível dar o papel de auditor à conta de teste (a conta foi apagada).')
-      }
-      return id
-    },
+    criarMembro,
+    criarAuditor: (email, senha, execucao) => criarMembro(email, senha, execucao, 'auditor'),
 
     async apagar(id, email, execucao) {
       try {
@@ -53,28 +75,28 @@ export function fonteDeEquipe(provedor: ProvedorDeContas, papel: GravadorDePapel
         if (!deTeste || marca.origem !== 'teste' || marca.execucao !== execucao) {
           return {
             ok: false,
-            evidencia: `auditor ${inicioDoId(id)} não apagado: e-mail ou marca de teste não conferem`,
+            evidencia: `conta da equipe ${inicioDoId(id)} não apagada: e-mail ou marca de teste não conferem`,
           }
         }
         await provedor.apagar(id)
-        return { ok: true, evidencia: `auditor de teste apagado (${inicioDoId(id)})` }
+        return { ok: true, evidencia: `conta da equipe de teste apagada (${inicioDoId(id)})` }
       } catch (erro) {
         const motivo = erro instanceof ErroDeUso ? erro.message : 'erro inesperado'
-        return { ok: false, evidencia: `auditor ${inicioDoId(id)} não apagado (${motivo})` }
+        return { ok: false, evidencia: `conta da equipe ${inicioDoId(id)} não apagada (${motivo})` }
       }
     },
   }
 }
 
 /** A real: Auth do alvo (dev ou pilha local) e o papel gravado pela conexão do dono do banco. */
-export function fonteDeEquipeDoAlvo(raiz: string, env: FonteDeEnv, alvo: AlvoDaApi): FonteDeEquipe {
+export function fonteDeEquipeDoAlvo(raiz: string, env: FonteDeEnv, alvo: AlvoDaApi): FonteDeEquipeComPapel {
   return fonteDeEquipe(provedorSupabase(alvo), {
-    async gravarAuditor(id) {
+    async gravarPapel(id, papel) {
       const sql = await conectarPeloAmbiente(raiz, env)
       try {
         await sql`
           insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em)
-          values (${id}, 'auditor', '[teste] Auditor do roteiro', 'teste', now() + interval '1 hour')`
+          values (${id}, ${papel}, ${nomeDoMembroDeTeste(papel)}, 'teste', now() + interval '1 hour')`
       } finally {
         await sql.end({ timeout: 5 })
       }

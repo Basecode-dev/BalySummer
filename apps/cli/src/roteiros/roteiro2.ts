@@ -12,7 +12,7 @@
  *
  * Personas novas a cada execução, cada uma com IP, aparelho e pasta de sessões próprios (sem conta ligada entre elas).
  */
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -80,16 +80,22 @@ export function arquivosDoSistema(fonte: FonteDeEnv = process.env): ArquivosDoRo
   }
 }
 
-/** JPEG mínimo montado em bytes, com um comentário da execução: SHA-256 novo a cada rodada (sem `foto_repetida`). */
-export function fotoDoRoteiro(execucao: string): Uint8Array {
+/**
+ * JPEG mínimo montado em bytes, com dimensões sorteadas: SHA-256 novo a cada foto, também no arquivo final (sem
+ * `foto_repetida` entre rodadas e sem `reenvio_mesma_foto` no reenvio do Roteiro 4). O comentário, com o rótulo e a
+ * execução, sai no tratamento (COM é removido): sozinho, ele não muda o SHA-256 final.
+ */
+export function fotoDoRoteiro(execucao: string, rotulo = 'roteiro2'): Uint8Array {
+  const largura = 600 + randomInt(400)
+  const altura = 1200 + randomInt(600)
   return montarJpeg([
     app0Jfif(),
-    comentario(`roteiro2-${execucao}`),
+    comentario(`${rotulo}-${execucao}`),
     dqt(),
-    sof(600, 1200),
+    sof(largura, altura),
     dht(),
     sos(),
-    dadosCinza(600, 1200),
+    dadosCinza(largura, altura),
   ])
 }
 

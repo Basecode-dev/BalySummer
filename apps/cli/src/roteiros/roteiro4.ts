@@ -1,0 +1,258 @@
+/**
+ * Roteiro 4 · Reprovação e correção (plano v3 §8; S-04 reenvio, S-06 decisão, S-05 cartela e histórico), pela própria
+ * CLI, em caixa-preta:
+ *
+ * 1. participante: `conta criar` → `conta confirmar` → `cupom checar-chave` → `cupom url` (foto 1) → `processar` →
+ *    `cupom enviar` (2 Tradicional + 1 Limão: 4 pontos);
+ * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `motivos` → `decidir --reprovar`
+ *    com "Foto ilegível" (o único motivo que permite reenvio);
+ * 3. participante: `historico cupons` (reprovado, pode reenviar) → `cupom url` (foto 2) → `processar` →
+ *    `cupom reenviar --protocolo` (só foto nova; itens e pontos do 1º envio);
+ * 4. auditor: `moderacao abrir` do reenvio → `ver` (`reenvio_de`) → `foto` → `decidir --corrigir --itens trad:1`
+ *    (só para menos: 3 pontos);
+ * 5. participante: `cartela` com os 3 pontos corrigidos → `conta sair`.
+ */
+import type { AlvoDaApi } from '../ataques/alvo.ts'
+import type { FonteDeEquipeComPapel } from './equipe.ts'
+import type { ExecutorDaCli } from './executor.ts'
+import type { FonteDeContas } from './limpeza.ts'
+import { exigirSucesso } from './passos.ts'
+import type { DefinicaoDoPasso, Proibido } from './passos.ts'
+import type { ArquivosDoRoteiro } from './roteiro2.ts'
+import {
+  certo,
+  CUPOM_ENVIADO,
+  falhou,
+  formatarResultado,
+  inteiroPositivo,
+  json,
+  lido,
+  lista,
+  objeto,
+  passoAbrir,
+  passoCartela,
+  passoChecarChave,
+  passoContaConfirmar,
+  passoContaCriar,
+  passoEnviar,
+  passoFotoDaModeracao,
+  passoProcessar,
+  passoSair,
+  passosDeEntrada,
+  passoUrl,
+  passoVer,
+  rodarRoteiro,
+  texto,
+} from './comum.ts'
+import type { Ator, ChavesDoCupom, DefinicaoDoRoteiro, EntradasDoRoteiro, ResultadoDoRoteiro } from './comum.ts'
+
+/**
+ * Como o roteiro chama os comandos que só ele usa (nomes do contrato H2, K6, M9 a M11 e da S-06). **Ponto único de
+ * ajuste** se as opções mudarem.
+ */
+export const CONTRATO_DA_CLI_4 = {
+  comandos: {
+    historicoCupons: ['historico', 'cupons'],
+    reenviar: ['cupom', 'reenviar'],
+    motivos: ['moderacao', 'motivos'],
+    decidir: ['moderacao', 'decidir'],
+  },
+  /** 2 Tradicional (1 ponto) + 1 Limão (2 pontos) = 4 pontos, sem página obrigatória por pontos. */
+  itens: ['trad=2', 'limao=1'],
+  /** A correção só diminui: 1 Tradicional + 1 Limão = 3 pontos. */
+  correcao: 'trad:1',
+  pontosCorrigidos: 3,
+  /** O texto do protótipo do motivo que permite reenvio (`rejection_reasons`). */
+  motivoIlegivel: /^Foto ileg[ií]vel/i,
+  motivoDoAbrir: 'roteiro de aceite 4',
+  motivoDoAbrirReenvio: 'roteiro de aceite 4, reenvio',
+} as const
+
+export const NOME_DO_PARTICIPANTE_4 = 'Persona Roteiro Quatro'
+
+const REENVIO: ChavesDoCupom = { id: 'id_reenvio', protocolo: 'protocolo_reenvio' }
+
+/** O auditor vê o participante só mascarado (S06-03): nome abreviado, CPF parcial, nunca e-mail nem a chave inteira. */
+function doAuditor(e: EntradasDoRoteiro): Proibido[] {
+  return [
+    { nome: 'a chave inteira', valor: e.chave },
+    { nome: 'o e-mail do participante', valor: e.participante.persona.email },
+    { nome: 'o nome completo do participante', valor: NOME_DO_PARTICIPANTE_4 },
+  ]
+}
+
+function passoMotivos(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  const ilegivel = (d: unknown) => {
+    const m = objeto(d)
+    return m !== null && m.permite_reenvio === true && CONTRATO_DA_CLI_4.motivoIlegivel.test(texto(m.texto) ?? '')
+  }
+  return {
+    comando: 'moderacao motivos',
+    chamada: { args: json(CONTRATO_DA_CLI_4.comandos.motivos), env: a.env },
+    // A lista vem em `dados` (um array): `lerResposta` devolve o JSON inteiro em `d`.
+    verificar: (r) =>
+      exigirSucesso(r, (d) => {
+        const motivo = objeto(lista(d.dados).find(ilegivel))
+        return motivo === null
+          ? falhou('nenhum motivo "Foto ilegível" que permita reenvio')
+          : certo(`motivo ${String(motivo.id)} "Foto ilegível" permite reenvio`)
+      }),
+    guardar: (d) => ({ motivo_ilegivel: inteiroPositivo(objeto(lista(d.dados).find(ilegivel))?.id) ?? 0 }),
+    proibidos,
+  }
+}
+
+function passoReprovar(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  return {
+    comando: 'moderacao decidir',
+    chamada: (m) => ({
+      args: json(
+        CONTRATO_DA_CLI_4.comandos.decidir,
+        ...['--id', lido(m, 'id'), '--reprovar', '--motivo', lido(m, 'motivo_ilegivel')],
+      ),
+      env: a.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        if (d.id !== m.id || d.status !== 'reprovado') {
+          return falhou(`status ${JSON.stringify(d.status ?? null)}, esperado reprovado`)
+        }
+        if (d.permite_reenvio !== true) return falhou('a reprovação por foto ilegível não permitiu o reenvio')
+        return certo(`${lido(m, 'protocolo')} reprovado por foto ilegível; pode reenviar com foto nova`)
+      }),
+    proibidos,
+  }
+}
+
+function passoHistorico(p: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'historico cupons',
+    chamada: { args: json(CONTRATO_DA_CLI_4.comandos.historicoCupons), env: p.env },
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const cupom = objeto(lista(d.itens).find((i) => objeto(i)?.protocolo === m.protocolo))
+        if (cupom === null) return falhou(`${lido(m, 'protocolo')} não está no histórico`)
+        if (cupom.status !== 'reprovado')
+          return falhou(`status ${JSON.stringify(cupom.status ?? null)}, esperado reprovado`)
+        if (cupom.pode_reenviar !== true) return falhou('pode_reenviar não veio verdadeiro')
+        if (!CONTRATO_DA_CLI_4.motivoIlegivel.test(texto(cupom.motivo) ?? '')) return falhou('o motivo não é o da foto')
+        return certo(`${lido(m, 'protocolo')} reprovado, com o motivo e "Enviar novamente"`)
+      }),
+  }
+}
+
+function passoReenviar(p: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'cupom reenviar',
+    chamada: (m) => ({
+      args: json(CONTRATO_DA_CLI_4.comandos.reenviar, '--protocolo', lido(m, 'protocolo'), '--foto', lido(m, 'foto_2')),
+      env: p.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const n = inteiroPositivo(d.id)
+        if (n === null || d.protocolo !== `C-${String(n)}` || d.status !== 'em_analise') {
+          return falhou('id, protocolo ou status fora do contrato')
+        }
+        if (n === m.id) return falhou('o reenvio devolveu o mesmo cupom, e não um novo')
+        // Os pontos são copiados do 1º envio (§4.4): os itens ficam congelados.
+        if (d.pontos !== m.pontos)
+          return falhou(`pontos ${JSON.stringify(d.pontos ?? null)}, esperado ${String(m.pontos)}`)
+        return certo(
+          `C-${String(n)} em análise (reenvio de ${lido(m, 'protocolo')}), ${String(m.pontos)} pontos do 1º envio`,
+        )
+      }),
+    guardar: (d) => ({ id_reenvio: inteiroPositivo(d.id) ?? 0, protocolo_reenvio: texto(d.protocolo) ?? '' }),
+  }
+}
+
+function passoCorrigir(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  const { correcao, pontosCorrigidos } = CONTRATO_DA_CLI_4
+  return {
+    comando: 'moderacao decidir',
+    chamada: (m) => ({
+      args: json(
+        CONTRATO_DA_CLI_4.comandos.decidir,
+        ...['--id', lido(m, REENVIO.id), '--corrigir', '--itens', correcao, '--pagina', 'confere'],
+      ),
+      env: a.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        if (d.id !== m[REENVIO.id] || d.status !== 'aprovado') {
+          return falhou(`status ${JSON.stringify(d.status ?? null)}, esperado aprovado`)
+        }
+        if (d.pontos_creditados !== pontosCorrigidos) {
+          return falhou(
+            `pontos_creditados ${JSON.stringify(d.pontos_creditados ?? null)}, esperado ${String(pontosCorrigidos)}`,
+          )
+        }
+        return certo(
+          `${lido(m, REENVIO.protocolo)} corrigido para menos (${correcao}): ${String(pontosCorrigidos)} de ` +
+            `${String(m.pontos)} pontos creditados`,
+        )
+      }),
+    proibidos,
+  }
+}
+
+export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
+  const p = e.participante
+  const a = e.equipe.auditor
+  if (a === undefined) throw new Error('o Roteiro 4 precisa do auditor de teste')
+  const proibidos = doAuditor(e)
+  const [foto1 = '', foto2 = ''] = e.fotos
+  const { motivoDoAbrir, motivoDoAbrirReenvio } = CONTRATO_DA_CLI_4
+  return [
+    passoContaCriar(p, NOME_DO_PARTICIPANTE_4, e.turnstile),
+    passoContaConfirmar(p, 'Persona'),
+    passoChecarChave(p, e.chave),
+    passoUrl(p, foto1, e.turnstile, 'foto_1'),
+    passoProcessar(p, 'foto_1'),
+    passoEnviar(p, e.chave, CONTRATO_DA_CLI_4.itens, 'foto_1'),
+    ...passosDeEntrada(a, e.turnstile),
+    passoAbrir(a, motivoDoAbrir, CUPOM_ENVIADO, proibidos),
+    passoVer(a, e, CUPOM_ENVIADO, 'foto_1', proibidos),
+    passoFotoDaModeracao(a, CUPOM_ENVIADO, proibidos),
+    passoMotivos(a, proibidos),
+    passoReprovar(a, proibidos),
+    passoHistorico(p),
+    passoUrl(p, foto2, e.turnstile, 'foto_2'),
+    passoProcessar(p, 'foto_2'),
+    passoReenviar(p),
+    passoAbrir(a, motivoDoAbrirReenvio, REENVIO, proibidos),
+    passoVer(a, e, REENVIO, 'foto_2', proibidos, (d, m) =>
+      d.reenvio_de === m.protocolo
+        ? null
+        : `reenvio_de ${JSON.stringify(d.reenvio_de ?? null)}, esperado ${lido(m, 'protocolo')}`,
+    ),
+    passoFotoDaModeracao(a, REENVIO, proibidos),
+    passoCorrigir(a, proibidos),
+    passoCartela(p, () => CONTRATO_DA_CLI_4.pontosCorrigidos),
+    passoSair(p),
+  ]
+}
+
+export const ROTEIRO_4: DefinicaoDoRoteiro = {
+  numero: 4,
+  titulo: 'Reprovação e correção',
+  equipe: [{ rotulo: 'auditor', papel: 'auditor' }],
+  fotos: 2,
+  passos: passosDoRoteiro4,
+}
+
+export interface DependenciasDoRoteiro4 {
+  readonly alvo: AlvoDaApi
+  readonly executor: ExecutorDaCli
+  readonly contas: FonteDeContas
+  readonly equipe: FonteDeEquipeComPapel
+  readonly arquivos: ArquivosDoRoteiro
+}
+
+export function rodarRoteiro4(deps: DependenciasDoRoteiro4): Promise<ResultadoDoRoteiro> {
+  return rodarRoteiro(ROTEIRO_4, deps)
+}
+
+export function formatarRoteiro4(r: ResultadoDoRoteiro): string {
+  return formatarResultado(ROTEIRO_4.titulo, r)
+}

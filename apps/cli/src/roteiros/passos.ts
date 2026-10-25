@@ -168,6 +168,15 @@ export async function executarPassos(
   passos: readonly DefinicaoDoPasso[],
   proibidos: Proibidos,
 ): Promise<PassoExecutado[]> {
+  return (await executarPassosComMemoria(executor, passos, proibidos)).passos
+}
+
+/** Como `executarPassos`, devolvendo também o que os passos guardaram (para a limpeza desfazer o que eles criaram). */
+export async function executarPassosComMemoria(
+  executor: ExecutorDaCli,
+  passos: readonly DefinicaoDoPasso[],
+  proibidos: Proibidos,
+): Promise<{ readonly passos: PassoExecutado[]; readonly memoria: Memoria }> {
   const executados: PassoExecutado[] = []
   let memoria: Memoria = {}
   let parou = false
@@ -201,5 +210,5 @@ export async function executarPassos(
     })
     if (!verificacao.ok) parou = true
   }
-  return executados
+  return { passos: executados, memoria }
 }

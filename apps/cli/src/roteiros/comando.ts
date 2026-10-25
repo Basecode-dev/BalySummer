@@ -1,7 +1,7 @@
 /**
  * `pnpm cli roteiro <n> [--json]`: os roteiros de aceite do plano v3 §8, um passo por linha, com o resultado. O mesmo
- * comando roda no CI (pilha local, `BALY_MODO=local`). Existem o 1 (conta) e o 2 (cupom e moderação); o 3 e o 4
- * chegam no Dia 4.
+ * comando roda no CI (pilha local, `BALY_MODO=local`): 1 (conta), 2 (cupom e moderação), 3 (resgate e logística) e 4
+ * (reprovação, reenvio e correção).
  */
 import { parseArgs } from 'node:util'
 import { alvoDaApi } from '../ataques/alvo.ts'
@@ -12,12 +12,18 @@ import { executorDaCli } from './executor.ts'
 import { fonteDeContasDoAlvo } from './limpeza.ts'
 import { formatarRoteiro, rodarRoteiro1 } from './roteiro1.ts'
 import { arquivosDoSistema, formatarRoteiro2, rodarRoteiro2 } from './roteiro2.ts'
+import { formatarRoteiro3, rodarRoteiro3 } from './roteiro3.ts'
+import { formatarRoteiro4, rodarRoteiro4 } from './roteiro4.ts'
 
-const DISPONIVEIS = ['1', '2'] as const
+const DISPONIVEIS = ['1', '2', '3', '4'] as const
+type Disponivel = (typeof DISPONIVEIS)[number]
+
+const ehDisponivel = (valor: string | undefined): valor is Disponivel =>
+  (DISPONIVEIS as readonly (string | undefined)[]).includes(valor)
 
 export const roteiro: Comando = {
   uso: 'roteiro <n> [--json]',
-  resumo: 'Roteiro de aceite pela própria CLI (1: conta; 2: cupom → moderação → cartela)',
+  resumo: 'Roteiro de aceite pela própria CLI (1 conta; 2 cupom e moderação; 3 resgate; 4 reprovação e correção)',
   async executar({ raiz, args }) {
     const { values, positionals } = parseArgs({
       args: [...args],
@@ -25,9 +31,9 @@ export const roteiro: Comando = {
       options: { json: { type: 'boolean', default: false } },
     })
     const numero = positionals[0]
-    if (numero !== '1' && numero !== '2') {
-      const qual = numero === undefined ? 'Informe o roteiro.' : `O roteiro ${numero} ainda não existe.`
-      throw new ErroDeUso(`${qual} Disponíveis: ${DISPONIVEIS.join(', ')} (o 3 e o 4 chegam no Dia 4).`)
+    if (!ehDisponivel(numero)) {
+      const qual = numero === undefined ? 'Informe o roteiro.' : `O roteiro ${numero} não existe.`
+      throw new ErroDeUso(`${qual} Disponíveis: ${DISPONIVEIS.join(', ')}.`)
     }
     const alvo = alvoDaApi(process.env)
     const executor = executorDaCli(raiz)
@@ -38,15 +44,21 @@ export const roteiro: Comando = {
       else escrever(formatarRoteiro(resultado))
       return resultado.ok ? 0 : 1
     }
-    const resultado = await rodarRoteiro2({
+    const deps = {
       alvo,
       executor,
       contas,
       equipe: fonteDeEquipeDoAlvo(raiz, process.env, alvo),
       arquivos: arquivosDoSistema(process.env),
-    })
+    }
+    const [resultado, formatado] =
+      numero === '2'
+        ? await rodarRoteiro2(deps).then((r) => [r, formatarRoteiro2(r)] as const)
+        : numero === '3'
+          ? await rodarRoteiro3(deps).then((r) => [r, formatarRoteiro3(r)] as const)
+          : await rodarRoteiro4(deps).then((r) => [r, formatarRoteiro4(r)] as const)
     if (values.json) escreverJson(resultado)
-    else escrever(formatarRoteiro2(resultado))
+    else escrever(formatado)
     return resultado.ok ? 0 : 1
   },
 }
