@@ -2,7 +2,7 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(32);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- RLS
@@ -37,14 +37,12 @@ select results_eq(
       where g.table_schema = 'public' and g.grantee in ('anon', 'authenticated', 'service_role')
       group by 1, 2
       order by 1, 2 $$,
-  $$ values ('audit_log',              'authenticated', 'SELECT'),
-            ('balances',               'authenticated', 'SELECT'),
+  $$ values ('balances',               'authenticated', 'SELECT'),
             ('notifications',          'authenticated', 'SELECT'),
-            ('product_points_history', 'authenticated', 'SELECT'),
             ('receipt_items',          'authenticated', 'SELECT'),
-            ('settings',               'authenticated', 'SELECT'),
             ('settings',               'service_role',  'SELECT') $$,
-  'tabelas de public: GRANTs de tabela inteira exatamente como previsto (anon não lê nada)');
+  'tabelas de public: GRANTs de tabela inteira exatamente como previsto (anon não lê nada; a equipe lê auditoria e '
+  'configurações só por função, S-08)');
 
 -- Só algumas colunas: nas tabelas com dado interno, o participante lê apenas o que está listado.
 select results_eq(
@@ -89,18 +87,25 @@ select results_eq(
        from pg_proc p
       cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
       where p.pronamespace = 'public'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
-      order by 1, 2 $$,
-  $$ values ('account_summary',         'service_role'),
+      order by p.proname::text collate "C", r.papel collate "C" $$,
+  $$ values ('accept_terms',            'service_role'),
+            ('account_summary',         'service_role'),
+            ('admin_dashboard',         'service_role'),
             ('advance_redemption',      'authenticated'),
+            ('audit_alert_seen',        'service_role'),
+            ('audit_list',              'service_role'),
             ('aviso_senha_alterada',    'service_role'),
             ('cancel_redemption',       'authenticated'),
+            ('cartela',                 'service_role'),
             ('check_receipt_key',       'service_role'),
-            ('claim_next_receipt',      'authenticated'),
-            ('claim_receipt',           'authenticated'),
+            ('claim_next_receipt',      'service_role'),
+            ('claim_receipt',           'service_role'),
             ('claim_upload',            'service_role'),
             ('consent_set',             'service_role'),
             ('cpf_impedido_srv',        'service_role'),
             ('create_profile',          'service_role'),
+            ('historico_cupons',        'service_role'),
+            ('historico_resgates',      'service_role'),
             ('issue_upload',            'service_role'),
             ('lgpd_request_create',     'service_role'),
             ('lgpd_requests_list',      'service_role'),
@@ -110,23 +115,39 @@ select results_eq(
             ('login_check_srv',         'service_role'),
             ('login_fail_srv',          'service_role'),
             ('mark_notifications_read', 'service_role'),
+            ('moderation_queue_stats',  'service_role'),
             ('notifications_list',      'service_role'),
             ('papel_srv',               'service_role'),
+            ('participant_sheet_for_review', 'service_role'),
+            ('premios_logado',          'service_role'),
             ('profile_read',            'service_role'),
             ('rate_hit_srv',            'service_role'),
+            ('receipt_for_review',      'service_role'),
+            ('receipt_photo_view',      'service_role'),
             ('redeem',                  'authenticated'),
             ('register_receipt_photo',  'service_role'),
+            ('regras_publicas',         'anon'),
+            ('regras_publicas',         'authenticated'),
             ('reject_upload',           'service_role'),
-            ('release_receipt',         'authenticated'),
+            ('rejection_reasons_staff', 'service_role'),
+            ('release_receipt',         'service_role'),
             ('restock',                 'authenticated'),
             ('resubmit_receipt',        'service_role'),
-            ('review_receipt',          'authenticated'),
+            ('review_receipt',          'service_role'),
             ('set_product_points',      'authenticated'),
-            ('set_setting',             'authenticated'),
+            ('set_setting',             'service_role'),
+            ('set_staff_role',          'service_role'),
+            ('settings_list_staff',     'service_role'),
             ('signup_pending_expired',  'service_role'),
             ('signup_pending_get',      'service_role'),
             ('signup_pending_save',     'service_role'),
             ('signup_pending_status',   'service_role'),
+            ('staff_activate',          'service_role'),
+            ('staff_invite',            'service_role'),
+            ('staff_invite_check',      'service_role'),
+            ('staff_list',              'service_role'),
+            ('staff_me',                'service_role'),
+            ('staff_totp_check',        'service_role'),
             ('submit_receipt',          'service_role') $$,
   'funções de public: só as previstas são executáveis pela API');
 
@@ -191,11 +212,6 @@ insert into fase1 values
 
 create temp table pendentes_de_conversao (assinatura text primary key, quem_converte text not null) on commit drop;
 insert into pendentes_de_conversao values
-  ('public.claim_next_receipt()',                                     'moderacao_v2 (Dia 3)'),
-  ('public.claim_receipt(bigint)',                                    'moderacao_v2 (Dia 3)'),
-  ('public.release_receipt(bigint)',                                  'moderacao_v2 (Dia 3)'),
-  ('public.review_receipt(bigint, text, integer)',                    'moderacao_v2 (Dia 3)'),
-  ('public.set_setting(text, jsonb)',                                 'moderacao_v2 (Dia 3, S-08)'),
   ('public.advance_redemption(bigint, text)',                         'resgate_v2 (Dia 3)'),
   ('public.cancel_redemption(bigint, text)',                          'resgate_v2 (Dia 3)'),
   ('public.redeem(bigint, uuid, text, text, text)',                   'resgate_v2 (Dia 3)'),
@@ -216,14 +232,25 @@ select is_empty(
   $$ select assinatura from pendentes_de_conversao except select assinatura from fase1 $$,
   'pendentes de conversão: só funções da Fase 1 (a lista só encolhe)');
 
--- Nenhuma escrita nova entra para authenticated. Funções de leitura liberadas para authenticated entrarão numa lista
--- própria, quando existirem (hoje não há nenhuma).
+-- Leituras públicas declaradas (S-05: regras_publicas, lint 0028/0029 aceito): executáveis por anon e authenticated,
+-- estáveis e com lista fechada de chaves. Nenhuma outra função entra para a API.
+create temp table leituras_publicas (assinatura text primary key) on commit drop;
+insert into leituras_publicas values ('public.regras_publicas()');
+select is_empty(
+  $$ select l.assinatura from leituras_publicas l
+      where not exists (select 1 from assinaturas a join pg_proc p on p.oid = a.oid
+                         where a.assinatura = l.assinatura and p.provolatile in ('s', 'i') and p.prosecdef) $$,
+  'toda leitura pública declarada existe, é estável e security definer (não grava nada)');
+
+-- Nenhuma escrita nova entra para authenticated.
 select is_empty(
   $$ select a.assinatura from assinaturas a
       where a.assinatura like 'public.%' and has_function_privilege('authenticated', a.oid, 'EXECUTE')
      except
-     select assinatura from pendentes_de_conversao $$,
-  'nenhuma função de escrita é executável por authenticated, fora as pendentes de conversão');
+     select assinatura from pendentes_de_conversao
+     except
+     select assinatura from leituras_publicas $$,
+  'nenhuma função de escrita é executável por authenticated, fora as pendentes de conversão e as leituras públicas');
 
 select is_empty(
   $$ select assinatura from pendentes_de_conversao except select assinatura from assinaturas $$,
@@ -231,8 +258,14 @@ select is_empty(
 
 select is_empty(
   $$ select a.assinatura from assinaturas a
-      where has_function_privilege('anon', a.oid, 'EXECUTE') $$,
-  'nenhuma função de public, private ou tests é executável por anon');
+      where has_function_privilege('anon', a.oid, 'EXECUTE')
+     except
+     select assinatura from leituras_publicas $$,
+  'nenhuma função de public, private ou tests é executável por anon, fora as leituras públicas declaradas');
+select is_empty(
+  $$ select l.assinatura from leituras_publicas l join assinaturas a on a.assinatura = l.assinatura
+      where not (has_function_privilege('anon', a.oid, 'EXECUTE') and has_function_privilege('authenticated', a.oid, 'EXECUTE')) $$,
+  'leitura pública vale igual para anon e authenticated (a página pública não depende de login)');
 
 -- Com a chave secreta, auth.uid() e auth.jwt() são nulos: só as pendentes ainda os usam.
 select is_empty(
@@ -280,8 +313,8 @@ select results_eq(
         and p.proname in ('forbid_change', 'forbid_change_except_cascade')
         and t.tgenabled in ('O', 'A')
       group by 1 order by 1 $$,
-  $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('product_points_history', 2),
-            ('redemption_events', 2) $$,
+  $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('private.alert_acks', 2), ('private.photo_views', 2),
+            ('private.receipt_opens', 2), ('product_points_history', 2), ('redemption_events', 2) $$,
   'gatilhos de imutabilidade ligados em todas as tabelas só de inserção');
 
 -- O mesmo conferidor que o `supabase db lint` usa, aqui dentro dos testes: assim ele roda também no ensaio, antes de
