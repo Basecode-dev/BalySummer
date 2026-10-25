@@ -128,7 +128,8 @@ GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígito
   inválido (AC-29).
 - **Supabase Auth:** com a chave secreta, o Auth **pula o próprio CAPTCHA** (o serviço valida o Turnstile; o CAPTCHA
   do Auth barra só as chamadas diretas); sem SMTP próprio, só **2 e-mails por hora** no projeto, e o Send Email Hook
-  **não** tira esse limite (Dia 0); `generateLink` não envia e-mail, devolve o código e **cria usuário** com *magic
+  **não** tira esse limite (Dia 0), mas o PATCH em `rate_limit_email_sent` pela Management API funciona sem SMTP (no dev,
+  100 por hora desde 25/10); `generateLink` não envia e-mail, devolve o código e **cria usuário** com *magic
   link*; com o hook ligado, o *payload* traz o código (a função não grava nada); **time-box de sessão só no Pro** (as
   8 h da equipe são conferidas no banco); o verify do TOTP **apaga as outras sessões `aal1`** do mesmo usuário;
   `/verify` não tem CAPTCHA; um `config push` com o `config.toml` desalinhado **desfaz** configurações do Auth; Auth

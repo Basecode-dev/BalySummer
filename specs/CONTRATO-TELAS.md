@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versão** | 1.3 · versão simplificada (24/10/2026) · rascunho para aprovação do responsável, alinhado a `DECISOES-DIA-0.md` até o §4.5; o §4 dele (versão simplificada) prevalece sobre o resto dele e sobre este contrato, na ordem §4.5 > §4.4 > §4.1 a §4.3 |
+| **Versão** | 1.4 (25/10/2026): §1.1 alinhado ao núcleo da frente A e §1.4 com os códigos do catálogo e do painel (P-019, P-020) · 1.3 · versão simplificada (24/10/2026) · rascunho para aprovação do responsável, alinhado a `DECISOES-DIA-0.md` até o §4.5; o §4 dele (versão simplificada) prevalece sobre o resto dele e sobre este contrato, na ordem §4.5 > §4.4 > §4.1 a §4.3 |
 | **Serve a** | `PLANO-DESENVOLVIMENTO-v3-7-dias.md` §3 e §7.2 e o front do colega do responsável (branch `front/*`, integração em 31/10, entrega em 05/11). Conferido serviço a serviço no Dia 6, com o teste do Next.js 16 importando `@baly/core` |
 | **Fontes** | `prototipo-baly.html` (as linhas citadas são do arquivo), v3 §3.1 a §3.4, v2.0 Apêndice A, migrações das Fases 0 e 1, `DECISOES-DIA-0.md` §4 |
 | **Decisões vigentes** | Auditor de nível único (papéis: auditor, logística, gestão, leitura). Todo auditor edita prêmios e pontos, com histórico, auditoria e alerta à gestão. CPF impedido (funcionário da Baly) recusado já no cadastro. Endereço da equipe não é coletado. Celular do participante opcional. Login por e-mail e senha. Código de 10 dígitos. Resgate só com entrega em casa. Foto comprimida no navegador; o servidor não decodifica imagem nem lê o QR da foto. Sem SEFAZ: o auditor abre a página pública de consulta da UF (`consulta_uf`) ou o endereço impresso no cupom e registra o resultado. Fila única de moderação, por risco. Resgate nos estados do banco, conferido pela logística |
@@ -15,27 +15,30 @@
 ### 1.1 Assinatura dos serviços
 
 ```ts
-// packages/core/src/servico.ts
-type Contexto = { ip: IpConfiavel; userAgent: string; aparelho: string | null }; // criado só pelo adaptador (Next ou CLI)
+// packages/core/src/nucleo/servico.ts e erros.ts (importados de @baly/core/nucleo)
+type Contexto = { ip: IpConfiavel; user_agent: string; aparelho: string | null }; // criado só pelo adaptador (Next ou CLI)
 
-type Resultado<T> =
+type Resultado<T, E extends CodigoErro = never> = // E = códigos próprios do serviço; os comuns valem sempre
   | { ok: true; dados: T }
-  | { ok: false; erro: CodigoErro; campos?: Partial<Record<string, CodigoErro>>; aguarde_s?: number };
+  | { ok: false; erro: E | CodigoComum; campos?: Partial<Record<string, CodigoErro>>; aguarde_s?: number };
 
-// com usuário (participante ou equipe)
-type Servico<S> = (entrada: unknown, sessao: SessaoVerificada, ctx: Contexto) => Promise<Resultado<S>>;
+// com usuário (participante ou equipe): o serviço recebe o access token e verifica a sessão ele mesmo
+type Servico<S, E> = (deps: Dependencias, chamada: { entrada: unknown; token: string | null; ctx: Contexto }) => Promise<Resultado<S, E>>;
 // público: catalogo, premios listar (anônimo), regras, conta criar/confirmar/reenviar-codigo/entrar/recuperar/redefinir-senha, admin entrar, admin ativar
-type ServicoPublico<S> = (entrada: unknown, ctx: Contexto) => Promise<Resultado<S>>;
+type ServicoPublico<S, E> = (deps: Dependencias, chamada: { entrada: unknown; ctx: Contexto }) => Promise<Resultado<S, E>>;
 ```
 
-**Ordem interna (v3 §5):** Zod → Turnstile (quando a linha pede) → `SessaoVerificada` → papel e MFA → limite → registro de acesso (Marco Civil, nos serviços que registram) → função SQL → erro mapeado.
+- **`deps`:** verificador de sessão, Turnstile, papel, limite, registro de acesso, chamada às funções SQL, Auth e leitura com RLS. O adaptador as monta uma vez com `dependenciasPadrao(carregarEnvApi())`; os testes usam dublês.
+- **`token`:** o access token do usuário, como o adaptador o guardou (cookie `HttpOnly` no Next; sessão da CLI). `null` ou vazio → `nao_autenticado`.
+
+**Ordem interna (v3 §5):** Zod → Turnstile (quando a linha pede) → `SessaoVerificada` → papel e MFA → limite → registro de acesso (Marco Civil, nos serviços que registram) → função SQL → erro mapeado → Zod da saída.
 - O Turnstile é sempre validado pelo nosso servidor: com a chave secreta, o Auth pula o próprio CAPTCHA (confirmado no Dia 0).
 - **Onde há Turnstile (só aqui):** `conta criar` (C3), `conta entrar` (E1), `conta reenviar-codigo` (V2), `conta recuperar` (E2, pedir o código), `admin entrar` (Q1), `cupom url` (K7) e `resgate pedir` (P4, também com a senha de novo). **Não há** em `conta confirmar` (V1) nem em `conta redefinir-senha` (E3): o código de 10 dígitos e os limites do Auth já protegem. Também não há em `admin ativar` (Q4), porque o convite tem código (§4.4).
 - Se o registro de acesso falhar, a ação é recusada com `tente_novamente`, inclusive a do participante.
 
 **Sessão e contexto:**
-- `SessaoVerificada` é um tipo com marca, criado só a partir de `getClaims()` verificado. Traz `userId`, `sessionId`, `aal` e `tipo` (participante ou equipe).
-- Nenhum serviço recebe `userId: string` solto.
+- `SessaoVerificada` é um tipo com marca, criado só dentro do serviço, a partir do `getClaims()` verificado do `token`; o adaptador nunca a monta. Traz `user_id`, `session_id`, `aal` (`aal1` ou `aal2`) e `amr` (método e horário de cada autenticação). Não há `tipo`: o serviço da equipe declara os papéis, e o papel é conferido no banco (`private.papel`).
+- Nenhum serviço recebe `user_id: string` solto. A função SQL recebe `p_user_id` (ou `p_actor`) e `p_session_id` da `SessaoVerificada` e confere a sessão no banco (D34).
 - A sessão da equipe exige `aal2` e vale no máximo 8 h, conferidas no banco.
 - `IpConfiavel`: no Next vem de `x-real-ip` ou `x-vercel-forwarded-for`; na CLI, é o IP sintético da persona.
 - `aparelho`: ID aleatório gravado num cookie próprio `HttpOnly`. O serviço guarda só o HMAC dele.
@@ -73,7 +76,7 @@ type ServicoPublico<S> = (entrada: unknown, ctx: Contexto) => Promise<Resultado<
 - Recusa que precisa deixar rastro (chave repetida, limite) é **devolvida** pela função SQL, não lançada.
 
 **Textos:**
-- Os textos ficam em `packages/core/src/mensagens.ts` (`mensagens[codigo]`) e vêm do protótipo, com a linha indicada.
+- Os textos ficam em `packages/core/src/nucleo/mensagens.ts` (`mensagens[codigo]`) e vêm do protótipo, com a linha indicada.
 - "novo" = texto que ainda precisa ser aprovado. "novo (S-NN)" = texto proposto pela spec; "**novo**" em negrito = texto criado no alinhamento com `DECISOES-DIA-0.md`, a revisar junto com as specs.
 - A tela nunca mostra o código nem a mensagem do banco.
 - **Exceção:** os avisos do sino têm o texto gravado pelo banco na criação, copiado de `mensagens`.
@@ -269,6 +272,8 @@ Calculados no envio, com pesos (parâmetros, sem pesos negativos); servem ao M1,
 | `tracking_required` | `rastreio_obrigatorio` |
 | `redemption_not_cancellable` | `nao_cancelavel` |
 | `invalid_quantity` | `quantidade_invalida` |
+| `product_not_found` (`set_product_points`) | `sku_inexistente` |
+| `invalid_points` (`set_product_points`) | `pontos_invalidos` |
 | `55P03` (`lock_timeout`), falha do registro de acesso | `tente_novamente` |
 | `cpf_indisponivel` (devolvido pela `create_profile`) | `cadastro_nao_concluido` |
 | `resend_same_photo` | `reenvio_mesma_foto` |
@@ -279,8 +284,9 @@ Calculados no envio, com pesos (parâmetros, sem pesos negativos); servem ao M1,
 | `correction_zero` | `correcao_zera` |
 | `alert_not_found`, `alert_own` | `alerta_nao_encontrado`, `alerta_proprio` |
 | `setting_not_found`, `setting_migration_only` | `parametro_desconhecido`, `parametro_so_migracao` |
+| `setting_invalid_type` (`set_setting`) | `entrada_invalida`, com o código no campo `valor` (`campos.valor`, S-08; `admin config`, sem tela). Nenhum código de domínio serve: é valor de tipo errado na entrada, e a S-08 já o trata como `entrada_invalida` |
 
-Código SQL novo das migrações 1 a 5 = linha nova aqui, no mesmo PR. Os nomes SQL acima que vêm das specs S-01 a S-08 se confirmam no PR da migração. Ainda sem código SQL definido (a frente B define no PR da migração; a conferência pode ficar no serviço ou na função): `cpf_impedido`, `pagina_pendente`, `cpf_ja_na_equipe`, `cpf_participante`, `email_indisponivel`, `proprio_papel` e `ja_na_equipe`. Hoje a `redeem` só recusa conta `bloqueado`; a recusa da conta sinalizada (`account_flagged`) entra na migração 4.
+Código SQL novo das migrações 1 a 5 = linha nova aqui, no mesmo PR. Já previstos nas specs, entram aqui com a migração que os criar: `setting_out_of_range` → `entrada_invalida` em `campos.valor` (S-08) e `reward_in_use` → `premio_com_resgate` (S-07). Os nomes SQL acima que vêm das specs S-01 a S-08 se confirmam no PR da migração. Ainda sem código SQL definido (a frente B define no PR da migração; a conferência pode ficar no serviço ou na função): `cpf_impedido`, `pagina_pendente`, `cpf_ja_na_equipe`, `cpf_participante`, `email_indisponivel`, `proprio_papel` e `ja_na_equipe`. Hoje a `redeem` só recusa conta `bloqueado`; a recusa da conta sinalizada (`account_flagged`) entra na migração 4.
 
 **Saíram na versão simplificada** (nenhuma tela usa): `reenvio_aumento`, `qr_obrigatorio`, `qr_ilegivel`, `foto_qr_outra_nota`, `tempo_minimo`, `teto_aberturas`, `teto_fotos`, `teto_liberacoes`, `portal_obrigatorio`, `portal_nao_confere`, `portal_intervalo`, `portal_indisponivel_uf`, `uf_sem_portal`, `resgate_retido`, `notas_pendentes`, `nota_divergente`, `pedido_ja_aberto` (o pedido LGPD repetido devolve o mesmo protocolo) e `sem_acesso_painel` (a entrada da equipe tem resposta única, e no painel já autenticado vale `sem_permissao`). `portal_obrigatorio` e `portal_nao_confere` viraram `pagina_pendente`. `ambiente_nao_permitido` é só da CLI de desenvolvimento, fora deste contrato.
 
