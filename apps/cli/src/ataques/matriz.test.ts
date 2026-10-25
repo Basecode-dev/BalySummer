@@ -192,13 +192,25 @@ describe('listas', () => {
     expect(avisosDasListas([aberta], comPendente)).toEqual([])
   })
 
-  test('as assinaturas que a conta_v2 apagou saíram da lista de pendentes e ficam na de apagadas (P-043)', () => {
+  test('as assinaturas que a conta_v2 e a cupom_v2 apagaram saíram dos pendentes e ficam na de apagadas', () => {
     const pendentes = PENDENTES_DE_CONVERSAO.map((p) => p.assinatura)
-    expect(ASSINATURAS_APAGADAS.map((a) => a.assinatura)).toEqual([
-      'log_access(p_ip_enc text, p_rota text, p_user_agent_hash text, p_fuso text)',
-      'mark_notifications_read()',
+    expect(ASSINATURAS_APAGADAS.map((a) => [a.assinatura, a.quando])).toEqual([
+      ['log_access(p_ip_enc text, p_rota text, p_user_agent_hash text, p_fuso text)', 'conta_v2 (Dia 1)'],
+      ['mark_notifications_read()', 'conta_v2 (Dia 1)'],
+      ['check_receipt_key(p_access_key text)', 'cupom_v2 (Dia 2)'],
+      [
+        'submit_receipt(p_access_key text, p_items jsonb, p_photo_ids bigint[], p_qr_url text, p_qr_versao integer)',
+        'cupom_v2 (Dia 2)',
+      ],
+      [
+        'register_receipt_photo(p_user_id uuid, p_path text, p_bytes integer, p_largura integer, p_altura integer, ' +
+          'p_sha256 text, p_dhash bigint, p_qr_lido text, p_device_hash text, p_ip_hash text)',
+        'cupom_v2 (Dia 2)',
+      ],
     ])
     for (const { assinatura } of ASSINATURAS_APAGADAS) expect(pendentes).not.toContain(assinatura)
+    // Nenhuma função do cupom continua pendente: a cupom_v2 converteu todas para a D34.
+    expect(pendentes.filter((p) => /receipt_key|submit_receipt|receipt_photo/.test(p))).toEqual([])
   })
 
   test('assinatura apagada que volta ao banco é falha, mesmo sem EXECUTE para a API (S01-A3: DROP, não revoke)', () => {
