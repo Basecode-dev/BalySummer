@@ -523,7 +523,8 @@ describe('processarFoto (cupom processar): sem decodificar, com reject_upload em
       register_receipt_photo: excecaoSql('not_authenticated', '28000'),
     })
     originais.set(caminho, jpegMinimo())
-    expect(await chamar()).toEqual({ ok: false, erro: 'nao_autenticado' })
+    // Com a sessão já verificada, `not_authenticated` do banco quer dizer sessão encerrada (núcleo, frente A).
+    expect(await chamar()).toEqual({ ok: false, erro: 'sessao_encerrada' })
     expect(armazem.apagarFinal).toHaveBeenCalledWith(caminho)
     expect(finais.size).toBe(0)
   })
