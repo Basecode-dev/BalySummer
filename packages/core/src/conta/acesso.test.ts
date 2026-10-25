@@ -148,8 +148,8 @@ describe('conta recuperar e redefinir-senha (E2, E3)', () => {
     semEsperar(
       conta.recuperar(amb.deps, { entrada: { email, ...(turnstile === null ? {} : { turnstile }) }, ctx: CTX }),
     )
-  const redefinir = (email: string, codigo: string, senha = 'novaSenha456') =>
-    semEsperar(conta.redefinirSenha(amb.deps, { entrada: { email, codigo, senha }, ctx: CTX }))
+  const redefinir = (email: string, codigo: string, senha = 'novaSenha456', ctx = CTX) =>
+    semEsperar(conta.redefinirSenha(amb.deps, { entrada: { email, codigo, senha }, ctx }))
 
   test('S01-09: e-mail inexistente recebe a mesma resposta; sem Turnstile → captcha_invalido', async () => {
     await contaPronta()
@@ -182,6 +182,13 @@ describe('conta recuperar e redefinir-senha (E2, E3)', () => {
     }
     expect(await redefinir('ana@teste.local', CODIGO_CERTO)).toEqual({ ok: false, erro: 'codigo_invalidado' })
     expect(amb.deps.turnstile).toHaveBeenCalledTimes(2)
+  })
+
+  test('quem queima as tentativas de outra faixa não trava a recuperação do titular (sem Turnstile, sem DoS)', async () => {
+    await contaPronta()
+    await recuperar('ana@teste.local')
+    for (let i = 0; i < 6; i++) await redefinir('ana@teste.local', CODIGO_ERRADO, 'novaSenha456', OUTRA_FAIXA)
+    expect(await redefinir('ana@teste.local', CODIGO_CERTO)).toEqual({ ok: true, dados: {} })
   })
 
   test('senha nova fraca → senha_fraca, sem chamar o Auth', async () => {

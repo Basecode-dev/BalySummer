@@ -135,8 +135,10 @@ export const recuperar = servicoPublico({
 })
 
 /**
- * `conta redefinir-senha` (E3, sem Turnstile): 5 tentativas por hora e por e-mail; com o código certo, a senha muda,
- * o titular é avisado no sino e todas as sessões são encerradas (a pessoa entra de novo). Serve também à equipe.
+ * `conta redefinir-senha` (E3, sem Turnstile): 5 tentativas por hora por e-mail e faixa de IP; com o código certo, a
+ * senha muda, o titular é avisado no sino e todas as sessões são encerradas (a pessoa entra de novo). Serve também à
+ * equipe. A faixa entra na chave porque aqui não há Turnstile: só pelo e-mail, qualquer um queimaria as 5 tentativas
+ * do titular e travaria a recuperação dele; com a faixa, a força bruta distribuída continua inviável (10^10 códigos).
  */
 export const redefinirSenha = servicoPublico({
   nome: 'conta.redefinirSenha',
@@ -145,7 +147,7 @@ export const redefinirSenha = servicoPublico({
   erros: ['codigo_incorreto', 'codigo_expirado', 'codigo_invalidado'],
   semSessao: ['rate_hit_srv'],
   executar: async (dados, ajuda) => {
-    const chave = ajuda.sinais().chave('codigo_recuperacao', emailCanonico(dados.email))
+    const chave = ajuda.sinais().chave('codigo_recuperacao', `${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
     const tentativa = await contarTentativaDeCodigo(ajuda.sql, chave, 3600)
     if (!tentativa.ok) return tentativa
 
