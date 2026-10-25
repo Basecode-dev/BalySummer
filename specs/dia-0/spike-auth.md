@@ -29,7 +29,7 @@ Scripts descartáveis em `tmp-spikes/` (ignorados pelo Git).
 | TOTP | ligado | `[auth.mfa.totp]` false/false | true/true |
 | IP Address Forwarding | **ligado** | não existe no `config.toml` (CLI 2.119.0) | o push não mexe |
 | Send Email Hook | desligado | `[auth.hook.send_email]` | só no dev |
-| E-mails por hora (projeto) | `rate_limit_email_sent` = 2 | `[auth.rate_limit] email_sent` (a CLI só envia **com SMTP ligado**) | PATCH direto na Management API depois do hook (**não confirmado** sem SMTP) |
+| E-mails por hora (projeto) | `rate_limit_email_sent` = 2 | `[auth.rate_limit] email_sent` (a CLI só envia **com SMTP ligado**) | PATCH direto na Management API depois do hook: **confirmado sem SMTP em 25/10** (dev em 100/h) |
 | Verify / sign-in e sign-up / token (por IP, a cada 5 min) | 30 / 30 / 150 | `token_verifications` / `sign_in_sign_ups` / `token_refresh` | 30 / 30 / 150 (revisar antes da mídia) |
 | Senha | mínimo 6, sem requisitos | `minimum_password_length`, `password_requirements` | 8, `letters_digits` |
 | Troca de senha segura | false | `secure_password_change` | true |
@@ -40,7 +40,7 @@ Scripts descartáveis em `tmp-spikes/` (ignorados pelo Git).
 ## Riscos
 
 1. **Um `config push` com o `config.toml` de hoje desfaria configurações** (confirmação, TOTP, 6 dígitos, reenvio em 1 s). Alinhar o arquivo antes de qualquer push.
-2. **O hook não tira o limite de 2 e-mails por hora**, que vale para o projeto inteiro e roda antes do hook. É preciso um PATCH direto em `rate_limit_email_sent`; testar se a API aceita sem SMTP.
+2. **O hook não tira o limite de 2 e-mails por hora**, que vale para o projeto inteiro e roda antes do hook. É preciso um PATCH direto em `rate_limit_email_sent`. **Confirmado em 25/10: a API aceita sem SMTP** (dev em 100/h).
 3. **Relógio do Windows ~2 min atrasado**: sincronizar (Configurações → Hora e idioma → Data e hora → "Sincronizar agora"). Senão o TOTP da CLI falha.
 4. **O verify TOTP apaga as sessões `aal1` do mesmo usuário**: na matriz de chamada direta, usar usuários diferentes para `aal1` e `aal2`.
 5. **O hook só pode ficar no dev**: separar a configuração (seções `[remotes.<nome>]` ou arquivo só do dev), conferindo a sintaxe na CLI 2.119.0.
