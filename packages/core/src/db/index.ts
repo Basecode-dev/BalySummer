@@ -4,8 +4,8 @@
  */
 export { criarClienteAdmin, criarClientePublico } from './clientes.ts'
 export type { OpcoesDeCliente } from './clientes.ts'
-export { criarAuthSessao, criarAuthVerificacao } from './authSessao.ts'
-export type { AuthSessao } from './authSessao.ts'
+export { criarAuthSessao, criarAuthVerificacao, criarMfaDoUsuario } from './authSessao.ts'
+export type { AuthSessao, MfaDoUsuario } from './authSessao.ts'
 export { criarDbAdmin } from './dbAdmin.ts'
 export type { DbAdmin, RespostaSql } from './dbAdmin.ts'
 export { criarDbUsuario } from './dbUsuario.ts'

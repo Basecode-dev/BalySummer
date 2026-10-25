@@ -4,7 +4,7 @@ import { criarCripto } from '../cripto/index.ts'
 import type { Cripto } from '../cripto/index.ts'
 import { criarSinais } from '../cripto/sinais.ts'
 import type { Sinais } from '../cripto/sinais.ts'
-import { criarAuthSessao, criarAuthVerificacao } from '../db/authSessao.ts'
+import { criarAuthSessao, criarAuthVerificacao, criarMfaDoUsuario } from '../db/authSessao.ts'
 import { criarDbAdmin } from '../db/dbAdmin.ts'
 import { criarDbUsuario } from '../db/dbUsuario.ts'
 import { criarConsumidorDeLimite, criarHashesDoContexto, criarRegistroDeAcesso } from './contadores.ts'
@@ -59,6 +59,7 @@ export function dependenciasPadrao(env: EnvApi, opcoes: OpcoesDasDependencias = 
     registrarAcesso: criarRegistroDeAcesso(sql, lerCripto, lerSinais),
     sql,
     auth: (ip) => criarAuthSessao(env, ip),
+    mfa: (ip, token) => criarMfaDoUsuario(env, ip, token),
     dbUsuario: (token) => criarDbUsuario(env, token),
     cripto: lerCripto,
     sinais: lerSinais,
