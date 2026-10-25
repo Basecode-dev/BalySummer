@@ -11,7 +11,9 @@ import type { ServicosDaModeracao } from '@baly/core/moderacao'
 import type { CodigoErro, Resultado } from '@baly/core/nucleo'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso, escreverErro } from '../saida.ts'
-import { ambienteDaCli, chamadaComSessao, exigirOpcao, imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
+import type { FonteDeEnv } from '@baly/core/config'
+import { ambienteDaEquipe, pastaDaEquipe } from './adminCli.ts'
+import { chamadaComSessao, exigirOpcao, imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
 import type { AmbienteDaCli } from './contaCli.ts'
 import { abrirFoto, baixarFoto, copiarParaAreaDeTransferencia, salvarFoto } from './moderacaoFoto.ts'
 import {
@@ -37,7 +39,20 @@ function inteiro(valor: string | undefined, nome: string): number {
   return Number(texto)
 }
 
-/** Monta a chamada com a sessão da CLI (`--sessao`) e devolve o resultado do serviço. */
+/**
+ * Dependências reais e a pasta das sessões **da equipe** (`…\sessoes\<frente>\equipe\`), onde o `admin entrar`
+ * guarda a sessão do auditor. A pasta de participante não tem essa sessão (o Roteiro 2 falhava com `nao_autenticado`).
+ */
+export function ambienteDaModeracao(): AmbienteDaCli {
+  return ambienteDaEquipe()
+}
+
+/** A pasta de onde a moderação lê a sessão: a mesma da equipe. */
+export function pastaDaModeracao(fonte: FonteDeEnv = process.env): string {
+  return pastaDaEquipe(fonte)
+}
+
+/** Monta a chamada com a sessão da equipe (`--sessao`) e devolve o resultado do serviço. */
 async function comSessao<S>(
   rotulo: string,
   entrada: unknown,
@@ -47,7 +62,7 @@ async function comSessao<S>(
     chamada: Parameters<ServicosDaModeracao['fila']>[1],
   ) => Promise<Resultado<S, CodigoErro>>,
 ): Promise<{ r: Resultado<S, CodigoErro>; amb: AmbienteDaCli }> {
-  const amb = ambienteDaCli()
+  const amb = ambienteDaModeracao()
   const { token, ctx } = chamadaComSessao(amb.pasta, rotulo)
   return { r: await chamar(servicos(amb), amb, { entrada, token, ctx }), amb }
 }

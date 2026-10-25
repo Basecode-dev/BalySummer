@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import type { SaidaFicha, SaidaFoto, SaidaVer } from '@baly/core/moderacao'
 import { ErroDeUso } from '../saida.ts'
-import { entradaDoDecidir, lerItensCorrigidos } from './moderacao.ts'
+import { pastaDaEquipe } from './adminCli.ts'
+import { pastaDeSessoes } from './contaSessao.ts'
+import { entradaDoDecidir, lerItensCorrigidos, pastaDaModeracao } from './moderacao.ts'
 import { baixarFoto } from './moderacaoFoto.ts'
 import {
   chaveCurta,
@@ -209,5 +211,13 @@ describe('foto --abrir/--salvar: só baixa do próprio projeto, sem redirecionar
     const grande = new Uint8Array(3_145_729)
     grande.set(jpeg)
     await expect(baixarFoto(URL_ASSINADA, ORIGEM, buscarCom(grande).buscar)).rejects.toThrow('3 MB')
+  })
+})
+
+describe('sessão da moderação', () => {
+  test('lê a sessão na pasta da equipe, onde o admin entrar a grava (não na de participante)', () => {
+    const fonte = { LOCALAPPDATA: 'C:\Users\teste\AppData\Local', BALY_CLI_FRENTE: 'roteiro2' }
+    expect(pastaDaModeracao(fonte)).toBe(pastaDaEquipe(fonte))
+    expect(pastaDaModeracao(fonte)).not.toBe(pastaDeSessoes(fonte))
   })
 })
