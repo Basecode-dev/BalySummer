@@ -125,6 +125,7 @@ export function passosDoRoteiro1(persona: PersonaDoRoteiro, turnstile: string, e
     {
       comando: 'conta resumo depois de sair',
       chamada: { args: conta('resumo'), env },
+      // `nao_autenticado`: a CLI já apagou a sessão local. O token antigo contra o servidor é o S01-10 (frente A).
       verificar: (r) => exigirRecusa(r, ['sessao_encerrada', 'nao_autenticado']),
     },
   ]
