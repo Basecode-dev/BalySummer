@@ -162,6 +162,8 @@ select results_eq(
             ('staff_me',                     'service_role'),
             ('staff_totp_check',             'service_role'),
             ('stock_list',                   'service_role'),
+            ('storage_cleanup_candidates',   'service_role'),
+            ('storage_cleanup_done',         'service_role'),
             ('submit_receipt',               'service_role'),
             ('update_reward',                'service_role') $$,
   'funções de public: só as previstas são executáveis pela API');
@@ -300,7 +302,10 @@ insert into sem_sessao_declaradas values
   ('public.login_alerta_srv(text)'),
   -- Jobs de limpeza.
   ('public.signup_pending_expired(integer)'),
-  ('public.limpar_contadores_srv(integer)');
+  ('public.limpar_contadores_srv(integer)'),
+  -- Limpeza do Storage (P-061): o job do serviço lista os arquivos e marca o que apagou.
+  ('public.storage_cleanup_candidates(integer)'),
+  ('public.storage_cleanup_done(jsonb)');
 select is_empty(
   $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
       where a.assinatura like 'public.%'
