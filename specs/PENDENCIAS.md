@@ -20,6 +20,7 @@ Baly · Colega (front).
 ## 1. Fechamento do Dia 1 (hoje, 25/10)
 
 - [ ] **P-010** Sincronizar o relógio do Windows (estava ~2 min atrasado; o TOTP da equipe falha assim). Precisa estar feito antes do Dia 3 (equipe e MFA) — R — 27/10
+- [ ] **P-072** Limpar as worktrees dos agentes do Dia 2 e as branches locais já mergeadas (`worktree-agent-*`, `integra-cupom-v2`, `sprint/coordenador-dia-2`); no Windows, sobra apagada com `rm -rf` do Git Bash — C — 26/10
 
 ## 2. CI e ferramentas (coordenador)
 
