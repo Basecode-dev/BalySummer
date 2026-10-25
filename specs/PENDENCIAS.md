@@ -19,7 +19,6 @@ Baly · Colega (front).
 
 ## 1. Fechamento do Dia 1 (hoje, 25/10)
 
-- [ ] **P-004** Ligar o Send Email Hook no painel do dev (Authentication → Hooks → Send Email → Postgres → schema `private`, função `descartar_email`) depois do P-003 — R — 25/10
 - [ ] **P-005** `config push` do Auth (código de 10 dígitos, confirmação, TOTP, senha forte, reenvio de 60 s, Turnstile) depois do P-003, **com o ok do responsável**. Antes: `supabase config diff` mostrando só os alvos do Auth, e o `scripts/supabase.ts` repassando `TURNSTILE_SECRET_KEY` (pedido da B; o `config.toml` usa `env(TURNSTILE_SECRET_KEY)`). **Depende do P-047**: o push liga o CAPTCHA do Auth — C/R — 26/10 (adiado de 25/10: o CAPTCHA do Auth quebraria a matriz antes do P-047)
 - [ ] **P-006** PATCH em `rate_limit_email_sent` pela Management API depois do hook; testar se a API aceita sem SMTP. É mudança de configuração: **com o ok do responsável** — C/R — 26/10
 - [ ] **P-007** Confirmar que o `signUp` com `@teste.local` passa com o hook ligado (o validador recusava sem ele) — A — 26/10
@@ -89,9 +88,10 @@ Baly · Colega (front).
 - [x] **P-R04** CLI rodando das worktrees sem copiar segredos (`BALY_ENV_FILE`) — 24/10, PR #8
 - [x] **P-R05** Conflito das exportações do `packages/core/package.json` entre as frentes U e A — 24/10, resolvido na branch da A (PR #11)
 - [x] **P-R06** Testes TypeScript de `supabase/` fora do Vitest, do `tsc` e do lint (pedido da B) — 24/10, PR #12 (`7a05296`)
-- [x] **P-R07** Chave de teste do Turnstile no arquivo de ambiente do dev — 25/10, conferida pelo coordenador sem abrir o arquivo
+- [x] **P-R07** Chave de teste do Turnstile no arquivo de ambiente do dev — 25/10, conferida pelo coordenador sem abrir o arquivo: é a última das 9 variáveis, aparece uma vez, sem espaços nem aspas
 - [x] **P-R08** Specs S-01 a S-08, contrato das telas e textos novos aprovados pelo responsável — 24/10
 - [x] **P-R09** Texto do QR até 1.024 caracteres no guia do front, como o `lerQr` — 24/10, PR #8
 - [x] **P-001** CI do PR #12 verde. O job "Banco do zero" falhou porque o ambiente de ataque criava auditores sem `ativado_em`; corrigido em `e20f2c4`, falta conferir a nova execução — C — 25/10 · **resolvido:** 25/10, CI do #12 verde nos 3 jobs depois do `e20f2c4`
 - [x] **P-002** Merge do PR #12 (frente B) — R — 25/10 · **resolvido:** 25/10, #12 mergeado pelo coordenador com o ok do responsável
 - [x] **P-003** `db push` da `d34_infra` e da `conta_v2` no `BalySummer`, da `main` limpa, depois do merge (aprovado pelo responsável em 25/10); depois, `pnpm cli banco testar`, Security e Performance Advisor (MCP só leitura) — C — 25/10 · **resolvido:** 25/10, `db push` das duas migrações; `banco testar` 538 de 538; `db lint` sem erros; matriz com 228 recusadas, 0 falhas; Security Advisor só com o esperado (0029 das 12 pendentes de conversão e RLS sem política em `private`); achados novos viraram P-043 a P-046
+- [x] **P-004** Ligar o Send Email Hook no painel do dev (Authentication → Hooks → Send Email → Postgres → schema `private`, função `descartar_email`) depois do P-003 — R — 25/10 · **resolvido:** 25/10, ligado pelo responsável; a API de gestão confirma `hook_send_email_enabled = true` e a URI `pg-functions://postgres/private/descartar_email`. Ainda na API: `rate_limit_email_sent = 2` (P-006) e código de 8 dígitos (P-005)
