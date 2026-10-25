@@ -1,9 +1,9 @@
--- Catálogo: público lê só o que é de vitrine; pontos mudam só pela gestão, com histórico; estoque coerente.
+-- Catálogo: público lê só o que é de vitrine; pontos mudam só pela equipe (servidor), com histórico; estoque coerente.
 -- Os testes rodam no banco do projeto, que já tem dados (D28): cada conferência olha só o que este arquivo criou.
 -- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(42);
 
 -- P participante, G gestão.
 insert into auth.users (id, email) values
@@ -14,6 +14,12 @@ insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_e
 insert into public.admin_roles (user_id, papel, ativado_em) values ('99999999-0000-4000-8000-0000000000a9', 'gestao', now());
 -- A RLS da equipe confere a sessão viva no banco (private.papel, migração d34_infra).
 select set_config('t.s_gestao', tests.sessao('99999999-0000-4000-8000-0000000000a9', 'aal2', interval '0', true)::text, true);
+select set_config('t.s_gestao_aal1', tests.sessao('99999999-0000-4000-8000-0000000000a9', 'aal1', interval '0', false)::text, true);
+select set_config('t.s_part', tests.sessao('aaaaaaaa-0000-4000-8000-0000000000a1')::text, true);
+-- set_product_points na D34 desde a catalogo_v2 (só o servidor, com a sessão e o papel conferidos no banco).
+create function pg_temp.pontos(p_ator text, p_sessao text, p_sku text, p_pontos integer) returns jsonb language sql as $$
+  select public.set_product_points(p_ator::uuid, current_setting(p_sessao)::uuid, p_sku, p_pontos);
+$$;
 
 -- Produtos de resgate fictícios, um em cada estado de estoque.
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, reservado) values
@@ -60,7 +66,8 @@ select throws_ok($$ select valor_mercado from public.reward_products $$, '42501'
 select throws_ok($$ select texto from public.rejection_reasons $$, '42501', null, 'anon não lê motivos de reprovação');
 select throws_ok($$ update public.products set pontos = 100 $$, '42501', null, 'anon não altera pontos');
 select throws_ok($$ update public.reward_products set estoque_total = 0 $$, '42501', null, 'anon não altera estoque');
-select throws_ok($$ select public.set_product_points('trad', 100) $$, '42501', null, 'anon não chama a função de pontos');
+select throws_ok($$ select public.set_product_points(gen_random_uuid(), gen_random_uuid(), 'trad', 100) $$, '42501', null,
+  'anon não chama a função de pontos');
 
 reset role;
 
@@ -82,7 +89,8 @@ select throws_ok($$ select 1 from public.product_points_history $$, '42501', nul
   'participante não lê o histórico de pontos (a equipe lê por função, S-08)');
 select throws_ok($$ select * from private.stores $$, '42501', null, 'participante não lê o cache de lojas');
 select throws_ok($$ update public.products set pontos = 100 where sku = 'trad' $$, '42501', null, 'participante não altera pontos por UPDATE');
-select throws_ok($$ select public.set_product_points('trad', 100) $$, '42501', 'forbidden', 'participante não altera pontos pela função');
+select throws_ok($$ select public.set_product_points('aaaaaaaa-0000-4000-8000-0000000000a1', current_setting('t.s_part')::uuid, 'trad', 100) $$,
+  '42501', null, 'participante não altera pontos pela função (nem a chama pela API)');
 select throws_ok($$ update public.reward_products set reservado = 0 $$, '42501', null, 'participante não mexe no estoque');
 
 reset role;
@@ -90,40 +98,36 @@ reset role;
 -- =====================================================================================================================
 -- Como gestão
 -- =====================================================================================================================
-select set_config('request.jwt.claims',
-  '{"sub":"99999999-0000-4000-8000-0000000000a9","role":"authenticated","aal":"aal1"}', true);
-set local role authenticated;
-select throws_ok($$ select public.set_product_points('limao', 3) $$, '42501', 'forbidden', 'gestão sem MFA não altera pontos');
-reset role;
+select throws_ok($$ select pg_temp.pontos('aaaaaaaa-0000-4000-8000-0000000000a1', 't.s_part', 'limao', 3) $$, '42501', 'forbidden',
+  'participante não altera pontos nem pelo servidor');
+select throws_ok($$ select pg_temp.pontos('99999999-0000-4000-8000-0000000000a9', 't.s_gestao_aal1', 'limao', 3) $$, '42501', 'forbidden',
+  'gestão sem MFA não altera pontos');
 
-select set_config('request.jwt.claims',
-  json_build_object('sub', '99999999-0000-4000-8000-0000000000a9', 'role', 'authenticated', 'aal', 'aal2',
-                    'session_id', current_setting('t.s_gestao'))::text, true);
-set local role authenticated;
-
-select lives_ok($$ select public.set_product_points('limao', 3) $$, 'gestão altera os pontos do Baly Limão');
+select lives_ok($$ select pg_temp.pontos('99999999-0000-4000-8000-0000000000a9', 't.s_gestao', 'limao', 3) $$,
+  'gestão altera os pontos do Baly Limão');
 select is((select pontos from public.products where sku = 'limao'), 3, 'o produto passa a valer 3 pontos');
--- Histórico e auditoria só se leem por função ou pelo dono (S-08): a conferência roda fora do papel da API.
-reset role;
 select results_eq(
   $$ select sku, pontos_antes, pontos_depois, alterado_por from public.product_points_history where at = now() $$,
   $$ values ('limao', 2, 3, '99999999-0000-4000-8000-0000000000a9'::uuid) $$,
   'a alteração fica no histórico, com quem alterou');
 select results_eq(
-  $$ select entidade_id, dados from public.audit_log where acao = 'pontos_do_produto_alterados' and at = now() $$,
+  $$ select entidade_id, dados from public.audit_log where acao = 'pontos_produto_alterados' and at = now() $$,
   $$ values ('limao', '{"antes": 2, "depois": 3}'::jsonb) $$,
-  'a alteração vai para a auditoria');
-set local role authenticated;
-select lives_ok($$ select public.set_product_points('limao', 3) $$, 'repetir o mesmo valor é aceito');
-reset role;
+  'a alteração vai para a auditoria (como alerta à gestão, §4.5)');
+select lives_ok($$ select pg_temp.pontos('99999999-0000-4000-8000-0000000000a9', 't.s_gestao', 'limao', 3) $$, 'repetir o mesmo valor é aceito');
 select is((select count(*) from public.product_points_history where at = now()), 1::bigint,
   'repetir o mesmo valor não gera histórico novo');
+select throws_ok($$ select pg_temp.pontos('99999999-0000-4000-8000-0000000000a9', 't.s_gestao', 'limao', 0) $$, '22023', 'invalid_points',
+  'zero ponto é recusado');
+select throws_ok($$ select pg_temp.pontos('99999999-0000-4000-8000-0000000000a9', 't.s_gestao', 'limao', null) $$, '22023', 'invalid_points',
+  'valor nulo é recusado');
+select throws_ok($$ select pg_temp.pontos('99999999-0000-4000-8000-0000000000a9', 't.s_gestao', 'inexistente', 2) $$, 'P0002', 'product_not_found',
+  'produto desconhecido é recusado');
+select set_config('request.jwt.claims',
+  json_build_object('sub', '99999999-0000-4000-8000-0000000000a9', 'role', 'authenticated', 'aal', 'aal2',
+                    'session_id', current_setting('t.s_gestao'))::text, true);
 set local role authenticated;
-select throws_ok($$ select public.set_product_points('limao', 0) $$, '22023', 'invalid_points', 'zero ponto é recusado');
-select throws_ok($$ select public.set_product_points('limao', null) $$, '22023', 'invalid_points', 'valor nulo é recusado');
-select throws_ok($$ select public.set_product_points('inexistente', 2) $$, 'P0002', 'product_not_found', 'produto desconhecido é recusado');
 select throws_ok($$ update public.products set pontos = 9 where sku = 'limao' $$, '42501', null, 'nem a gestão altera pontos por UPDATE direto');
-
 reset role;
 
 -- =====================================================================================================================

@@ -24,6 +24,15 @@ insert into public.admin_roles (user_id, papel, ativado_em) values
 select set_config('t.s_gestao',      tests.sessao('aaaaaaaa-0000-4000-8000-000000000001', 'aal2', interval '0', true)::text, true);
 select set_config('t.s_gestao_aal1', tests.sessao('aaaaaaaa-0000-4000-8000-000000000001', 'aal1', interval '0', false)::text, true);
 select set_config('t.s_auditor',     tests.sessao('bbbbbbbb-0000-4000-8000-000000000002', 'aal2', interval '0', true)::text, true);
+select set_config('t.s_auditor_aal1', tests.sessao('bbbbbbbb-0000-4000-8000-000000000002', 'aal1', interval '0', false)::text, true);
+select set_config('t.s_leitura',     tests.sessao('cccccccc-0000-4000-8000-000000000003', 'aal2', interval '0', true)::text, true);
+select set_config('t.s_part',        tests.sessao('dddddddd-0000-4000-8000-000000000004', 'aal2', interval '0', true)::text, true);
+select set_config('t.s_logistica',   tests.sessao('eeeeeeee-0000-4000-8000-000000000005', 'aal2', interval '0', true)::text, true);
+-- O papel desde a catalogo_v2 é só private.papel (o has_role, que lia o JWT, saiu: P-033).
+create function pg_temp.papel(p_sessao text, variadic p_papeis text[]) returns boolean language sql as $$
+  select private.papel((select auth.uid()), current_setting(p_sessao)::uuid, variadic p_papeis);
+$$;
+grant execute on function pg_temp.papel(text, text[]) to authenticated;
 
 insert into public.audit_log (acao, entidade) values ('teste', 'teste');
 
@@ -33,7 +42,7 @@ insert into public.audit_log (acao, entidade) values ('teste', 'teste');
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 set local role anon;
 
-select throws_ok($$ select private.has_role('gestao') $$, '42501', null, 'anon não alcança o schema private');
+select throws_ok($$ select private.papel(null, null, 'gestao') $$, '42501', null, 'anon não alcança o schema private');
 select throws_ok($$ select * from public.settings $$, '42501', null, 'anon não lê configurações');
 select throws_ok($$ select * from public.audit_log $$, '42501', null, 'anon não lê a auditoria');
 select throws_ok($$ select * from public.admin_roles $$, '42501', null, 'anon não lê papéis');
@@ -50,8 +59,8 @@ select set_config('request.jwt.claims',
   true);
 set local role authenticated;
 
-select is(private.has_role('gestao'), false, 'papel no metadata do usuário não vale nada');
-select is(private.has_role('auditor'), false, 'participante não é auditor');
+select is(pg_temp.papel('t.s_part', 'gestao'), false, 'papel no metadata do usuário não vale nada (nem com sessão aal2)');
+select is(pg_temp.papel('t.s_part', 'auditor'), false, 'participante não é auditor');
 -- Configurações e auditoria: ninguém lê a tabela direto (a equipe lê por função, S-08).
 select throws_ok($$ select 1 from public.settings $$, '42501', null, 'participante não lê configurações');
 select throws_ok($$ select 1 from public.audit_log $$, '42501', null, 'participante não lê a auditoria');
@@ -65,7 +74,7 @@ select throws_ok(
   $$ insert into public.audit_log (acao, entidade) values ('forjado', 'teste') $$,
   '42501', null, 'participante não escreve na auditoria');
 select throws_ok(
-  $$ select private.audit('forjado', 'teste', '1') $$,
+  $$ select private.audit('dddddddd-0000-4000-8000-000000000004'::uuid, 'forjado', 'teste', '1') $$,
   '42501', null, 'participante não chama a função interna de auditoria');
 
 reset role;
@@ -77,9 +86,9 @@ select set_config('request.jwt.claims', json_build_object('sub', 'bbbbbbbb-0000-
   'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_auditor'))::text, true);
 set local role authenticated;
 
-select is(private.has_role('auditor'), true, 'auditor com MFA é auditor');
-select is(private.has_role('gestao'), false, 'auditor não é gestão');
-select is(private.has_role('logistica'), false, 'auditor não é logística');
+select is(pg_temp.papel('t.s_auditor', 'auditor'), true, 'auditor com MFA é auditor');
+select is(pg_temp.papel('t.s_auditor', 'gestao'), false, 'auditor não é gestão');
+select is(pg_temp.papel('t.s_auditor', 'logistica'), false, 'auditor não é logística');
 select results_eq(
   $$ select user_id from public.admin_roles $$,
   $$ values ('bbbbbbbb-0000-4000-8000-000000000002'::uuid) $$,
@@ -99,7 +108,7 @@ select throws_ok($$ select public.set_setting('bbbbbbbb-0000-4000-8000-000000000
 select set_config('request.jwt.claims',
   '{"sub":"bbbbbbbb-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}', true);
 set local role authenticated;
-select is(private.has_role('auditor'), false, 'auditor sem MFA não tem papel');
+select is(pg_temp.papel('t.s_auditor_aal1', 'auditor'), false, 'auditor sem MFA não tem papel');
 reset role;
 
 -- =====================================================================================================================
@@ -113,14 +122,14 @@ select is_empty($$ select 1 from public.admin_roles where papel = 'auditor_senio
 select set_config('request.jwt.claims',
   '{"sub":"cccccccc-0000-4000-8000-000000000003","role":"authenticated","aal":"aal2"}', true);
 set local role authenticated;
-select is(private.has_role('gestao'), false, 'leitura não é gestão');
+select is(pg_temp.papel('t.s_leitura', 'gestao'), false, 'leitura não é gestão');
 reset role;
 
 select set_config('request.jwt.claims',
   '{"sub":"eeeeeeee-0000-4000-8000-000000000005","role":"authenticated","aal":"aal2"}', true);
 set local role authenticated;
-select is(private.has_role('logistica'), true, 'logística é logística');
-select is(private.has_role('auditor'), false, 'logística não é auditor');
+select is(pg_temp.papel('t.s_logistica', 'logistica'), true, 'logística é logística');
+select is(pg_temp.papel('t.s_logistica', 'auditor'), false, 'logística não é auditor');
 reset role;
 
 -- =====================================================================================================================
@@ -139,10 +148,9 @@ select set_config('request.jwt.claims', json_build_object('sub', 'aaaaaaaa-0000-
   'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_gestao'))::text, true);
 set local role authenticated;
 
--- has_role é pendente de conversão (funções da Fase 1) e mantém a hierarquia até os domínios converterem as funções.
--- private.papel, que a substitui, não tem hierarquia (007_d34_infra).
-select is(private.has_role('auditor') and private.has_role('logistica') and private.has_role('leitura'), true,
-  'gestão pode tudo nas funções ainda não convertidas');
+-- Sem hierarquia (AC-33, R1): com o has_role fora (P-033), a gestão não herda os outros papéis em lugar nenhum.
+select is(pg_temp.papel('t.s_gestao', 'auditor') or pg_temp.papel('t.s_gestao', 'logistica') or pg_temp.papel('t.s_gestao', 'leitura'),
+  false, 'a gestão não tem os papéis de auditor, logística nem leitura');
 select is((select count(*) from public.admin_roles where created_at = now()), 4::bigint, 'gestão vê os papéis de todos');
 select throws_ok($$ select 1 from public.audit_log $$, '42501', null, 'nem a gestão lê a auditoria direto na tabela');
 select throws_ok(
