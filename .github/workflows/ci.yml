@@ -202,6 +202,11 @@ jobs:
       - name: Roteiro 1 (conta)
         run: pnpm cli roteiro 1 --json
 
+      # Roteiro 2: participante envia o cupom, auditor de teste entra com TOTP, abre, vê a foto e aprova, e os pontos
+      # aparecem na cartela. O relógio do runner é sincronizado, então o TOTP de teste vale sem compensação.
+      - name: Roteiro 2 (cupom e moderação)
+        run: pnpm cli roteiro 2 --json
+
       - name: Estado e registros dos contêineres (só se algo falhou)
         if: failure()
         run: |
