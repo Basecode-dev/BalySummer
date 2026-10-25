@@ -94,6 +94,18 @@ export const MAPA_SQL = {
   alert_own: 'alerta_proprio',
   setting_not_found: 'parametro_desconhecido',
   setting_migration_only: 'parametro_so_migracao',
+  // moderacao_v2 (S-06; nomes SQL propostos pela spec, a confirmar no PR da B): fila vazia devolvida, conflito de
+  // interesse devolvido (auditado), página obrigatória sem `confere` (ou `diverge`), conta bloqueada ou sinalizada e
+  // correção que não diminui.
+  queue_empty: 'fila_vazia',
+  conflict_of_interest: 'conflito_interesse',
+  page_pending: 'pagina_pendente',
+  owner_restricted: 'conta_nao_aprovavel',
+  correction_invalid: 'correcao_invalida',
+  /** `moderacao foto` com um `foto_id` que não é deste cupom: a entrada do cliente é que está errada. */
+  photo_not_found: 'entrada_invalida',
+  /** Entrada que o banco recusa na forma (sinal fora da lista no `proximo`; o serviço já valida antes). */
+  invalid_input: 'entrada_invalida',
 
   // ── Resgate, logística e estoque ───────────────────────────────────────────────────────────────────────────────
   address_required: 'endereco_incompleto',

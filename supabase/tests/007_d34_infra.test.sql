@@ -169,8 +169,10 @@ select is_empty(
 select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000001',
   'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_g'))::text, true);
 set local role authenticated;
-select isnt_empty($$ select 1 from public.settings $$, 'gestão com sessão viva lê as configurações');
-select isnt_empty($$ select 1 from public.audit_log where acao = 'teste_d34' $$, 'gestão com sessão viva lê a auditoria');
+-- Configurações e auditoria: só por função desde a moderacao_v2 (S-08); a RLS com private.papel segue nos papéis.
+select throws_ok($$ select 1 from public.settings $$, '42501', null, 'nem a gestão com sessão viva lê settings direto na tabela');
+select throws_ok($$ select 1 from public.audit_log where acao = 'teste_d34' $$, '42501', null,
+  'nem a gestão com sessão viva lê a auditoria direto na tabela');
 select is((select count(*) from public.admin_roles where created_at = now()), 7::bigint, 'gestão lê os papéis de todos');
 select throws_ok($$ select cpf_hash from public.admin_roles $$, '42501', null, 'nem a gestão lê o hash do CPF da equipe');
 reset role;
@@ -178,14 +180,17 @@ reset role;
 select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000001',
   'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_g_fim'))::text, true);
 set local role authenticated;
-select is_empty($$ select 1 from public.settings $$, 'token da gestão depois de sair (sessão apagada): não lê configurações');
-select is_empty($$ select 1 from public.audit_log $$, 'token da gestão depois de sair: não lê a auditoria');
+select is_empty($$ select 1 from public.admin_roles where user_id <> '70000000-0000-4000-8000-000000000001' $$,
+  'token da gestão depois de sair (sessão apagada): não lê os papéis dos outros');
+select is((select count(*) from public.admin_roles where created_at = now()), 1::bigint,
+  'token da gestão depois de sair: só a própria linha (a RLS confere a sessão viva)');
 reset role;
 
 select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000001',
   'role', 'authenticated', 'aal', 'aal2')::text, true);
 set local role authenticated;
-select is_empty($$ select 1 from public.settings $$, 'token sem session_id: não lê configurações');
+select is_empty($$ select 1 from public.admin_roles where user_id <> '70000000-0000-4000-8000-000000000001' $$,
+  'token sem session_id: não lê os papéis dos outros');
 reset role;
 
 select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000002',
@@ -194,13 +199,13 @@ set local role authenticated;
 select results_eq($$ select user_id, papel, nome from public.admin_roles $$,
   $$ values ('70000000-0000-4000-8000-000000000002'::uuid, 'auditor', 'Auditor Teste') $$,
   'auditor lê só a própria linha de admin_roles');
-select is_empty($$ select 1 from public.settings $$, 'auditor não lê as configurações');
+select throws_ok($$ select 1 from public.settings $$, '42501', null, 'auditor não lê as configurações');
 reset role;
 
 select set_config('request.jwt.claims', json_build_object('sub', '70000000-0000-4000-8000-000000000005',
   'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_r'))::text, true);
 set local role authenticated;
-select is_empty($$ select 1 from public.audit_log $$, 'leitura não lê a auditoria direto na tabela');
+select throws_ok($$ select 1 from public.audit_log $$, '42501', null, 'leitura não lê a auditoria direto na tabela');
 reset role;
 
 -- O papel pendente de conversão também respeita a revogação.

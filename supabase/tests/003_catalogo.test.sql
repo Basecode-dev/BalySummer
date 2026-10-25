@@ -33,8 +33,9 @@ select results_eq(
   'os 9 produtos do protótipo entram com os pontos provisórios');
 select results_eq(
   $$ select permite_reenvio, sinaliza_conta from public.rejection_reasons where id <= 4 order by ordem $$,
-  $$ values (true, false), (true, false), (false, false), (false, true) $$,
-  'os 4 motivos de reprovação entram com as regras de reenvio do plano');
+  $$ values (true, false), (false, false), (false, false), (false, true) $$,
+  'os 4 motivos de reprovação com as regras de reenvio: só "Foto ilegível" reenvia ("Itens não conferem" mudou na '
+  'moderacao_v2, DECISOES-DIA-0 §2)');
 
 -- Estado do estoque calculado pelo banco (abaixo de 8% = últimas unidades; zero = esgotado).
 select results_eq(
@@ -77,7 +78,8 @@ select throws_ok($$ select estoque_total from public.reward_products $$, '42501'
 select throws_ok($$ select valor_mercado from public.reward_products $$, '42501', null, 'participante não lê o valor de mercado');
 select ok((select count(*) from public.rejection_reasons) >= 4, 'participante lê os motivos (para entender uma reprovação)');
 select throws_ok($$ select sinaliza_conta from public.rejection_reasons $$, '42501', null, 'participante não vê qual motivo sinaliza a conta');
-select is_empty($$ select 1 from public.product_points_history $$, 'participante não vê o histórico de pontos');
+select throws_ok($$ select 1 from public.product_points_history $$, '42501', null,
+  'participante não lê o histórico de pontos (a equipe lê por função, S-08)');
 select throws_ok($$ select * from private.stores $$, '42501', null, 'participante não lê o cache de lojas');
 select throws_ok($$ update public.products set pontos = 100 where sku = 'trad' $$, '42501', null, 'participante não altera pontos por UPDATE');
 select throws_ok($$ select public.set_product_points('trad', 100) $$, '42501', 'forbidden', 'participante não altera pontos pela função');
@@ -101,6 +103,8 @@ set local role authenticated;
 
 select lives_ok($$ select public.set_product_points('limao', 3) $$, 'gestão altera os pontos do Baly Limão');
 select is((select pontos from public.products where sku = 'limao'), 3, 'o produto passa a valer 3 pontos');
+-- Histórico e auditoria só se leem por função ou pelo dono (S-08): a conferência roda fora do papel da API.
+reset role;
 select results_eq(
   $$ select sku, pontos_antes, pontos_depois, alterado_por from public.product_points_history where at = now() $$,
   $$ values ('limao', 2, 3, '99999999-0000-4000-8000-0000000000a9'::uuid) $$,
@@ -109,9 +113,12 @@ select results_eq(
   $$ select entidade_id, dados from public.audit_log where acao = 'pontos_do_produto_alterados' and at = now() $$,
   $$ values ('limao', '{"antes": 2, "depois": 3}'::jsonb) $$,
   'a alteração vai para a auditoria');
+set local role authenticated;
 select lives_ok($$ select public.set_product_points('limao', 3) $$, 'repetir o mesmo valor é aceito');
+reset role;
 select is((select count(*) from public.product_points_history where at = now()), 1::bigint,
   'repetir o mesmo valor não gera histórico novo');
+set local role authenticated;
 select throws_ok($$ select public.set_product_points('limao', 0) $$, '22023', 'invalid_points', 'zero ponto é recusado');
 select throws_ok($$ select public.set_product_points('limao', null) $$, '22023', 'invalid_points', 'valor nulo é recusado');
 select throws_ok($$ select public.set_product_points('inexistente', 2) $$, 'P0002', 'product_not_found', 'produto desconhecido é recusado');

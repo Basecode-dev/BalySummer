@@ -3,6 +3,7 @@ import { contemCpf } from './cpf.ts'
 import {
   argumentosDeEntrada,
   ASSINATURAS_APAGADAS,
+  LEITURAS_PERMITIDAS,
   avisosDasListas,
   classeDaLinha,
   classificarFuncao,
@@ -192,7 +193,7 @@ describe('listas', () => {
     expect(avisosDasListas([aberta], comPendente)).toEqual([])
   })
 
-  test('as assinaturas que a conta_v2 e a cupom_v2 apagaram saíram dos pendentes e ficam na de apagadas', () => {
+  test('as assinaturas que a conta_v2, a cupom_v2, a equipe_painel e a moderacao_v2 apagaram ficam na de apagadas', () => {
     const pendentes = PENDENTES_DE_CONVERSAO.map((p) => p.assinatura)
     expect(ASSINATURAS_APAGADAS.map((a) => [a.assinatura, a.quando])).toEqual([
       ['log_access(p_ip_enc text, p_rota text, p_user_agent_hash text, p_fuso text)', 'conta_v2 (Dia 1)'],
@@ -207,10 +208,19 @@ describe('listas', () => {
           'p_sha256 text, p_dhash bigint, p_qr_lido text, p_device_hash text, p_ip_hash text)',
         'cupom_v2 (Dia 2)',
       ],
+      ['claim_next_receipt()', 'moderacao_v2 (Dia 3)'],
+      ['claim_receipt(p_id bigint)', 'moderacao_v2 (Dia 3)'],
+      ['release_receipt(p_id bigint)', 'moderacao_v2 (Dia 3)'],
+      ['review_receipt(p_id bigint, p_decisao text, p_reason_id integer)', 'moderacao_v2 (Dia 3)'],
+      ['set_setting(p_chave text, p_valor jsonb)', 'equipe_painel (Dia 3)'],
     ])
     for (const { assinatura } of ASSINATURAS_APAGADAS) expect(pendentes).not.toContain(assinatura)
-    // Nenhuma função do cupom continua pendente: a cupom_v2 converteu todas para a D34.
-    expect(pendentes.filter((p) => /receipt_key|submit_receipt|receipt_photo/.test(p))).toEqual([])
+    // Nenhuma função do cupom nem da moderação continua pendente: a cupom_v2 e a moderacao_v2 converteram todas.
+    expect(pendentes.filter((p) => /receipt|set_setting/.test(p))).toEqual([])
+  })
+
+  test('a única leitura direta permitida é regras_publicas(), para anon e authenticated (S-05)', () => {
+    expect(LEITURAS_PERMITIDAS).toEqual([{ assinatura: 'regras_publicas()', papeis: ['anon', 'authenticated'] }])
   })
 
   test('assinatura apagada que volta ao banco é falha, mesmo sem EXECUTE para a API (S01-A3: DROP, não revoke)', () => {

@@ -127,6 +127,40 @@ export const mensagens = {
   parametro_so_migracao: 'Este parâmetro só muda por migração durante a semana.',
 } as const satisfies Record<CodigoErro, string>
 
+// ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────
+
+/**
+ * `mensagens.sinais[codigo]`: o texto que o auditor vê para cada sinal do cupom (só equipe; §4 S7 e §4.4). O
+ * participante nunca vê score, sinais nem sinalização.
+ */
+export const sinais = {
+  muitos_itens: '{n} unidades no cupom.',
+  pontos_altos: 'Cupom de {n} pontos.',
+  foto_repetida: 'Foto igual à de outro cupom ({protocolo}).',
+  chave_ja_tentada: 'Chave já tentada por outra conta.',
+  conta_nova: 'Conta criada há menos de 3 dias.',
+  mesma_loja_repetida: '{n} notas da mesma loja hoje nesta conta.',
+  aparelho_compartilhado: 'Aparelho usado por outras {n} contas.',
+  conta_sinalizada: 'Conta sinalizada.',
+} as const
+
+/** Sucesso e rótulos da moderação (contrato §1.3; "proposto" = texto da S-06 ainda a aprovar). */
+export const textosDaModeracao = {
+  ok_cupom_aprovado: '{protocolo} aprovado · {n} pontos creditados',
+  ok_cupom_reprovado: '{protocolo} reprovado · participante notificado',
+  /** proposto (S-06) */
+  ok_cupom_corrigido: '{protocolo} corrigido · {n} de {total} pontos creditados',
+  /** proposto (S-06) */
+  ok_cupom_liberado: '{protocolo} devolvido à fila',
+  aviso_motivo: 'Não escreva dados pessoais no motivo.',
+  pagina_sem_endereco: 'Use o endereço de consulta impresso no cupom.',
+  fila_vazia_com_sinal: 'Nenhum cupom com este sinal na fila.',
+  pagina: { confere: 'Confere', diverge: 'Diverge', nao_consegui: 'Não consegui' },
+  situacao: { ativo: 'Ativa', sinalizado: 'Sinalizada', bloqueado: 'Bloqueada' },
+  ligacao: { aparelho: 'Mesmo aparelho', endereco: 'Mesmo endereço' },
+  risco: { baixo: 'Risco baixo', medio: 'Risco médio', alto: 'Risco alto' },
+} as const
+
 export type ParametrosMensagem = Readonly<Record<string, string | number | null | undefined>>
 
 /** Troca `{chave}` pelo parâmetro; parâmetro ausente some sem deixar espaço duplo. */

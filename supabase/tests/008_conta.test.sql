@@ -406,7 +406,9 @@ select throws_ok(
 
 select is(
   public.account_summary('80000000-0000-4000-8000-000000000001', current_setting('t.s_a')::uuid),
-  jsonb_build_object('nome', 'Ana Teste', 'saldo', 0, 'nao_lidas', 2), 'resumo: nome, saldo (0 sem lançamento) e não lidas');
+  jsonb_build_object('nome', 'Ana Teste', 'saldo', 0, 'nao_lidas', 2, 'em_analise', 0, 'total_cupons', 0, 'total_resgates', 0,
+                     'termos_pendentes', false),
+  'resumo: nome, saldo (0 sem lançamento), não lidas e os campos do A1 que vieram com a leituras_participante (P-066)');
 select throws_ok(
   $$ select public.account_summary('80000000-0000-4000-8000-000000000001', current_setting('t.s_b')::uuid) $$,
   '28000', 'not_authenticated', 'resumo com sessão alheia é recusado');

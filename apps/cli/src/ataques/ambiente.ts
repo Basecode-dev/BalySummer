@@ -125,6 +125,32 @@ export class Ambiente {
   }
 
   /**
+   * Contas da equipe fictícias: como as de participante, mas **sem perfil** (S-02: quem tem papel não tem perfil, e
+   * vice-versa). O papel vem depois, por `darPapel`.
+   */
+  async criarContasDaEquipe(quantidade: number): Promise<string[]> {
+    const ids: string[] = []
+    if (this.local) {
+      for (let i = 0; i < quantidade; i++) ids.push(randomUUID())
+      await this.sql`
+        insert into auth.users (id, email)
+        select id, 'equipe-' || ${this.execucao} || '-' || id || '@teste.local' from unnest(${ids}::uuid[]) as id`
+      return ids
+    }
+    const admin = criarClienteAdmin(carregarEnv(this.ctx.env))
+    for (let i = 0; i < quantidade; i++) {
+      const { data, error } = await admin.auth.admin.createUser({
+        email: `equipe-${this.execucao}-${randomUUID()}@teste.local`,
+        password: randomBytes(24).toString('base64url'),
+        email_confirm: true,
+      })
+      if (error !== null) throw new Error(`não foi possível criar a conta de teste (HTTP ${String(error.status)})`)
+      ids.push(data.user.id)
+    }
+    return ids
+  }
+
+  /**
    * Dá um papel do painel a contas de teste, já ativado (como depois do cadastro do TOTP): desde a `d34_infra`, papel
    * sem `ativado_em` não vale (S-02).
    */
@@ -187,6 +213,17 @@ export class Ambiente {
   async sessao(userId: string): Promise<string> {
     const [linha] = await this.sql<{ sid: string }[]>`select tests.sessao(${userId})::text as sid`
     if (linha === undefined) throw new Error('sessão de teste não foi criada')
+    return linha.sid
+  }
+
+  /**
+   * Sessão da equipe como depois do `admin entrar` com TOTP: `aal2`, criada agora, com o `amr` de TOTP e um fator
+   * verificado (`tests.sessao(uid, 'aal2', '0', true)`). Com o papel ativado, é o que `private.papel` exige.
+   */
+  async sessaoDaEquipe(userId: string): Promise<string> {
+    const [linha] = await this.sql<{ sid: string }[]>`
+      select tests.sessao(${userId}, 'aal2', interval '0', true)::text as sid`
+    if (linha === undefined) throw new Error('sessão de teste da equipe não foi criada')
     return linha.sid
   }
 

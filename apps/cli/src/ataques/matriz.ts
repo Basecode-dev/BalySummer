@@ -39,10 +39,6 @@ export interface Pendente {
  * Dia 3). Pendente vale só para `authenticated`: executável por `anon` é sempre falha.
  */
 export const PENDENTES_DE_CONVERSAO: readonly Pendente[] = [
-  { assinatura: 'claim_next_receipt()', quando: 'Dia 3 (moderação)' },
-  { assinatura: 'claim_receipt(p_id bigint)', quando: 'Dia 3 (moderação)' },
-  { assinatura: 'release_receipt(p_id bigint)', quando: 'Dia 3 (moderação)' },
-  { assinatura: 'review_receipt(p_id bigint, p_decisao text, p_reason_id integer)', quando: 'Dia 3 (moderação)' },
   {
     assinatura: 'redeem(p_reward_id bigint, p_idem uuid, p_entrega text, p_endereco_enc text, p_endereco_hash text)',
     quando: 'Dia 3 (resgate)',
@@ -50,7 +46,6 @@ export const PENDENTES_DE_CONVERSAO: readonly Pendente[] = [
   { assinatura: 'advance_redemption(p_id bigint, p_rastreio text)', quando: 'Dia 3 (resgate)' },
   { assinatura: 'cancel_redemption(p_id bigint, p_motivo text)', quando: 'Dia 3 (resgate)' },
   { assinatura: 'restock(p_reward_id bigint, p_quantidade integer)', quando: 'Dia 3 (resgate)' },
-  { assinatura: 'set_setting(p_chave text, p_valor jsonb)', quando: 'Dias 3–4 (equipe)' },
   { assinatura: 'set_product_points(p_sku text, p_pontos integer)', quando: 'Dias 3–4 (equipe)' },
 ]
 
@@ -83,6 +78,11 @@ export const ASSINATURAS_APAGADAS: readonly Apagada[] = [
       'p_sha256 text, p_dhash bigint, p_qr_lido text, p_device_hash text, p_ip_hash text)',
     quando: 'cupom_v2 (Dia 2)',
   },
+  { assinatura: 'claim_next_receipt()', quando: 'moderacao_v2 (Dia 3)' },
+  { assinatura: 'claim_receipt(p_id bigint)', quando: 'moderacao_v2 (Dia 3)' },
+  { assinatura: 'release_receipt(p_id bigint)', quando: 'moderacao_v2 (Dia 3)' },
+  { assinatura: 'review_receipt(p_id bigint, p_decisao text, p_reason_id integer)', quando: 'moderacao_v2 (Dia 3)' },
+  { assinatura: 'set_setting(p_chave text, p_valor jsonb)', quando: 'equipe_painel (Dia 3)' },
 ]
 
 export interface LeituraPermitida {
@@ -94,7 +94,10 @@ export interface LeituraPermitida {
  * Funções de leitura que a API pode chamar direto (as de leitura da matriz do `000_invariantes`). Precisam ser
  * `stable` ou `immutable`: uma função `volatile` pode gravar e conta como falha.
  */
-export const LEITURAS_PERMITIDAS: readonly LeituraPermitida[] = []
+export const LEITURAS_PERMITIDAS: readonly LeituraPermitida[] = [
+  // S-05 (leituras_participante): parâmetros públicos da campanha, lista fechada de chaves (lint 0028/0029 aceito).
+  { assinatura: 'regras_publicas()', papeis: ['anon', 'authenticated'] },
+]
 
 export interface Listas {
   readonly pendentes: readonly Pendente[]
