@@ -3,7 +3,7 @@ import { nomeAbreviado } from '@baly/core/cripto'
 import { ALVO_DEV, cliFalsa, dublesDoMotor, erroJson, nomeDoComando, okJson, valorDe } from './dubles.fixture.ts'
 import type { Resposta } from './dubles.fixture.ts'
 import type { ChamadaDaCli } from './executor.ts'
-import { formatarRoteiroPainel, NOMES_DE_TESTE, rodarRoteiroPainel } from './roteiroPainel.ts'
+import { formatarRoteiroPainel, NOMES_DE_TESTE, problemaDoPainel, rodarRoteiroPainel } from './roteiroPainel.ts'
 
 const FOTO = 'cccccccc-0000-4000-8000-000000000003'
 const AUTOR = NOMES_DE_TESTE.abreviado
@@ -57,7 +57,7 @@ function padrao(): Record<string, Resposta> {
     'moderacao decidir': () => okJson({ id: 123, status: 'aprovado', pontos_creditados: 4 }),
     'admin painel': () =>
       okJson({
-        atualizado_em: '2026-10-25T18:00:00.000Z',
+        atualizado_em: new Date().toISOString(),
         participantes: { total: 10, hoje: 2 },
         cupons: { na_fila: 3, aprovados_hoje: 1, reprovados_hoje: 0 },
         pontos: { emitidos: 4 },
@@ -197,6 +197,50 @@ describe('Roteiro do painel (S08-01 a S08-03), caixa-preta pela própria CLI', (
           : okJson({ itens: [{ id: 904, em: '2026-10-25T18:00:00.000Z', autor: 'sistema' }], proximo_cursor: null }),
     })
     expect(resultado.passos.some((p) => p.evidencia === 'a página 2 repetiu registros da página 1')).toBe(true)
+  })
+
+  test('banco novo (CI): retrato de antes das personas, com tudo zerado, passa', async () => {
+    const zerado = {
+      atualizado_em: new Date(Date.now() - 55_000).toISOString(),
+      participantes: { total: 0, hoje: 0 },
+      cupons: { na_fila: 0, aprovados_hoje: 0, reprovados_hoje: 0 },
+      pontos: { emitidos: 0 },
+      resgates: { solicitado: 0, aprovado: 0, separado: 0, enviado: 0, entregue: 0, cancelado: 0 },
+      estoque_baixo: [],
+      alertas_nao_vistos: 0,
+    }
+    const { resultado } = await rodar({ 'admin painel': () => okJson(zerado) })
+    expect(resultado.passos.find((p) => p.comando === 'admin painel')).toMatchObject({ estado: 'ok' })
+    expect(resultado.ok).toBe(true)
+  })
+
+  test('painel com número negativo, fracionário ou ausente, ou retrato velho ou sem data, reprova o passo', () => {
+    const agora = Date.parse('2026-10-25T18:00:00.000Z')
+    const base = {
+      atualizado_em: '2026-10-25T17:59:10.000Z',
+      participantes: { total: 0, hoje: 0 },
+      cupons: { na_fila: 0, aprovados_hoje: 0, reprovados_hoje: 0 },
+      pontos: { emitidos: 0 },
+      resgates: { solicitado: 0, aprovado: 0, separado: 0, enviado: 0, entregue: 0, cancelado: 0 },
+      estoque_baixo: [],
+      alertas_nao_vistos: 0,
+    }
+    expect(problemaDoPainel(base, agora)).toBeNull()
+    expect(problemaDoPainel({ ...base, participantes: { total: -1, hoje: 0 } }, agora)).toBe(
+      'participantes fora do contrato D1',
+    )
+    expect(problemaDoPainel({ ...base, participantes: { hoje: 0 } }, agora)).toBe('participantes fora do contrato D1')
+    expect(problemaDoPainel({ ...base, cupons: { na_fila: 1.5, aprovados_hoje: 0, reprovados_hoje: 0 } }, agora)).toBe(
+      'cupons fora do contrato D1',
+    )
+    expect(problemaDoPainel({ ...base, resgates: { solicitado: 0 } }, agora)).toBe('resgates fora do contrato D1')
+    expect(problemaDoPainel({ ...base, atualizado_em: 'ontem' }, agora)).toBe('atualizado_em não é uma data')
+    expect(problemaDoPainel({ ...base, atualizado_em: '2026-10-25T17:55:00.000Z' }, agora)).toBe(
+      'retrato de 2026-10-25T17:55:00.000Z: fora da janela de 2 min',
+    )
+    expect(problemaDoPainel({ ...base, atualizado_em: '2026-10-25T18:05:00.000Z' }, agora)).toBe(
+      'retrato de 2026-10-25T18:05:00.000Z: fora da janela de 2 min',
+    )
   })
 
   test('saída sem e-mail, nome completo, CPF nem chave do participante', async () => {

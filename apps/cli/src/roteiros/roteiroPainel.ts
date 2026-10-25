@@ -24,6 +24,7 @@ import {
   CUPOM_ENVIADO,
   falhou,
   formatarResultado,
+  inteiro,
   inteiroPositivo,
   json,
   lido,
@@ -87,25 +88,59 @@ function inicioDeHojeEmSaoPaulo(agora: Date = new Date()): number {
   return Date.parse(`${hoje}T03:00:00.000Z`)
 }
 
+/** Contagem do painel: inteiro ≥ 0 (o retrato pode ser de antes das personas desta execução, com total 0). */
+const contagem = (valor: unknown): boolean => {
+  const n = inteiro(valor)
+  return n !== null && n >= 0
+}
+
+/**
+ * O retrato tem no máximo 60 s (o `pg_cron` refaz a cada minuto e a função refaz o vencido): aceito até 2 min de
+ * idade, mais 30 s de folga para o relógio desta máquina (atrasado ~18 s em relação ao servidor), nos dois sentidos.
+ */
+const IDADE_MAXIMA_DO_RETRATO_MS = 120_000
+const FOLGA_DO_RELOGIO_MS = 30_000
+
+export function problemaDoPainel(d: Objeto, agora: number = Date.now()): string | null {
+  const participantes = objeto(d.participantes)
+  const cupons = objeto(d.cupons)
+  const pontos = objeto(d.pontos)
+  const resgates = objeto(d.resgates)
+  if (!contagem(participantes?.total) || !contagem(participantes?.hoje)) return 'participantes fora do contrato D1'
+  if (!['na_fila', 'aprovados_hoje', 'reprovados_hoje'].every((k) => contagem(cupons?.[k]))) {
+    return 'cupons fora do contrato D1'
+  }
+  if (!contagem(pontos?.emitidos)) return 'pontos fora do contrato D1'
+  if (
+    !['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'].every((k) => contagem(resgates?.[k]))
+  ) {
+    return 'resgates fora do contrato D1'
+  }
+  if (!Array.isArray(d.estoque_baixo) || !contagem(d.alertas_nao_vistos)) {
+    return 'estoque_baixo ou alertas_nao_vistos fora do contrato'
+  }
+  const atualizado = Date.parse(texto(d.atualizado_em) ?? '')
+  if (Number.isNaN(atualizado)) return 'atualizado_em não é uma data'
+  if (
+    atualizado < agora - IDADE_MAXIMA_DO_RETRATO_MS - FOLGA_DO_RELOGIO_MS ||
+    atualizado > agora + FOLGA_DO_RELOGIO_MS
+  ) {
+    return `retrato de ${texto(d.atualizado_em) ?? '?'}: fora da janela de 2 min`
+  }
+  return null
+}
+
 function passoPainel(l: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
   return {
     comando: 'admin painel',
     chamada: { args: json(['admin', 'painel']), env: l.env },
     verificar: (r) =>
       exigirSucesso(r, (d) => {
-        const participantes = objeto(d.participantes)
-        const cupons = objeto(d.cupons)
-        const resgates = objeto(d.resgates)
-        if (inteiroPositivo(participantes?.total) === null) return falhou('participantes.total ausente')
-        if (typeof cupons?.na_fila !== 'number' || typeof resgates?.cancelado !== 'number') {
-          return falhou('cupons ou resgates fora do contrato D1')
-        }
-        if (!Array.isArray(d.estoque_baixo) || typeof d.alertas_nao_vistos !== 'number') {
-          return falhou('estoque_baixo ou alertas_nao_vistos fora do contrato')
-        }
+        const problema = problemaDoPainel(d)
+        if (problema !== null) return falhou(problema)
         return certo(
-          `instantâneo de ${texto(d.atualizado_em) ?? '?'}: ${String(participantes?.total)} participantes, ` +
-            `${String(cupons.na_fila)} na fila, ${String(d.alertas_nao_vistos)} alertas não vistos (só agregados)`,
+          `instantâneo de ${texto(d.atualizado_em) ?? '?'}: ${String(objeto(d.participantes)?.total)} participantes, ` +
+            `${String(objeto(d.cupons)?.na_fila)} na fila, ${String(d.alertas_nao_vistos)} alertas não vistos (só agregados)`,
         )
       }),
     proibidos,
