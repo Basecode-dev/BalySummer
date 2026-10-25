@@ -20,7 +20,6 @@ Baly · Colega (front).
 ## 1. Fechamento do Dia 1 (hoje, 25/10)
 
 - [ ] **P-010** Sincronizar o relógio do Windows (estava ~2 min atrasado; o TOTP da equipe falha assim). Precisa estar feito antes do Dia 3 (equipe e MFA) — R — 27/10
-- [ ] **P-072** Limpar as worktrees dos agentes do Dia 2 e as branches locais já mergeadas (`worktree-agent-*`, `integra-cupom-v2`, `sprint/coordenador-dia-2`); no Windows, sobra apagada com `rm -rf` do Git Bash — C — 26/10
 
 ## 2. CI e ferramentas (coordenador)
 
@@ -120,3 +119,4 @@ Baly · Colega (front).
 - [x] **P-067** Contrato: os tipos de aviso gravados pelo banco (`login_tentativas`, `senha_alterada`, `lgpd_pedido`) não estão no `TipoAviso` — C — 26/10 · **resolvido:** 25/10, branch `sprint/coordenador-dia-3`: `TipoAviso` no contrato e no guia com os tipos gravados pelo banco (`login_tentativas`, `senha_alterada`, `lgpd_pedido`)
 - [x] **P-068** O Auth responde `otp_expired` tanto para código errado quanto para vencido, e por isso `codigo_expirado` nunca sai: decidir o mapeamento e o texto no contrato — C — 26/10 · **resolvido:** 25/10, branch `sprint/coordenador-dia-3`: `codigo_incorreto` passa a "Código incorreto ou vencido. Confira ou peça um novo." (texto novo, para o responsável aprovar junto da P-023); `codigo_expirado` não é emitido na semana
 - [x] **P-069** `SIGNALS_HMAC_KEY` no `.env.example` e gerada a cada execução no job `integracao` do CI (o Roteiro 1 no CI precisa dela) — C — 26/10 · **resolvido:** 25/10, branch `sprint/coordenador-dia-3`: `SIGNALS_HMAC_KEY` no `.env.example` e gerada a cada execução no CI
+- [x] **P-072** Limpar as worktrees dos agentes do Dia 2 e as branches locais já mergeadas (`worktree-agent-*`, `integra-cupom-v2`, `sprint/coordenador-dia-2`); no Windows, sobra apagada com `rm -rf` do Git Bash — C — 26/10 · **resolvido:** 25/10: as 5 worktrees do Dia 2 removidas; branches dos agentes, `integra-cupom-v2`, `sprint/dia-0`, `sprint/dia-1-base` e `sprint/coordenador-pendencias` apagadas (todas na `main`); `sprint/coordenador-dia-2` apagada depois de conferir, pelo conteúdo, que os 2 commits que faltavam estão na `sprint/coordenador-dia-3`
