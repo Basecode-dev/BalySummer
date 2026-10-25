@@ -572,11 +572,10 @@ select throws_ok(
   $$ update public.receipts set qr_url = 'https://nfce.exemplo.test/qrcode?p=1' where id = current_setting('t.c_g1')::bigint $$,
   '23514', null, 'a URL do QR do cliente não fica em coluna nenhuma');
 select hasnt_index('public', 'receipts', 'receipts_sefaz_fila_idx', 'o índice da fila da SEFAZ saiu');
-select results_eq(
+select is_empty(
   $$ select a.attname::text collate "default" from pg_attribute a
       where a.attrelid = 'public.receipts'::regclass and a.attnum > 0 and not a.attisdropped and a.attname like 'sefaz%' $$,
-  $$ values ('sefaz_situacao') $$,
-  'das colunas da SEFAZ só resta sefaz_situacao, lida pela moderação até a moderacao_v2');
+  'nenhuma coluna da SEFAZ resta: a última (sefaz_situacao) saiu na moderacao_v2 (P-060)');
 
 -- =====================================================================================================================
 -- Nome da loja (S-05: razão social sem a sequência de CPF do MEI)
