@@ -150,6 +150,16 @@ describe('supabase/config.toml', () => {
     expect([...valores.keys()].filter((k) => k.startsWith('auth.hook.'))).toEqual([])
   })
 
+  test('buckets das fotos do cupom: privados, 3 MB e só JPEG (S-03; os mesmos da migração cupom_v2)', () => {
+    const valores = lerToml(TEXTO)
+    for (const bucket of ['cupons-upload', 'cupons']) {
+      expect(valores.get(`storage.buckets.${bucket}.public`), bucket).toBe(false)
+      expect(valores.get(`storage.buckets.${bucket}.file_size_limit`), bucket).toBe('3MiB')
+      expect(valores.get(`storage.buckets.${bucket}.allowed_mime_types`), bucket).toEqual(['image/jpeg'])
+    }
+    expect([...valores.keys()].filter((k) => k.startsWith('storage.buckets.')).length).toBe(6)
+  })
+
   // As conferências acima só valem se acusarem os problemas: cada caso abaixo estraga uma cópia do arquivo.
   test('acusa o hook de e-mail ligado na base', () => {
     const estragado = `${TEXTO}\n[auth.hook.send_email]\nenabled = true\nuri = "${URI_DESCARTE}"\n`
