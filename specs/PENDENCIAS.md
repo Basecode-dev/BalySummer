@@ -20,7 +20,7 @@ Baly · Colega (front).
 ## 1. Fechamento do Dia 1 (hoje, 25/10)
 
 - [ ] **P-004** Ligar o Send Email Hook no painel do dev (Authentication → Hooks → Send Email → Postgres → schema `private`, função `descartar_email`) depois do P-003 — R — 25/10
-- [ ] **P-005** `config push` do Auth (código de 10 dígitos, confirmação, TOTP, senha forte, reenvio de 60 s, Turnstile) depois do P-003, **com o ok do responsável**. Antes: `supabase config diff` mostrando só os alvos do Auth, e o `scripts/supabase.ts` repassando `TURNSTILE_SECRET_KEY` (pedido da B) — C/R — 25/10
+- [ ] **P-005** `config push` do Auth (código de 10 dígitos, confirmação, TOTP, senha forte, reenvio de 60 s, Turnstile) depois do P-003, **com o ok do responsável**. Antes: `supabase config diff` mostrando só os alvos do Auth, e o `scripts/supabase.ts` repassando `TURNSTILE_SECRET_KEY` (pedido da B; o `config.toml` usa `env(TURNSTILE_SECRET_KEY)`). **Depende do P-047**: o push liga o CAPTCHA do Auth — C/R — 26/10 (adiado de 25/10: o CAPTCHA do Auth quebraria a matriz antes do P-047)
 - [ ] **P-006** PATCH em `rate_limit_email_sent` pela Management API depois do hook; testar se a API aceita sem SMTP. É mudança de configuração: **com o ok do responsável** — C/R — 26/10
 - [ ] **P-007** Confirmar que o `signUp` com `@teste.local` passa com o hook ligado (o validador recusava sem ele) — A — 26/10
 - [ ] **P-008** Apagar o usuário sintético `nucleo-dia1-…@teste.local` que ficou no `BalySummer`, sem perfil — C — 26/10
@@ -41,6 +41,7 @@ Baly · Colega (front).
 - [ ] **P-044** Ligar a proteção contra senha vazada (HaveIBeenPwned) do Auth na produção: só existe no plano Pro (Security Advisor, 25/10) — C — 30/10
 - [ ] **P-045** Performance Advisor (0003): reescrever as 5 políticas de leitura da `d34_infra` com `((select auth.jwt()) ->> 'session_id')::uuid` (`admin_roles`, `audit_log`, `settings`, `lgpd_requests`, `product_points_history`). Hoje já são avaliadas uma vez por consulta, mas o linter acusa — B — 26/10
 - [ ] **P-046** Sobras da SEFAZ no banco (ex.: índice `receipts_sefaz_fila_idx` e as colunas dele): remover na `cupom_v2`, em expandir → contrair — B — 26/10
+- [ ] **P-047** Antes do `config push`: as personas da matriz e dos roteiros entram com `signInWithPassword` pela chave publicável e, com o CAPTCHA do Auth ligado, precisam mandar `captchaToken`. No dev, com a chave de teste da Cloudflare, um token fictício basta; o atalho fica só para o projeto de dev e nunca no core — M — 26/10
 
 ## 3. Contrato e specs (coordenador)
 
