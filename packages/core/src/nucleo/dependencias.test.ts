@@ -12,9 +12,9 @@ const env = carregarEnvApi(envDeTeste())
 const CTX = { ip: criarIpConfiavel('198.51.100.60'), user_agent: 'teste/1.0', aparelho: null }
 
 describe('dependenciasPadrao: o que ainda não existe ou não está configurado falha fechado', () => {
-  test('papel recusa até a função SQL da frente B existir (P-025)', async () => {
+  test('papel pelo papel_srv (P-025; regras em papel.test.ts): pedido sem papel recusa sem tocar no banco', async () => {
     const deps = dependenciasPadrao(env, { fonte: {} })
-    expect(await deps.conferirPapel({} as never, ['gestao'])).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(await deps.conferirPapel({} as never, [])).toEqual({ ok: false, erro: 'erro_interno' })
   })
 
   test('sem SIGNALS_HMAC_KEY, limite e registro de acesso recusam sem tocar no banco (P-028)', async () => {

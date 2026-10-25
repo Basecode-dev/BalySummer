@@ -9,7 +9,7 @@ import { criarDbAdmin } from '../db/dbAdmin.ts'
 import { criarDbUsuario } from '../db/dbUsuario.ts'
 import { criarConsumidorDeLimite, criarHashesDoContexto, criarRegistroDeAcesso } from './contadores.ts'
 import type { HashesDoContexto } from './contadores.ts'
-import { falha } from './erros.ts'
+import { criarConferidorDePapel } from './papel.ts'
 import type { Dependencias, RegistroDeFalha } from './servico.ts'
 import { criarVerificadorDeSessao } from './sessao.ts'
 import { criarVerificadorTurnstile } from './turnstile.ts'
@@ -21,9 +21,6 @@ export interface OpcoesDasDependencias {
   readonly hostnames?: readonly string[]
   readonly falhou?: (registro: RegistroDeFalha) => void
 }
-
-/** Até a função SQL existir, a etapa recusa: nunca "passa" por falta de implementação. */
-const recusar = () => Promise.resolve(falha('erro_interno'))
 
 /** A chave dos sinais, lida na primeira vez que alguém precisa (lança `EnvInvalidoError` sem ela). */
 function sinaisDaFonte(fonte: FonteDeEnv): () => Sinais {
@@ -41,9 +38,8 @@ export function hashesDoContextoPadrao(fonte: FonteDeEnv = process.env): HashesD
 
 /**
  * As dependências reais dos serviços, montadas uma vez por processo (CLI) ou por requisição (site). Nenhuma guarda
- * sessão. Limite (`rate_hit_srv`) e registro de acesso (`log_access_srv`) ligados (P-028); os dois falham fechado
- * sem `SIGNALS_HMAC_KEY`. Ainda pendente, e falhando fechado: `conferirPapel` (P-025, `private.papel` por uma
- * função `service_role` da frente B).
+ * sessão. Limite (`rate_hit_srv`) e registro de acesso (`log_access_srv`) ligados (P-028), e o papel da equipe pelo
+ * `papel_srv` da frente B (P-025). Todos falham fechado: sem `SIGNALS_HMAC_KEY`, sem a função ou com erro do banco.
  */
 export function dependenciasPadrao(env: EnvApi, opcoes: OpcoesDasDependencias = {}): Dependencias {
   const fonte = opcoes.fonte ?? process.env
@@ -58,7 +54,7 @@ export function dependenciasPadrao(env: EnvApi, opcoes: OpcoesDasDependencias = 
       ambiente: { modo: env.modo, ref: env.ref },
       hostnames: opcoes.hostnames ?? [],
     }),
-    conferirPapel: recusar,
+    conferirPapel: criarConferidorDePapel(sql),
     consumirLimite: criarConsumidorDeLimite(sql, lerSinais),
     registrarAcesso: criarRegistroDeAcesso(sql, lerCripto, lerSinais),
     sql,
