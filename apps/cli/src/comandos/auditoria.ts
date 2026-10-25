@@ -23,7 +23,9 @@ export function linhaDaAuditoria(item: ItemDaAuditoria): string {
   let linha = partes.join(' · ')
   if (item.alerta) {
     linha +=
-      item.visto === null ? ' · ALERTA pendente' : ` · alerta visto por ${item.visto.por} em ${quando(item.visto.em)}`
+      item.visto === null
+        ? ' · ALERTA pendente'
+        : ` · alerta visto por ${item.visto.por ?? 'alguém da gestão'} em ${quando(item.visto.em)}`
   }
   return linha
 }

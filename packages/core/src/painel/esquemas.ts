@@ -119,7 +119,8 @@ export const saidaItemDaAuditoria = z.strictObject({
   alvo: z.string().nullable(),
   dados: z.record(z.string(), z.unknown()),
   alerta: z.boolean(),
-  visto: z.strictObject({ por: z.string(), em: ts }).nullable(),
+  /** U2: quem viu (nome abreviado; nulo se a pessoa não tem nome cadastrado) e quando. Nulo = não visto. */
+  visto: z.strictObject({ por: z.string().nullable(), em: ts }).nullable(),
 })
 
 export const saidaAuditoria = z.strictObject({

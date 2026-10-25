@@ -89,7 +89,7 @@ const LISTA_DA_AUDITORIA = {
       alvo: 'Mochila Baly Verão',
       dados: null,
       alerta: true,
-      visto: null,
+      visto: { por: null, em: '2026-10-25T15:30:00+00:00' },
     },
   ],
   proximo_antes_de: 902,
@@ -172,6 +172,8 @@ describe('auditoria listar (S08-02; U1/U2)', () => {
     expect(premio?.alvo).toBe('Mochila Baly Verão')
     expect(premio?.autor).toEqual({ nome: '(sem nome)', papel: 'auditor' })
     expect(premio?.dados).toEqual({})
+    // Contrato v1.5 (U2): `visto.por` é nulo quando quem viu não tem nome cadastrado.
+    expect(premio?.visto).toEqual({ por: null, em: '2026-10-25T15:30:00.000Z' })
     expect(r.dados.proximo_cursor).toBe(cursorDaAuditoria(902))
     const saida = JSON.stringify(r)
     for (const proibido of ['52998224725', '@teste.local', 'Ribeiro', 'Mendes', 'Souza', 'a'.repeat(64)]) {

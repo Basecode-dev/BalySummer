@@ -53,6 +53,11 @@ function abreviar(nome: string | null): string {
   return curto === '' ? SEM_NOME : curto
 }
 
+/** `visto.por` (contrato v1.5, U2): nulo quando a pessoa não tem nome cadastrado. */
+function abreviarOuNulo(nome: string | null): string | null {
+  return nome === null ? null : abreviar(nome)
+}
+
 function semDadoPessoal(dados: Readonly<Record<string, unknown>> | null): Record<string, unknown> {
   return Object.fromEntries(Object.entries(dados ?? {}).filter(([chave]) => !CHAVE_PESSOAL.test(chave)))
 }
@@ -129,7 +134,7 @@ export const auditoriaListar = servico({
       alvo: item.alvo !== null && ACOES_COM_ALVO_DA_EQUIPE.has(item.acao) ? abreviar(item.alvo) : item.alvo,
       dados: semDadoPessoal(item.dados),
       alerta: item.alerta,
-      visto: item.visto === null ? null : { por: abreviar(item.visto.por), em: item.visto.em },
+      visto: item.visto === null ? null : { por: abreviarOuNulo(item.visto.por), em: item.visto.em },
     }))
     const { proximo_antes_de } = lido.data
     return ok<SaidaAuditoria>({
