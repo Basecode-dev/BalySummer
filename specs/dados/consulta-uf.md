@@ -30,7 +30,9 @@ endereço impresso no cupom e "copiar chave".
   ([consulta.tsv](https://github.com/icaroraci/libnfc/blob/main/docs/enderecos/consulta.tsv), capturada em
   04/10/2026), que é de terceiros: serve de ponto de partida, nunca de confirmação.
 - **Confirmado no site oficial:** a página foi aberta no host oficial, em https, e mostrou o campo da chave de 44
-  dígitos; ou uma página oficial do estado liga para ela.
+  dígitos; ou uma página oficial do estado liga para ela. Exceções anotadas: em RS e RR, o endereço oficial leva ao
+  login gov.br da SVRS (a consulta em si não foi vista); no DF, o campo está no código da aplicação, mas não foi
+  conferido se ela pede login.
 - **Ferramentas, só leitura:** WebSearch e WebFetch. Como o WebFetch recusa servidores que não enviam o certificado
   intermediário e não abre http, cada endereço também foi aberto por `curl` com o Schannel do Windows (a mesma
   validação do navegador do auditor), lendo só o código HTTP, os redirecionamentos e o conteúdo da página.
