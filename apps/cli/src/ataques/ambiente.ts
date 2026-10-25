@@ -20,6 +20,12 @@ const CIFRA_FICTICIA = 'v1:aXY=:Y2lmcmE=:dGFn'
 
 export type Tentativa<T> = { readonly ok: true; readonly valor: T } | { readonly ok: false; readonly erro: string }
 
+/**
+ * `lock_timeout` (SQLSTATE 55P03): a trava de 2 s das funções de escrita esgotou com muita disputa. É recusa por
+ * concorrência (nada foi gravado) e aparece com este nome na contagem, nunca escondida.
+ */
+export const TRAVA_OCUPADA = 'lock_timeout_55P03'
+
 export interface Sessao {
   readonly sub?: string
   readonly papel: 'authenticated' | 'service_role'
@@ -73,7 +79,8 @@ export class Ambiente {
       })
       return { ok: true, valor: valor as T }
     } catch (erro) {
-      return { ok: false, erro: erro instanceof postgres.PostgresError ? erro.message : 'erro_de_conexao' }
+      if (!(erro instanceof postgres.PostgresError)) return { ok: false, erro: 'erro_de_conexao' }
+      return { ok: false, erro: erro.code === '55P03' ? TRAVA_OCUPADA : erro.message }
     }
   }
 

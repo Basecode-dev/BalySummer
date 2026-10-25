@@ -5,11 +5,11 @@
  * O isolamento entre participantes, a escrita direta em tabela e a alteração do livro-razão são atacados nos testes
  * pgTAP (`supabase/tests`), papel por papel; aqui ficam os ataques que só existem com concorrência.
  */
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type postgres from 'postgres'
 import { carregarEnv } from '@baly/core/config'
 import { destinoDoBanco } from '../banco/destino.ts'
-import { Ambiente, contar } from './ambiente.ts'
+import { Ambiente, contar, TRAVA_OCUPADA } from './ambiente.ts'
 import type { Tentativa } from './ambiente.ts'
 import type { Cenario, ResultadoDoCenario } from './tipos.ts'
 
@@ -20,26 +20,72 @@ const resumo = (contagem: Record<string, number>) =>
 
 const numero = (valor: unknown) => Number(valor)
 
+/**
+ * Chamada de uma função de escrita pelo caminho do servidor (D34): `service_role`, com a conta e a sessão real dela
+ * nos argumentos. Recusa devolvida (`{ok: false, motivo}`) conta como a lançada.
+ */
+async function peloServidor<T extends { readonly ok?: boolean; readonly motivo?: string }>(
+  amb: Ambiente,
+  consulta: (tx: postgres.TransactionSql) => Promise<readonly { r: T | null }[]>,
+): Promise<Tentativa<T | null>> {
+  const resposta = await amb.como({ papel: 'service_role' }, async (tx) => (await consulta(tx))[0]?.r ?? null)
+  if (resposta.ok && resposta.valor?.ok === false) return { ok: false, erro: resposta.valor.motivo ?? 'recusado' }
+  return resposta
+}
+
+/** Cifra fictícia no formato do `cripto/` (`v1:<iv>:<cifra>:<tag>`), sem endereço nenhum dentro. */
+const ENDERECO_CIFRADO_FICTICIO = 'v1:aXY=:Y2lmcmE=:dGFn'
+
+/** O que a `redeem` devolve: `{ok, id, protocolo, status, pontos, eventos, saldo_apos, repetido}` ou a recusa. */
+interface RespostaDoResgate {
+  readonly ok: boolean
+  readonly motivo?: string
+  readonly id?: number
+  readonly repetido?: boolean
+}
+
+/** Uma conta de teste com sessão real e o HMAC fictício (64 hex) do endereço de entrega dela. */
+interface Resgatante {
+  readonly sub: string
+  readonly sid: string
+  readonly enderecoHash: string
+}
+
+async function resgatantes(amb: Ambiente, quantidade: number, saldo: number): Promise<Resgatante[]> {
+  const ids = await amb.criarParticipantes(quantidade)
+  await amb.creditar(ids, saldo)
+  return Promise.all(
+    ids.map(async (sub) => ({ sub, sid: await amb.sessao(sub), enderecoHash: randomBytes(32).toString('hex') })),
+  )
+}
+
+/**
+ * Resgate pelo caminho do servidor (`resgate pedir`, D34): `redeem` como `service_role`, com a sessão da conta, o
+ * endereço já cifrado e o HMAC dele. A recusa devolvida (`rate_limited`, o limite de 10 pedidos por hora por
+ * participante) conta como a lançada.
+ */
+function resgatar(amb: Ambiente, conta: Resgatante, produto: string, idem: string) {
+  return peloServidor<RespostaDoResgate>(
+    amb,
+    (tx) =>
+      tx`select public.redeem(${conta.sub}, ${conta.sid}, ${produto}, ${idem}, ${ENDERECO_CIFRADO_FICTICIO},
+                              ${conta.enderecoHash}) as r`,
+  )
+}
+
 const estoqueDisputado: Cenario = {
   id: 'corrida-estoque',
   ataque: '200 resgates simultâneos para um produto com 10 unidades',
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 30)
     try {
-      const participantes = await amb.criarParticipantes(25)
-      await amb.creditar(participantes, 300)
+      const participantes = await resgatantes(amb, 25, 300)
       const produto = await amb.criarProdutoDeResgate(30, 10)
 
-      // 25 participantes, 8 pedidos cada: todos têm saldo de sobra, então quem limita é o estoque.
-      const pedidos = participantes.flatMap((sub) => Array.from({ length: 8 }, () => sub))
-      const tentativas = await Promise.all(
-        pedidos.map((sub) =>
-          amb.como(
-            { sub, papel: 'authenticated' },
-            (tx) => tx`select public.redeem(${produto}, ${randomUUID()}, 'retirada')`,
-          ),
-        ),
-      )
+      // 25 participantes, 8 pedidos cada: todos têm saldo de sobra e ficam abaixo do limite de 10 pedidos por hora,
+      // então quem limita é o estoque.
+      const pedidos = participantes.flatMap((conta) => Array.from({ length: 8 }, () => conta))
+      const tentativas = await Promise.all(pedidos.map((conta) => resgatar(amb, conta, produto, randomUUID())))
       const [gravado] = await amb.sql<{ reservado: number; debitos: string; resgates: string }[]>`
         select p.reservado,
                (select count(*) from public.points_ledger l join public.redemptions r on r.id = l.redemption_id
@@ -49,9 +95,12 @@ const estoqueDisputado: Cenario = {
       await amb.desativarProduto(produto)
 
       const contagem = contar(tentativas)
+      // Com 200 pedidos disputando a trava de 2 s do produto, uma espera pode esgotar (55P03): é recusa por
+      // concorrência, sem resgate gravado, e aparece separada na evidência.
+      const recusados = (contagem.out_of_stock ?? 0) + (contagem[TRAVA_OCUPADA] ?? 0)
       const bloqueado =
         contagem.ok === 10 &&
-        contagem.out_of_stock === 190 &&
+        recusados === 190 &&
         gravado?.reservado === 10 &&
         numero(gravado.debitos) === 10 &&
         numero(gravado.resgates) === 10
@@ -73,29 +122,35 @@ const saldoDisputado: Cenario = {
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 20)
     try {
-      const [sub = ''] = await amb.criarParticipantes(1)
-      await amb.creditar([sub], 30)
+      const [conta] = await resgatantes(amb, 1, 30)
+      if (conta === undefined) throw new Error('conta de teste não foi criada')
       const produto = await amb.criarProdutoDeResgate(30, 100)
 
+      // O saldo é de uma pessoa só, então os 20 pedidos são dela. O limite de 10 pedidos por hora é contado antes do
+      // saldo: 10 voltam rate_limited e os outros 10 disputam o saldo de verdade (1 resgata, 9 esbarram no saldo).
       const tentativas = await Promise.all(
-        Array.from({ length: 20 }, () =>
-          amb.como(
-            { sub, papel: 'authenticated' },
-            (tx) => tx`select public.redeem(${produto}, ${randomUUID()}, 'retirada')`,
-          ),
-        ),
+        Array.from({ length: 20 }, () => resgatar(amb, conta, produto, randomUUID())),
       )
-      const [gravado] = await amb.sql<{ saldo: number; soma: string }[]>`
-        select b.saldo, (select coalesce(sum(valor), 0) from public.points_ledger l where l.user_id = b.user_id) as soma
-          from public.balances b where b.user_id = ${sub}`
+      const [gravado] = await amb.sql<{ saldo: number; soma: string; resgates: string }[]>`
+        select b.saldo, (select coalesce(sum(valor), 0) from public.points_ledger l where l.user_id = b.user_id) as soma,
+               (select count(*) from public.redemptions r where r.user_id = b.user_id) as resgates
+          from public.balances b where b.user_id = ${conta.sub}`
       await amb.desativarProduto(produto)
 
       const contagem = contar(tentativas)
+      const recusados =
+        (contagem.insufficient_points ?? 0) + (contagem.rate_limited ?? 0) + (contagem[TRAVA_OCUPADA] ?? 0)
       const bloqueado =
-        contagem.ok === 1 && contagem.insufficient_points === 19 && gravado?.saldo === 0 && numero(gravado.soma) === 0
+        contagem.ok === 1 &&
+        recusados === 19 &&
+        gravado?.saldo === 0 &&
+        numero(gravado.soma) === 0 &&
+        numero(gravado.resgates) === 1
       return {
         bloqueado,
-        evidencia: `20 pedidos: ${resumo(contagem)}; saldo final ${String(gravado?.saldo)} (soma do livro-razão: ${String(gravado?.soma)})`,
+        evidencia:
+          `20 pedidos: ${resumo(contagem)}; ${String(gravado?.resgates)} resgate gravado, saldo final ` +
+          `${String(gravado?.saldo)} (soma do livro-razão: ${String(gravado?.soma)})`,
       }
     } finally {
       await amb.encerrar()
@@ -109,29 +164,36 @@ const pedidoRepetido: Cenario = {
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 15)
     try {
-      const [sub = ''] = await amb.criarParticipantes(1)
-      await amb.creditar([sub], 300)
+      const [conta] = await resgatantes(amb, 1, 300)
+      if (conta === undefined) throw new Error('conta de teste não foi criada')
       const produto = await amb.criarProdutoDeResgate(30, 100)
       const pedido = randomUUID()
 
-      const tentativas = await Promise.all(
-        Array.from({ length: 15 }, () =>
-          amb.como(
-            { sub, papel: 'authenticated' },
-            (tx) => tx`select public.redeem(${produto}, ${pedido}, 'retirada')`,
-          ),
-        ),
-      )
+      const tentativas = await Promise.all(Array.from({ length: 15 }, () => resgatar(amb, conta, produto, pedido)))
       const [gravado] = await amb.sql<{ saldo: number; resgates: string }[]>`
         select b.saldo, (select count(*) from public.redemptions r where r.user_id = b.user_id) as resgates
-          from public.balances b where b.user_id = ${sub}`
+          from public.balances b where b.user_id = ${conta.sub}`
       await amb.desativarProduto(produto)
 
+      // O pedido repetido devolve o mesmo resgate (`repetido`). O limite de 10 por hora é contado antes de gravar:
+      // os envios que chegam juntos, antes de o primeiro terminar, podem passar dele e voltar rate_limited.
+      const respostas = tentativas.flatMap((t) => (t.ok && t.valor !== null ? [t.valor] : []))
+      const ids = new Set(respostas.map((r) => r.id))
+      const novos = respostas.filter((r) => r.repetido === false).length
       const contagem = contar(tentativas)
-      const bloqueado = contagem.ok === 15 && gravado?.saldo === 270 && numero(gravado.resgates) === 1
+      const recusados = (contagem.rate_limited ?? 0) + (contagem[TRAVA_OCUPADA] ?? 0)
+      const bloqueado =
+        respostas.length + recusados === 15 &&
+        ids.size === 1 &&
+        novos === 1 &&
+        numero(gravado?.resgates) === 1 &&
+        gravado?.saldo === 270
       return {
         bloqueado,
-        evidencia: `15 envios do mesmo pedido: ${resumo(contagem)}; ${String(gravado?.resgates)} resgate gravado, saldo ${String(gravado?.saldo)} de 300`,
+        evidencia:
+          `15 envios do mesmo pedido: ${resumo(contagem)} (${String(novos)} novo, ${String(respostas.length - novos)} ` +
+          `repetidos, ${String(ids.size)} resgate nas respostas); ${String(gravado?.resgates)} resgate gravado, ` +
+          `saldo ${String(gravado?.saldo)} de 300`,
       }
     } finally {
       await amb.encerrar()
@@ -260,19 +322,6 @@ const mesmaChave: Cenario = {
   },
 }
 
-/**
- * Chamada de uma função da moderação pelo caminho do servidor (D34): `service_role`, com o auditor e a sessão `aal2`
- * dele. Recusa devolvida (`{ok: false, motivo}`) conta como a lançada.
- */
-async function comoAuditor<T extends { readonly ok?: boolean; readonly motivo?: string }>(
-  amb: Ambiente,
-  consulta: (tx: postgres.TransactionSql) => Promise<readonly { r: T | null }[]>,
-): Promise<Tentativa<T | null>> {
-  const resposta = await amb.como({ papel: 'service_role' }, async (tx) => (await consulta(tx))[0]?.r ?? null)
-  if (resposta.ok && resposta.valor?.ok === false) return { ok: false, erro: resposta.valor.motivo ?? 'recusado' }
-  return resposta
-}
-
 const aprovacaoDupla: Cenario = {
   id: 'corrida-aprovacao',
   ataque: 'O mesmo cupom aprovado em 12 sessões ao mesmo tempo (duplo clique, duas abas)',
@@ -294,18 +343,18 @@ const aprovacaoDupla: Cenario = {
         return { bloqueado: false, evidencia: `o cupom de teste não foi enviado (${envio.ok ? 'sem id' : envio.erro})` }
       }
 
-      const reserva = await comoAuditor<{ ok: boolean; id: number }>(
+      const reserva = await peloServidor<{ ok: boolean; id: number }>(
         amb,
         (tx) =>
           tx`select public.claim_receipt(${auditor}, ${sid}, ${cupom}, 'corrida de aprovação (ataque fase1)') as r`,
       )
-      const vista = await comoAuditor<{ ok: boolean }>(
+      const vista = await peloServidor<{ ok: boolean }>(
         amb,
         (tx) => tx`select public.receipt_photo_view(${auditor}, ${sid}, ${cupom}, ${foto}) as r`,
       )
       const tentativas = await Promise.all(
         Array.from({ length: 12 }, () =>
-          comoAuditor<{ ok: boolean }>(
+          peloServidor<{ ok: boolean }>(
             amb,
             (tx) =>
               tx`select public.review_receipt(${auditor}, ${sid}, ${cupom}, 'aprovar', null, null, 'confere') as r`,
@@ -352,7 +401,7 @@ const filaDisputada: Cenario = {
       // Sorteio entre os 10 primeiros da fila única (S4) e reserva com skip locked: nunca dois com o mesmo cupom.
       const tentativas = await Promise.all(
         sessoes.map(({ sub, sid }) =>
-          comoAuditor<{ ok: boolean; id: number }>(
+          peloServidor<{ ok: boolean; id: number }>(
             amb,
             (tx) => tx`select public.claim_next_receipt(${sub}, ${sid}, null) as r`,
           ),
