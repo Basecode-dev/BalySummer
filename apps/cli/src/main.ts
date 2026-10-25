@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { EnvInvalidoError } from '@baly/core/config'
+import { arquivoDeAmbiente, EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
 import { ataque } from './comandos/ataque.ts'
 import { banco } from './comandos/banco.ts'
@@ -24,13 +24,24 @@ function ajuda(): string {
   return ['Vai de Baly: CLI do backend', '', 'Comandos:', ...linhas].join('\n')
 }
 
-/** Lê o `.env.local` para o ambiente do processo, como o Next.js fará no site. O arquivo é opcional aqui. */
+/**
+ * Lê o arquivo de ambiente para o processo, como o Next.js fará no site: o `BALY_ENV_FILE` (obrigatório quando
+ * indicado, para rodar de uma worktree) ou o `.env.local` da raiz (opcional).
+ */
 function carregarEnvLocal(): void {
+  let arquivo: ReturnType<typeof arquivoDeAmbiente>
   try {
-    process.loadEnvFile(resolve(RAIZ, '.env.local'))
+    arquivo = arquivoDeAmbiente(RAIZ)
+  } catch (erro) {
+    throw new ErroDeUso(erro instanceof Error ? erro.message : 'BALY_ENV_FILE inválido.')
+  }
+  try {
+    process.loadEnvFile(arquivo.caminho)
   } catch (erro) {
     const ausente = erro instanceof Error && 'code' in erro && erro.code === 'ENOENT'
-    if (!ausente) throw new ErroDeUso('Não foi possível ler o .env.local: confira o formato do arquivo.')
+    if (ausente && !arquivo.explicito) return
+    const qual = arquivo.explicito ? 'o arquivo indicado em BALY_ENV_FILE' : 'o .env.local'
+    throw new ErroDeUso(`Não foi possível ler ${qual}: confira se ele existe e o formato.`)
   }
 }
 

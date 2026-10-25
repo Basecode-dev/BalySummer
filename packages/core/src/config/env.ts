@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path'
 import { z } from 'zod'
 
 /**
@@ -184,4 +185,21 @@ export function carregarEnv(fonte: FonteDeEnv = process.env, ateFase = 0): Env {
   if (comProblema.length > 0) throw new EnvInvalidoError(comProblema)
 
   return Object.fromEntries(conferencia.map((v) => [v.nome, fonte[v.nome] ?? ''])) as Env
+}
+
+export interface ArquivoDeAmbiente {
+  readonly caminho: string
+  /** Verdadeiro quando veio de `BALY_ENV_FILE`: aí o arquivo é obrigatório. */
+  readonly explicito: boolean
+}
+
+/**
+ * Onde ler as credenciais do desenvolvimento. `BALY_ENV_FILE` aponta para um arquivo fora do repositório e permite
+ * rodar a CLI de uma worktree, que não tem `.env.local`. Sem ela, vale o `.env.local` da raiz (opcional).
+ */
+export function arquivoDeAmbiente(raiz: string, fonte: FonteDeEnv = process.env): ArquivoDeAmbiente {
+  const indicado = fonte.BALY_ENV_FILE?.trim() ?? ''
+  if (indicado === '') return { caminho: resolve(raiz, '.env.local'), explicito: false }
+  if (!isAbsolute(indicado)) throw new Error('BALY_ENV_FILE precisa ser um caminho absoluto.')
+  return { caminho: indicado, explicito: true }
 }
