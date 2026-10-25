@@ -31,6 +31,15 @@ export const MAPA_SQL = {
   sem_pendente: 'cadastro_expirado',
   cpf_divergente: 'cadastro_nao_concluido',
   conta_equipe: 'cadastro_nao_concluido',
+  // Equipe (S-02; funções da moderacao_v2 da frente B: staff_invite_check, staff_invite, staff_activate,
+  // set_staff_role). O contrato §1.4 deixou os nomes SQL para a B; assumidos iguais aos do contrato.
+  ja_na_equipe: 'ja_na_equipe',
+  cpf_ja_na_equipe: 'cpf_ja_na_equipe',
+  cpf_participante: 'cpf_participante',
+  email_indisponivel: 'email_indisponivel',
+  proprio_papel: 'proprio_papel',
+  ultimo_gestor: 'ultimo_gestor',
+  convite_invalido: 'convite_invalido',
   idempotency_conflict: 'erro_interno',
   invalid_decision: 'entrada_invalida',
   invalid_delivery: 'entrada_invalida',
@@ -95,6 +104,11 @@ export const MAPA_SQL = {
   tracking_required: 'rastreio_obrigatorio',
   redemption_not_cancellable: 'nao_cancelavel',
   invalid_quantity: 'quantidade_invalida',
+  // P-048 (contrato §1.4 v1.4): `set_product_points` e `set_setting`. No `admin config` (S-08), o serviço põe o
+  // código em `campos.valor`.
+  product_not_found: 'sku_inexistente',
+  invalid_points: 'pontos_invalidos',
+  setting_invalid_type: 'entrada_invalida',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

@@ -49,6 +49,31 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     expect(codigoDoMotivoSql('motivo_que_nao_existe')).toBe('erro_interno')
   })
 
+  // P-048: catálogo e parâmetros (contrato §1.4 v1.4); antes viravam erro_interno.
+  test.each([
+    ['product_not_found', 'sku_inexistente'],
+    ['invalid_points', 'pontos_invalidos'],
+    ['setting_invalid_type', 'entrada_invalida'],
+  ])('P-048: %s vira %s', (sql, contrato) => {
+    expect(codigoDoErroSql({ code: 'P0001', message: sql })).toBe(contrato)
+    expect(codigoDoMotivoSql(sql)).toBe(contrato)
+  })
+
+  // S-02: recusas das funções da equipe (migração moderacao_v2 da frente B; nomes assumidos iguais aos do contrato).
+  test.each([
+    ['ja_na_equipe', 'ja_na_equipe'],
+    ['cpf_ja_na_equipe', 'cpf_ja_na_equipe'],
+    ['cpf_participante', 'cpf_participante'],
+    ['email_indisponivel', 'email_indisponivel'],
+    ['proprio_papel', 'proprio_papel'],
+    ['ultimo_gestor', 'ultimo_gestor'],
+    ['convite_invalido', 'convite_invalido'],
+    ['staff_session_expired', 'sessao_equipe_expirada'],
+    ['mfa_required', 'mfa_obrigatorio'],
+  ])('S-02: motivo %s vira %s', (motivo, contrato) => {
+    expect(codigoDoMotivoSql(motivo)).toBe(contrato)
+  })
+
   // P-021: motivos devolvidos pelas funções da conta_v2 (cadastro pendente e criação do perfil).
   test.each([
     ['usuario_invalido', 'cadastro_nao_concluido'],
