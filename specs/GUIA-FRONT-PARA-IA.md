@@ -529,8 +529,10 @@ export type TipoAviso =
   | 'cupom_aprovado'
   | 'cupom_reprovado'
   | 'resgate_status'
-  | 'login_bloqueado'
+  | 'login_tentativas'
   | 'cpf_tentativa'
+  | 'senha_alterada'
+  | 'lgpd_pedido'
   | 'conta'
 export type TipoPedidoLgpd = 'acesso' | 'exclusao'
 export type StatusPedidoLgpd = 'pendente' | 'executado'
@@ -1608,7 +1610,7 @@ export const mensagens = {
   aceite_obrigatorio: 'Aceite o regulamento e a política de privacidade para continuar.',
   cpf_impedido: 'Este CPF não pode participar da campanha, conforme o regulamento.',
   codigo_incompleto: 'Digite os 10 números do código.',
-  codigo_incorreto: 'Código incorreto.',
+  codigo_incorreto: 'Código incorreto ou vencido. Confira ou peça um novo.',
   codigo_expirado: 'O código expirou. Peça um novo.',
   codigo_invalidado: 'Muitas tentativas erradas. Peça um novo código.',
   cadastro_expirado: 'Seu cadastro expirou. Comece de novo.',
