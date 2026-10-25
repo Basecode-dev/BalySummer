@@ -27,6 +27,8 @@ describe('dados sintéticos', () => {
     expect(dados.senha.length).toBeGreaterThanOrEqual(8)
     expect(dados.senha).toMatch(/[A-Za-z]/)
     expect(dados.senha).toMatch(/\d/)
+    // Só letras e números, de 8 a 72: passa em qualquer leitura de "letras e números" da S-01 e no Auth.
+    for (let i = 0; i < 50; i++) expect(gerarDadosSinteticos('x', 'p').senha).toMatch(/^[A-Za-z0-9]{8,72}$/)
     expect(dados.aparelho).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   })
 

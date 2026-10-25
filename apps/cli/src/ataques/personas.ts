@@ -45,8 +45,8 @@ export function gerarDadosSinteticos(execucao: string, rotulo: string): DadosSin
   const sufixo = randomBytes(3).toString('hex')
   return {
     email: `persona-${execucao}-${rotulo}-${sufixo}${DOMINIO_DE_TESTE}`,
-    // Letras, dígitos e tamanho de sobra para qualquer regra de senha do Auth (mínimo 8, letras e números).
-    senha: `${randomBytes(24).toString('base64url')}Aa1`,
+    // 128 bits sorteados, só letras e números (35 caracteres): passa na regra do Auth e na do `conta criar` (S-01).
+    senha: `${randomBytes(16).toString('hex')}Aa1`,
     cpf: gerarCpf(),
     ip: ipSintetico(),
     aparelho: randomUUID(),
