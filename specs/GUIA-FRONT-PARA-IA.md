@@ -1061,7 +1061,7 @@ export type ErroAjustar = 'estoque_abaixo_reservado' | 'quantidade_invalida' | '
 export interface ProdutoEquipe extends Produto {
   ativo: boolean
   qtd_alerta: number
-  /** `por`: nome da pessoa da equipe; nulo se ela não estiver mais lá */
+  /** `por`: nome da pessoa da equipe; nulo quando quem mudou não está na equipe (`admin_roles`) */
   pontos_alterados: { em: Ts; por: string | null } | null
 }
 export interface PontosAlterados { sku: string; pontos_antes: number; pontos_depois: number; vale_desde: Ts }

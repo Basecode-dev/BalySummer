@@ -529,7 +529,7 @@ Toda mudança vai para a auditoria. Geram alerta para a gestão (S9, §4.5): mud
 
 | # | Tela · estado | Serviço | Envia | Recebe | Erros |
 |---|---|---|---|---|---|
-| G1 | Produtos: lista com pontos, ativo, limite de alerta e última mudança | `produtos listar` (equipe) | — | `[{sku:str, nome:str, embalagem:str, pontos:int, acelerador:bool, ativo:bool, qtd_alerta:int, ordem:int, imagem_url:str? (nulo na semana), pontos_alterados:{em:ts, por:str?}?}]`, inclusive os inativos, na `ordem`; `por` é o nome da pessoa da equipe (nulo se ela não estiver mais lá) | `sem_permissao` |
+| G1 | Produtos: lista com pontos, ativo, limite de alerta e última mudança | `produtos listar` (equipe) | — | `[{sku:str, nome:str, embalagem:str, pontos:int, acelerador:bool, ativo:bool, qtd_alerta:int, ordem:int, imagem_url:str? (nulo na semana), pontos_alterados:{em:ts, por:str?}?}]`, inclusive os inativos, na `ordem`; `por` é o nome da pessoa da equipe (nulo quando quem mudou não está em `admin_roles`) | `sem_permissao` |
 | G2 | Produtos · mudar pontos (vale só para cupons enviados depois) e histórico | `produtos pontos` (+ `produtos historico`, L24) | `sku:str, pontos:int (1 a 1.000)`. Histórico: `sku:str` | `{sku:str, pontos_antes:int, pontos_depois:int, vale_desde:ts}`. Histórico: `[{pontos_antes:int, pontos_depois:int, por:str?, em:ts}]`, as 200 mudanças mais recentes; SKU sem histórico (ou inexistente) → lista vazia | `sku_inexistente`, `pontos_invalidos` (o histórico não tem erro próprio) |
 | G3 | Produtos · ativar e desativar | `produtos ativar` / `produtos desativar` | `sku:str` | `{sku:str, ativo:bool}` | `sku_inexistente` |
 | G4 | Prêmios · lista com valor de mercado e estoque | `estoque listar` (T1) | — | T1 | — |
