@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { arquivoDeAmbiente } from '../config/env.ts'
+import { arquivoDeAmbiente, REF_DESENVOLVIMENTO } from '../config/env.ts'
 import type { ArquivoDeAmbiente, FonteDeEnv } from '../config/env.ts'
 import type { Verificacao } from './tipos.ts'
 
@@ -89,15 +89,47 @@ export async function verificarCliSupabase(raiz: string): Promise<Verificacao> {
   return { ...base, titulo: 'Supabase CLI', estado: 'falha', detalhe: 'não instalada: rode `pnpm install`' }
 }
 
-/** O `supabase link` grava o ref do projeto ligado em `supabase/.temp/project-ref`. */
+/**
+ * O `supabase link` grava em `supabase/.temp` o ref do projeto ligado (`project-ref`) e o endereço do pooler
+ * (`pooler-url`), que `banco testar`, os ataques e a matriz leem. A pasta fica fora do Git: uma worktree nasce sem
+ * ela (P-050), e o detalhe diz como ligar. Nenhum valor do arquivo de ambiente aparece no resultado: o comando traz o
+ * ref por extenso só quando é o do dev (`REF_DESENVOLVIMENTO`, que já está no código); o conteúdo do `pooler-url`
+ * (host e usuário do banco) também não aparece.
+ */
 export async function verificarProjetoLigado(raiz: string, ref: string): Promise<Verificacao> {
   const base = { id: 'supabase-link', grupo: 'Supabase', titulo: 'Supabase CLI ligada ao projeto' } as const
-  const ligado = (await lerTexto(join(raiz, 'supabase', '.temp', 'project-ref')))?.trim()
-  if (ligado === ref) return { ...base, estado: 'ok' }
-  if (ligado === undefined || ligado === '') {
-    return { ...base, estado: 'falha', detalhe: 'ainda não ligada: rode `pnpm supabase link`' }
+  const temp = join(raiz, 'supabase', '.temp')
+  const [projeto, pooler, numaWorktree] = await Promise.all([
+    lerTexto(join(temp, 'project-ref')),
+    lerTexto(join(temp, 'pooler-url')),
+    // Numa worktree, o `.git` é um arquivo que aponta para o repositório principal.
+    ehArquivo(join(raiz, '.git')),
+  ])
+  const refDoComando = ref === REF_DESENVOLVIMENTO ? REF_DESENVOLVIMENTO : '<SUPABASE_PROJECT_REF>'
+  const comoLigar =
+    `rode \`pnpm supabase link --project-ref ${refDoComando}\`` +
+    (numaWorktree ? ' ou copie a pasta `supabase/.temp` do checkout principal (fica fora do Git)' : '')
+
+  const ligado = projeto?.trim() ?? ''
+  if (ligado === '') {
+    const onde = numaWorktree ? 'ainda não ligada nesta worktree' : 'ainda não ligada'
+    return { ...base, estado: 'falha', detalhe: `${onde}: ${comoLigar}` }
   }
-  return { ...base, estado: 'falha', detalhe: 'ligada a outro projeto, diferente do SUPABASE_PROJECT_REF' }
+  if (ligado !== ref) {
+    return {
+      ...base,
+      estado: 'falha',
+      detalhe: `ligada a outro projeto, diferente do SUPABASE_PROJECT_REF: ${comoLigar}`,
+    }
+  }
+  if (pooler === null || !URL.canParse(pooler.trim())) {
+    return {
+      ...base,
+      estado: 'falha',
+      detalhe: `ligada, mas sem um \`pooler-url\` válido (lido por \`banco testar\` e pela matriz): ${comoLigar}`,
+    }
+  }
+  return { ...base, estado: 'ok' }
 }
 
 const McpSchema = z.object({

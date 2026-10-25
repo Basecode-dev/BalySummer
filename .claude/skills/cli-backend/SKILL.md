@@ -94,6 +94,20 @@ a chave secreta**. O comando nunca chama função de escrita direto nem segura a
   tem dado sintético e **nenhuma credencial de produção existe nesta máquina**.
 - Contra o ref de produção, a CLI recusa `seed`, `ataque`, `banco testar` e comandos destrutivos (v2.0 BD-22).
 
+### Início de uma worktree (P-050)
+
+A worktree nasce sem o que fica fora do Git: o arquivo de ambiente e a pasta `supabase/.temp` (ref do projeto ligado
+e `pooler-url`, que `banco testar`, os ataques e a matriz leem). Na pasta da worktree, antes de qualquer comando:
+
+1. `git merge --ff-only <branch base do dia>`, quando o coordenador indicar, e `pnpm install --frozen-lockfile`.
+2. **Credenciais:** `BALY_ENV_FILE='C:\Users\jay\Documents\Baly\.env.local'` na frente de cada `pnpm cli …` e
+   `pnpm supabase …` (caminho absoluto). Nunca copiar o arquivo para a worktree, nem abrir ou imprimir.
+3. **Ligar a Supabase CLI ao dev:** `BALY_ENV_FILE='…' pnpm supabase link --project-ref <ref do dev>` (o
+   `REF_DESENVOLVIMENTO` de `@baly/core/config`; o diagnóstico imprime o comando pronto). Só grava a `supabase/.temp`
+   da worktree: nada muda no projeto. Sem rede, serve copiar a pasta `supabase/.temp` do checkout principal.
+4. `BALY_ENV_FILE='…' pnpm cli diagnostico`: tudo ✓ (o MCP pode ficar em "!"). Se "Supabase CLI ligada ao projeto"
+   marcar ✗, o detalhe diz o que falta (link ausente, outro projeto ou `pooler-url` ausente).
+
 ## 6. Roteiros de aceite
 
 Personas novas a cada execução, fotos montadas em bytes na hora. O responsável roda em minutos; o CI repete toda

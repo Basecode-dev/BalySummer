@@ -62,6 +62,7 @@ type ServicoPublico<S, E> = (deps: Dependencias, chamada: { entrada: unknown; ct
 ### 1.2 Listas por cursor
 
 - **Entrada:** `cursor?: str` (opaco) e `limite?: int`, de 1 a **200**, com padrão 20.
+- **Exceção:** o sino (`avisos listar`, A2) pagina em até **50** por vez: a tela mostra só os mais recentes (P-049).
 - **Saída:** `{ itens: T[], proximo_cursor: str ou null }`.
 - **Ordem:** estável, `(data desc, id desc)`, salvo quando a linha diz outra coisa.
 - **Cursor adulterado** → `entrada_invalida`.
@@ -125,8 +126,8 @@ type ServicoPublico<S, E> = (deps: Dependencias, chamada: { entrada: unknown; ct
 | `aceite_obrigatorio` | Aceite o regulamento e a política de privacidade para continuar. | 1069 |
 | `cpf_impedido` | Este CPF não pode participar da campanha, conforme o regulamento. | **novo** (R3) |
 | `codigo_incompleto` | Digite os 10 números do código. | 1100 (6 → 10) |
-| `codigo_incorreto` | Código incorreto. | 1100 |
-| `codigo_expirado` | O código expirou. Peça um novo. | novo (1085) |
+| `codigo_incorreto` | Código incorreto ou vencido. Confira ou peça um novo. | **novo** (25/10: o Auth responde `otp_expired` para os dois casos e não dá para separá-los; era "Código incorreto.", 1100) |
+| `codigo_expirado` | O código expirou. Peça um novo. | novo (1085). **Não é emitido na semana:** o Auth não distingue código vencido de errado (ver `codigo_incorreto`) |
 | `codigo_invalidado` | Muitas tentativas erradas. Peça um novo código. | novo |
 | `cadastro_expirado` | Seu cadastro expirou. Comece de novo. | novo |
 | `cadastro_nao_concluido` (era `cpf_indisponivel`) | Não foi possível concluir o cadastro com esses dados. Fale com o suporte. | novo (S-01) |
@@ -254,6 +255,15 @@ Calculados no envio, com pesos (parâmetros, sem pesos negativos); servem ao M1,
 | `service_paused` | `servico_pausado` |
 | `daily_limit` | `limite_diario` |
 | `photo_invalid`, `photo_invalid_path` | `foto_invalida` |
+| `key_invalid_cnpj`, `key_invalid_tpemis`, `key_invalid_number`, `key_future_month` (`cupom_v2`) | `chave_cnpj_dv`, `chave_tpemis`, `chave_numero`, `chave_futura` |
+| `upload_not_found`, `upload_not_claimed` (`cupom_v2`) | `foto_invalida` ("Envie a foto de novo.", sem revelar o estado do upload) |
+| `upload_expired`, `upload_already_processed` (`cupom_v2`) | `upload_expirado`, `foto_ja_processada` |
+| `photo_not_jpeg`, `photo_too_big`, `photo_too_many_pixels`, `photo_unprocessable` (motivos do `reject_upload`) | `foto_tipo_invalido`, `foto_grande`, `foto_grande`, `foto_corrompida` |
+| `storage_unavailable` (motivo do `reject_upload`, serviço) | `servico_pausado` |
+| `product_inactive` (`cupom_v2`) | `produto_inativo` |
+| `resend_not_allowed` (`cupom_v2`) | `reenvio_nao_permitido` |
+| `idempotency_required` | `entrada_invalida` (pelo serviço não acontece: `idem` é obrigatório no schema) |
+| `points_mismatch` (`cupom_v2`) | `erro_interno` (registrado só com o código) |
 | `items_invalid` | `itens_invalidos` |
 | `receipt_not_found` | `cupom_nao_encontrado` |
 | `receipt_not_pending` | `cupom_ja_decidido` |
@@ -333,7 +343,7 @@ Página estática, revalidada a cada 60 s. Nenhuma consulta ao banco por visita.
 | # | Tela · estado | Serviço | Envia | Recebe | Erros |
 |---|---|---|---|---|---|
 | A1 | Cabeçalho: saldo, sino com não lidas e iniciais (`appShell` 1127–1142) | `conta resumo` (L02, L31) | — | `{primeiro_nome:str, iniciais:str, disponivel:int, em_analise:int, nao_lidas:int, total_cupons:int, total_resgates:int, termos_pendentes:bool}` | `nao_autenticado`, `sessao_encerrada` → `/entrar` |
-| A2 | Sino · lista, ou vazio com "Nenhuma notificação por enquanto." (`bindShell` 1146–1149) | `avisos listar` | `cursor?, limite?` | `itens:[{id:int, tipo:cupom_recebido/cupom_aprovado/cupom_reprovado/resgate_status/login_bloqueado/cpf_tentativa/conta, titulo:str, texto:str, em:ts, lida:bool}]` (o ícone sai do `tipo`) | comuns |
+| A2 | Sino · lista, ou vazio com "Nenhuma notificação por enquanto." (`bindShell` 1146–1149) | `avisos listar` | `cursor?, limite?` | `itens:[{id:int, tipo:cupom_recebido/cupom_aprovado/cupom_reprovado/resgate_status/login_tentativas/cpf_tentativa/senha_alterada/lgpd_pedido/conta (os gravados pelo banco; tipo desconhecido usa o ícone de `conta`), titulo:str, texto:str, em:ts, lida:bool}]` (o ícone sai do `tipo`) | comuns |
 | A3 | Sino · marca como lidas ao abrir (1150) | `avisos marcar-lidas` (L04) | `ate_id:int` (o maior id mostrado) | `{marcadas:int}` | comuns |
 | A4 | Cartela · saldo, "+N em análise", acumulados, usados, barra até o próximo prêmio ou "Você pode resgatar qualquer prêmio!" (`viewApp` 1175–1180) | `cartela` | — | `{disponivel:int, acumulado:int, em_analise:int, usados:int, proximo_premio:{id:int, nome:str, faixa_pontos:int, faltam:int, imagem_url:str?}?, premios_liberados:{quantidade:int, maior:{id:int, nome:str}?}, atividade:[…] (A7)}` | comuns |
 | A5 | Cartela · 200 selos em 4 estados; "Cartela 2" acima de 200 (`cartelaHtml` 1153–1162; 1181–1185) | `cartela` (mesma chamada) | — | Calculado na tela: usado até `usados`; confirmado até `acumulado`; em análise até `acumulado + em_analise` | — |
@@ -579,7 +589,7 @@ O que alguma tela precisa e o §3 do v3 não traz (serviço, campo, ordenação 
 | Código por SMS, 6 campos (1081–1082) | E-mail, 10 dígitos, campo único com colar (V1) | A.2; decisão vigente |
 | "E-mail ou CPF" (1112) | Só e-mail (E1) | Decisão vigente |
 | Celular obrigatório no cadastro (1067) | Opcional (C1, C3, F1) | R5 (Dia 0) |
-| Bloqueio "com alerta por e-mail" (1116) | Alerta no sino (`login_bloqueado`) | A.2 |
+| Bloqueio "com alerta por e-mail" (1116) | Alerta no sino (`login_tentativas`) | A.2 |
 | Chave só numérica (1272, 1275) | Alfanumérica, letras maiúsculas (K2) | A.2 (M1) |
 | "Cadastrado em 12/10 por outra conta" (1213) | Mensagem única, sem data nem autor (K4) | A.4 |
 | Emissão "dd/mm" (1216, 1246) | Mês/ano (K3, H2) | A.2 |
