@@ -31,7 +31,7 @@ const chamar = <T>(
 ) => servico(amb.deps, { entrada, token, ctx: CTX })
 
 describe('conta perfil (F1): decifra e mascara no servidor', () => {
-  test('S01-11: sem CPF completo, celular completo, cifra, hash nem situaÃ§Ã£o da conta', async () => {
+  test('S01-11: sem CPF completo, celular completo, cifra, hash nem situação da conta', async () => {
     const r = await chamar(conta.perfil)
     expect(r).toEqual({
       ok: true,
@@ -54,7 +54,7 @@ describe('conta perfil (F1): decifra e mascara no servidor', () => {
     expect(texto).not.toMatch(/situacao|sinaliz|bloque/)
   })
 
-  test('S01-19: sem celular â†’ celular nulo', async () => {
+  test('S01-19: sem celular → celular nulo', async () => {
     const outro = montarAmbiente()
     const criado = await semEsperar(
       conta.criar(outro.deps, { entrada: entradaCriar({ celular: undefined }), ctx: CTX }),
@@ -67,7 +67,7 @@ describe('conta perfil (F1): decifra e mascara no servidor', () => {
     expect(r.ok && r.dados.celular).toBeNull()
   })
 
-  test('S01-12: ligar e desligar o marketing gravam 2 linhas; repetir o valor nÃ£o grava', async () => {
+  test('S01-12: ligar e desligar o marketing gravam 2 linhas; repetir o valor não grava', async () => {
     const ligar = await chamar(conta.alterarMarketing, { marketing: true })
     expect(ligar).toEqual({ ok: true, dados: { marketing: true, registrado_em: expect.any(String) as string } })
     expect((await chamar(conta.alterarMarketing, { marketing: false })).ok).toBe(true)
@@ -78,8 +78,8 @@ describe('conta perfil (F1): decifra e mascara no servidor', () => {
   })
 })
 
-describe('conta pedir-lgpd (F3, F4): sÃ³ registra', () => {
-  test('S01-13: exclusÃ£o duas vezes â†’ o mesmo protocolo, sem erro, 1 aviso; nada Ã© exportado nem apagado', async () => {
+describe('conta pedir-lgpd (F3, F4): só registra', () => {
+  test('S01-13: exclusão duas vezes → o mesmo protocolo, sem erro, 1 aviso; nada é exportado nem apagado', async () => {
     const primeiro = await chamar(conta.pedirLgpd, { tipo: 'exclusao' })
     const segundo = await chamar(conta.pedirLgpd, { tipo: 'exclusao' })
     expect(primeiro).toEqual({
@@ -101,7 +101,7 @@ describe('conta pedir-lgpd (F3, F4): sÃ³ registra', () => {
     ])
   })
 
-  test('tipo fora da lista â†’ entrada_invalida', async () => {
+  test('tipo fora da lista → entrada_invalida', async () => {
     expect(await chamar(conta.pedirLgpd, { tipo: 'portabilidade' })).toMatchObject({
       ok: false,
       erro: 'entrada_invalida',
@@ -110,7 +110,7 @@ describe('conta pedir-lgpd (F3, F4): sÃ³ registra', () => {
 })
 
 describe('conta resumo (A1) e avisos (A2, A3)', () => {
-  test('resumo: primeiro nome, iniciais, saldo disponÃ­vel e nÃ£o lidas', async () => {
+  test('resumo: primeiro nome, iniciais, saldo disponível e não lidas', async () => {
     amb.avisar(uid, 'conta')
     expect(await chamar(conta.resumo)).toEqual({
       ok: true,
@@ -118,7 +118,7 @@ describe('conta resumo (A1) e avisos (A2, A3)', () => {
     })
   })
 
-  test('S01-14: 45 avisos â†’ pÃ¡ginas de 20 + 20 + 5, sem repetiÃ§Ã£o; marcar-lidas nÃ£o marca o que chegou depois', async () => {
+  test('S01-14: 45 avisos → páginas de 20 + 20 + 5, sem repetição; marcar-lidas não marca o que chegou depois', async () => {
     for (let i = 0; i < 45; i++) amb.avisar(uid, 'conta', `Aviso ${String(i)}`)
     const vistos: number[] = []
     let cursor: string | null = null
@@ -144,7 +144,7 @@ describe('conta resumo (A1) e avisos (A2, A3)', () => {
     expect(depois.ok && depois.dados.nao_lidas).toBe(1)
   })
 
-  test('cursor adulterado ou limite fora da faixa â†’ entrada_invalida', async () => {
+  test('cursor adulterado ou limite fora da faixa → entrada_invalida', async () => {
     expect(await chamar(avisos.listar, { cursor: 'nao-e-um-cursor!' })).toMatchObject({
       ok: false,
       erro: 'entrada_invalida',
@@ -157,7 +157,7 @@ describe('conta resumo (A1) e avisos (A2, A3)', () => {
     expect(await chamar(avisos.marcarLidas, { ate_id: 0 })).toMatchObject({ ok: false, erro: 'entrada_invalida' })
   })
 
-  test('sessÃ£o de outra pessoa nÃ£o alcanÃ§a estes dados: o banco recebe sÃ³ p_user_id da sessÃ£o verificada', async () => {
+  test('sessão de outra pessoa não alcança estes dados: o banco recebe só p_user_id da sessão verificada', async () => {
     await chamar(avisos.listar, { limite: 5 })
     const args = amb.chamadasSql.find((c) => c.funcao === 'notifications_list')?.args
     expect(args).toMatchObject({ p_user_id: uid, p_antes_de: null, p_limite: 5 })

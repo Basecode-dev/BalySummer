@@ -14,13 +14,13 @@ import {
 } from './esquemas.ts'
 
 /**
- * Perfil, consentimento de marketing, pedido LGPD e o resumo do cabeÃ§alho (S-01; CONTRATO-TELAS A1, F1 a F4). O
- * servidor decifra e mascara; o participante nunca recebe cifra, hash, score nem a situaÃ§Ã£o da conta.
+ * Perfil, consentimento de marketing, pedido LGPD e o resumo do cabeçalho (S-01; CONTRATO-TELAS A1, F1 a F4). O
+ * servidor decifra e mascara; o participante nunca recebe cifra, hash, score nem a situação da conta.
  */
 
 const PRAZO_LGPD_DIAS = 15
 
-/** Fim do dia `AAAA-MM-DD` em SÃ£o Paulo, em ISO UTC: o prazo vale "atÃ©" esse dia. */
+/** Fim do dia `AAAA-MM-DD` em São Paulo, em ISO UTC: o prazo vale "até" esse dia. */
 function fimDoDiaEmSaoPaulo(dia: string): string {
   return new Date(`${dia}T23:59:59.000-03:00`).toISOString()
 }
@@ -52,7 +52,7 @@ const PEDIDOS_DO_BANCO = z.array(
   }),
 )
 
-/** `conta perfil` (F1): dados mascarados e os Ãºltimos pedidos LGPD (leitura com RLS, sem dado pessoal). */
+/** `conta perfil` (F1): dados mascarados e os últimos pedidos LGPD (leitura com RLS, sem dado pessoal). */
 export const perfil = servico({
   nome: 'conta.perfil',
   entrada: entradaVazia,
@@ -65,7 +65,7 @@ export const perfil = servico({
     const cripto = ajuda.cripto()
     const celular = p.telefone_enc === null ? null : cripto.decifrar(p.telefone_enc, `profiles.telefone_enc:${uid}`)
 
-    // SÃ³ depois da sessÃ£o conferida no banco (profile_read): o JWT sozinho nÃ£o basta para ler.
+    // Só depois da sessão conferida no banco (profile_read): o JWT sozinho não basta para ler.
     const pedidos = await ajuda
       .dbUsuario()
       .from('lgpd_requests')
@@ -93,7 +93,7 @@ export const perfil = servico({
   },
 })
 
-/** `conta perfil --marketing` (F2): a versÃ£o vem do banco; repetir o valor nÃ£o grava linha nova. */
+/** `conta perfil --marketing` (F2): a versão vem do banco; repetir o valor não grava linha nova. */
 export const alterarMarketing = servico({
   nome: 'conta.alterarMarketing',
   entrada: entradaMarketing,
@@ -109,7 +109,7 @@ export const alterarMarketing = servico({
   },
 })
 
-/** `conta pedir-lgpd` (F3, F4): sÃ³ registra; repetido com outro aberto devolve o mesmo protocolo, sem erro. */
+/** `conta pedir-lgpd` (F3, F4): só registra; repetido com outro aberto devolve o mesmo protocolo, sem erro. */
 export const pedirLgpd = servico({
   nome: 'conta.pedirLgpd',
   entrada: entradaPedidoLgpd,
@@ -129,7 +129,7 @@ export const pedirLgpd = servico({
   },
 })
 
-/** `conta resumo` (A1): uma chamada (`account_summary`). Os demais campos do A1 chegam com a migraÃ§Ã£o 5. */
+/** `conta resumo` (A1): uma chamada (`account_summary`). Os demais campos do A1 chegam com a migração 5. */
 export const resumo = servico({
   nome: 'conta.resumo',
   entrada: entradaVazia,

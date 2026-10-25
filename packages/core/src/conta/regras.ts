@@ -8,17 +8,17 @@ import type { SessaoDoAuth } from './esquemas.ts'
 
 /** Regras de tempo e contadores da conta (S-01; CONTRATO-TELAS V2, E2). */
 
-/** Resposta e tempo iguais em criar, reenviar, entrar e recuperar: ninguÃ©m mede quem existe. */
+/** Resposta e tempo iguais em criar, reenviar, entrar e recuperar: ninguém mede quem existe. */
 export const TEMPO_MINIMO_MS = 1000
 export const INTERVALO_DE_REENVIO_S = 60
-/** Validade do cÃ³digo no Auth (alvo do `config push`, P-005). */
+/** Validade do código no Auth (alvo do `config push`, P-005). */
 export const VALIDADE_DO_CODIGO_S = 600
 export const VALIDADE_DO_CADASTRO_MS = 24 * 3600_000
 export const ENVIOS_POR_HORA = 3
 export const ENVIOS_POR_DIA = 5
 export const TENTATIVAS_POR_CODIGO = 5
 
-/** Roda a aÃ§Ã£o e sÃ³ responde depois de `ms`, dÃª certo, dÃª errado ou lance. */
+/** Roda a ação e só responde depois de `ms`, dê certo, dê errado ou lance. */
 export async function comTempoMinimo<T>(ms: number, acao: () => Promise<T>): Promise<T> {
   const inicio = Date.now()
   try {
@@ -35,8 +35,8 @@ export async function comTempoMinimo<T>(ms: number, acao: () => Promise<T>): Pro
 
 export const emIso = (ms: number): string => new Date(ms).toISOString()
 
-/** Contadores de e-mails enviados por caixa de e-mail, os mesmos no cadastro, no reenvio e na recuperaÃ§Ã£o. */
-// SÃ³ letras e `_`: Ã© o formato do prefixo que o `rate_hit_srv` aceita.
+/** Contadores de e-mails enviados por caixa de e-mail, os mesmos no cadastro, no reenvio e na recuperação. */
+// Só letras e `_`: é o formato do prefixo que o `rate_hit_srv` aceita.
 export const USO_ENVIO_60S = 'envio_email_intervalo'
 export const USO_ENVIO_HORA = 'envio_email_hora'
 export const USO_ENVIO_DIA = 'envio_email_dia'
@@ -59,15 +59,15 @@ async function bater(
   return typeof r.dados === 'boolean' ? ok(r.dados) : falha('erro_interno')
 }
 
-/** SÃ³ conta o envio de 60 s (o `conta criar` envia o 1Âº cÃ³digo e nÃ£o pode responder diferente). */
+/** Só conta o envio de 60 s (o `conta criar` envia o 1º código e não pode responder diferente). */
 export async function contarEnvioDoCadastro(sql: ChamadorDeContador, sinais: Sinais, email: string) {
   const r = await bater(sql, sinais.chave(USO_ENVIO_60S, emailCanonico(email)), 1, INTERVALO_DE_REENVIO_S)
   return r.ok ? ok(null) : r
 }
 
 /**
- * Reenvio do cÃ³digo e pedido de recuperaÃ§Ã£o: 60 s entre envios (`aguarde_reenvio`), 3 por hora e 5 por dia
- * (`limite_reenvios`), por caixa de e-mail e contados mesmo sem conta ou cadastro (S01-06, sem enumeraÃ§Ã£o).
+ * Reenvio do código e pedido de recuperação: 60 s entre envios (`aguarde_reenvio`), 3 por hora e 5 por dia
+ * (`limite_reenvios`), por caixa de e-mail e contados mesmo sem conta ou cadastro (S01-06, sem enumeração).
  */
 export async function contarEnvio(
   sql: ChamadorDeContador,
@@ -89,7 +89,7 @@ export async function contarEnvio(
   return ok(null)
 }
 
-/** Tentativas de um cÃ³digo: o 6Âº acerto do contador (5 erros) invalida o cÃ³digo sem chamar o Auth (S01-07). */
+/** Tentativas de um código: o 6º acerto do contador (5 erros) invalida o código sem chamar o Auth (S01-07). */
 export async function contarTentativaDeCodigo(
   sql: ChamadorDeContador,
   chave: string,
@@ -100,9 +100,9 @@ export async function contarTentativaDeCodigo(
   return r.dados ? ok(null) : falha('codigo_invalidado')
 }
 
-// â”€â”€ Auth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Auth ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** O que o serviÃ§o lÃª de um erro do Auth: sÃ³ status, cÃ³digo e nome (a mensagem pode ecoar o que foi enviado). */
+/** O que o serviço lê de um erro do Auth: só status, código e nome (a mensagem pode ecoar o que foi enviado). */
 export interface ErroDoAuth {
   readonly name?: string | undefined
   readonly status?: number | undefined
@@ -123,13 +123,13 @@ export function classificarErroDoAuth(erro: ErroDoAuth): TipoDeErroDoAuth {
   return 'outro'
 }
 
-/** Registro sem dado pessoal: o status e o cÃ³digo do Auth, nunca a mensagem. */
+/** Registro sem dado pessoal: o status e o código do Auth, nunca a mensagem. */
 export function detalheDoAuth(acao: string, erro: ErroDoAuth): string {
   const codigo = /^[a-z_]{2,60}$/.test(erro.code ?? '') ? (erro.code ?? '') : 'sem_codigo'
   return `${acao}: ${String(erro.status ?? '?')} ${codigo}`
 }
 
-/** A sessÃ£o que o Auth devolveu, no formato da saÃ­da (sÃ³ para o adaptador). */
+/** A sessão que o Auth devolveu, no formato da saída (só para o adaptador). */
 export function sessaoDoAuth(sessao: {
   access_token: string
   refresh_token: string

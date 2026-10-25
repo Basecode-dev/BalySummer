@@ -40,8 +40,8 @@ import { abrirTokenCadastro, selarTokenCadastro } from './token.ts'
 
 /**
  * Cadastro do participante (S-01; CONTRATO-TELAS C3, V1, V2): os dados ficam pendentes e cifrados por 24 h, e o CPF
- * sÃƒÂ³ ÃƒÂ© reservado na confirmaÃƒÂ§ÃƒÂ£o do cÃƒÂ³digo, quando o perfil nasce (`create_profile`). NinguÃƒÂ©m descobre pelo cadastro
- * se um e-mail ou CPF jÃƒÂ¡ existe: resposta e tempo iguais em qualquer caso, menos o CPF impedido (R3).
+ * só é reservado na confirmação do código, quando o perfil nasce (`create_profile`). Ninguém descobre pelo cadastro
+ * se um e-mail ou CPF já existe: resposta e tempo iguais em qualquer caso, menos o CPF impedido (R3).
  */
 
 /** O que fica cifrado no pendente (AAD `cadastros_pendentes.dados:<user_id>`): nada disso vai em claro ao banco. */
@@ -81,8 +81,8 @@ async function haPendente(
 }
 
 /**
- * Apaga o usuÃƒÂ¡rio que o `signUp` desta chamada acabou de criar, quando o pendente nÃƒÂ£o pÃƒÂ´de ser gravado. Nunca apaga
- * usuÃƒÂ¡rio antigo, convidado ou que jÃƒÂ¡ tenha pendente (ex.: a mesma pessoa com o cadastro de outra aba).
+ * Apaga o usuário que o `signUp` desta chamada acabou de criar, quando o pendente não pôde ser gravado. Nunca apaga
+ * usuário antigo, convidado ou que já tenha pendente (ex.: a mesma pessoa com o cadastro de outra aba).
  */
 async function apagarUsuarioNovo(
   ajuda: AjudaPublica<FuncoesDoCadastro>,
@@ -103,10 +103,10 @@ async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCada
   const cpfHash = cripto.hmacCpf(dados.cpf)
   const impedido = await ajuda.sql.chamar('cpf_impedido_srv', { p_cpf_hash: cpfHash })
   if (!impedido.ok) return impedido
-  // R3: o funcionÃƒÂ¡rio da Baly ÃƒÂ© recusado jÃƒÂ¡ aqui, antes do Auth, sem gravar nada (a ÃƒÂºnica resposta diferente).
+  // R3: o funcionário da Baly é recusado já aqui, antes do Auth, sem gravar nada (a única resposta diferente).
   if (impedido.dados === true) return falha('cpf_impedido')
 
-  // O 1Ã‚Âº cÃƒÂ³digo sai agora: conta para o intervalo do reenvio (o limite por hora e por dia jÃƒÂ¡ passou no `limite`).
+  // O 1º código sai agora: conta para o intervalo do reenvio (o limite por hora e por dia já passou no `limite`).
   const contado = await contarEnvioDoCadastro(ajuda.sql, sinais, dados.email)
   if (!contado.ok) return contado
 
@@ -125,7 +125,7 @@ async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCada
     return falha('erro_interno')
   }
   const usuario = data.user
-  // Com a confirmaÃƒÂ§ÃƒÂ£o ligada, e-mail jÃƒÂ¡ confirmado volta como usuÃƒÂ¡rio fictÃƒÂ­cio, sem identidades: mesma resposta.
+  // Com a confirmação ligada, e-mail já confirmado volta como usuário fictício, sem identidades: mesma resposta.
   if (usuario === null || (usuario.identities?.length ?? 0) === 0) return respostaDoCadastro(ajuda, dados.email)
 
   const conteudo = JSON.stringify({
@@ -147,7 +147,7 @@ async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCada
   })
   if (salvo.ok) return respostaDoCadastro(ajuda, dados.email)
   switch (salvo.motivo) {
-    // UsuÃƒÂ¡rio antigo ainda nÃƒÂ£o confirmado, ou o pendente de outra aba: nada a desfazer, mesma resposta.
+    // Usuário antigo ainda não confirmado, ou o pendente de outra aba: nada a desfazer, mesma resposta.
     case 'usuario_invalido':
     case 'pendente_existente':
       ajuda.registrar(`signup_pending_save: ${salvo.motivo}`)
@@ -156,7 +156,7 @@ async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCada
       await apagarUsuarioNovo(ajuda, dados.email, usuario)
       return falha('cpf_impedido')
     case 'inelegivel':
-      // A idade mÃƒÂ­nima do parÃƒÂ¢metro pode ser maior que a do esquema (18 a 21).
+      // A idade mínima do parâmetro pode ser maior que a do esquema (18 a 21).
       await apagarUsuarioNovo(ajuda, dados.email, usuario)
       return falha('entrada_invalida', { campos: { nascimento: 'menor_de_idade' } })
     default:
@@ -165,7 +165,7 @@ async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCada
   }
 }
 
-/** `conta criar` (C3, Turnstile): cadastro pendente; o CPF sÃƒÂ³ ÃƒÂ© reservado na confirmaÃƒÂ§ÃƒÂ£o. */
+/** `conta criar` (C3, Turnstile): cadastro pendente; o CPF só é reservado na confirmação. */
 export const criar = servicoPublico({
   nome: 'conta.criar',
   entrada: entradaCriar,
@@ -182,10 +182,10 @@ export const criar = servicoPublico({
   executar: (dados, ajuda) => comTempoMinimo(TEMPO_MINIMO_MS, () => criarConta(dados, ajuda)),
 })
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ ConfirmaÃƒÂ§ÃƒÂ£o: o perfil nasce aqui Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// ── Confirmação: o perfil nasce aqui ──────────────────────────────────────────────────────────────────────────
 
 /**
- * Com a sessÃƒÂ£o nova (e-mail jÃƒÂ¡ confirmado no Auth): lÃƒÂª o pendente, decifra, cria o perfil e registra o acesso.
+ * Com a sessão nova (e-mail já confirmado no Auth): lê o pendente, decifra, cria o perfil e registra o acesso.
  * Serve ao `conta confirmar` e ao atalho de desenvolvimento (`apps/cli/src/dev/`), pelo `concluirCadastro`.
  */
 async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ primeiro_nome: string }, CodigoErro>> {
@@ -215,8 +215,8 @@ async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ prim
   })
   if (!criado.ok) {
     switch (criado.motivo) {
-      // O CPF jÃƒÂ¡ ÃƒÂ© de outra conta (ela recebe o aviso no banco), ÃƒÂ© de funcionÃƒÂ¡rio ou a idade mudou: o usuÃƒÂ¡rio do Auth
-      // que acabou de confirmar nÃƒÂ£o vira participante e ÃƒÂ© apagado (S01-03).
+      // O CPF já é de outra conta (ela recebe o aviso no banco), é de funcionário ou a idade mudou: o usuário do Auth
+      // que acabou de confirmar não vira participante e é apagado (S01-03).
       case 'cpf_indisponivel':
       case 'cpf_impedido':
       case 'inelegivel': {
@@ -224,7 +224,7 @@ async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ prim
         if (error !== null) ajuda.registrar(detalheDoAuth('deleteUser', error))
         return falha('cadastro_nao_concluido')
       }
-      // Conta da equipe: nunca apagar; sÃƒÂ³ encerrar esta sessÃƒÂ£o.
+      // Conta da equipe: nunca apagar; só encerrar esta sessão.
       case 'conta_equipe':
         await ajuda.encerrar('local')
         return falha('cadastro_nao_concluido')
@@ -236,7 +236,7 @@ async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ prim
         return criado
     }
   }
-  // Marco Civil: a confirmaÃƒÂ§ÃƒÂ£o jÃƒÂ¡ entra na conta. Sem o registro, a pessoa entra de novo (o perfil fica).
+  // Marco Civil: a confirmação já entra na conta. Sem o registro, a pessoa entra de novo (o perfil fica).
   if (!(await ajuda.registrarAcesso('conta.confirmar'))) {
     await ajuda.encerrar('local')
     return falha('tente_novamente')
@@ -244,7 +244,7 @@ async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ prim
   return ok({ primeiro_nome: primeiroNome(dados.nome) })
 }
 
-/** Para o atalho de desenvolvimento: conclui o cadastro de quem jÃƒÂ¡ confirmou o e-mail no Auth (sessÃƒÂ£o nova). */
+/** Para o atalho de desenvolvimento: conclui o cadastro de quem já confirmou o e-mail no Auth (sessão nova). */
 export const concluirCadastro = servico({
   nome: 'conta.concluirCadastro',
   entrada: entradaVazia,
@@ -253,7 +253,7 @@ export const concluirCadastro = servico({
   executar: (_dados, ajuda) => concluirNaSessao(ajuda),
 })
 
-/** O e-mail do token (cookie ou arquivo de sessÃƒÂ£o) ou o informado. `null` = token adulterado, vencido ou de outra chave. */
+/** O e-mail do token (cookie ou arquivo de sessão) ou o informado. `null` = token adulterado, vencido ou de outra chave. */
 function emailDaEntrada(
   ajuda: { cripto: AjudaPublica<never>['cripto'] },
   dados: { token_cadastro?: string | undefined; email?: string | undefined },
@@ -262,7 +262,7 @@ function emailDaEntrada(
   return abrirTokenCadastro(ajuda.cripto(), dados.token_cadastro ?? '')
 }
 
-/** `conta confirmar` (V1, sem Turnstile): 5 erros por cÃƒÂ³digo invalidam o cÃƒÂ³digo; o perfil nasce na sessÃƒÂ£o nova. */
+/** `conta confirmar` (V1, sem Turnstile): 5 erros por código invalidam o código; o perfil nasce na sessão nova. */
 export const confirmar = servicoPublico({
   nome: 'conta.confirmar',
   entrada: entradaConfirmar,
@@ -271,7 +271,7 @@ export const confirmar = servicoPublico({
   semSessao: ['signup_pending_status', 'rate_hit_srv'],
   executar: async (dados, ajuda) => {
     const origem = emailDaEntrada(ajuda, dados)
-    // S01-V6: token adulterado ou vencido nÃƒÂ£o diz nada alÃƒÂ©m de "cÃƒÂ³digo incorreto".
+    // S01-V6: token adulterado ou vencido não diz nada além de "código incorreto".
     if (origem === null || origem.vencido) return falha('codigo_incorreto')
     const { email } = origem
 
@@ -280,7 +280,7 @@ export const confirmar = servicoPublico({
     })
     if (!status.ok) return status
     const envios = z.object({ envios: z.number().int().nullable() }).parse(status.dados).envios ?? 0
-    // A chave muda a cada reenvio: o cÃƒÂ³digo novo ganha 5 tentativas novas (S01-07).
+    // A chave muda a cada reenvio: o código novo ganha 5 tentativas novas (S01-07).
     const chave = ajuda.sinais().chave('codigo_cadastro', `${email}|${String(envios)}`)
     const tentativa = await contarTentativaDeCodigo(ajuda.sql, chave)
     if (!tentativa.ok) return tentativa
@@ -290,7 +290,7 @@ export const confirmar = servicoPublico({
       const tipo = classificarErroDoAuth(verificado.error)
       if (tipo === 'pausado') return falha('servico_pausado')
       if (tipo === 'limite') return falha('limite_excedido')
-      // O Auth responde `otp_expired` tanto para o cÃƒÂ³digo errado quanto para o vencido.
+      // O Auth responde `otp_expired` tanto para o código errado quanto para o vencido.
       if (tipo === 'codigo' || tipo === 'credenciais') return falha('codigo_incorreto')
       ajuda.registrar(detalheDoAuth('verifyOtp', verificado.error))
       return falha('erro_interno')
@@ -306,7 +306,7 @@ export const confirmar = servicoPublico({
   },
 })
 
-/** `conta reenviar-codigo` (V2, Turnstile): mesmas respostas com ou sem cadastro; sÃƒÂ³ reenvia se hÃƒÂ¡ pendente. */
+/** `conta reenviar-codigo` (V2, Turnstile): mesmas respostas com ou sem cadastro; só reenvia se há pendente. */
 export const reenviarCodigo = servicoPublico({
   nome: 'conta.reenviarCodigo',
   entrada: entradaReenviar,
@@ -317,7 +317,7 @@ export const reenviarCodigo = servicoPublico({
   executar: (dados, ajuda) =>
     comTempoMinimo(TEMPO_MINIMO_MS, async () => {
       const origem = emailDaEntrada(ajuda, dados)
-      // O vencimento vem do prÃƒÂ³prio token (24 h), nÃƒÂ£o do banco: nÃƒÂ£o revela se hÃƒÂ¡ cadastro.
+      // O vencimento vem do próprio token (24 h), não do banco: não revela se há cadastro.
       if (origem === null || origem.vencido) return falha('cadastro_expirado')
       const contado = await contarEnvio(ajuda.sql, ajuda.sinais(), origem.email)
       if (!contado.ok) return contado
@@ -329,7 +329,7 @@ export const reenviarCodigo = servicoPublico({
       if (!status.ok) return status
       if (z.object({ pendente: z.boolean() }).parse(status.dados).pendente) {
         const { error } = await ajuda.auth().resend({ type: 'signup', email: origem.email })
-        // Falha do Auth nÃƒÂ£o muda a resposta (nÃƒÂ£o pode revelar que havia cadastro); fica registrada.
+        // Falha do Auth não muda a resposta (não pode revelar que havia cadastro); fica registrada.
         if (error !== null) ajuda.registrar(detalheDoAuth('resend', error))
       }
       const agora = Date.now()

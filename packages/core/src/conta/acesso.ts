@@ -29,10 +29,10 @@ import {
 
 /**
  * Entrar, recuperar a senha e sair (S-01; CONTRATO-TELAS E1 a E4). Mesma resposta e tempo para senha errada, e-mail
- * inexistente, e-mail nÃ£o confirmado e conta sem perfil (inclusive a da equipe).
+ * inexistente, e-mail não confirmado e conta sem perfil (inclusive a da equipe).
  */
 
-/** 50 falhas de login na hora para um e-mail, somando todas as faixas de IP, avisam o titular (forÃ§a bruta distribuÃ­da). */
+/** 50 falhas de login na hora para um e-mail, somando todas as faixas de IP, avisam o titular (força bruta distribuída). */
 const FALHAS_PARA_AVISO = 50
 
 const BLOQUEIO = z.object({ bloqueado: z.boolean(), ate: z.string().nullish() })
@@ -44,7 +44,7 @@ function segundosAte(ate: string | null | undefined): number {
 
 type FuncoesDoLogin = 'login_check_srv' | 'login_fail_srv' | 'login_alerta_srv' | 'rate_hit_srv'
 
-/** Conta a falha (bloqueio por e-mail + faixa; teto por e-mail) e devolve a resposta Ãºnica. */
+/** Conta a falha (bloqueio por e-mail + faixa; teto por e-mail) e devolve a resposta única. */
 async function registrarFalha(
   ajuda: AjudaPublica<FuncoesDoLogin>,
   email: string,
@@ -56,7 +56,7 @@ async function registrarFalha(
     p_limite: FALHAS_PARA_AVISO - 1,
     p_janela: '3600 seconds',
   })
-  // Da 50Âª falha em diante; o banco manda no mÃ¡ximo um aviso por hora ao titular (se a conta existir).
+  // Da 50ª falha em diante; o banco manda no máximo um aviso por hora ao titular (se a conta existir).
   if (teto.ok && teto.dados === false) {
     const aviso = await ajuda.sql.chamar('login_alerta_srv', { p_email: email })
     if (!aviso.ok) ajuda.registrar('login_alerta_srv falhou')
@@ -89,7 +89,7 @@ export const entrar = servicoPublico({
         const tipo = classificarErroDoAuth(error)
         if (tipo === 'pausado') return falha('servico_pausado')
         if (tipo === 'limite') return falha('limite_excedido')
-        // Senha errada, e-mail inexistente ou nÃ£o confirmado: a mesma falha, contada do mesmo jeito.
+        // Senha errada, e-mail inexistente ou não confirmado: a mesma falha, contada do mesmo jeito.
         if (tipo === 'credenciais') return registrarFalha(ajuda, dados.email, chave)
         ajuda.registrar(detalheDoAuth('signInWithPassword', error))
         return falha('erro_interno')
@@ -104,7 +104,7 @@ export const entrar = servicoPublico({
         // Sem perfil (inclusive a conta da equipe): a mesma resposta de senha errada.
         return resumo.erro === 'sem_permissao' ? falha('credenciais_invalidas') : resumo
       }
-      // Marco Civil: sem o registro de acesso, nÃ£o hÃ¡ entrada.
+      // Marco Civil: sem o registro de acesso, não há entrada.
       if (!(await sessao.registrarAcesso('conta.entrar'))) {
         await sessao.encerrar('local')
         return falha('tente_novamente')
@@ -114,7 +114,7 @@ export const entrar = servicoPublico({
     }),
 })
 
-/** `conta recuperar` (E2, Turnstile): sempre a mesma resposta; os mesmos contadores do reenvio do cÃ³digo. */
+/** `conta recuperar` (E2, Turnstile): sempre a mesma resposta; os mesmos contadores do reenvio do código. */
 export const recuperar = servicoPublico({
   nome: 'conta.recuperar',
   entrada: entradaRecuperar,
@@ -127,7 +127,7 @@ export const recuperar = servicoPublico({
       const agora = Date.now()
       const contado = await contarEnvio(ajuda.sql, ajuda.sinais(), dados.email)
       if (!contado.ok) return contado
-      // O Auth nÃ£o revela se a conta existe; um erro dele tambÃ©m nÃ£o muda a resposta.
+      // O Auth não revela se a conta existe; um erro dele também não muda a resposta.
       const { error } = await ajuda.auth().resetPasswordForEmail(dados.email)
       if (error !== null) ajuda.registrar(detalheDoAuth('resetPasswordForEmail', error))
       return ok({ reenviar_em: emIso(agora + INTERVALO_DE_REENVIO_S * 1000) })
@@ -135,8 +135,8 @@ export const recuperar = servicoPublico({
 })
 
 /**
- * `conta redefinir-senha` (E3, sem Turnstile): 5 tentativas por hora e por e-mail; com o cÃ³digo certo, a senha muda,
- * o titular Ã© avisado no sino e todas as sessÃµes sÃ£o encerradas (a pessoa entra de novo). Serve tambÃ©m Ã  equipe.
+ * `conta redefinir-senha` (E3, sem Turnstile): 5 tentativas por hora e por e-mail; com o código certo, a senha muda,
+ * o titular é avisado no sino e todas as sessões são encerradas (a pessoa entra de novo). Serve também à equipe.
  */
 export const redefinirSenha = servicoPublico({
   nome: 'conta.redefinirSenha',
@@ -175,13 +175,13 @@ export const redefinirSenha = servicoPublico({
     }
     const aviso = await sessao.sql.chamar('aviso_senha_alterada')
     if (!aviso.ok) ajuda.registrar('aviso_senha_alterada falhou')
-    // Todas as sessÃµes, inclusive a que o cÃ³digo abriu: com a senha nova, a pessoa entra de novo.
+    // Todas as sessões, inclusive a que o código abriu: com a senha nova, a pessoa entra de novo.
     if (!(await sessao.encerrar('global'))) return falha('erro_interno')
     return ok({})
   },
 })
 
-/** `conta sair` (E4): encerra todas as sessÃµes da conta no Auth (o token antigo passa a ser recusado no banco). */
+/** `conta sair` (E4): encerra todas as sessões da conta no Auth (o token antigo passa a ser recusado no banco). */
 export const sair = servico({
   nome: 'conta.sair',
   entrada: entradaVazia,

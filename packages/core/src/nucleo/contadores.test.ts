@@ -33,7 +33,7 @@ const verificada = await criarVerificadorDeSessao(
   { getClaims: () => Promise.resolve({ data: { claims }, error: null }) },
   { emissor: EMISSOR },
 )('token-de-teste')
-if (!verificada.ok) throw new Error('sessÃ£o de teste invÃ¡lida')
+if (!verificada.ok) throw new Error('sessão de teste inválida')
 const SESSAO = verificada.dados
 
 function sqlQueResponde(...respostas: RespostaSql[]) {
@@ -66,9 +66,9 @@ describe('consumirLimite: rate_hit_srv com a chave em HMAC (P-028)', () => {
     expect(JSON.stringify(sql.rpc.mock.calls)).not.toContain('ana@teste.local')
   })
 
-  test('algum contador estourado â†’ limite_excedido, com os segundos atÃ© a janela virar', async () => {
+  test('algum contador estourado → limite_excedido, com os segundos até a janela virar', async () => {
     vi.useFakeTimers()
-    // 2000-01-01 00:00 -03:00 Ã© a origem das janelas no banco; 20 s depois de uma virada de minuto, faltam 40 s.
+    // 2000-01-01 00:00 -03:00 é a origem das janelas no banco; 20 s depois de uma virada de minuto, faltam 40 s.
     vi.setSystemTime(new Date('2026-10-25T15:00:20-03:00'))
     const sql = sqlQueResponde({ data: true, error: null }, { data: false, error: null })
     const r = await criarConsumidorDeLimite(
@@ -81,7 +81,7 @@ describe('consumirLimite: rate_hit_srv com a chave em HMAC (P-028)', () => {
     expect(r).toEqual({ ok: false, erro: 'limite_excedido', aguarde_s: 40 })
   })
 
-  test('falha fechado: erro do banco, resposta estranha ou sem a chave dos sinais â†’ erro_interno', async () => {
+  test('falha fechado: erro do banco, resposta estranha ou sem a chave dos sinais → erro_interno', async () => {
     const pedido = [{ uso: 'x', valor: 'y', maximo: 1, janela_s: 60 }]
     const comErro = sqlQueResponde({ data: null, error: { code: '22023', message: 'invalid_key' } })
     expect(await criarConsumidorDeLimite(comErro, () => sinais)(pedido)).toEqual({ ok: false, erro: 'erro_interno' })
@@ -92,7 +92,7 @@ describe('consumirLimite: rate_hit_srv com a chave em HMAC (P-028)', () => {
     expect(sql.rpc).not.toHaveBeenCalled()
   })
 
-  test('pedido mal formado (uso, mÃ¡ximo ou janela) â†’ erro_interno, sem chamar o banco', async () => {
+  test('pedido mal formado (uso, máximo ou janela) → erro_interno, sem chamar o banco', async () => {
     const sql = sqlQueResponde()
     const consumir = criarConsumidorDeLimite(sql, () => sinais)
     for (const pedido of [
@@ -107,8 +107,8 @@ describe('consumirLimite: rate_hit_srv com a chave em HMAC (P-028)', () => {
   })
 })
 
-describe('segundosAteVirar: janelas alinhadas Ã  meia-noite de SÃ£o Paulo, como no banco', () => {
-  test('a janela diÃ¡ria vira Ã s 03:00 UTC', () => {
+describe('segundosAteVirar: janelas alinhadas à meia-noite de São Paulo, como no banco', () => {
+  test('a janela diária vira às 03:00 UTC', () => {
     expect(segundosAteVirar(86_400, Date.parse('2026-10-25T02:59:00Z'))).toBe(60)
     expect(segundosAteVirar(86_400, Date.parse('2026-10-25T03:00:00Z'))).toBe(86_400)
     expect(segundosAteVirar(3600, Date.parse('2026-10-25T12:59:30Z'))).toBe(30)
@@ -116,7 +116,7 @@ describe('segundosAteVirar: janelas alinhadas Ã  meia-noite de SÃ£o Paulo, c
 })
 
 describe('registrarAcesso: log_access_srv com IP cifrado e hashes (Marco Civil, P-028)', () => {
-  test('grava com a sessÃ£o verificada; IP sÃ³ cifrado (AAD da linha) e em HMAC; aparelho e user-agent em HMAC', async () => {
+  test('grava com a sessão verificada; IP só cifrado (AAD da linha) e em HMAC; aparelho e user-agent em HMAC', async () => {
     const sql = sqlQueResponde({ data: { ok: true, novo: true }, error: null })
     const registrar = criarRegistroDeAcesso(
       sql,
@@ -142,7 +142,7 @@ describe('registrarAcesso: log_access_srv com IP cifrado e hashes (Marco Civil, 
     expect(() => cripto.decifrar(String(p_ip_enc), `access_logs.ip_enc:${randomUUID()}`)).toThrow()
   })
 
-  test('sem aparelho: p_device_hash nulo (o banco nÃ£o grava aparelho)', async () => {
+  test('sem aparelho: p_device_hash nulo (o banco não grava aparelho)', async () => {
     const sql = sqlQueResponde({ data: { ok: true, novo: false }, error: null })
     await criarRegistroDeAcesso(
       sql,
@@ -152,7 +152,7 @@ describe('registrarAcesso: log_access_srv com IP cifrado e hashes (Marco Civil, 
     expect(sql.rpc.mock.calls[0]?.[1]).toMatchObject({ p_device_hash: null })
   })
 
-  test('qualquer falha (banco, resposta sem ok, chave ausente) devolve falso: a aÃ§Ã£o Ã© recusada', async () => {
+  test('qualquer falha (banco, resposta sem ok, chave ausente) devolve falso: a ação é recusada', async () => {
     const erro = sqlQueResponde({ data: null, error: { code: '28000', message: 'not_authenticated' } })
     expect(
       await criarRegistroDeAcesso(
@@ -183,7 +183,7 @@ describe('HashesDoContexto: os mesmos hashes em todo o sistema (pedido da frente
     expect(hashes.userAgent('teste/1.0')).toBe(sinais.hash('user_agent', 'teste/1.0'))
   })
 
-  test('sÃ£o exatamente os que o registro de acesso grava (mesma chave e derivaÃ§Ã£o)', async () => {
+  test('são exatamente os que o registro de acesso grava (mesma chave e derivação)', async () => {
     const sql = sqlQueResponde({ data: { ok: true, novo: true }, error: null })
     await criarRegistroDeAcesso(
       sql,
@@ -198,7 +198,7 @@ describe('HashesDoContexto: os mesmos hashes em todo o sistema (pedido da frente
     })
   })
 
-  test('sem a chave, lanÃ§a (o servico() transforma em erro_interno): nunca um hash sem segredo', () => {
+  test('sem a chave, lança (o servico() transforma em erro_interno): nunca um hash sem segredo', () => {
     expect(() => criarHashesDoContexto(semChave).ip(CTX.ip)).toThrow()
   })
 })

@@ -14,9 +14,9 @@ import { criarVerificadorDeSessao } from '../nucleo/sessao.ts'
 import { nascidoAte } from './esquemas.ts'
 
 /**
- * DublÃª do Auth e das funÃ§Ãµes da `conta_v2` para os testes dos serviÃ§os da conta: um "banco" em memÃ³ria com as
- * mesmas regras que os serviÃ§os dependem (pendente, contadores por janela, bloqueio, CPF Ãºnico, sessÃ£o viva). As
- * regras do banco de verdade sÃ£o provadas no pgTAP (S01-P*); aqui o alvo Ã© o serviÃ§o.
+ * Dublê do Auth e das funções da `conta_v2` para os testes dos serviços da conta: um "banco" em memória com as
+ * mesmas regras que os serviços dependem (pendente, contadores por janela, bloqueio, CPF único, sessão viva). As
+ * regras do banco de verdade são provadas no pgTAP (S01-P*); aqui o alvo é o serviço.
  */
 
 export const EMISSOR = 'https://abcdefghij0123456789.supabase.co/auth/v1'
@@ -116,7 +116,7 @@ export function montarAmbiente() {
   const consentimentos: { uid: string; concedido: boolean; versao: string; em: string }[] = []
   const pedidosLgpd: { id: number; uid: string; tipo: string; status: string; em: string }[] = []
   const papeis = new Set<string>()
-  /** e-mail + tipo â†’ cÃ³digo vÃ¡lido (o que o e-mail levaria). */
+  /** e-mail + tipo → código válido (o que o e-mail levaria). */
   const codigos = new Map<string, string>()
   const chamadasSql: { funcao: string; args: Readonly<Record<string, unknown>> }[] = []
 
@@ -217,7 +217,7 @@ export function montarAmbiente() {
     login_alerta_srv: (a) => {
       const u = usuarios.get(String(a.p_email))
       if (u === undefined || !perfis.has(u.id)) return resp({ avisado: false })
-      // Como no banco: no mÃ¡ximo um aviso por hora por titular.
+      // Como no banco: no máximo um aviso por hora por titular.
       const hora = Math.floor(Date.now() / 3600_000)
       if (contadores.has(`alerta_login:${u.id}|${String(hora)}`)) return resp({ avisado: false })
       contadores.set(`alerta_login:${u.id}|${String(hora)}`, 1)
@@ -322,7 +322,7 @@ export function montarAmbiente() {
     signUp: vi.fn(({ email, password }: { email: string; password: string }) => {
       const existente = usuarios.get(email)
       if (existente?.confirmado === true) {
-        // ConfirmaÃ§Ã£o ligada: o Auth nÃ£o revela que o e-mail existe (usuÃ¡rio fictÃ­cio, sem identidades).
+        // Confirmação ligada: o Auth não revela que o e-mail existe (usuário fictício, sem identidades).
         const ficticio = { id: randomUUID(), identities: [], created_at: new Date().toISOString() }
         return Promise.resolve({ data: { user: ficticio, session: null }, error: null })
       }
@@ -400,12 +400,12 @@ export function montarAmbiente() {
       ),
     ),
     conferirPapel: vi.fn<Dependencias['conferirPapel']>(() => Promise.resolve(ok(null))),
-    // O consumidor de verdade, sobre o rate_hit_srv dublado: os contadores do hook `limite` tambÃ©m contam.
+    // O consumidor de verdade, sobre o rate_hit_srv dublado: os contadores do hook `limite` também contam.
     consumirLimite: vi.fn<Dependencias['consumirLimite']>(criarConsumidorDeLimite({ rpc }, () => sinais)),
     registrarAcesso: vi.fn<Dependencias['registrarAcesso']>(() => Promise.resolve(true)),
     sql: { rpc },
     auth: () => auth as unknown as AuthSessao,
-    // Leitura com RLS: sÃ³ os pedidos LGPD do dono do token (a Ãºnica tabela que a conta lÃª assim).
+    // Leitura com RLS: só os pedidos LGPD do dono do token (a única tabela que a conta lê assim).
     dbUsuario: (token: string) => {
       const uid = sessoes.get(token)?.uid
       const linhas = pedidosLgpd
@@ -440,14 +440,14 @@ export function montarAmbiente() {
     codigos,
     chamadasSql,
     avisar,
-    /** Chamadas a funÃ§Ãµes SQL (sem as de leitura de sessÃ£o), na ordem. */
+    /** Chamadas a funções SQL (sem as de leitura de sessão), na ordem. */
     funcoesChamadas: () => chamadasSql.map((c) => c.funcao),
   }
 }
 
 export type Ambiente = ReturnType<typeof montarAmbiente>
 
-/** Roda a promessa avanÃ§ando os relÃ³gios falsos (o tempo mÃ­nimo de 1 s das aÃ§Ãµes de Auth). */
+/** Roda a promessa avançando os relógios falsos (o tempo mínimo de 1 s das ações de Auth). */
 export async function semEsperar<T>(promessa: Promise<T>): Promise<T> {
   await vi.runAllTimersAsync()
   return promessa
