@@ -19,9 +19,6 @@ Baly · Colega (front).
 
 ## 1. Fechamento do Dia 1 (hoje, 25/10)
 
-- [ ] **P-001** CI do PR #12 verde. O job "Banco do zero" falhou porque o ambiente de ataque criava auditores sem `ativado_em`; corrigido em `e20f2c4`, falta conferir a nova execução — C — 25/10
-- [ ] **P-002** Merge do PR #12 (frente B) — R — 25/10
-- [ ] **P-003** `db push` da `d34_infra` e da `conta_v2` no `BalySummer`, da `main` limpa, depois do merge (aprovado pelo responsável em 25/10); depois, `pnpm cli banco testar`, Security e Performance Advisor (MCP só leitura) — C — 25/10
 - [ ] **P-004** Ligar o Send Email Hook no painel do dev (Authentication → Hooks → Send Email → Postgres → schema `private`, função `descartar_email`) depois do P-003 — R — 25/10
 - [ ] **P-005** `config push` do Auth (código de 10 dígitos, confirmação, TOTP, senha forte, reenvio de 60 s, Turnstile) depois do P-003, **com o ok do responsável**. Antes: `supabase config diff` mostrando só os alvos do Auth, e o `scripts/supabase.ts` repassando `TURNSTILE_SECRET_KEY` (pedido da B) — C/R — 25/10
 - [ ] **P-006** PATCH em `rate_limit_email_sent` pela Management API depois do hook; testar se a API aceita sem SMTP. É mudança de configuração: **com o ok do responsável** — C/R — 26/10
@@ -40,6 +37,10 @@ Baly · Colega (front).
 - [ ] **P-016** `.env.example`: incluir `TURNSTILE_SECRET_KEY` e documentar `BALY_MODO` e `BALY_ENV_FILE` — C — 26/10
 - [ ] **P-017** `pg_cron` não está instalado no `BalySummer`: instalar e agendar os jobs (limpeza de contadores e de pendentes vencidos, uploads órfãos, instantâneo do painel a cada 60 s). Extensão nova = migração da B — B — 27/10
 - [ ] **P-018** As worktrees criadas pelos agentes nascem da `main`, não da branch atual. No começo de cada dia, a branch base do dia precisa estar mergeada antes de lançar as frentes, ou cada frente traz o commit dela — C — 26/10
+- [ ] **P-043** Tirar `log_access` e `mark_notifications_read()` da lista "pendentes de conversão" da matriz (a `conta_v2` apagou as duas; a matriz avisa) — M — 26/10
+- [ ] **P-044** Ligar a proteção contra senha vazada (HaveIBeenPwned) do Auth na produção: só existe no plano Pro (Security Advisor, 25/10) — C — 30/10
+- [ ] **P-045** Performance Advisor (0003): reescrever as 5 políticas de leitura da `d34_infra` com `((select auth.jwt()) ->> 'session_id')::uuid` (`admin_roles`, `audit_log`, `settings`, `lgpd_requests`, `product_points_history`). Hoje já são avaliadas uma vez por consulta, mas o linter acusa — B — 26/10
+- [ ] **P-046** Sobras da SEFAZ no banco (ex.: índice `receipts_sefaz_fila_idx` e as colunas dele): remover na `cupom_v2`, em expandir → contrair — B — 26/10
 
 ## 3. Contrato e specs (coordenador)
 
@@ -90,3 +91,6 @@ Baly · Colega (front).
 - [x] **P-R07** Chave de teste do Turnstile no arquivo de ambiente do dev — 25/10, conferida pelo coordenador sem abrir o arquivo
 - [x] **P-R08** Specs S-01 a S-08, contrato das telas e textos novos aprovados pelo responsável — 24/10
 - [x] **P-R09** Texto do QR até 1.024 caracteres no guia do front, como o `lerQr` — 24/10, PR #8
+- [x] **P-001** CI do PR #12 verde. O job "Banco do zero" falhou porque o ambiente de ataque criava auditores sem `ativado_em`; corrigido em `e20f2c4`, falta conferir a nova execução — C — 25/10 · **resolvido:** 25/10, CI do #12 verde nos 3 jobs depois do `e20f2c4`
+- [x] **P-002** Merge do PR #12 (frente B) — R — 25/10 · **resolvido:** 25/10, #12 mergeado pelo coordenador com o ok do responsável
+- [x] **P-003** `db push` da `d34_infra` e da `conta_v2` no `BalySummer`, da `main` limpa, depois do merge (aprovado pelo responsável em 25/10); depois, `pnpm cli banco testar`, Security e Performance Advisor (MCP só leitura) — C — 25/10 · **resolvido:** 25/10, `db push` das duas migrações; `banco testar` 538 de 538; `db lint` sem erros; matriz com 228 recusadas, 0 falhas; Security Advisor só com o esperado (0029 das 12 pendentes de conversão e RLS sem política em `private`); achados novos viraram P-043 a P-046
