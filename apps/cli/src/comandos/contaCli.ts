@@ -87,9 +87,10 @@ export function chamadaComSessao(
   }
 }
 
-const SO_DO_ADAPTADOR = new Set(['sessao', 'token_cadastro'])
+/** `qr_svg` (S-02, `admin mfa iniciar`): o QR do TOTP carrega o segredo; a tela mostra uma vez, a CLI nunca imprime. */
+const SO_DO_ADAPTADOR = new Set(['sessao', 'token_cadastro', 'qr_svg'])
 
-/** O que pode sair no terminal: tira a sessão e o token do cadastro (são do adaptador). */
+/** O que pode sair no terminal: tira a sessão, o token do cadastro e o QR do TOTP (são do adaptador). */
 export function paraImprimir(dados: unknown): unknown {
   if (typeof dados !== 'object' || dados === null || Array.isArray(dados)) return dados
   return Object.fromEntries(Object.entries(dados).filter(([chave]) => !SO_DO_ADAPTADOR.has(chave)))
@@ -110,8 +111,10 @@ export function imprimirResultado<T>(
   legivel: (dados: T) => string,
 ): number {
   if (resultado.ok) {
-    if (json) escreverJson({ ok: true, dados: paraImprimir(resultado.dados) })
-    else escrever(legivel(resultado.dados))
+    const imprimivel = paraImprimir(resultado.dados)
+    if (json) escreverJson({ ok: true, dados: imprimivel })
+    // O texto legível também só vê o que pode sair (um `JSON.stringify(d)` descuidado não leva sessão nem QR).
+    else escrever(legivel(imprimivel as T))
     return 0
   }
   const { erro, campos, aguarde_s } = resultado

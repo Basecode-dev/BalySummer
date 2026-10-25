@@ -1,6 +1,8 @@
 import { resolve } from 'node:path'
 import { arquivoDeAmbiente, EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
+import { comandosDaEquipe } from './comandos/admin.ts'
+import { limparPendentesComando } from './comandos/adminJob.ts'
 import { ataque, ataqueMatriz } from './comandos/ataque.ts'
 import { banco } from './comandos/banco.ts'
 import { comandosDaConta } from './comandos/conta.ts'
@@ -37,6 +39,15 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'conta apagar-teste': comandosDaConta.apagarTeste,
   'avisos listar': comandosDosAvisos.listar,
   'avisos marcar-lidas': comandosDosAvisos.marcarLidas,
+  // Frente A: equipe e MFA (S-02), pedidos LGPD da gestão e o job do cadastro (P-070)
+  'admin entrar': comandosDaEquipe.entrar,
+  'admin ativar': comandosDaEquipe.ativar,
+  'admin mfa': comandosDaEquipe.mfa,
+  'admin eu': comandosDaEquipe.eu,
+  'admin convidar': comandosDaEquipe.convidar,
+  'admin papel': comandosDaEquipe.papel,
+  'admin lgpd': comandosDaEquipe.lgpd,
+  'job limpar-pendentes': limparPendentesComando,
 }
 
 function ajuda(): string {
