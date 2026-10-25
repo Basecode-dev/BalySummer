@@ -1,7 +1,19 @@
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { envDeTeste } from './env.fixture.ts'
-import { arquivoDeAmbiente, carregarEnv, conferirEnv, EnvInvalidoError } from './env.ts'
+import {
+  API_LOCAL_PADRAO,
+  arquivoDeAmbiente,
+  carregarEnv,
+  carregarEnvApi,
+  conferirEnv,
+  ehAmbienteDeDesenvolvimento,
+  EnvInvalidoError,
+  lerSegredoTurnstile,
+  modoDoAmbiente,
+  REF_DESENVOLVIMENTO,
+  segredosPresentes,
+} from './env.ts'
 
 const estadoDe = (fonte: Record<string, string | undefined>, nome: string) =>
   conferirEnv(fonte).find((v) => v.nome === nome)?.estado
@@ -72,6 +84,129 @@ describe('carregarEnv', () => {
     expect(variaveis).toEqual(['SUPABASE_SECRET_KEY', 'SUPABASE_DB_PASSWORD'])
     expect(message).toContain('SUPABASE_SECRET_KEY')
     expect(message).not.toContain('VALOR-SECRETO-COM-FORMATO-ERRADO')
+  })
+})
+
+/** Monta em tempo de execução: nada com cara de credencial fica escrito no repositório. */
+const segredoTurnstileDeProducao = () => ['0x4', 'A'.repeat(7), 'TURNSTILE-DE-TESTE-05'].join('')
+const TURNSTILE_TESTE = '1x0000000000000000000000000000000AA'
+
+describe('TURNSTILE_SECRET_KEY', () => {
+  test('não é exigida pelos comandos de hoje (fase 0), só por quem valida o Turnstile', () => {
+    expect(conferirEnv(envDeTeste()).some((v) => v.nome === 'TURNSTILE_SECRET_KEY')).toBe(false)
+    expect(estadoNaFase2({ ...envDeTeste() })).toBe('em_branco')
+    expect(estadoNaFase2({ ...envDeTeste(), TURNSTILE_SECRET_KEY: 'sem-formato' })).toBe('formato_invalido')
+    expect(estadoNaFase2({ ...envDeTeste(), TURNSTILE_SECRET_KEY: segredoTurnstileDeProducao() })).toBe('ok')
+    expect(estadoNaFase2({ ...envDeTeste(), TURNSTILE_SECRET_KEY: TURNSTILE_TESTE })).toBe('ok')
+  })
+
+  test('lerSegredoTurnstile devolve o segredo ou lança com o nome, nunca com o valor', () => {
+    expect(lerSegredoTurnstile({ TURNSTILE_SECRET_KEY: TURNSTILE_TESTE })).toBe(TURNSTILE_TESTE)
+    expect(() => lerSegredoTurnstile({})).toThrow(EnvInvalidoError)
+    expect(() => lerSegredoTurnstile({ TURNSTILE_SECRET_KEY: 'VALOR-SECRETO-ERRADO' })).toThrow(
+      /^(?!.*VALOR-SECRETO-ERRADO).*TURNSTILE_SECRET_KEY/,
+    )
+  })
+
+  test('é varrida como segredo, menos as chaves de teste da Cloudflare, que são públicas', () => {
+    const real = segredosPresentes({ TURNSTILE_SECRET_KEY: segredoTurnstileDeProducao() })
+    expect(real).toEqual([{ nome: 'TURNSTILE_SECRET_KEY', trechos: [segredoTurnstileDeProducao()] }])
+    expect(segredosPresentes({ TURNSTILE_SECRET_KEY: TURNSTILE_TESTE })).toEqual([])
+  })
+})
+
+const estadoNaFase2 = (fonte: Record<string, string | undefined>) =>
+  conferirEnv(fonte, 2).find((v) => v.nome === 'TURNSTILE_SECRET_KEY')?.estado
+
+/**
+ * Pilha local da Supabase (CI), com as variáveis da frente M e do job `integracao`: `BALY_API_URL`,
+ * `BALY_PUBLISHABLE_KEY` e `BALY_SECRET_KEY` (as chaves padrão da pilha descartável), sem ref, senha nem token.
+ */
+function envLocal(extra: Record<string, string | undefined> = {}): Record<string, string | undefined> {
+  const { APP_ENCRYPTION_KEY, CPF_HMAC_PEPPER } = envDeTeste()
+  return {
+    BALY_MODO: 'local',
+    BALY_API_URL: 'http://127.0.0.1:54321',
+    BALY_PUBLISHABLE_KEY: ['sb', 'publishable', 'PILHA-LOCAL'].join('_'),
+    BALY_SECRET_KEY: ['sb', 'secret', 'PILHA-LOCAL'].join('_'),
+    APP_ENCRYPTION_KEY,
+    CPF_HMAC_PEPPER,
+    ...extra,
+  }
+}
+
+describe('modo do ambiente e carregarEnvApi', () => {
+  test('sem BALY_MODO o projeto é o ligado; só "local" é aceito (como modoLocal() da CLI)', () => {
+    expect(modoDoAmbiente({})).toBe('ligado')
+    expect(modoDoAmbiente({ BALY_MODO: ' ' })).toBe('ligado')
+    expect(modoDoAmbiente({ BALY_MODO: 'local' })).toBe('local')
+    for (const valor of ['producao', 'remoto', 'LOCAL']) {
+      expect(() => modoDoAmbiente({ BALY_MODO: valor })).toThrow('BALY_MODO só aceita o valor "local".')
+    }
+  })
+
+  test('ligado: exige o ref casado com a URL, mas não a senha do banco nem o token', () => {
+    const semAdministracao = { ...envDeTeste(), SUPABASE_DB_PASSWORD: undefined, SUPABASE_ACCESS_TOKEN: undefined }
+    const env = carregarEnvApi(semAdministracao)
+    expect(env).toMatchObject({ modo: 'ligado', ref: envDeTeste().SUPABASE_PROJECT_REF })
+    expect(env.SUPABASE_URL).toBe(envDeTeste().SUPABASE_URL)
+    expect(() => carregarEnvApi({ ...semAdministracao, SUPABASE_PROJECT_REF: 'zzzzzzzzzz9999999999' })).toThrow(
+      EnvInvalidoError,
+    )
+  })
+
+  test('local: usa BALY_API_URL e as chaves BALY_*, sem ref, senha, token nem as SUPABASE_*', () => {
+    const env = carregarEnvApi(envLocal())
+    expect(env).toMatchObject({
+      modo: 'local',
+      ref: null,
+      SUPABASE_URL: 'http://127.0.0.1:54321',
+      SUPABASE_PUBLISHABLE_KEY: envLocal().BALY_PUBLISHABLE_KEY,
+      SUPABASE_SECRET_KEY: envLocal().BALY_SECRET_KEY,
+    })
+    // As SUPABASE_* do dev, se estiverem no ambiente, não entram: a pilha local nunca fala com o projeto ligado.
+    expect(carregarEnvApi({ ...envDeTeste(), ...envLocal() }).SUPABASE_URL).toBe('http://127.0.0.1:54321')
+  })
+
+  test('local: BALY_API_URL vazia = pilha padrão; barra final e localhost/::1 aceitos', () => {
+    expect(carregarEnvApi(envLocal({ BALY_API_URL: undefined })).SUPABASE_URL).toBe(API_LOCAL_PADRAO)
+    expect(carregarEnvApi(envLocal({ BALY_API_URL: 'http://localhost:54321/' })).SUPABASE_URL).toBe(
+      'http://localhost:54321',
+    )
+    expect(carregarEnvApi(envLocal({ BALY_API_URL: 'http://[::1]:54321' })).modo).toBe('local')
+  })
+
+  test.each([
+    'https://abcdefghij0123456789.supabase.co',
+    'http://10.0.0.5:54321',
+    'http://127.0.0.1.evil.test:54321',
+    'http://localhost@evil.test:54321',
+    'http://127.0.0.1:54321/rest/v1',
+    'ftp://127.0.0.1:54321',
+  ])('local: recusa BALY_API_URL %s, que não é de loopback', (url) => {
+    expect(() => carregarEnvApi(envLocal({ BALY_API_URL: url }))).toThrow(EnvInvalidoError)
+  })
+
+  test('local: exige as duas chaves da pilha e o chaveiro, e diz quais faltam (só os nomes)', () => {
+    let erro: unknown
+    try {
+      carregarEnvApi(envLocal({ BALY_SECRET_KEY: undefined, BALY_PUBLISHABLE_KEY: ' ', CPF_HMAC_PEPPER: 'x' }))
+    } catch (e) {
+      erro = e
+    }
+    expect(erro).toBeInstanceOf(EnvInvalidoError)
+    expect((erro as EnvInvalidoError).variaveis).toEqual(['CPF_HMAC_PEPPER', 'BALY_PUBLISHABLE_KEY', 'BALY_SECRET_KEY'])
+  })
+
+  test('os comandos que usam o projeto ligado (banco, Supabase CLI) recusam o modo local', () => {
+    expect(() => carregarEnv({ ...envDeTeste(), BALY_MODO: 'local' })).toThrow(/BALY_MODO=local/)
+  })
+
+  test('desenvolvimento = pilha local ou o BalySummer; qualquer outro projeto não é', () => {
+    expect(ehAmbienteDeDesenvolvimento({ modo: 'local', ref: null })).toBe(true)
+    expect(ehAmbienteDeDesenvolvimento({ modo: 'ligado', ref: REF_DESENVOLVIMENTO })).toBe(true)
+    expect(ehAmbienteDeDesenvolvimento({ modo: 'ligado', ref: 'abcdefghij0123456789' })).toBe(false)
+    expect(ehAmbienteDeDesenvolvimento({ modo: 'ligado', ref: null })).toBe(false)
   })
 })
 

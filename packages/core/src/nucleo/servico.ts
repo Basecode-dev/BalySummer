@@ -1,0 +1,402 @@
+import type { z } from 'zod'
+import type { AuthSessao } from '../db/authSessao.ts'
+import type { RespostaSql } from '../db/dbAdmin.ts'
+import type { DbUsuario } from '../db/dbUsuario.ts'
+import { CODIGOS_SO_EQUIPE, ehCodigoComum, falha, ok } from './erros.ts'
+import type { CodigoErro, Falha, Resultado } from './erros.ts'
+import type { IpConfiavel } from './ip.ts'
+import { codigoDoErroSql, codigoDoMotivoSql } from './mapaSql.ts'
+import type { ErroDoBanco, SobrescritaSql } from './mapaSql.ts'
+import { ehCodigoErro } from './mensagens.ts'
+import type { SessaoVerificada, VerificadorDeSessao } from './sessao.ts'
+import type { AcaoTurnstile, VerificadorTurnstile } from './turnstile.ts'
+
+/**
+ * O pipeline de todo serviço (plano v3 §5; CONTRATO-TELAS §1.1):
+ *
+ *   Zod → Turnstile → SessaoVerificada → papel → limite → registro de acesso → função SQL → erro mapeado → Zod
+ *
+ * Cada etapa que recusa devolve o código do contrato e não chama a seguinte. O serviço não sabe se quem chama é a
+ * CLI ou a tela: o adaptador entrega a entrada crua, o access token (do cookie ou da sessão da CLI) e o contexto.
+ */
+
+/** Criado só pelo adaptador (Next ou CLI). `aparelho`: o ID do cookie próprio; o serviço guarda só o HMAC dele. */
+export interface Contexto {
+  readonly ip: IpConfiavel
+  readonly user_agent: string
+  readonly aparelho: string | null
+}
+
+export type Papel = 'auditor' | 'logistica' | 'gestao' | 'leitura'
+
+/** Um contador do limite: `uso` vira prefixo da chave e `valor` (e-mail, faixa de IP…) entra só como HMAC. */
+export interface PedidoDeLimite {
+  readonly uso: string
+  readonly valor: string
+  readonly maximo: number
+  readonly janela_s: number
+}
+
+export type EtapaDoServico = 'entrada' | 'turnstile' | 'sessao' | 'papel' | 'limite' | 'acesso' | 'execucao' | 'saida'
+
+/** Registro de falha sem dado pessoal: nome da exceção, SQLSTATE ou código, nunca `message`, `details` ou `hint`. */
+export interface RegistroDeFalha {
+  readonly servico: string
+  readonly etapa: EtapaDoServico
+  readonly detalhe: string
+}
+
+export interface Dependencias {
+  readonly verificarSessao: VerificadorDeSessao
+  readonly turnstile: VerificadorTurnstile
+  /** `private.papel` no banco: papel ativo, sessão ≤ 8 h, `aal2` e TOTP recente (S-02). */
+  readonly conferirPapel: (sessao: SessaoVerificada, papeis: readonly Papel[]) => Promise<Resultado<null>>
+  readonly consumirLimite: (pedidos: readonly PedidoDeLimite[]) => Promise<Resultado<null>>
+  /** Marco Civil (`log_access_srv`). Falso = falhou, e a ação é recusada com `tente_novamente`. */
+  readonly registrarAcesso: (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<boolean>
+  readonly sql: { rpc(funcao: string, args: Readonly<Record<string, unknown>>): Promise<RespostaSql> }
+  readonly auth: (ip: IpConfiavel) => AuthSessao
+  readonly dbUsuario: (token: string) => DbUsuario
+  readonly falhou?: (registro: RegistroDeFalha) => void
+}
+
+export interface OpcoesDaChamada {
+  /** Nome do parâmetro do usuário na função: `p_user_id` (padrão) ou `p_actor` (funções da equipe). */
+  readonly ator?: 'p_user_id' | 'p_actor'
+  readonly sobrescrita?: SobrescritaSql
+}
+
+export type ResultadoSql = Resultado<unknown, CodigoErro>
+
+/** Chama funções `service_role` com `p_user_id` (ou `p_actor`) e `p_session_id` da sessão verificada (D34). */
+export interface ChamadorSql {
+  chamar(funcao: string, args?: Readonly<Record<string, unknown>>, opcoes?: OpcoesDaChamada): Promise<ResultadoSql>
+}
+
+export interface AjudaComSessao {
+  readonly sessao: SessaoVerificada
+  readonly ctx: Contexto
+  readonly sql: ChamadorSql
+  /** Auth com o `Sb-Forwarded-For` do contexto. */
+  auth(): AuthSessao
+  /** Leitura com RLS pelo token desta chamada. */
+  dbUsuario(): DbUsuario
+}
+
+/**
+ * Exceções declaradas da D34 (DECISOES-DIA-0 §2, S-01): funções `service_role` **sem sessão**, cada uma com
+ * conferências próprias e listada na matriz do `000_invariantes`. Nome novo só junto com a linha da matriz.
+ */
+export const FUNCOES_SEM_SESSAO = [
+  'signup_pending_save',
+  'signup_pending_status',
+  'signup_pending_expired',
+  'rate_hit_srv',
+  'login_check_srv',
+  'login_fail_srv',
+] as const
+export type FuncaoSemSessao = (typeof FUNCOES_SEM_SESSAO)[number]
+
+export interface ChamadorSemSessao<F extends FuncaoSemSessao> {
+  chamar(
+    funcao: F,
+    args?: Readonly<Record<string, unknown>>,
+    opcoes?: Omit<OpcoesDaChamada, 'ator'>,
+  ): Promise<ResultadoSql>
+}
+
+export interface AjudaPublica<F extends FuncaoSemSessao> {
+  readonly ctx: Contexto
+  readonly sql: ChamadorSemSessao<F>
+  auth(): AuthSessao
+}
+
+interface DefinicaoBase<Entrada, S, C extends CodigoErro> {
+  /** Nome estável para registros (ex.: `conta.resumo`). */
+  readonly nome: string
+  /** Esquema estrito da entrada (`z.strictObject`), **sem** o campo `turnstile`, que o pipeline separa. */
+  readonly entrada: z.ZodType<Entrada>
+  /** Esquema da saída: o que não estiver nele não sai (nada de linha inteira do banco). */
+  readonly saida?: z.ZodType<S>
+  /** Códigos próprios que o serviço pode devolver (a coluna "Erros" do contrato); os comuns valem sempre. */
+  readonly erros?: readonly C[]
+  readonly turnstile?: AcaoTurnstile
+}
+
+export interface DefinicaoServico<Entrada, S, C extends CodigoErro> extends DefinicaoBase<Entrada, S, C> {
+  /** Serviço da equipe: exige `aal2` e um destes papéis no banco. Sem papéis = participante. */
+  readonly papeis?: readonly [Papel, ...Papel[]]
+  readonly limite?: (
+    dados: Entrada,
+    extra: { readonly ctx: Contexto; readonly sessao: SessaoVerificada },
+  ) => readonly PedidoDeLimite[]
+  /** Rota registrada em `access_logs` antes da função SQL (login, envio, resgate, decisões). */
+  readonly registrarAcesso?: string
+  readonly executar: (dados: Entrada, ajuda: AjudaComSessao) => Promise<Resultado<S, CodigoErro>>
+}
+
+export interface DefinicaoServicoPublico<
+  Entrada,
+  S,
+  C extends CodigoErro,
+  F extends FuncaoSemSessao,
+> extends DefinicaoBase<Entrada, S, C> {
+  /** As funções sem sessão que este serviço chama (exceção declarada da D34). */
+  readonly semSessao?: readonly F[]
+  readonly limite?: (dados: Entrada, extra: { readonly ctx: Contexto }) => readonly PedidoDeLimite[]
+  readonly executar: (dados: Entrada, ajuda: AjudaPublica<F>) => Promise<Resultado<S, CodigoErro>>
+}
+
+export interface ChamadaComSessao {
+  readonly entrada: unknown
+  /** Access token do usuário, como o adaptador o guardou; `null` sem login. */
+  readonly token: string | null
+  readonly ctx: Contexto
+}
+
+export interface ChamadaPublica {
+  readonly entrada: unknown
+  readonly ctx: Contexto
+}
+
+export type Servico<S, C extends CodigoErro = never> = (
+  deps: Dependencias,
+  chamada: ChamadaComSessao,
+) => Promise<Resultado<S, C>>
+export type ServicoPublico<S, C extends CodigoErro = never> = (
+  deps: Dependencias,
+  chamada: ChamadaPublica,
+) => Promise<Resultado<S, C>>
+
+// ── Etapas ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const PARAMETROS_DA_SESSAO = ['p_user_id', 'p_actor', 'p_session_id']
+const MAXIMO_DE_CAMPOS = 20
+
+function ehObjetoSimples(valor: unknown): valor is Record<string, unknown> {
+  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) return false
+  const prototipo: unknown = Object.getPrototypeOf(valor)
+  return prototipo === Object.prototype || prototipo === null
+}
+
+/** Um código por campo, a partir da mensagem do Zod quando ela é um código do contrato (`{ error: 'cpf_invalido' }`). */
+function camposDoErro(erro: z.ZodError): Partial<Record<string, CodigoErro>> {
+  const campos: Partial<Record<string, CodigoErro>> = {}
+  for (const problema of erro.issues) {
+    const campo = problema.path.map(String).join('.')
+    if (campo === '' || campo.length > 64 || Object.hasOwn(campos, campo)) continue
+    if (Object.keys(campos).length >= MAXIMO_DE_CAMPOS) break
+    campos[campo] = ehCodigoErro(problema.message) ? problema.message : 'entrada_invalida'
+  }
+  return campos
+}
+
+type EntradaLida<Entrada> = { readonly ok: true; readonly dados: Entrada; readonly turnstile: unknown } | Falha
+
+function lerEntrada<Entrada>(
+  esquema: z.ZodType<Entrada>,
+  entrada: unknown,
+  comTurnstile: boolean,
+): EntradaLida<Entrada> {
+  let bruta = entrada
+  let turnstile: unknown
+  if (comTurnstile) {
+    if (!ehObjetoSimples(entrada)) return falha('entrada_invalida')
+    const { turnstile: token, ...resto } = entrada
+    turnstile = token
+    bruta = resto
+  }
+  const lida = esquema.safeParse(bruta)
+  if (lida.success) return { ok: true, dados: lida.data, turnstile }
+  const campos = camposDoErro(lida.error)
+  return Object.keys(campos).length === 0 ? falha('entrada_invalida') : falha('entrada_invalida', { campos })
+}
+
+function ehRecusaDevolvida(dados: unknown): dados is { ok: false; motivo: string; aguarde_s?: unknown } {
+  return ehObjetoSimples(dados) && dados.ok === false && typeof dados.motivo === 'string'
+}
+
+/** Só o SQLSTATE e, se a mensagem tiver cara de código nosso (snake_case), o código. Nunca texto livre do banco. */
+function detalheDoBanco(erro: ErroDoBanco): string {
+  const codigo = erro.message?.trim() ?? ''
+  return `sqlstate ${erro.code ?? '?'}${/^[a-z][a-z0-9_]{2,59}$/.test(codigo) ? ` ${codigo}` : ''}`
+}
+
+type Registrar = (etapa: EtapaDoServico, detalhe: string) => void
+
+async function chamarFuncao(
+  deps: Dependencias,
+  funcao: string,
+  args: Readonly<Record<string, unknown>>,
+  sobrescrita: SobrescritaSql | undefined,
+  registrar: Registrar,
+): Promise<ResultadoSql> {
+  const resposta = await deps.sql.rpc(funcao, args)
+  if (resposta.error !== null) {
+    const codigo = codigoDoErroSql(resposta.error, sobrescrita)
+    if (codigo === 'erro_interno') registrar('execucao', detalheDoBanco(resposta.error))
+    return falha(codigo)
+  }
+  if (!ehRecusaDevolvida(resposta.data)) return ok(resposta.data)
+  const { motivo, aguarde_s } = resposta.data
+  const codigo = codigoDoMotivoSql(motivo, sobrescrita)
+  if (codigo === 'erro_interno')
+    registrar('execucao', `motivo sem mapa: ${/^[a-z_]{3,60}$/.test(motivo) ? motivo : '?'}`)
+  return typeof aguarde_s === 'number' && Number.isFinite(aguarde_s) && aguarde_s >= 0
+    ? falha(codigo, { aguarde_s: Math.ceil(aguarde_s) })
+    : falha(codigo)
+}
+
+function semParametrosDeSessao(args: Readonly<Record<string, unknown>>): void {
+  // Quem passa p_user_id ou p_session_id é a sessão verificada, nunca o serviço (evita IDOR por engano).
+  if (PARAMETROS_DA_SESSAO.some((parametro) => Object.hasOwn(args, parametro))) {
+    throw new Error('parametro_de_sessao_no_servico')
+  }
+}
+
+function declarado<C extends CodigoErro>(erros: readonly C[] | undefined, codigo: CodigoErro): codigo is C {
+  return (erros ?? ([] as readonly CodigoErro[])).includes(codigo)
+}
+
+/** A resposta final: só os campos do contrato, só códigos comuns ou declarados, e saída filtrada pelo esquema. */
+function normalizar<S, C extends CodigoErro>(
+  def: DefinicaoBase<unknown, S, C>,
+  resultado: Resultado<S, CodigoErro>,
+  equipe: boolean,
+  registrar: Registrar,
+): Resultado<S, C> {
+  if (resultado.ok) {
+    if (def.saida === undefined) return ok(resultado.dados)
+    const saida = def.saida.safeParse(resultado.dados)
+    if (saida.success) return ok(saida.data)
+    registrar('saida', 'saida_fora_do_esquema')
+    return falha('erro_interno')
+  }
+  // O participante nunca recebe um código só da equipe: a recusa vira a neutra `conta_restrita` (§4.5).
+  const erro = !equipe && CODIGOS_SO_EQUIPE.has(resultado.erro) ? 'conta_restrita' : resultado.erro
+  if (!ehCodigoComum(erro) && !declarado(def.erros, erro)) {
+    registrar('saida', erro)
+    return falha('erro_interno')
+  }
+  const extras: { campos?: Partial<Record<string, CodigoErro>>; aguarde_s?: number } = {}
+  if (erro === 'entrada_invalida' && resultado.campos !== undefined) extras.campos = resultado.campos
+  if (resultado.aguarde_s !== undefined) extras.aguarde_s = resultado.aguarde_s
+  return falha(erro, extras)
+}
+
+function registrador(deps: Dependencias, servico: string): Registrar {
+  return (etapa, detalhe) => {
+    deps.falhou?.({ servico, etapa, detalhe })
+  }
+}
+
+// ── Fábricas ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Serviço com usuário (participante ou equipe). */
+export function servico<Entrada, S, C extends CodigoErro = never>(def: DefinicaoServico<Entrada, S, C>): Servico<S, C> {
+  return async (deps, { entrada, token, ctx }) => {
+    const registrar = registrador(deps, def.nome)
+    let etapa: EtapaDoServico = 'entrada'
+    try {
+      const lida = lerEntrada(def.entrada, entrada, def.turnstile !== undefined)
+      if (!lida.ok) return lida
+
+      etapa = 'turnstile'
+      if (def.turnstile !== undefined) {
+        const captcha = await deps.turnstile({ token: lida.turnstile, acao: def.turnstile, ip: ctx.ip })
+        if (!captcha.ok) return captcha
+      }
+
+      etapa = 'sessao'
+      if (token === null || token === '') return falha('nao_autenticado')
+      const verificada = await deps.verificarSessao(token)
+      if (!verificada.ok) return verificada
+      const sessao = verificada.dados
+
+      etapa = 'papel'
+      if (def.papeis !== undefined) {
+        if (sessao.aal !== 'aal2') return falha('mfa_obrigatorio')
+        const papel = await deps.conferirPapel(sessao, def.papeis)
+        if (!papel.ok) return papel
+      }
+
+      etapa = 'limite'
+      const pedidos = def.limite?.(lida.dados, { ctx, sessao }) ?? []
+      if (pedidos.length > 0) {
+        const limite = await deps.consumirLimite(pedidos)
+        if (!limite.ok) return limite
+      }
+
+      etapa = 'acesso'
+      if (def.registrarAcesso !== undefined && !(await deps.registrarAcesso(sessao, ctx, def.registrarAcesso))) {
+        return falha('tente_novamente')
+      }
+
+      etapa = 'execucao'
+      const sql: ChamadorSql = {
+        chamar: (funcao, args = {}, opcoes = {}) => {
+          semParametrosDeSessao(args)
+          const comSessao = { ...args, [opcoes.ator ?? 'p_user_id']: sessao.user_id, p_session_id: sessao.session_id }
+          return chamarFuncao(deps, funcao, comSessao, opcoes.sobrescrita, registrar)
+        },
+      }
+      const resultado = await def.executar(lida.dados, {
+        sessao,
+        ctx,
+        sql,
+        auth: () => deps.auth(ctx.ip),
+        dbUsuario: () => deps.dbUsuario(token),
+      })
+
+      etapa = 'saida'
+      return normalizar(def, resultado, def.papeis !== undefined, registrar)
+    } catch (erro) {
+      registrar(etapa, erro instanceof Error ? erro.name : 'desconhecido')
+      return falha('erro_interno')
+    }
+  }
+}
+
+/** Serviço sem usuário: catálogo, regras, cadastro, entrar, recuperar, `admin entrar`, `admin ativar`. */
+export function servicoPublico<Entrada, S, C extends CodigoErro = never, F extends FuncaoSemSessao = never>(
+  def: DefinicaoServicoPublico<Entrada, S, C, F>,
+): ServicoPublico<S, C> {
+  const permitidas: readonly string[] = def.semSessao ?? []
+  return async (deps, { entrada, ctx }) => {
+    const registrar = registrador(deps, def.nome)
+    let etapa: EtapaDoServico = 'entrada'
+    try {
+      const lida = lerEntrada(def.entrada, entrada, def.turnstile !== undefined)
+      if (!lida.ok) return lida
+
+      etapa = 'turnstile'
+      if (def.turnstile !== undefined) {
+        const captcha = await deps.turnstile({ token: lida.turnstile, acao: def.turnstile, ip: ctx.ip })
+        if (!captcha.ok) return captcha
+      }
+
+      etapa = 'limite'
+      const pedidos = def.limite?.(lida.dados, { ctx }) ?? []
+      if (pedidos.length > 0) {
+        const limite = await deps.consumirLimite(pedidos)
+        if (!limite.ok) return limite
+      }
+
+      etapa = 'execucao'
+      const sql: ChamadorSemSessao<F> = {
+        chamar: (funcao, args = {}, opcoes = {}) => {
+          if (!permitidas.includes(funcao)) throw new Error('funcao_sem_sessao_nao_declarada')
+          if (Object.hasOwn(args, 'p_session_id')) throw new Error('parametro_de_sessao_no_servico')
+          return chamarFuncao(deps, funcao, args, opcoes.sobrescrita, registrar)
+        },
+      }
+      const resultado = await def.executar(lida.dados, { ctx, sql, auth: () => deps.auth(ctx.ip) })
+
+      etapa = 'saida'
+      return normalizar(def, resultado, false, registrar)
+    } catch (erro) {
+      registrar(etapa, erro instanceof Error ? erro.name : 'desconhecido')
+      return falha('erro_interno')
+    }
+  }
+}
