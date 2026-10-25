@@ -1,8 +1,8 @@
 import { carregarEnv, conferirEnv, EnvInvalidoError } from '../config/env.ts'
 import type { ConferenciaVariavel, Env, FonteDeEnv } from '../config/env.ts'
 import {
+  verificarArquivoDeAmbiente,
   verificarCliSupabase,
-  verificarEnvLocalExiste,
   verificarEnvLocalIgnorado,
   verificarMcp,
   verificarProjetoLigado,
@@ -78,7 +78,7 @@ export async function executarDiagnostico(opcoes: OpcoesDiagnostico): Promise<Re
 
   const [cli, arquivo, ignorado, supabase, mcp] = await Promise.all([
     verificarCliSupabase(raiz),
-    verificarEnvLocalExiste(raiz),
+    verificarArquivoDeAmbiente(raiz, fonte),
     verificarEnvLocalIgnorado(raiz),
     verificarSupabase(raiz, env, rede),
     verificarMcp(raiz, env?.SUPABASE_PROJECT_REF),

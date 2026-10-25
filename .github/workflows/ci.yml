@@ -14,9 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  # O evento faz parte do grupo para a rodada da noite não cancelar (nem ser cancelada por) um push na main.
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # O evento faz parte do grupo: `push`, `pull_request` e a rodada da noite nunca se cancelam entre si.
+  # - PR: um grupo por PR (`refs/pull/N/merge`); o commit novo cancela a execução antiga do mesmo PR.
+  # - Push na main e agendamento: um grupo por commit, sem cancelar nada. Antes, dois merges seguidos na main
+  #   caíam no mesmo grupo e o segundo cancelava o primeiro (PR #12, 25/10), e o `db push` só sai da main verde.
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verificar:
@@ -107,6 +110,12 @@ jobs:
     env:
       # A Supabase CLI não envia telemetria de dentro do CI.
       SUPABASE_TELEMETRY_DISABLED: '1'
+      # A CLI do projeto e os serviços apontam para a pilha local (`BALY_MODO=local`: só loopback, nenhum projeto
+      # remoto). As variáveis `BALY_*` da pilha e as chaves da aplicação entram nos passos abaixo.
+      BALY_MODO: local
+      # Segredo de TESTE público da Cloudflare (sempre aprova, documentação do Turnstile): o `config.toml` liga o
+      # CAPTCHA do Auth com `env(TURNSTILE_SECRET_KEY)`, e as personas mandam o token de teste. Não é credencial.
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,19 +140,43 @@ jobs:
         env:
           NAO_USADOS: realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
-      # As chaves da pilha descartável são as padrão da CLI local, não credenciais do projeto. Só a publicável segue
-      # para os próximos passos.
-      - name: Endereço da API e chave publicável locais
+      # As chaves da pilha descartável são as padrão da CLI local (o próprio `start` as imprime), não credenciais do
+      # projeto. Nomes da saída `-o env` conferidos no binário da CLI 2.119.0: API_URL, DB_URL, PUBLISHABLE_KEY e
+      # SECRET_KEY (`--override-name` usa api.url, db.url, auth.publishable_key e auth.secret_key). A secreta é
+      # mascarada no log por higiene: daqui em diante, nenhum passo a exibe.
+      - name: Endereços e chaves da pilha local
         run: |
           status="$(pnpm --silent supabase status -o env)"
-          url="$(printf '%s\n' "$status" | sed -n -E 's/^API_URL="?([^"]*)"?$/\1/p')"
-          chave="$(printf '%s\n' "$status" | sed -n -E 's/^PUBLISHABLE_KEY="?([^"]*)"?$/\1/p')"
-          if [ -z "$url" ] || [ -z "$chave" ]; then
-            echo "::error::supabase status não devolveu API_URL e PUBLISHABLE_KEY."
+          ler() { printf '%s\n' "$status" | sed -n -E "s/^$1=\"?([^\"]*)\"?\$/\1/p"; }
+          url="$(ler API_URL)"
+          banco="$(ler DB_URL)"
+          publicavel="$(ler PUBLISHABLE_KEY)"
+          secreta="$(ler SECRET_KEY)"
+          if [ -z "$url" ] || [ -z "$banco" ] || [ -z "$publicavel" ] || [ -z "$secreta" ]; then
+            echo "::error::supabase status não devolveu API_URL, DB_URL, PUBLISHABLE_KEY e SECRET_KEY."
             exit 1
           fi
-          echo "BALY_API_URL=$url" >> "$GITHUB_ENV"
-          echo "BALY_PUBLISHABLE_KEY=$chave" >> "$GITHUB_ENV"
+          echo "::add-mask::$secreta"
+          {
+            echo "BALY_API_URL=$url"
+            echo "BALY_DB_URL=$banco"
+            echo "BALY_PUBLISHABLE_KEY=$publicavel"
+            echo "BALY_SECRET_KEY=$secreta"
+          } >> "$GITHUB_ENV"
+
+      # Chaveiro de criptografia e pepper do CPF só desta execução: gerados aqui, mascarados antes de qualquer uso e
+      # descartados com o runner. Nunca ficam no arquivo nem nos segredos do repositório (a pilha só tem dado
+      # sintético). Formatos do `packages/core/src/config/env.ts`: `v1:<32 bytes em base64>` e 32 bytes em base64.
+      - name: Chaves da aplicação (geradas a cada execução)
+        run: |
+          chave="$(openssl rand -base64 32)"
+          pepper="$(openssl rand -base64 32)"
+          echo "::add-mask::$chave"
+          echo "::add-mask::$pepper"
+          {
+            echo "APP_ENCRYPTION_KEY=v1:$chave"
+            echo "CPF_HMAC_PEPPER=$pepper"
+          } >> "$GITHUB_ENV"
 
       - name: Esperar Auth, PostgREST e Storage pelo gateway
         run: |
@@ -155,21 +188,13 @@ jobs:
               "$BALY_API_URL/$caminho"
           done
 
-      # Provisório, até a matriz existir: o catálogo público responde pela API como o site o lê (chave publicável,
-      # sem login). Prova que as migrações, os GRANTs e o cache de esquema do PostgREST estão de pé.
-      - name: Catálogo público pela API (provisório)
-        run: |
-          curl --silent --show-error --fail-with-body \
-            --retry 5 --retry-delay 2 --retry-all-errors --max-time 5 \
-            --header "apikey: $BALY_PUBLISHABLE_KEY" \
-            "$BALY_API_URL/rest/v1/products?select=sku&limit=1"
-          echo
+      # Matriz de chamada direta (plano v3 §6, item 3; D34): anônimo e participantes (contas sintéticas com sessão
+      # real, criadas e apagadas pela própria matriz) contra cada função e tabela de `public`, direto na API. Toda
+      # escrita fechada precisa voltar recusada; substitui a conferência provisória do catálogo.
+      - name: Matriz de chamada direta
+        run: pnpm cli ataque matriz --json
 
-      # Dia 1: matriz de chamada direta (cada papel contra cada tabela e função, direto na API).
-      # - name: Matriz de chamada direta
-      #   run: pnpm cli ataque matriz
-      #
-      # Dia 2: roteiros de aceite, um passo por roteiro.
+      # Próximo: roteiros de aceite, um passo por roteiro, quando o comando `roteiro` existir (frente M).
       # - name: Roteiro 1
       #   run: pnpm cli roteiro 1 --json
 

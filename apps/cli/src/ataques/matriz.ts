@@ -39,12 +39,6 @@ export interface Pendente {
  * Dia 3). Pendente vale só para `authenticated`: executável por `anon` é sempre falha.
  */
 export const PENDENTES_DE_CONVERSAO: readonly Pendente[] = [
-  { assinatura: 'check_receipt_key(p_access_key text)', quando: 'Dia 2 (cupom)' },
-  {
-    assinatura:
-      'submit_receipt(p_access_key text, p_items jsonb, p_photo_ids bigint[], p_qr_url text, p_qr_versao integer)',
-    quando: 'Dia 2 (cupom)',
-  },
   { assinatura: 'claim_next_receipt()', quando: 'Dia 3 (moderação)' },
   { assinatura: 'claim_receipt(p_id bigint)', quando: 'Dia 3 (moderação)' },
   { assinatura: 'release_receipt(p_id bigint)', quando: 'Dia 3 (moderação)' },
@@ -77,6 +71,18 @@ export const ASSINATURAS_APAGADAS: readonly Apagada[] = [
     quando: 'conta_v2 (Dia 1)',
   },
   { assinatura: 'mark_notifications_read()', quando: 'conta_v2 (Dia 1)' },
+  { assinatura: 'check_receipt_key(p_access_key text)', quando: 'cupom_v2 (Dia 2)' },
+  {
+    assinatura:
+      'submit_receipt(p_access_key text, p_items jsonb, p_photo_ids bigint[], p_qr_url text, p_qr_versao integer)',
+    quando: 'cupom_v2 (Dia 2)',
+  },
+  {
+    assinatura:
+      'register_receipt_photo(p_user_id uuid, p_path text, p_bytes integer, p_largura integer, p_altura integer, ' +
+      'p_sha256 text, p_dhash bigint, p_qr_lido text, p_device_hash text, p_ip_hash text)',
+    quando: 'cupom_v2 (Dia 2)',
+  },
 ]
 
 export interface LeituraPermitida {
