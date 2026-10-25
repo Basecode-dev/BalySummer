@@ -6,6 +6,7 @@ import { banco } from './comandos/banco.ts'
 import { comandosDaConta } from './comandos/conta.ts'
 import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
+import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { produtos } from './comandos/produtos.ts'
 import { seed } from './comandos/seed.ts'
@@ -44,6 +45,14 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'cupom processar': comandosDoCupom.processar,
   'cupom enviar': comandosDoCupom.enviar,
   'cupom reenviar': comandosDoCupom.reenviar,
+  'cupom ver': comandosDasLeituras.cupomVer,
+  // Frente U: leituras do participante (S-05)
+  catalogo: comandosDasLeituras.catalogo,
+  regras: comandosDasLeituras.regras,
+  'premios listar': comandosDasLeituras.premiosListar,
+  cartela: comandosDasLeituras.cartela,
+  'historico cupons': comandosDasLeituras.historicoCupons,
+  'historico resgates': comandosDasLeituras.historicoResgates,
 }
 
 function ajuda(): string {
