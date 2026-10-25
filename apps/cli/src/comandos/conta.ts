@@ -12,12 +12,13 @@ import { gerarDadosSinteticos } from '../ataques/personas.ts'
 import type { Comando } from '../comando.ts'
 import { exigirAmbienteDeDesenvolvimento } from '../dev/ambiente.ts'
 import { confirmarCadastroPeloDev } from '../dev/codigoEmail.ts'
-import { apagarContaDeTeste } from '../dev/contaDeTeste.ts'
+import { apagarContaDeTeste, registrosPeloBanco } from '../dev/contaDeTeste.ts'
 import { ErroDeUso } from '../saida.ts'
 import {
   ambienteDaCli,
   chamadaComSessao,
   exigirOpcao,
+  imprimirContaMantida,
   imprimirResultado,
   linhasDaEntrada,
   OPCOES_COMUNS,
@@ -409,8 +410,8 @@ const pedirLgpd: Comando = {
 
 const apagarTeste: Comando = {
   uso: 'conta apagar-teste --confirmar',
-  resumo: 'Só no dev: apaga a conta de teste desta sessão da CLI (e o arquivo da sessão)',
-  async executar({ args }) {
+  resumo: 'Só no dev: apaga a conta de teste desta sessão (com cupom ou foto, ela fica: P-076, saída 3)',
+  async executar({ raiz, args }) {
     const { values } = parseArgs({
       args: [...args],
       options: { ...OPCOES_COMUNS, confirmar: { type: 'boolean', default: false } },
@@ -422,7 +423,13 @@ const apagarTeste: Comando = {
     if (sessao?.user_id === null || sessao === null) {
       throw new ErroDeUso('Esta sessão não tem uma conta confirmada para apagar.')
     }
-    const resultado = await apagarContaDeTeste(amb.env, { user_id: sessao.user_id, email: sessao.email })
+    const resultado = await apagarContaDeTeste(
+      amb.env,
+      { user_id: sessao.user_id, email: sessao.email },
+      registrosPeloBanco(raiz, process.env),
+    )
+    // P-076: a conta com cupom ou foto fica no dev (marcada como teste); a sessão também fica, para consulta.
+    if (resultado === 'mantida') return imprimirContaMantida(values.json)
     apagarSessao(amb.pasta, values.sessao)
     return imprimirResultado({ ok: true, dados: { conta: resultado } }, values.json, (d) =>
       d.conta === 'apagada' ? 'Conta de teste apagada.' : 'A conta de teste já não existia.',
