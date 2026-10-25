@@ -3,7 +3,7 @@
 -- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(45);
 
 -- Pessoas fictícias: A gestão, B auditor, C leitura, D participante (sem papel), E logística.
 -- Sem auditor sênior (DECISOES-DIA-0 R1): o papel saiu na migração d34_infra.
@@ -37,7 +37,8 @@ select throws_ok($$ select private.has_role('gestao') $$, '42501', null, 'anon n
 select throws_ok($$ select * from public.settings $$, '42501', null, 'anon não lê configurações');
 select throws_ok($$ select * from public.audit_log $$, '42501', null, 'anon não lê a auditoria');
 select throws_ok($$ select * from public.admin_roles $$, '42501', null, 'anon não lê papéis');
-select throws_ok($$ select public.set_setting('captcha_ativo', 'false') $$, '42501', null, 'anon não altera configuração');
+select throws_ok($$ select public.set_setting('aaaaaaaa-0000-4000-8000-000000000001', gen_random_uuid(), 'captcha_ativo', 'false') $$,
+  '42501', null, 'anon não altera configuração (nem chama a função)');
 
 reset role;
 
@@ -51,10 +52,12 @@ set local role authenticated;
 
 select is(private.has_role('gestao'), false, 'papel no metadata do usuário não vale nada');
 select is(private.has_role('auditor'), false, 'participante não é auditor');
-select is_empty($$ select 1 from public.settings $$, 'participante não vê configurações');
-select is_empty($$ select 1 from public.audit_log $$, 'participante não vê a auditoria');
+-- Configurações e auditoria: ninguém lê a tabela direto (a equipe lê por função, S-08).
+select throws_ok($$ select 1 from public.settings $$, '42501', null, 'participante não lê configurações');
+select throws_ok($$ select 1 from public.audit_log $$, '42501', null, 'participante não lê a auditoria');
 select is_empty($$ select 1 from public.admin_roles $$, 'participante não vê papéis');
-select throws_ok($$ select public.set_setting('captcha_ativo', 'false') $$, '42501', 'forbidden', 'participante não altera configuração');
+select throws_ok($$ select public.set_setting('dddddddd-0000-4000-8000-000000000004', gen_random_uuid(), 'captcha_ativo', 'false') $$,
+  '42501', null, 'participante não altera configuração (só o servidor chama set_setting)');
 select throws_ok(
   $$ insert into public.admin_roles (user_id, papel) values ('dddddddd-0000-4000-8000-000000000004', 'gestao') $$,
   '42501', null, 'participante não se dá um papel');
@@ -84,10 +87,13 @@ select results_eq(
 select throws_ok(
   $$ update public.admin_roles set papel = 'gestao' where user_id = 'bbbbbbbb-0000-4000-8000-000000000002' $$,
   '42501', null, 'auditor não se promove a gestão');
-select throws_ok($$ select public.set_setting('captcha_ativo', 'false') $$, '42501', 'forbidden', 'auditor não altera configuração');
-select is_empty($$ select 1 from public.audit_log $$, 'auditor não vê a trilha de auditoria');
+select throws_ok($$ select public.set_setting('bbbbbbbb-0000-4000-8000-000000000002', current_setting('t.s_auditor')::uuid, 'captcha_ativo', 'false') $$,
+  '42501', null, 'auditor não chama set_setting direto pela API');
+select throws_ok($$ select 1 from public.audit_log $$, '42501', null, 'auditor não lê a trilha de auditoria');
 
 reset role;
+select throws_ok($$ select public.set_setting('bbbbbbbb-0000-4000-8000-000000000002', current_setting('t.s_auditor')::uuid, 'captcha_ativo', 'false') $$,
+  '42501', 'forbidden', 'auditor não altera configuração (nem pelo servidor)');
 
 -- Sem MFA (aal1), o papel não vale.
 select set_config('request.jwt.claims',
@@ -124,9 +130,10 @@ reset role;
 select set_config('request.jwt.claims', json_build_object('sub', 'aaaaaaaa-0000-4000-8000-000000000001',
   'role', 'authenticated', 'aal', 'aal1', 'session_id', current_setting('t.s_gestao_aal1'))::text, true);
 set local role authenticated;
-select is_empty($$ select 1 from public.settings $$, 'gestão sem MFA não vê configurações');
-select throws_ok($$ select public.set_setting('captcha_ativo', 'false') $$, '42501', 'forbidden', 'gestão sem MFA não altera configuração');
+select throws_ok($$ select 1 from public.settings $$, '42501', null, 'gestão sem MFA não lê configurações');
 reset role;
+select throws_ok($$ select public.set_setting('aaaaaaaa-0000-4000-8000-000000000001', current_setting('t.s_gestao_aal1')::uuid, 'captcha_ativo', 'false') $$,
+  '42501', 'forbidden', 'gestão sem MFA não altera configuração');
 
 select set_config('request.jwt.claims', json_build_object('sub', 'aaaaaaaa-0000-4000-8000-000000000001',
   'role', 'authenticated', 'aal', 'aal2', 'session_id', current_setting('t.s_gestao'))::text, true);
@@ -137,12 +144,19 @@ set local role authenticated;
 select is(private.has_role('auditor') and private.has_role('logistica') and private.has_role('leitura'), true,
   'gestão pode tudo nas funções ainda não convertidas');
 select is((select count(*) from public.admin_roles where created_at = now()), 4::bigint, 'gestão vê os papéis de todos');
-select isnt_empty($$ select 1 from public.audit_log $$, 'gestão vê a trilha de auditoria');
+select throws_ok($$ select 1 from public.audit_log $$, '42501', null, 'nem a gestão lê a auditoria direto na tabela');
 select throws_ok(
   $$ update public.settings set valor = 'false' where chave = 'captcha_ativo' $$,
   '42501', null, 'nem a gestão altera configuração por UPDATE direto');
+reset role;
 
-select lives_ok($$ select public.set_setting('captcha_ativo', 'false') $$, 'gestão desliga o captcha pela função');
+-- Pelo servidor (service_role), com a sessão e o papel conferidos no banco (S-08; set_setting na D34).
+select ok(jsonb_array_length(public.audit_list('aaaaaaaa-0000-4000-8000-000000000001', current_setting('t.s_gestao')::uuid,
+                                               null, null, false, false, null, 20) -> 'itens') > 0,
+  'gestão lê a trilha de auditoria pela função');
+update public.settings set valor = 'true' where chave = 'captcha_ativo';
+select lives_ok($$ select public.set_setting('aaaaaaaa-0000-4000-8000-000000000001', current_setting('t.s_gestao')::uuid, 'captcha_ativo', 'false') $$,
+  'gestão desliga o captcha pela função');
 select results_eq(
   $$ select valor, updated_by from public.settings where chave = 'captcha_ativo' $$,
   $$ values ('false'::jsonb, 'aaaaaaaa-0000-4000-8000-000000000001'::uuid) $$,
@@ -152,11 +166,12 @@ select results_eq(
   $$ values ('aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'captcha_ativo', '{"antes": true, "depois": false}'::jsonb) $$,
   'a alteração vai para a auditoria com o antes e o depois');
 
-select throws_ok($$ select public.set_setting('chave_inexistente', 'true') $$, 'P0002', 'setting_not_found', 'chave desconhecida é recusada');
-select throws_ok($$ select public.set_setting('captcha_ativo', '"sim"') $$, '22023', 'setting_invalid_type', 'valor de tipo errado é recusado');
-select throws_ok($$ select public.set_setting('captcha_ativo', null) $$, '22023', 'setting_invalid_type', 'valor nulo é recusado');
-
-reset role;
+select throws_ok($$ select public.set_setting('aaaaaaaa-0000-4000-8000-000000000001', current_setting('t.s_gestao')::uuid, 'chave_inexistente', 'true') $$,
+  'P0002', 'setting_not_found', 'chave desconhecida é recusada');
+select throws_ok($$ select public.set_setting('aaaaaaaa-0000-4000-8000-000000000001', current_setting('t.s_gestao')::uuid, 'captcha_ativo', '"sim"') $$,
+  '22023', 'setting_invalid_type', 'valor de tipo errado é recusado');
+select throws_ok($$ select public.set_setting('aaaaaaaa-0000-4000-8000-000000000001', current_setting('t.s_gestao')::uuid, 'captcha_ativo', null) $$,
+  '22023', 'setting_invalid_type', 'valor nulo é recusado');
 
 -- =====================================================================================================================
 -- Trilha imutável e integridade das configurações, mesmo para o dono do banco

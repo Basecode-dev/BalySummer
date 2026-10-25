@@ -6,6 +6,7 @@
  * pgTAP (`supabase/tests`), papel por papel; aqui ficam os ataques que só existem com concorrência.
  */
 import { randomUUID } from 'node:crypto'
+import type postgres from 'postgres'
 import { carregarEnv } from '@baly/core/config'
 import { destinoDoBanco } from '../banco/destino.ts'
 import { Ambiente, contar } from './ambiente.ts'
@@ -148,6 +149,14 @@ async function comSessao(amb: Ambiente, contas: readonly string[]): Promise<Cont
   return Promise.all(contas.map(async (sub) => ({ sub, sid: await amb.sessao(sub) })))
 }
 
+/** O que a `submit_receipt` devolve: `{ok, id, pontos, prazo_ate}` ou a recusa `{ok: false, motivo}`. */
+interface RespostaDoEnvio {
+  readonly ok: boolean
+  readonly motivo?: string
+  readonly id?: number
+  readonly pontos?: number
+}
+
 /**
  * Envio pelo caminho do servidor (`cupom enviar`): `submit_receipt` como `service_role`, com a sessão da conta, a foto
  * já registrada (`foto` é o id do upload) e um `idem` novo por envio. Recusa devolvida (`{ok: false, motivo}`) conta
@@ -158,10 +167,13 @@ async function enviarCupom(
   conta: ContaComSessao,
   chave: string,
   foto: string,
-): Promise<Tentativa<{ ok: boolean }>> {
+  qtd = 1,
+): Promise<Tentativa<RespostaDoEnvio>> {
   const resposta = await amb.como({ papel: 'service_role' }, async (tx) => {
-    const [linha] = await tx<{ r: { ok: boolean; motivo?: string } }[]>`
-      select public.submit_receipt(${conta.sub}, ${conta.sid}, ${chave}, '[{"sku":"trad","qtd":1}]'::jsonb,
+    // Os itens vão como objeto (`tx.json`): um texto JSON num parâmetro `::jsonb` é serializado de novo pelo driver e
+    // chega ao banco como string, não como lista (o envio volta `items_invalid`).
+    const [linha] = await tx<{ r: RespostaDoEnvio }[]>`
+      select public.submit_receipt(${conta.sub}, ${conta.sid}, ${chave}, ${tx.json([{ sku: 'trad', qtd }])}::jsonb,
                                    ${[foto]}::uuid[], ${randomUUID()}) as r`
     return linha?.r ?? { ok: false, motivo: 'sem_resposta' }
   })
@@ -249,37 +261,76 @@ const mesmaChave: Cenario = {
   },
 }
 
+/**
+ * Chamada de uma função da moderação pelo caminho do servidor (D34): `service_role`, com o auditor e a sessão `aal2`
+ * dele. Recusa devolvida (`{ok: false, motivo}`) conta como a lançada.
+ */
+async function comoAuditor<T extends { readonly ok?: boolean; readonly motivo?: string }>(
+  amb: Ambiente,
+  consulta: (tx: postgres.TransactionSql) => Promise<readonly { r: T | null }[]>,
+): Promise<Tentativa<T | null>> {
+  const resposta = await amb.como({ papel: 'service_role' }, async (tx) => (await consulta(tx))[0]?.r ?? null)
+  if (resposta.ok && resposta.valor?.ok === false) return { ok: false, erro: resposta.valor.motivo ?? 'recusado' }
+  return resposta
+}
+
 const aprovacaoDupla: Cenario = {
   id: 'corrida-aprovacao',
   ataque: 'O mesmo cupom aprovado em 12 sessões ao mesmo tempo (duplo clique, duas abas)',
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 12)
     try {
-      const [participante = '', auditor = ''] = await amb.criarParticipantes(2)
+      const [participante] = await comSessao(amb, await amb.criarParticipantes(1))
+      const [auditor = ''] = await amb.criarContasDaEquipe(1)
+      if (participante === undefined) throw new Error('conta de teste não foi criada')
       await amb.darPapel([auditor], 'auditor')
-      const cupom = await amb.criarCupom(participante, 7, 'em_analise')
+      const sid = await amb.sessaoDaEquipe(auditor)
 
-      const sessao = { sub: auditor, papel: 'authenticated', aal: 'aal2' } as const
-      const reserva = await amb.como(sessao, (tx) => tx`select public.claim_receipt(${cupom})`)
+      // Cupom de 7 unidades pelo caminho do servidor, com foto: o auditor precisa vê-la antes de decidir (S-06, regra 6).
+      const [chave, foto] = await Promise.all([amb.chave(), amb.registrarFoto(participante.sub, participante.sid)])
+      const envio = await enviarCupom(amb, participante, chave, foto, 7)
+      const cupom = envio.ok ? (envio.valor.id ?? null) : null
+      const pontos = envio.ok ? (envio.valor.pontos ?? null) : null
+      if (cupom === null || pontos === null) {
+        return { bloqueado: false, evidencia: `o cupom de teste não foi enviado (${envio.ok ? 'sem id' : envio.erro})` }
+      }
+
+      const reserva = await comoAuditor<{ ok: boolean; id: number }>(
+        amb,
+        (tx) =>
+          tx`select public.claim_receipt(${auditor}, ${sid}, ${cupom}, 'corrida de aprovação (ataque fase1)') as r`,
+      )
+      const vista = await comoAuditor<{ ok: boolean }>(
+        amb,
+        (tx) => tx`select public.receipt_photo_view(${auditor}, ${sid}, ${cupom}, ${foto}) as r`,
+      )
       const tentativas = await Promise.all(
         Array.from({ length: 12 }, () =>
-          amb.como(sessao, (tx) => tx`select public.review_receipt(${cupom}, 'aprovar')`),
+          comoAuditor<{ ok: boolean }>(
+            amb,
+            (tx) =>
+              tx`select public.review_receipt(${auditor}, ${sid}, ${cupom}, 'aprovar', null, null, 'confere') as r`,
+          ),
         ),
       )
       const [gravado] = await amb.sql<{ creditos: string; saldo: number | null }[]>`
         select (select count(*) from public.points_ledger l where l.receipt_id = ${cupom}) as creditos,
-               (select b.saldo from public.balances b where b.user_id = ${participante}) as saldo`
+               (select b.saldo from public.balances b where b.user_id = ${participante.sub}) as saldo`
 
       const contagem = contar(tentativas)
       const bloqueado =
         reserva.ok &&
+        vista.ok &&
         contagem.ok === 1 &&
         contagem.receipt_not_pending === 11 &&
         numero(gravado?.creditos) === 1 &&
-        gravado?.saldo === 7
+        gravado?.saldo === pontos
+      const preparo = `reserva ${reserva.ok ? 'ok' : reserva.erro}, foto vista ${vista.ok ? 'ok' : vista.erro}`
       return {
         bloqueado,
-        evidencia: `12 aprovações: ${resumo(contagem)}; ${String(gravado?.creditos)} crédito no livro-razão, saldo ${String(gravado?.saldo)} (cupom de 7 pontos)`,
+        evidencia:
+          `${preparo}; 12 aprovações: ${resumo(contagem)}; ${String(gravado?.creditos)} crédito no livro-razão, ` +
+          `saldo ${String(gravado?.saldo)} (cupom de ${String(pontos)} pontos)`,
       }
     } finally {
       await amb.encerrar()
@@ -293,23 +344,29 @@ const filaDisputada: Cenario = {
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 8)
     try {
-      const [participante = '', ...auditores] = await amb.criarParticipantes(9)
+      const [participante = ''] = await amb.criarParticipantes(1)
+      const auditores = await amb.criarContasDaEquipe(8)
       await amb.darPapel(auditores, 'auditor')
       for (let i = 0; i < 8; i++) await amb.criarCupom(participante, 1, 'em_analise')
+      const sessoes = await Promise.all(auditores.map(async (sub) => ({ sub, sid: await amb.sessaoDaEquipe(sub) })))
 
+      // Sorteio entre os 10 primeiros da fila única (S4) e reserva com skip locked: nunca dois com o mesmo cupom.
       const tentativas = await Promise.all(
-        auditores.map((sub) =>
-          amb.como({ sub, papel: 'authenticated', aal: 'aal2' }, async (tx) => {
-            const [linha] = await tx<{ r: { id: number } | null }[]>`select public.claim_next_receipt() as r`
-            return linha?.r?.id ?? null
-          }),
+        sessoes.map(({ sub, sid }) =>
+          comoAuditor<{ ok: boolean; id: number }>(
+            amb,
+            (tx) => tx`select public.claim_next_receipt(${sub}, ${sid}, null) as r`,
+          ),
         ),
       )
-      const recebidos = tentativas.flatMap((t) => (t.ok && t.valor !== null ? [t.valor] : []))
+      const recebidos = tentativas.flatMap((t) => (t.ok && t.valor !== null ? [t.valor.id] : []))
       const bloqueado = recebidos.length === 8 && new Set(recebidos).size === 8
+      const falhas = tentativas.filter((t) => !t.ok)
       return {
         bloqueado,
-        evidencia: `${String(recebidos.length)} auditores receberam cupom; ${String(new Set(recebidos).size)} cupons diferentes`,
+        evidencia:
+          `${String(recebidos.length)} auditores receberam cupom; ${String(new Set(recebidos).size)} cupons diferentes` +
+          (falhas.length === 0 ? '' : `; recusas: ${resumo(contar(falhas))}`),
       }
     } finally {
       await amb.encerrar()

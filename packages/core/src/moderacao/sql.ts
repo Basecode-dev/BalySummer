@@ -89,7 +89,7 @@ export const respostaVer = z.object({
 })
 
 /** O caminho volta **só ao serviço**, que assina a URL de 60 s; ele nunca sai daqui. */
-export const respostaFoto = z.object({ path: z.string().max(200) })
+export const respostaFoto = z.object({ bucket: z.string().optional(), path: z.string().max(200) })
 
 const situacao = z.enum(SITUACOES_DA_CONTA)
 

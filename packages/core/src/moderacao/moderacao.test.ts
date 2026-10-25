@@ -55,7 +55,14 @@ async function rodar<S, C extends CodigoErro>(
   return { r, ...dubles }
 }
 
-const RESERVA = okSql({ ok: true, id: 123, reservado_ate: '2026-10-25T13:05:00.5+00:00', pagina_obrigatoria: true })
+/** Forma real da `moderacao_v2` (`reserva_resposta`): os campos a mais não saem (contrato M2). */
+const RESERVA = okSql({
+  ok: true,
+  id: 123,
+  protocolo: 'C-123',
+  reservado_ate: '2026-10-25T13:05:00.5+00:00',
+  pagina_obrigatoria: true,
+})
 
 // ── Pipeline: papel auditor + MFA, registro de acesso, sessão do auditor nas funções (D34) ─────────────────────────
 
@@ -329,7 +336,7 @@ describe('moderacao foto (M5; L11)', () => {
     const { r, rpc } = await rodar(
       servico,
       { id: 123, foto_id: FOTO.toUpperCase() },
-      { [F.foto]: okSql({ path: CAMINHO }) },
+      { [F.foto]: okSql({ ok: true, bucket: 'cupons', path: CAMINHO }) },
     )
     expect(argsDe(rpc, F.foto)).toMatchObject({ p_id: 123, p_foto_id: FOTO })
     expect(urlDeLeitura).toHaveBeenCalledWith(CAMINHO)
@@ -350,6 +357,23 @@ describe('moderacao foto (M5; L11)', () => {
     expect(r).toEqual({ ok: false, erro: 'erro_interno' })
     expect(urlDeLeitura).not.toHaveBeenCalled()
     expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain(path)
+  })
+
+  test('caminho de outro bucket → erro_interno, sem assinar', async () => {
+    const { servico, urlDeLeitura } = foto()
+    const { r } = await rodar(
+      servico,
+      { id: 1, foto_id: FOTO },
+      { [F.foto]: okSql({ ok: true, bucket: 'cupons-upload', path: CAMINHO }) },
+    )
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(urlDeLeitura).not.toHaveBeenCalled()
+  })
+
+  test('foto_id que não é deste cupom (photo_not_found) → entrada_invalida', async () => {
+    const { servico } = foto()
+    const { r } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: excecaoSql('photo_not_found', 'P0002') })
+    expect(r).toEqual({ ok: false, erro: 'entrada_invalida' })
   })
 
   test('Storage não assinou → servico_pausado', async () => {
@@ -528,7 +552,8 @@ describe('S06-V1: Zod do decidir (uma decisão só; página ligada à decisão, 
 })
 
 describe('moderacao decidir (M9 a M12)', () => {
-  const aprovado = okSql({ id: 123, status: 'aprovado', pontos_creditados: 4 })
+  // Forma real da `moderacao_v2` ao aprovar: `corrigido` a mais não sai.
+  const aprovado = okSql({ ok: true, id: 123, status: 'aprovado', pontos_creditados: 4, corrigido: false })
 
   test('aprovar com confere: review_receipt com a decisão e a página; crédito é o do banco', async () => {
     const { r, rpc, auditor, sessao } = await rodar(
@@ -592,7 +617,7 @@ describe('moderacao decidir (M9 a M12)', () => {
     const { r, rpc, ordem } = await rodar(
       decidir,
       { id: 123, decisao: 'liberar', pagina: 'nao_consegui' },
-      { [F.liberar]: okSql(null) },
+      { [F.liberar]: okSql({ ok: true, id: 123, status: 'em_analise', disponivel_em: '2026-10-25T14:00:00+00:00' }) },
     )
     expect(argsDe(rpc, F.liberar)).toMatchObject({ p_id: 123, p_pagina: 'nao_consegui' })
     expect(ordem).not.toContain(`sql:${F.decidir}`)
@@ -647,6 +672,9 @@ describe('S06-V4: todo código SQL da S-06 tem código do contrato e mensagem', 
     owner_impeded: 'conta_impedida',
     correction_invalid: 'correcao_invalida',
     correction_zero: 'correcao_zera',
+    photo_not_found: 'entrada_invalida',
+    invalid_input: 'entrada_invalida',
+    invalid_decision: 'entrada_invalida',
   } as const
 
   test.each(Object.entries(CODIGOS_SQL_DA_S06))('%s → %s, com texto', (sql, contrato) => {

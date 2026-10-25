@@ -92,6 +92,10 @@ export const MAPA_SQL = {
   page_pending: 'pagina_pendente',
   owner_restricted: 'conta_nao_aprovavel',
   correction_invalid: 'correcao_invalida',
+  /** `moderacao foto` com um `foto_id` que não é deste cupom: a entrada do cliente é que está errada. */
+  photo_not_found: 'entrada_invalida',
+  /** Entrada que o banco recusa na forma (sinal fora da lista no `proximo`; o serviço já valida antes). */
+  invalid_input: 'entrada_invalida',
 
   // ── Resgate, logística e estoque ───────────────────────────────────────────────────────────────────────────────
   address_required: 'endereco_incompleto',

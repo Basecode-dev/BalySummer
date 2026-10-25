@@ -120,10 +120,17 @@ export function assinadorDublado(url: string | null = URL_ASSINADA) {
   return { assinador: { urlDeLeitura } satisfies AssinadorDeFotos, urlDeLeitura }
 }
 
-/** O que a `receipt_for_review` da B devolve para um cupom reservado (forma da S-06 e do contrato M4 a M8). */
+/**
+ * O que a `receipt_for_review` da `moderacao_v2` devolve para um cupom reservado, com os campos a mais que ela manda
+ * (`ok`, `status`, `emissao`, `situacao`, `qtd_aprovada`, `pagina.motivos`…) e lixo que nunca pode sair do serviço.
+ */
 export function cupomParaRevisao(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
+    ok: true,
     id: 123,
+    protocolo: 'C-123',
+    status: 'em_analise',
+    emissao: '10/2026',
     enviado_em: '2026-10-25T13:00:00.123456+00:00',
     chave: CHAVE,
     reenvio_de: null,
@@ -132,13 +139,14 @@ export function cupomParaRevisao(extra: Record<string, unknown> = {}): Record<st
       nome: 'Carlos Alberto Mendes',
       cpf_enc: CPF_CIFRADO,
       uf: 'SP',
+      situacao: 'ativo',
       conta_dias: 12,
       email_confirmado_dias: 12,
       cupons_aprovados: 3,
       email: 'carlos@teste.local',
       celular_enc: 'v1:x:y:z',
     },
-    loja: { nome: null, cidade: null },
+    loja: { cnpj: CHAVE.slice(6, 20), uf: 'SP', nome: null, cidade: null },
     risco: 40,
     reservado_ate: '2026-10-25T13:05:00+00:00',
     itens: [
@@ -147,6 +155,7 @@ export function cupomParaRevisao(extra: Record<string, unknown> = {}): Record<st
         nome: 'Baly Tradicional',
         embalagem: '473 ml',
         qtd: 2,
+        qtd_aprovada: null,
         pontos_unit: 1,
         pontos: 2,
         acima_limite: false,
@@ -160,7 +169,12 @@ export function cupomParaRevisao(extra: Record<string, unknown> = {}): Record<st
       { codigo: 'foto_repetida', peso: 40, params: { fotos: 1 } },
       { codigo: 'conta_nova', peso: 10, params: {} },
     ],
-    pagina: { obrigatoria: true, url: 'https://www.nfce.fazenda.sp.gov.br/consulta' },
+    pagina: {
+      obrigatoria: true,
+      motivos: ['risco_alto'],
+      url: 'https://www.nfce.fazenda.sp.gov.br/consulta',
+      resultado: null,
+    },
     ip_hash: 'a'.repeat(64),
     device_hash: 'b'.repeat(64),
     qr_url: 'https://qr.exemplo.test/?p=1',
