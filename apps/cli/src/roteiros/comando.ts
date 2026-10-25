@@ -1,20 +1,23 @@
 /**
  * `pnpm cli roteiro <n> [--json]`: os roteiros de aceite do plano v3 §8, um passo por linha, com o resultado. O mesmo
- * comando roda no CI (pilha local, `BALY_MODO=local`). Hoje existe o 1 (conta); os 2 a 4 chegam nos Dias 3 e 4.
+ * comando roda no CI (pilha local, `BALY_MODO=local`). Existem o 1 (conta) e o 2 (cupom e moderação); o 3 e o 4
+ * chegam no Dia 4.
  */
 import { parseArgs } from 'node:util'
 import { alvoDaApi } from '../ataques/alvo.ts'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso, escrever, escreverJson } from '../saida.ts'
+import { fonteDeEquipeDoAlvo } from './equipe.ts'
 import { executorDaCli } from './executor.ts'
 import { fonteDeContasDoAlvo } from './limpeza.ts'
 import { formatarRoteiro, rodarRoteiro1 } from './roteiro1.ts'
+import { arquivosDoSistema, formatarRoteiro2, rodarRoteiro2 } from './roteiro2.ts'
 
-const DISPONIVEIS = ['1'] as const
+const DISPONIVEIS = ['1', '2'] as const
 
 export const roteiro: Comando = {
   uso: 'roteiro <n> [--json]',
-  resumo: 'Roteiro de aceite pela própria CLI (1: conta criar → confirmar → entrar → resumo → sair)',
+  resumo: 'Roteiro de aceite pela própria CLI (1: conta; 2: cupom → moderação → cartela)',
   async executar({ raiz, args }) {
     const { values, positionals } = parseArgs({
       args: [...args],
@@ -22,18 +25,28 @@ export const roteiro: Comando = {
       options: { json: { type: 'boolean', default: false } },
     })
     const numero = positionals[0]
-    if (numero !== '1') {
+    if (numero !== '1' && numero !== '2') {
       const qual = numero === undefined ? 'Informe o roteiro.' : `O roteiro ${numero} ainda não existe.`
-      throw new ErroDeUso(`${qual} Disponíveis: ${DISPONIVEIS.join(', ')} (os 2, 3 e 4 chegam nos Dias 3 e 4).`)
+      throw new ErroDeUso(`${qual} Disponíveis: ${DISPONIVEIS.join(', ')} (o 3 e o 4 chegam no Dia 4).`)
     }
     const alvo = alvoDaApi(process.env)
-    const resultado = await rodarRoteiro1({
+    const executor = executorDaCli(raiz)
+    const contas = fonteDeContasDoAlvo(raiz, process.env, alvo)
+    if (numero === '1') {
+      const resultado = await rodarRoteiro1({ alvo, executor, contas })
+      if (values.json) escreverJson(resultado)
+      else escrever(formatarRoteiro(resultado))
+      return resultado.ok ? 0 : 1
+    }
+    const resultado = await rodarRoteiro2({
       alvo,
-      executor: executorDaCli(raiz),
-      contas: fonteDeContasDoAlvo(raiz, process.env, alvo),
+      executor,
+      contas,
+      equipe: fonteDeEquipeDoAlvo(raiz, process.env, alvo),
+      arquivos: arquivosDoSistema(process.env),
     })
     if (values.json) escreverJson(resultado)
-    else escrever(formatarRoteiro(resultado))
+    else escrever(formatarRoteiro2(resultado))
     return resultado.ok ? 0 : 1
   },
 }
