@@ -19,7 +19,7 @@ Baly · Colega (front).
 
 ## 1. Fechamento do Dia 1 (hoje, 25/10)
 
-- [ ] **P-010** Sincronizar o relógio do Windows (estava ~2 min atrasado; o TOTP da equipe falha assim). Precisa estar feito antes do Dia 3 (equipe e MFA) — R — 27/10 · **andamento:** 25/10, o responsável sincronizou, mas a medição contra o servidor da Supabase ainda deu 118 s de atraso (3 leituras); a sincronização do Windows não pegou. Passos alternativos enviados (servidor `a.ntp.br` ou `w32tm /resync /force` como administrador) · **25/10, depois:** `w32tm /resync /force` deu "Acesso negado (0x80070005)": o terminal não estava como administrador; passos enviados
+- [ ] **P-010** Sincronizar o relógio do Windows (estava ~2 min atrasado; o TOTP da equipe falha assim). Precisa estar feito antes do Dia 3 (equipe e MFA) — R — 27/10 · **andamento:** 25/10, o responsável sincronizou, mas a medição contra o servidor da Supabase ainda deu 118 s de atraso (3 leituras); a sincronização do Windows não pegou. Passos alternativos enviados (servidor `a.ntp.br` ou `w32tm /resync /force` como administrador) · **25/10, depois:** `w32tm /resync /force` deu "Acesso negado (0x80070005)": o terminal não estava como administrador; passos enviados · **diagnóstico 25/10 (só leitura):** o registro já tem `NtpServer = a.ntp.br,0x9` e o serviço roda; consultas NTP do próprio computador a `a.ntp.br`, `time.windows.com` e `pool.ntp.org` respondem (rede ok) e confirmam −119 s. Falta o serviço recarregar a configuração: `w32tm /config ... /update`, reiniciar o serviço e `w32tm /resync /rediscover`, como administrador (o Claude não muda configuração do sistema)
 
 ## 2. CI e ferramentas (coordenador)
 
