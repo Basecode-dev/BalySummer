@@ -112,6 +112,8 @@ select results_eq(
             ('historico_cupons',             'service_role'),
             ('historico_resgates',           'service_role'),
             ('issue_upload',                 'service_role'),
+            ('lgpd_anonymize',               'service_role'),
+            ('lgpd_export',                  'service_role'),
             ('lgpd_request_create',          'service_role'),
             ('lgpd_requests_list',           'service_role'),
             ('limpar_contadores_srv',        'service_role'),
