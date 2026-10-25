@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { arquivoDeAmbiente, EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
-import { ataque } from './comandos/ataque.ts'
+import { ataque, ataqueMatriz } from './comandos/ataque.ts'
 import { banco } from './comandos/banco.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { produtos } from './comandos/produtos.ts'
@@ -17,6 +17,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'banco testar': banco.testar,
   'produtos listar': produtos.listar,
   seed,
+  // Frente M
+  'ataque matriz': ataqueMatriz,
 }
 
 function ajuda(): string {
