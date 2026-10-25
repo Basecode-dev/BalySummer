@@ -97,8 +97,11 @@ describe('executarDiagnostico', () => {
       const verificacao = resultado.verificacoes.find((v) => v.id === 'env-arquivo')
       expect(verificacao?.estado).toBe('falha')
       expect(verificacao?.detalhe).toContain('BALY_ENV_FILE')
-      // O caminho pode trazer o nome do usuário da máquina: não aparece no resultado.
-      expect(JSON.stringify(resultado)).not.toContain(fora)
+      // O caminho pode trazer o nome do usuário da máquina: não aparece no resultado. (Comparado ao texto, não ao
+      // JSON: no Windows, o JSON dobra as barras e esconderia o vazamento.)
+      const textos = resultado.verificacoes.map((v) => `${v.titulo} ${v.detalhe ?? ''}`).join('\n')
+      expect(textos).not.toContain(fora)
+      expect(textos).not.toContain('nao-existe.env')
       // Uma pasta no lugar do arquivo também não serve.
       expect((await arquivoDe({ ...envDeTeste(), BALY_ENV_FILE: fora }))?.estado).toBe('falha')
     })
