@@ -14,7 +14,9 @@
 alter table public.settings
   add column inteiro boolean not null default false,
   add constraint settings_numero_inteiro check (
-    not inteiro or jsonb_typeof(valor) <> 'number' or (valor #>> '{}')::numeric = trunc((valor #>> '{}')::numeric)
+    case when inteiro and jsonb_typeof(valor) = 'number'
+         then (valor #>> '{}')::numeric = trunc((valor #>> '{}')::numeric)
+         else true end
   );
 update public.settings set inteiro = true where chave in ('max_cupons_dia', 'max_pontos_cupom', 'max_fotos_cupom', 'idade_minima');
 
@@ -29,10 +31,12 @@ as $$
      and p_pesos ?& array['muitos_itens', 'pontos_altos', 'foto_repetida', 'chave_ja_tentada', 'conta_nova',
                           'mesma_loja_repetida', 'aparelho_compartilhado']
      and (select count(*) from jsonb_object_keys(p_pesos)) = 7
+     -- CASE: a conversão para número só acontece depois de saber que é número (OR não garante a ordem).
      and not exists (select 1 from jsonb_each(p_pesos) e
-                      where jsonb_typeof(e.value) <> 'number'
-                         or (e.value #>> '{}')::numeric not between 0 and 100
-                         or (e.value #>> '{}')::numeric <> trunc((e.value #>> '{}')::numeric));
+                      where case when jsonb_typeof(e.value) <> 'number' then true
+                                 else (e.value #>> '{}')::numeric not between 0 and 100
+                                      or (e.value #>> '{}')::numeric <> trunc((e.value #>> '{}')::numeric)
+                            end);
 $$;
 
 alter table public.settings
@@ -342,12 +346,16 @@ begin
     raise exception 'service_paused';
   end if;
 
-  -- 20 por participante e 60 por IP por hora. As duas contagens ficam gravadas, mesmo na recusa (devolvida).
+  -- 20 por participante e 60 por IP por hora; a contagem fica gravada mesmo na recusa (devolvida). O IP só conta
+  -- depois que a conta passou: quem insiste além das 20 dele não gasta a cota de quem divide o IP (CGNAT do celular).
   v_ok_conta := private.contar('upload:' || p_user_id::text,
                                (private.setting('upload_limite_hora') #>> '{}')::integer, interval '1 hour');
-  v_ok_ip := private.contar('upload_ip:' || p_ip_hash,
-                            (private.setting('upload_limite_ip_hora') #>> '{}')::integer, interval '1 hour');
-  if not (v_ok_conta and v_ok_ip) then
+  v_ok_ip := false;
+  if v_ok_conta then
+    v_ok_ip := private.contar('upload_ip:' || p_ip_hash,
+                              (private.setting('upload_limite_ip_hora') #>> '{}')::integer, interval '1 hour');
+  end if;
+  if not v_ok_ip then
     return jsonb_build_object('ok', false, 'motivo', 'rate_limited', 'aguarde_s', private.aguarde_janela(interval '1 hour'));
   end if;
 

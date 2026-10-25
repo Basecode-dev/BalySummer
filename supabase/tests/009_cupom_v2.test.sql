@@ -3,7 +3,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(100);
+select plan(102);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -127,6 +127,15 @@ select is(
   public.issue_upload('f1000000-0000-4000-8000-000000000005', pg_temp.sid('f1000000-0000-4000-8000-000000000005'),
                       current_setting('t.ip'), null) - 'aguarde_s',
   '{"ok": false, "motivo": "rate_limited"}'::jsonb, 'a 21ª URL na hora é recusada (devolvida, com aguarde_s)');
+
+select set_config('t.ip_z', encode(extensions.digest(gen_random_uuid()::text, 'sha256'), 'hex'), true);
+select is_empty(
+  $$ select 1 from generate_series(1, 5) as n
+      where (public.issue_upload('f1000000-0000-4000-8000-000000000005', pg_temp.sid('f1000000-0000-4000-8000-000000000005'),
+                                 current_setting('t.ip_z'), null) ->> 'ok')::boolean
+     union all
+     select 1 from private.rate_limits r where r.chave = 'upload_ip:' || current_setting('t.ip_z') $$,
+  'a conta que passou do limite não gasta a cota do IP (quem divide o IP continua recebendo URL)');
 
 select set_config('t.ip_q', encode(extensions.digest(gen_random_uuid()::text, 'sha256'), 'hex'), true);
 select is(
@@ -379,6 +388,8 @@ select throws_ok($$ update public.settings set valor = jsonb_set(valor, '{muitos
   '23514', null, 'peso acima de 100 é recusado');
 select throws_ok($$ update public.settings set valor = jsonb_set(valor, '{muitos_itens}', '"20"') where chave = 'sinais_pesos' $$,
   '23514', null, 'peso que não é número é recusado');
+select throws_ok($$ update public.settings set valor = jsonb_set(valor, '{muitos_itens}', '{"peso": 20}') where chave = 'sinais_pesos' $$,
+  '23514', null, 'peso que é objeto é recusado pelo CHECK (sem erro de conversão)');
 select throws_ok($$ update public.settings set valor = valor - 'conta_nova' where chave = 'sinais_pesos' $$,
   '23514', null, 'faltar o peso de um sinal é recusado');
 select throws_ok($$ update public.settings set valor = valor || '{"sinal_novo": 5}' where chave = 'sinais_pesos' $$,
