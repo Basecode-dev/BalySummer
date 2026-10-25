@@ -1,0 +1,167 @@
+import type { z } from 'zod'
+import type { Env } from '../config/env.ts'
+import { criarClientePublico } from '../db/clientes.ts'
+import type { RespostaSql } from '../db/dbAdmin.ts'
+import { falha, ok } from '../nucleo/erros.ts'
+import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import { servicoPublico } from '../nucleo/servico.ts'
+import type { ServicoPublico } from '../nucleo/servico.ts'
+import { entradaVazia, saidaCatalogo, saidaPremiosPublico, saidaRegras } from './esquemas.ts'
+import type { ProdutoDoCatalogo, PremioPublico, SaidaRegras } from './esquemas.ts'
+import {
+  COLUNAS_DOS_PREMIOS,
+  COLUNAS_DOS_PRODUTOS,
+  FUNCOES_SQL_DAS_LEITURAS,
+  respostaPremiosPublicos,
+  respostaProdutos,
+} from './sql.ts'
+
+/**
+ * Leituras públicas (S-05; CONTRATO-TELAS S2 a S4): `catalogo`, `regras` e `premios listar` sem login, pela **chave
+ * publicável**, sem sessão: enxergam o que um visitante anônimo enxerga (GRANT de coluna de `anon`). Na etapa das
+ * telas, as páginas públicas são estáticas e revalidadas a cada 60 s; nenhuma consulta por visita anônima.
+ */
+
+/** O que as leituras públicas pedem à API (o real é `criarLeitorPublico`; os testes usam dublês). */
+export interface LeitorPublico {
+  produtosAtivos(): Promise<RespostaSql>
+  premiosAtivos(): Promise<RespostaSql>
+  regrasPublicas(): Promise<RespostaSql>
+}
+
+interface RespostaDaApi {
+  readonly data: unknown
+  readonly error: { readonly code?: string; readonly message?: string } | null
+}
+
+/** Só `code` e `message` do erro: `details` e `hint` podem trazer dados e não saem daqui. */
+function resposta({ data, error }: RespostaDaApi): RespostaSql {
+  return { data: data ?? null, error: error === null ? null : { code: error.code, message: error.message } }
+}
+
+/** Leitor real: chave publicável, só ativos, no máximo 200 linhas (a API devolve até 1.000). */
+export function criarLeitorPublico(env: Pick<Env, 'SUPABASE_URL' | 'SUPABASE_PUBLISHABLE_KEY'>): LeitorPublico {
+  const cliente = criarClientePublico(env)
+  return {
+    produtosAtivos: async () =>
+      resposta(
+        await cliente
+          .from('products')
+          .select(COLUNAS_DOS_PRODUTOS)
+          .eq('ativo', true)
+          .order('ordem')
+          .order('sku')
+          .limit(200),
+      ),
+    premiosAtivos: async () =>
+      resposta(
+        await cliente
+          .from('reward_products')
+          .select(COLUNAS_DOS_PREMIOS)
+          .eq('ativo', true)
+          .order('faixa_pontos')
+          .order('id')
+          .limit(200),
+      ),
+    regrasPublicas: async () => resposta(await cliente.rpc(FUNCOES_SQL_DAS_LEITURAS.regras)),
+  }
+}
+
+type Montado<T> = Resultado<T, CodigoErro>
+
+/** Falha da API ou resposta fora do formato → `erro_interno` (a página pública mantém a última versão). */
+function lerResposta<T>(
+  resposta: RespostaSql,
+  esquema: z.ZodType<T>,
+  ajuda: { registrar(detalhe: string): void },
+): Montado<T> {
+  if (resposta.error !== null) {
+    ajuda.registrar(`api ${resposta.error.code ?? '?'}`)
+    return falha('erro_interno')
+  }
+  const lida = esquema.safeParse(resposta.data)
+  if (lida.success) return ok(lida.data)
+  ajuda.registrar('resposta_fora_do_formato')
+  return falha('erro_interno')
+}
+
+export interface LeiturasPublicas {
+  readonly catalogo: ServicoPublico<ProdutoDoCatalogo[]>
+  readonly regras: ServicoPublico<SaidaRegras>
+  readonly premios: ServicoPublico<PremioPublico[]>
+}
+
+export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
+  return {
+    /** `catalogo` (S3, K11): produtos ativos, na ordem do catálogo. */
+    catalogo: servicoPublico({
+      nome: 'leituras.catalogo',
+      entrada: entradaVazia,
+      saida: saidaCatalogo,
+      executar: async (_dados, ajuda): Promise<Montado<ProdutoDoCatalogo[]>> => {
+        const lida = lerResposta(await leitor.produtosAtivos(), respostaProdutos, ajuda)
+        if (!lida.ok) return lida
+        return ok(
+          lida.dados
+            .filter((p) => p.ativo)
+            .map(({ sku, nome, embalagem, pontos, acelerador, ordem }) => ({
+              sku,
+              nome,
+              embalagem,
+              pontos,
+              acelerador,
+              imagem_url: null,
+              ordem,
+            })),
+        )
+      },
+    }),
+
+    /** `regras` (S4, L03): só a lista fechada de `regras_publicas()`. */
+    regras: servicoPublico({
+      nome: 'leituras.regras',
+      entrada: entradaVazia,
+      saida: saidaRegras,
+      executar: async (_dados, ajuda): Promise<Montado<SaidaRegras>> => {
+        const lida = lerResposta(await leitor.regrasPublicas(), saidaRegras, ajuda)
+        if (!lida.ok) return lida
+        const r = lida.dados
+        return ok({
+          max_pontos_cupom: r.max_pontos_cupom,
+          max_cupons_dia: r.max_cupons_dia,
+          max_fotos_cupom: r.max_fotos_cupom,
+          foto_max_bytes: r.foto_max_bytes,
+          prazo_analise_h: r.prazo_analise_h,
+          compras_inicio: r.compras_inicio,
+          compras_fim: r.compras_fim,
+          idade_minima: r.idade_minima,
+          suporte_url: r.suporte_url,
+          termos: { regulamento: r.termos.regulamento, privacidade: r.termos.privacidade },
+        })
+      },
+    }),
+
+    /** `premios listar` sem login (S2): estado do estoque, nunca a quantidade. */
+    premios: servicoPublico({
+      nome: 'leituras.premios',
+      entrada: entradaVazia,
+      saida: saidaPremiosPublico,
+      executar: async (_dados, ajuda): Promise<Montado<PremioPublico[]>> => {
+        const lida = lerResposta(await leitor.premiosAtivos(), respostaPremiosPublicos, ajuda)
+        if (!lida.ok) return lida
+        return ok(
+          lida.dados
+            .filter((p) => p.ativo)
+            .map(({ id, nome, modelo, faixa_pontos, estado }) => ({
+              id,
+              nome,
+              modelo,
+              faixa_pontos,
+              imagem_url: null,
+              estado,
+            })),
+        )
+      },
+    }),
+  }
+}
