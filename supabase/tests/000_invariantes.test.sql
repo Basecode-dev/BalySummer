@@ -2,7 +2,7 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(33);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- RLS
@@ -88,71 +88,84 @@ select results_eq(
       cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
       where p.pronamespace = 'public'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
       order by p.proname::text collate "C", r.papel collate "C" $$,
-  $$ values ('accept_terms',            'service_role'),
-            ('account_summary',         'service_role'),
-            ('admin_dashboard',         'service_role'),
-            ('advance_redemption',      'authenticated'),
-            ('audit_alert_seen',        'service_role'),
-            ('audit_list',              'service_role'),
-            ('aviso_senha_alterada',    'service_role'),
-            ('cancel_redemption',       'authenticated'),
-            ('cartela',                 'service_role'),
-            ('check_receipt_key',       'service_role'),
-            ('claim_next_receipt',      'service_role'),
-            ('claim_receipt',           'service_role'),
-            ('claim_upload',            'service_role'),
-            ('consent_set',             'service_role'),
-            ('cpf_impedido_srv',        'service_role'),
-            ('create_profile',          'service_role'),
-            ('historico_cupons',        'service_role'),
-            ('historico_resgates',      'service_role'),
-            ('issue_upload',            'service_role'),
-            ('lgpd_request_create',     'service_role'),
-            ('lgpd_requests_list',      'service_role'),
-            ('limpar_contadores_srv',   'service_role'),
-            ('log_access_srv',          'service_role'),
-            ('login_alerta_srv',        'service_role'),
-            ('login_check_srv',         'service_role'),
-            ('login_fail_srv',          'service_role'),
-            ('mark_notifications_read', 'service_role'),
-            ('moderation_queue_stats',  'service_role'),
-            ('notifications_list',      'service_role'),
-            ('papel_srv',               'service_role'),
+  $$ values ('accept_terms',                 'service_role'),
+            ('account_summary',              'service_role'),
+            ('adjust_stock',                 'service_role'),
+            ('admin_dashboard',              'service_role'),
+            ('advance_redemption',           'service_role'),
+            ('audit_alert_seen',             'service_role'),
+            ('audit_list',                   'service_role'),
+            ('aviso_senha_alterada',         'service_role'),
+            ('cancel_redemption',            'service_role'),
+            ('cartela',                      'service_role'),
+            ('catalog_staff_list',           'service_role'),
+            ('check_receipt_key',            'service_role'),
+            ('claim_next_receipt',           'service_role'),
+            ('claim_receipt',                'service_role'),
+            ('claim_upload',                 'service_role'),
+            ('consent_set',                  'service_role'),
+            ('cpf_impedido_srv',             'service_role'),
+            ('create_profile',               'service_role'),
+            ('create_reward',                'service_role'),
+            ('delete_reward',                'service_role'),
+            ('flag_participant',             'service_role'),
+            ('historico_cupons',             'service_role'),
+            ('historico_resgates',           'service_role'),
+            ('issue_upload',                 'service_role'),
+            ('lgpd_request_create',          'service_role'),
+            ('lgpd_requests_list',           'service_role'),
+            ('limpar_contadores_srv',        'service_role'),
+            ('log_access_srv',               'service_role'),
+            ('login_alerta_srv',             'service_role'),
+            ('login_check_srv',              'service_role'),
+            ('login_fail_srv',               'service_role'),
+            ('mark_notifications_read',      'service_role'),
+            ('moderation_queue_stats',       'service_role'),
+            ('notifications_list',           'service_role'),
+            ('papel_srv',                    'service_role'),
             ('participant_sheet_for_review', 'service_role'),
-            ('premios_logado',          'service_role'),
-            ('profile_read',            'service_role'),
-            ('rate_hit_srv',            'service_role'),
-            ('receipt_for_review',      'service_role'),
-            ('receipt_photo_view',      'service_role'),
-            ('redeem',                  'authenticated'),
-            ('register_receipt_photo',  'service_role'),
-            ('regras_publicas',         'anon'),
-            ('regras_publicas',         'authenticated'),
-            ('reject_upload',           'service_role'),
-            ('rejection_reasons_staff', 'service_role'),
-            ('release_receipt',         'service_role'),
-            ('restock',                 'authenticated'),
-            ('resubmit_receipt',        'service_role'),
-            ('review_receipt',          'service_role'),
-            ('set_product_points',      'authenticated'),
-            ('set_setting',             'service_role'),
-            ('set_staff_role',          'service_role'),
-            ('settings_list_staff',     'service_role'),
-            ('signup_pending_expired',  'service_role'),
-            ('signup_pending_get',      'service_role'),
-            ('signup_pending_save',     'service_role'),
-            ('signup_pending_status',   'service_role'),
-            ('staff_activate',          'service_role'),
-            ('staff_invite',            'service_role'),
-            ('staff_invite_check',      'service_role'),
-            ('staff_list',              'service_role'),
-            ('staff_me',                'service_role'),
-            ('staff_totp_check',        'service_role'),
-            ('submit_receipt',          'service_role') $$,
+            ('premios_logado',               'service_role'),
+            ('product_points_history_list',  'service_role'),
+            ('profile_read',                 'service_role'),
+            ('rate_hit_srv',                 'service_role'),
+            ('receipt_for_review',           'service_role'),
+            ('receipt_photo_view',           'service_role'),
+            ('redeem',                       'service_role'),
+            ('redemption_detail_logistics',  'service_role'),
+            ('redemptions_for_logistics',    'service_role'),
+            ('register_receipt_photo',       'service_role'),
+            ('regras_publicas',              'anon'),
+            ('regras_publicas',              'authenticated'),
+            ('reject_upload',                'service_role'),
+            ('rejection_reasons_staff',      'service_role'),
+            ('release_receipt',              'service_role'),
+            ('release_redemption',           'service_role'),
+            ('restock',                      'service_role'),
+            ('resubmit_receipt',             'service_role'),
+            ('review_receipt',               'service_role'),
+            ('set_product_active',           'service_role'),
+            ('set_product_points',           'service_role'),
+            ('set_reward_active',            'service_role'),
+            ('set_setting',                  'service_role'),
+            ('set_staff_role',               'service_role'),
+            ('settings_list_staff',          'service_role'),
+            ('signup_pending_expired',       'service_role'),
+            ('signup_pending_get',           'service_role'),
+            ('signup_pending_save',          'service_role'),
+            ('signup_pending_status',        'service_role'),
+            ('staff_activate',               'service_role'),
+            ('staff_invite',                 'service_role'),
+            ('staff_invite_check',           'service_role'),
+            ('staff_list',                   'service_role'),
+            ('staff_me',                     'service_role'),
+            ('staff_totp_check',             'service_role'),
+            ('stock_list',                   'service_role'),
+            ('submit_receipt',               'service_role'),
+            ('update_reward',                'service_role') $$,
   'funções de public: só as previstas são executáveis pela API');
 
 -- `papel` é chamada pelas políticas de RLS em nome de quem consulta; `descartar_email` é o Send Email Hook do dev, que
--- o Auth executa como `supabase_auth_admin`; `has_role` é pendente de conversão (abaixo).
+-- o Auth executa como `supabase_auth_admin`. O `has_role` saiu na catalogo_v2 (P-033).
 select results_eq(
   $$ select p.proname::text collate "default", r.papel
        from pg_proc p
@@ -160,9 +173,8 @@ select results_eq(
       where p.pronamespace = 'private'::regnamespace and has_function_privilege(r.papel, p.oid, 'EXECUTE')
       order by 1, 2 $$,
   $$ values ('descartar_email', 'supabase_auth_admin'),
-            ('has_role',        'authenticated'),
             ('papel',           'authenticated') $$,
-  'funções de private: só papel (RLS), has_role (pendente) e o hook de e-mail são executáveis de fora');
+  'funções de private: só papel (RLS) e o hook de e-mail são executáveis de fora');
 
 select is_empty(
   $$ select p.pronamespace::regnamespace::text || '.' || p.proname
@@ -210,15 +222,8 @@ insert into fase1 values
   ('private.audit(text, text, text, jsonb)'),
   ('private.has_role(text)');
 
+-- Zerada na catalogo_v2 (P-032, P-033): todo domínio foi convertido. A tabela fica para a regra valer se algo voltar.
 create temp table pendentes_de_conversao (assinatura text primary key, quem_converte text not null) on commit drop;
-insert into pendentes_de_conversao values
-  ('public.advance_redemption(bigint, text)',                         'resgate_v2 (Dia 3)'),
-  ('public.cancel_redemption(bigint, text)',                          'resgate_v2 (Dia 3)'),
-  ('public.redeem(bigint, uuid, text, text, text)',                   'resgate_v2 (Dia 3)'),
-  ('public.restock(bigint, integer)',                                 'resgate_v2 (Dia 3)'),
-  ('public.set_product_points(text, integer)',                        'resgate_v2 (Dia 3, S-07)'),
-  ('private.audit(text, text, text, jsonb)',                         'a última migração que converter uma função acima'),
-  ('private.has_role(text)',                                          'a última migração que converter uma função acima');
 
 -- Assinatura legível de cada função de public, private e tests.
 create temp view assinaturas as
@@ -231,6 +236,9 @@ create temp view assinaturas as
 select is_empty(
   $$ select assinatura from pendentes_de_conversao except select assinatura from fase1 $$,
   'pendentes de conversão: só funções da Fase 1 (a lista só encolhe)');
+select is_empty(
+  $$ select assinatura from fase1 intersect select assinatura from assinaturas $$,
+  'nenhuma assinatura da Fase 1 sobrou: a lista de pendentes de conversão zerou (P-032, P-033)');
 
 -- Leituras públicas declaradas (S-05: regras_publicas, lint 0028/0029 aceito): executáveis por anon e authenticated,
 -- estáveis e com lista fechada de chaves. Nenhuma outra função entra para a API.
@@ -313,8 +321,8 @@ select results_eq(
         and p.proname in ('forbid_change', 'forbid_change_except_cascade')
         and t.tgenabled in ('O', 'A')
       group by 1 order by 1 $$,
-  $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('private.alert_acks', 2), ('private.photo_views', 2),
-            ('private.receipt_opens', 2), ('product_points_history', 2), ('redemption_events', 2) $$,
+  $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('private.account_flags', 2), ('private.alert_acks', 2),
+            ('private.photo_views', 2), ('private.receipt_opens', 2), ('product_points_history', 2), ('redemption_events', 2) $$,
   'gatilhos de imutabilidade ligados em todas as tabelas só de inserção');
 
 -- O mesmo conferidor que o `supabase db lint` usa, aqui dentro dos testes: assim ele roda também no ensaio, antes de
