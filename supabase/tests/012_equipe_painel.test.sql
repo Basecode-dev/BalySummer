@@ -317,8 +317,8 @@ select results_eq(
   'convite: papel, nome, CPF (HMAC), origem de teste, validade de 24 h e sem ativação');
 select is((select count(*)::integer from public.audit_log where acao = 'convite_criado' and entidade_id = pg_temp.u(10)::text
             and alerta and at = now()), 1, 'convite criado gera alerta à gestão');
-select throws_ok($$ select pg_temp.convidar(10, 'Nina Nova', 'auditor', pg_temp.h('cpf-n2')) $$, '22023', 'invalid_input',
-  'o mesmo usuário não é convidado duas vezes');
+select is(pg_temp.convidar(10, 'Nina Nova', 'auditor', pg_temp.h('cpf-n')) ->> 'reconvite', 'convite',
+  'convidar de novo o mesmo usuário com convite pendente é o reenvio (equipe_ajustes: "reenviar = convidar de novo")');
 select throws_ok($$ select pg_temp.convidar(7, 'Paula Participante', 'auditor', pg_temp.h('cpf-p2')) $$, '22023', 'invalid_input',
   'participante (usuário não convidado pelo Auth) não vira equipe');
 select is(pg_temp.convidar(11, 'Nico Dois', 'leitura', pg_temp.h('cpf-n')) ->> 'motivo', 'cpf_ja_na_equipe',
