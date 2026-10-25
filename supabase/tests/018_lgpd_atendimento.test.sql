@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(52);
+select plan(53);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -18,22 +18,22 @@ create function pg_temp.h(p text) returns text language sql immutable as $$
 $$;
 -- Participantes: P1 (pedido de acesso, com dados em tudo), P2 (exclusão, pode anonimizar), P3 (exclusão, resgate em
 -- andamento), P4 (exclusão, prêmio entregue), P5 (sinalizada, acesso e exclusão), P6 (exclusão, cupom na fila), P7
--- (outra pessoa, que não pode aparecer na exportação de P1). Equipe: G gestão, A auditor, L logística, R leitura,
+-- (outra pessoa, que não pode aparecer na exportação de P1), P8 (bloqueada, exclusão). Equipe: G gestão, A auditor, L logística, R leitura,
 -- G1 gestão sem MFA.
 insert into auth.users (id, email)
-select pg_temp.u(n), 'lgpd-' || n || '@teste.local' from unnest(array[1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23, 24]) as n;
+select pg_temp.u(n), 'lgpd-' || n || '@teste.local' from unnest(array[1, 2, 3, 4, 5, 6, 7, 8, 20, 21, 22, 23, 24]) as n;
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_enc, uf, status, origem)
 select pg_temp.u(x.n), x.nome, pg_temp.h('cpf-' || x.n), 'v1:aXY=:Y3Bm' || x.n || ':dGFn', '1990-01-15',
        'v1:aXY=:dGVs' || x.n || ':dGFn', 'SP', x.st, 'teste'
   from (values (1, 'Ana Acesso', 'ativo'), (2, 'Beto Exclui', 'ativo'), (3, 'Caio Pendente', 'ativo'),
                (4, 'Duda Entregue', 'ativo'), (5, 'Eva Esquiva', 'sinalizado'), (6, 'Fabio Fila', 'ativo'),
-               (7, 'Gui Outro', 'ativo')) as x (n, nome, st);
+               (7, 'Gui Outro', 'ativo'), (8, 'Hugo Bloqueado', 'bloqueado')) as x (n, nome, st);
 insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
   (pg_temp.u(20), 'gestao', 'Gil Gestão', 'teste', now()), (pg_temp.u(21), 'auditor', 'Ana Auditora', 'teste', now()),
   (pg_temp.u(22), 'logistica', 'Lia Logística', 'teste', now()), (pg_temp.u(23), 'leitura', 'Rita Leitura', 'teste', now()),
   (pg_temp.u(24), 'gestao', 'Gino Sem MFA', 'teste', now());
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
-insert into s select 'p' || n, pg_temp.u(n), tests.sessao(pg_temp.u(n)) from generate_series(1, 7) as n;
+insert into s select 'p' || n, pg_temp.u(n), tests.sessao(pg_temp.u(n)) from generate_series(1, 8) as n;
 insert into s values
   ('g', pg_temp.u(20), tests.sessao(pg_temp.u(20), 'aal2', interval '0', true)),
   ('a', pg_temp.u(21), tests.sessao(pg_temp.u(21), 'aal2', interval '0', true)),
@@ -104,7 +104,7 @@ create temp table pedidos (nome text primary key, protocolo text not null, id bi
 insert into pedidos
 select x.p || '-' || x.tipo, r ->> 'protocolo', substr(r ->> 'protocolo', 6)::bigint
   from (values ('p1', 'acesso'), ('p2', 'exclusao'), ('p3', 'exclusao'), ('p4', 'exclusao'), ('p5', 'acesso'),
-               ('p5', 'exclusao'), ('p6', 'exclusao')) as x (p, tipo)
+               ('p5', 'exclusao'), ('p6', 'exclusao'), ('p8', 'exclusao')) as x (p, tipo)
  cross join lateral public.lgpd_request_create(pg_temp.uid(x.p), pg_temp.sid(x.p), x.tipo) as r;
 create function pg_temp.prot(p text) returns text language sql as $$ select protocolo from pedidos where nome = p $$;
 create function pg_temp.pid(p text) returns bigint language sql as $$ select id from pedidos where nome = p $$;
@@ -210,6 +210,8 @@ select throws_ok($$ select pg_temp.anonimizar('g', pg_temp.prot('p5-exclusao')) 
   'conta sinalizada (caso de fraude aberto) não é anonimizada');
 select throws_ok($$ select pg_temp.anonimizar('g', pg_temp.prot('p6-exclusao')) $$, 'P0001', 'receipt_pending',
   'cupom na fila bloqueia a anonimização');
+select throws_ok($$ select pg_temp.anonimizar('g', pg_temp.prot('p8-exclusao')) $$, '42501', 'account_blocked',
+  'conta já bloqueada (sem ser por anonimização) não é anonimizada');
 select results_eq(
   $$ select p.nome, p.cpf_enc is not null, p.anonimizado_em, r.status
        from public.profiles p join public.lgpd_requests r on r.user_id = p.id
