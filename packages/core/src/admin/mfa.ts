@@ -39,7 +39,7 @@ async function iniciar(nomeFator: string | undefined, ajuda: AjudaComSessao): Pr
     ajuda.registrar(detalheDoAuth('mfa.enroll', error))
     return falha('erro_interno')
   }
-  // Só o id e o QR: o segredo (`totp.secret`) e a URI ficam aqui dentro.
+  // Só o id e o QR: o segredo e a URI do TOTP ficam aqui dentro.
   return ok({ fator_id: data.id, qr_svg: data.totp.qr_code })
 }
 
