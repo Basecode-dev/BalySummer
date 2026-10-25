@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Para quem** | A IA de programação (e o desenvolvedor) que vai construir **todo o front-end** do Vai de Baly enquanto o backend é terminado |
-| **Versão** | 2.0 · 24/10/2026 · acompanha o `specs/CONTRATO-TELAS.md` v1.3 e o §4 do `specs/DECISOES-DIA-0.md` (**versão simplificada**). Mudanças virão numa lista de alterações (§11) |
+| **Versão** | 2.1 · 25/10/2026 · acompanha o `specs/CONTRATO-TELAS.md` v1.5 e o §4 do `specs/DECISOES-DIA-0.md` (**versão simplificada**, até o §4.6). O que mudou desde a 2.0 está no §0.1 |
 | **Como ler** | **DEVE** = obrigatório. **NÃO DEVE** = proibido. **PODE** = livre escolha. Na dúvida, pare e pergunte (§11). Não invente |
-| **Ordem de prioridade** | 1º este guia · 2º `specs/CONTRATO-TELAS.md` (telas, estados, campos, erros) · 3º `prototipo-baly.html` (fluxos, estados e textos; o **visual final virá do design**, que ainda não existe). Onde o contrato divergir do §4 do `specs/DECISOES-DIA-0.md`, vale o §4 (§4.5 > §4.4 > §4.1 a §4.3); este guia já aplica os dois |
+| **Ordem de prioridade** | 1º este guia · 2º `specs/CONTRATO-TELAS.md` (telas, estados, campos, erros) · 3º `prototipo-baly.html` (fluxos, estados e textos; o **visual final virá do design**, que ainda não existe). Onde o contrato divergir do §4 do `specs/DECISOES-DIA-0.md`, vale o §4 (§4.6 > §4.5 > §4.4 > §4.1 a §4.3); este guia já aplica os dois |
 | **Prazos** | Integração com o backend a partir de **31/10/2026**; entrega à Baly em **05/11/2026**, pronta para a abertura sem mídia |
 | **O projeto** | Hotsite nacional de pontos da Baly (bebidas). O participante se cadastra, cadastra o cupom fiscal (QR + foto + itens), um auditor humano aprova, ele pontua e resgata prêmios. Painel da equipe (auditoria, logística, gestão, leitura) com MFA. Até 100 mil participantes, picos de mídia, dados pessoais (LGPD) |
 
@@ -26,7 +26,24 @@
 11. Dependência nova só com justificativa, para revisão (§3.3).
 12. Campo, serviço ou erro que não está aqui: **não invente**. Registre como `// PROPOSTA:` (§10) e pergunte.
 
-### 0.1 O que mudou da versão 1.0 deste guia (se você já começou)
+### 0.1 O que mudou desde a 2.0 (25/10/2026, contrato v1.5)
+
+O backend entregou nos Dias 2 e 3 a conta, o cupom, as leituras, a equipe e a moderação, e as funções SQL do resgate, da logística, do estoque, do catálogo e do painel. Esta versão deixa os tipos, a porta e as mensagens iguais ao código. Onde o serviço ainda não existe, o tipo segue a função SQL e a porta diz **serviço no Dia 4** (§5.3): o mock segue igual, e a troca na integração não muda a assinatura.
+
+| Assunto | O que muda em `tipos.ts`, `porta.ts` ou `mensagens.ts` |
+|---|---|
+| Equipe: `admin eu` (Q6) | `papeis` tem sempre um item (um papel por pessoa); `telas` vem do banco por papel e vem **vazia** com a sessão `aal1`, TOTP velho ou convite não ativado (a tela leva ao Q2 ou ao Q3). Erros: `sessao_encerrada`, `sessao_equipe_expirada` e `sem_permissao` |
+| Equipe: MFA e convite (Q3, Q4) | `admin.mfaIniciar` e `admin.mfaConfirmar` ganham `convite_invalido` (convite vencido antes do primeiro TOTP). `qr_svg` já vem como URL `data:image/svg+xml…` e pesa até 1 MB (~400 KB medidos): `srcQrTotp` aceita até 1 MB (§A.3; antes cortava em 50 KB e daria `erro_interno`). `ErroAtivar` perde `senha_fraca`: senha fraca e código incompleto chegam como `entrada_invalida` com `campos` |
+| Equipe: usuários (X1, X2) | `UsuarioEquipe.situacao`: `convidado`, `ativo` ou `revogado`. Convidar de novo o mesmo e-mail é o "reenviar" (convite pendente ou vencido); conta revogada da mesma pessoa volta pela reativação (no banco já; no serviço, P-092) |
+| Moderação (M4, M5, M9 a M12, M16) | `cupom_nao_encontrado` entra em `ErroVer`, no novo `ErroFoto` e em `ErroDecidir`; `conflito_interesse` também na foto. `moderacao.foto` pode devolver `entrada_invalida` (`foto_id` de outro cupom). Toasts aprovados: `ok_cupom_corrigido` = "{protocolo} corrigido · {n} pontos creditados" e `ok_cupom_liberado` = "{protocolo} devolvido à fila" (sem o "de {de}") |
+| Resgate (P4) | `ErroResgate` ganha `acesso_bloqueado` (erros de senha na reautenticação); `limite_excedido` com `aguarde_s` (10 pedidos por hora). Serviço no Dia 4 |
+| Logística (L1 a L5) | `ResgateDespacho.enderecos_outras_contas` (quantas outras contas usaram o mesmo endereço); `conta_restrita` (conta bloqueada) em `ErroConferir` e `ErroAvancar`; `resgate_nao_encontrado` no cancelamento (`ErroCancelar`); o `logistica ver` tem teto de 120 endereços por hora (`limite_excedido`). Serviços no Dia 4 |
+| Estoque e prêmios (T2, G1 a G9) | Novo **G9** `premios.apagar` (prêmio nunca usado; `PremioApagado`). `premios.criar` devolve `{ id, ativo: false }`; `PremioEditarEntrada` com todos os campos opcionais (pelo menos um); `estoque.ajustar` aceita `motivo?` (`MotivoAjusteEstoque`) e ganha `quantidade_invalida` e `premio_indisponivel`; `produtos.historico` não tem erro próprio (SKU sem histórico: lista vazia); `por` pode ser nulo. Serviços no Dia 4 |
+| Painel e auditoria (D1, U1 a U4) | `EventoAuditoria` ganha `dados` (só as chaves permitidas da ação) e `alerta`; `auditoria.alertas` aceita `pendentes?`; `visto.por` pode ser nulo. `participante.sinalizar` devolve `{ situacao, novo }` (idempotente). Serviços no Dia 4 |
+| Conta (F3) | `PedidoLgpd` ganha `tipo` (o serviço já devolve) |
+| Contagem | 69 métodos para 63 serviços (entrou `premios.apagar`) |
+
+### 0.2 O que mudou da versão 1.0 para a 2.0
 
 | Assunto | Agora |
 |---|---|
@@ -328,7 +345,8 @@ Copie inteiro. Na integração, este arquivo vira reexportação de `@baly/core`
 
 ```ts
 // lib/servicos/tipos.ts
-// Espelho do specs/CONTRATO-TELAS.md v1.3 (versão simplificada). Não acrescente campo sem marcar `// PROPOSTA:` (guia §10).
+// Espelho do specs/CONTRATO-TELAS.md v1.5 (versão simplificada) e dos esquemas de @baly/core em 25/10/2026.
+// Não acrescente campo sem marcar `// PROPOSTA:` (guia §10).
 
 // ── Datas e utilitários ────────────────────────────────────────────────────────────────────────────────────────
 /** ISO 8601 em UTC. Mostre sempre no fuso America/Sao_Paulo. */
@@ -501,6 +519,8 @@ export type StatusCupom = 'em_analise' | 'aprovado' | 'reprovado' | 'estornado'
  * "Solicitado ✓ · Aprovado em andamento". A conferência da logística é a passagem `solicitado` → `aprovado`. */
 export type StatusResgate = 'solicitado' | 'aprovado' | 'separado' | 'enviado' | 'entregue' | 'cancelado'
 export type Papel = 'auditor' | 'logistica' | 'gestao' | 'leitura'
+/** Situação da pessoa da equipe (X1): convite ainda não ativado pelo primeiro TOTP, ativa ou revogada. */
+export type SituacaoEquipe = 'convidado' | 'ativo' | 'revogado'
 export type TelaPainel =
   | 'dashboard'
   | 'moderacao'
@@ -631,7 +651,7 @@ export interface Perfil {
 }
 export interface MarketingRegistrado { marketing: boolean; registrado_em: Ts }
 /** Pedido repetido do mesmo tipo, com outro ainda aberto, devolve o MESMO protocolo, sem erro. */
-export interface PedidoLgpd { protocolo: string; status: 'pendente'; prazo_ate: Ts }
+export interface PedidoLgpd { protocolo: string; tipo: TipoPedidoLgpd; status: 'pendente'; prazo_ate: Ts }
 
 // ── Cartela (A4–A8) ────────────────────────────────────────────────────────────────────────────────────────────
 export interface Atividade {
@@ -761,9 +781,11 @@ export interface ResgateConfirmado {
   saldo_apos: number
   email: string // M
 }
-/** Conta bloqueada ou sinalizada recebe `conta_restrita`: o texto não revela a sinalização. */
+/** Conta bloqueada ou sinalizada recebe `conta_restrita`: o texto não revela a sinalização.
+ * `acesso_bloqueado` (com `aguarde_s`): erros de senha na reautenticação, com o contador do `conta entrar`. */
 export type ErroResgate =
   | 'senha_incorreta'
+  | 'acesso_bloqueado'
   | 'saldo_insuficiente'
   | 'esgotado'
   | 'premio_indisponivel'
@@ -808,18 +830,23 @@ export interface ResgateHistorico {
 export interface AdminEntrarEntrada { email: string; senha: string; turnstile: string }
 export interface AdminProximoPasso { proximo: 'totp' | 'cadastrar_totp' }
 export interface SessaoEquipe { sessao_expira_em: Ts }
-/** Entregue uma vez. `qr_svg` é o SVG que o Auth gera e contém o segredo: exiba como imagem e descarte (§A.3). */
+/** Entregue uma vez. `qr_svg` é o SVG que o Auth gera, já como URL `data:image/svg+xml…` (até 1 MB), e contém o
+ * segredo: exiba como imagem e descarte (§A.3). */
 export interface MfaIniciado { fator_id: string; qr_svg: string }
-export interface MfaConfirmarEntrada { fator_id: string; codigo: string } // 6 dígitos
+export interface MfaConfirmarEntrada { fator_id: string; codigo: string } // uuid do iniciar; 6 dígitos
+/** `convite_invalido`: o convite venceu antes do primeiro TOTP (a gestão convida de novo, X2). */
+export type ErroMfa = 'totp_incorreto' | 'fator_ja_cadastrado' | 'convite_invalido'
 /** Aceitar o convite: e-mail, código de 10 dígitos do e-mail do convite e senha nova. Sem Turnstile. */
 export interface AdminAtivarEntrada { email: string; codigo: string; senha: string }
-export type ErroAtivar = 'convite_invalido' | 'codigo_incorreto' | 'senha_fraca'
+/** Senha fraca e código incompleto chegam como `entrada_invalida`, em `campos` (senha_fraca, codigo_incompleto). */
+export type ErroAtivar = 'convite_invalido' | 'codigo_incorreto'
 export interface EuEquipe {
   nome: string
+  /** um papel por pessoa: a lista tem um item */
   papeis: Papel[]
   mfa_ativo: boolean
   sessao_expira_em: Ts
-  /** menu calculado no servidor */
+  /** menu calculado no banco, por papel; vazio com a sessão `aal1`, TOTP velho ou convite não ativado */
   telas: TelaPainel[]
 }
 
@@ -883,8 +910,9 @@ export interface CupomModeracao {
     email_confirmado_dias: number
     cupons_aprovados: number
   }
+  /** cnpj formatado; nome nunca traz sequência de CPF (MEI) */
   loja: { cnpj: string; nome: string | null; cidade: string | null; uf: string }
-  /** score: soma dos pesos dos sinais (alto ≥ 40) */
+  /** score de 0 a 100: soma dos pesos dos sinais (alto ≥ 40) */
   risco: number
   reservado_ate: Ts
   itens: ItemModeracao[]
@@ -895,9 +923,12 @@ export interface CupomModeracao {
   /** `url` de `consulta_uf` pela UF da nota; nula = use o endereço impresso no cupom */
   pagina: { obrigatoria: boolean; url: string | null }
 }
-export type ErroVer = 'reserva_expirada' | 'conflito_interesse' | 'cupom_ja_decidido'
+/** `conflito_interesse`: cupom próprio ou de conta ligada (a recusa é registrada e a reserva, solta). */
+export type ErroVer = 'reserva_expirada' | 'conflito_interesse' | 'cupom_ja_decidido' | 'cupom_nao_encontrado'
+export interface FotoEntrada { id: number; foto_id: string } // foto_id de `fotos`; de outro cupom: entrada_invalida
 /** URL de 60 s: nunca guarde */
 export interface FotoUrl { url: string; expira_em: Ts }
+export type ErroFoto = 'reserva_expirada' | 'conflito_interesse' | 'cupom_nao_encontrado'
 export interface MotivoReprovacao { id: number; texto: string; permite_reenvio: boolean; sinaliza_conta: boolean }
 /** Aprovar e corrigir só aceitam `confere` (obrigatório se `pagina.obrigatoria`); `diverge` leva a reprovar;
  * `nao_consegui` adia o cupom por 60 min ao liberar. */
@@ -919,6 +950,7 @@ export type ErroDecidir =
   | 'conflito_interesse'
   | 'reserva_expirada'
   | 'cupom_ja_decidido'
+  | 'cupom_nao_encontrado'
   | 'correcao_invalida'
   | 'correcao_zera'
   | 'motivo_obrigatorio'
@@ -935,15 +967,16 @@ export interface CupomFicha {
 export interface FichaParticipante {
   participante: { nome: string; cpf: string; conta_dias: number; situacao: SituacaoConta; cupons_aprovados: number } // M
   cupons: Pagina<CupomFicha>
-  /** nome M; o contrato tipa `situacao` como str (a confirmar, §11) */
+  /** nome M; um salto, por aparelho ou endereço */
   contas_ligadas: { nome: string; ligacao: LigacaoConta; situacao: SituacaoConta; cupons_aprovados: number }[]
 }
 export type ErroFicha = 'reserva_expirada' | 'cupom_nao_encontrado' | 'conflito_interesse'
 
 // ── Logística (L1–L5) ──────────────────────────────────────────────────────────────────────────────────────────
+/** Com `status` aberto (solicitado a enviado), o mais antigo vem primeiro; senão, o mais novo. */
 export interface LogisticaListarEntrada extends EntradaLista {
   status?: StatusResgate
-  protocolo?: string
+  protocolo?: string // BALY-2026-000123
 }
 export interface ResgateLogistica {
   id: number
@@ -962,7 +995,7 @@ export interface CupomAprovadoResgate {
   pontos: number
   aprovado_em: Ts
 }
-/** Só para o papel logística; cada leitura vai para a auditoria. */
+/** Só para o papel logística; cada leitura vai para a auditoria (teto de 120 por hora: `limite_excedido`). */
 export interface ResgateDespacho {
   id: number
   protocolo: string
@@ -971,14 +1004,22 @@ export interface ResgateDespacho {
   premio: { nome: string; modelo: string }
   destinatario: string // L: nome completo
   endereco: EnderecoSaida // L
+  /** quantas outras contas já usaram o mesmo endereço (rede de contas) */
+  enderecos_outras_contas: number
+  /** `por`: nome da pessoa da equipe; nulo no pedido do participante */
   eventos: { status: StatusResgate; em: Ts; por: string | null }[]
   rastreio: string | null
   /** para a conferência (L3) */
   cupons_aprovados: Pagina<CupomAprovadoResgate>
 }
 export interface ResgateConferido { id: number; status: 'aprovado' }
-/** Conta sinalizada trava qualquer passo da logística (conferir, separar, enviar, entregar): só resta cancelar. */
-export type ErroConferir = 'resgate_nao_encontrado' | 'resgate_fora_de_conferencia' | 'conta_sinalizada'
+/** Conta sinalizada (`conta_sinalizada`) ou bloqueada (`conta_restrita`) trava qualquer passo da logística
+ * (conferir, separar, enviar, entregar): só resta cancelar. */
+export type ErroConferir =
+  | 'resgate_nao_encontrado'
+  | 'resgate_fora_de_conferencia'
+  | 'conta_sinalizada'
+  | 'conta_restrita'
 export interface AvancarEntrada { id: number; rastreio?: string } // rastreio: 3 a 60, obrigatório para "enviado"
 export interface ResgateAvancado { id: number; status: StatusResgate; rastreio: string | null }
 export type ErroAvancar =
@@ -987,10 +1028,12 @@ export type ErroAvancar =
   | 'resgate_final'
   | 'resgate_nao_encontrado'
   | 'conta_sinalizada'
+  | 'conta_restrita'
 export interface CancelarEntrada { id: number; motivo: string } // texto livre de 10 a 200
 export interface ResgateCancelado { id: number; status: 'cancelado'; pontos_devolvidos: number }
+export type ErroCancelar = 'motivo_obrigatorio' | 'nao_cancelavel' | 'resgate_nao_encontrado'
 
-// ── Estoque, catálogo e prêmios da equipe (T1–T2, G1–G8) ───────────────────────────────────────────────────────
+// ── Estoque, catálogo e prêmios da equipe (T1–T2, G1–G9) ───────────────────────────────────────────────────────
 export interface ItemEstoque {
   premio_id: number
   nome: string
@@ -1008,51 +1051,73 @@ export interface ItemEstoque {
   teve_resgate: boolean
 }
 export interface EstoqueAtualizado { estoque_total: number; disponivel: number; estado: EstadoEstoque }
+/** Repor: de 1 até o teto de reposição (10.000). */
+export interface ReporEntrada { premio_id: number; quantidade: number }
+/** Lista fechada: nada de texto livre na auditoria. */
+export type MotivoAjusteEstoque = 'avaria' | 'contagem' | 'devolucao_fornecedor' | 'correcao'
+/** Ajustar o total: de 0 a 1.000.000, nunca abaixo do reservado. */
+export interface AjustarEntrada { premio_id: number; estoque_total: number; motivo?: MotivoAjusteEstoque }
+export type ErroAjustar = 'estoque_abaixo_reservado' | 'quantidade_invalida' | 'premio_indisponivel'
 export interface ProdutoEquipe extends Produto {
   ativo: boolean
   qtd_alerta: number
-  pontos_alterados: { em: Ts; por: string } | null
+  /** `por`: nome da pessoa da equipe; nulo se ela não estiver mais lá */
+  pontos_alterados: { em: Ts; por: string | null } | null
 }
 export interface PontosAlterados { sku: string; pontos_antes: number; pontos_depois: number; vale_desde: Ts }
-export interface HistoricoPontos { pontos_antes: number; pontos_depois: number; por: string; em: Ts }
+/** As 200 mudanças mais recentes; SKU sem histórico (ou inexistente): lista vazia. */
+export interface HistoricoPontos { pontos_antes: number; pontos_depois: number; por: string | null; em: Ts }
 export interface ProdutoAtivo { sku: string; ativo: boolean }
 export interface PremioCriarEntrada {
-  nome: string
-  faixa_pontos: number
-  modelo: string
-  valor_mercado: number
-  estoque_inicial: number
-  ordem?: number
+  nome: string // 2 a 80
+  faixa_pontos: number // 1 a 100.000
+  modelo: string // 2 a 80
+  valor_mercado: number // 0 a 99.999,99, duas casas
+  estoque_inicial: number // 0 a 1.000.000
+  ordem?: number // 0 a 100.000; padrão 0
 }
-/** `faixa_pontos` só muda se o prêmio nunca teve resgate */
-export interface PremioEditarEntrada extends Omit<PremioCriarEntrada, 'estoque_inicial'> {
+/** Nasce inativo: ativar (G7) é outro passo. */
+export interface PremioCriado { id: number; ativo: false }
+/** Só os campos que mudam (pelo menos um); o estoque não muda aqui. `faixa_pontos` só muda se o prêmio nunca teve
+ * resgate, nem cancelado (`premio_com_resgate`). */
+export interface PremioEditarEntrada extends Partial<Omit<PremioCriarEntrada, 'estoque_inicial'>> {
   id: number
 }
 export interface PremioAtivo { id: number; ativo: boolean }
+/** G9: só o prêmio nunca usado (nenhum resgate, nada reservado nem entregue); o usado se desativa (G7). */
+export interface PremioApagado { id: number; apagado: true }
 
 // ── Auditoria, alertas e sinalização (U1–U4) ───────────────────────────────────────────────────────────────────
+/** Dias inteiros no fuso de São Paulo; `de` depois de `ate` é `entrada_invalida`. */
 export interface PeriodoEntrada extends EntradaLista { de?: Dia; ate?: Dia }
+/** U2: `pendentes` = só os alertas ainda não vistos. */
+export interface AlertasEntrada extends PeriodoEntrada { pendentes?: boolean }
 export interface EventoAuditoria {
   id: number
   em: Ts
   autor: { nome: string; papel: string } | 'sistema'
   /** código da ação; o texto legível fica para depois */
   acao: string
-  /** protocolo ou id; nunca CPF, nem mascarado */
+  /** protocolo, nome do prêmio, SKU, parâmetro ou nome da pessoa da equipe; nunca dado de participante */
   alvo: string | null
+  /** só as chaves da lista branca da ação (S-08); nunca dado pessoal. Mostre como chegou ou ignore */
+  dados: Record<string, unknown>
+  alerta: boolean
 }
 export interface AlertaGestao extends EventoAuditoria {
-  visto: { por: string; em: Ts } | null
+  visto: { por: string | null; em: Ts } | null
 }
+/** Já visto: devolve a primeira marcação, sem erro. */
 export interface AlertaVisto { id: number; visto_em: Ts }
 export type ErroAlertaVisto = 'alerta_proprio' | 'alerta_nao_encontrado'
 export interface SinalizarEntrada {
-  /** do resgate ou de um cupom do participante */
+  /** do resgate (BALY-2026-000123) ou de um cupom do participante (C-123) */
   protocolo: string
   /** texto livre de 10 a 200 */
   motivo: string
 }
-export interface ContaSinalizada { situacao: 'sinalizado' }
+/** Idempotente: conta já sinalizada (ou bloqueada) devolve a situação atual com `novo: false`. */
+export interface ContaSinalizada { situacao: 'sinalizado' | 'bloqueado'; novo: boolean }
 export type ErroSinalizar = 'resgate_nao_encontrado' | 'cupom_nao_encontrado' | 'motivo_obrigatorio'
 
 // ── Usuários da equipe (X1–X3) ─────────────────────────────────────────────────────────────────────────────────
@@ -1060,11 +1125,14 @@ export interface UsuarioEquipe {
   usuario_id: string
   nome: string
   email: string
+  /** um papel por pessoa, como no `admin eu` */
   papeis: Papel[]
+  situacao: SituacaoEquipe
   mfa_ativo: boolean
   ultimo_acesso_em: Ts | null
 }
-/** O endereço da equipe não é coletado. CPF: uma conta por pessoa e conflito de interesse. */
+/** O endereço da equipe não é coletado. CPF: uma conta por pessoa e conflito de interesse.
+ * Convidar de novo o mesmo e-mail = reenviar (convite pendente ou vencido) ou reativar (conta revogada, mesmo CPF). */
 export interface ConvidarEntrada { email: string; nome: string; cpf: string; papel: Papel }
 export interface Convite { convidado: true; expira_em: Ts }
 export type ErroConvidar = 'ja_na_equipe' | 'cpf_ja_na_equipe' | 'cpf_participante' | 'email_indisponivel'
@@ -1120,16 +1188,17 @@ export interface Servicos extends ServicosPublicos {
   }
   premios: ServicosPublicos['premios'] & {
     listarLogado(): R<T.PremioParticipante[]> // P1 ("premios listar" com sessão)
-    criar(e: T.PremioCriarEntrada): R<{ id: number }> // G5 (nasce inativo)
-    editar(e: T.PremioEditarEntrada): R<{ id: number }, 'premio_com_resgate' | 'premio_indisponivel'> // G6
-    ativar(e: { id: number }): R<T.PremioAtivo, 'premio_indisponivel'> // G7
-    desativar(e: { id: number }): R<T.PremioAtivo, 'premio_indisponivel'> // G7
+    criar(e: T.PremioCriarEntrada): R<T.PremioCriado> // G5 (nasce inativo) · serviço no Dia 4
+    editar(e: T.PremioEditarEntrada): R<{ id: number }, 'premio_com_resgate' | 'premio_indisponivel'> // G6 · Dia 4
+    ativar(e: { id: number }): R<T.PremioAtivo, 'premio_indisponivel'> // G7 · Dia 4
+    desativar(e: { id: number }): R<T.PremioAtivo, 'premio_indisponivel'> // G7 · Dia 4
+    apagar(e: { id: number }): R<T.PremioApagado, 'premio_com_resgate' | 'premio_indisponivel'> // G9 · Dia 4
   }
   endereco: {
     cep(e: { cep: string }): R<T.EnderecoCep, 'cep_nao_encontrado' | 'cep_indisponivel'> // P3
   }
   resgate: {
-    pedir(e: T.ResgatePedirEntrada): R<T.ResgateConfirmado, T.ErroResgate> // P4–P6 (senha + Turnstile)
+    pedir(e: T.ResgatePedirEntrada): R<T.ResgateConfirmado, T.ErroResgate> // P4–P6 (senha + Turnstile) · Dia 4
   }
   historico: {
     cupons(e: T.EntradaLista): R<T.Pagina<T.CupomHistorico>> // H2, H3
@@ -1138,12 +1207,12 @@ export interface Servicos extends ServicosPublicos {
   admin: {
     entrar(e: T.AdminEntrarEntrada): R<T.AdminProximoPasso, 'credenciais_invalidas' | 'acesso_bloqueado'> // Q1 (Turnstile; resposta única)
     entrarTotp(e: { totp: string }): R<T.SessaoEquipe, 'totp_incorreto'> // Q2
-    mfaIniciar(): R<T.MfaIniciado, 'fator_ja_cadastrado'> // Q3
-    mfaConfirmar(e: T.MfaConfirmarEntrada): R<{ mfa_ativo: true }, 'totp_incorreto' | 'fator_ja_cadastrado'> // Q3
+    mfaIniciar(): R<T.MfaIniciado, 'fator_ja_cadastrado' | 'convite_invalido'> // Q3
+    mfaConfirmar(e: T.MfaConfirmarEntrada): R<{ mfa_ativo: true }, T.ErroMfa> // Q3
     ativar(e: T.AdminAtivarEntrada): R<{ proximo: 'cadastrar_totp' }, T.ErroAtivar> // Q4 (sem Turnstile)
     eu(): R<T.EuEquipe> // Q6 (sem papel na equipe: sem_permissao)
-    painel(): R<T.PainelGestao> // D1, D5–D7
-    usuarios(e: T.EntradaLista): R<T.Pagina<T.UsuarioEquipe>> // X1
+    painel(): R<T.PainelGestao> // D1, D5–D7 · serviço no Dia 4 (frente M)
+    usuarios(e: T.EntradaLista): R<T.Pagina<T.UsuarioEquipe>> // X1 · ainda sem serviço ("pode cair")
     convidar(e: T.ConvidarEntrada): R<T.Convite, T.ErroConvidar> // X2
     papel(e: T.PapelEntrada): R<{ papeis: T.Papel[] }, T.ErroPapel> // X3
     lgpdListar(e: T.EntradaLista): R<T.Pagina<T.PedidoLgpdItem>> // W1
@@ -1153,44 +1222,46 @@ export interface Servicos extends ServicosPublicos {
     proximo(e: { sinal?: T.CodigoSinal }): R<T.Reserva, T.ErroProximo> // M2, M13
     abrir(e: T.AbrirEntrada): R<T.Reserva, T.ErroAbrir> // M3
     ver(e: { id: number }): R<T.CupomModeracao, T.ErroVer> // M4, M6–M8
-    foto(e: { id: number; foto_id: string }): R<T.FotoUrl, 'reserva_expirada'> // M5
+    foto(e: T.FotoEntrada): R<T.FotoUrl, T.ErroFoto> // M5
     motivos(): R<T.MotivoReprovacao[]> // M11
     decidir(e: T.DecidirEntrada): R<T.Decisao, T.ErroDecidir> // M9–M12
     ficha(e: T.FichaEntrada): R<T.FichaParticipante, T.ErroFicha> // M16
   }
   logistica: {
-    listar(e: T.LogisticaListarEntrada): R<T.Pagina<T.ResgateLogistica>> // L1
-    ver(e: T.LogisticaVerEntrada): R<T.ResgateDespacho, 'resgate_nao_encontrado'> // L2
-    conferir(e: { id: number }): R<T.ResgateConferido, T.ErroConferir> // L3
-    avancar(e: T.AvancarEntrada): R<T.ResgateAvancado, T.ErroAvancar> // L4
-    cancelar(e: T.CancelarEntrada): R<T.ResgateCancelado, 'motivo_obrigatorio' | 'nao_cancelavel'> // L5
+    listar(e: T.LogisticaListarEntrada): R<T.Pagina<T.ResgateLogistica>> // L1 · serviço no Dia 4
+    ver(e: T.LogisticaVerEntrada): R<T.ResgateDespacho, 'resgate_nao_encontrado'> // L2 · Dia 4
+    conferir(e: { id: number }): R<T.ResgateConferido, T.ErroConferir> // L3 · Dia 4
+    avancar(e: T.AvancarEntrada): R<T.ResgateAvancado, T.ErroAvancar> // L4 · Dia 4
+    cancelar(e: T.CancelarEntrada): R<T.ResgateCancelado, T.ErroCancelar> // L5 · Dia 4
   }
   estoque: {
-    listar(): R<T.ItemEstoque[]> // T1, G4
-    repor(e: { premio_id: number; quantidade: number }): R<T.EstoqueAtualizado, 'quantidade_invalida' | 'premio_indisponivel'> // T2
-    ajustar(e: { premio_id: number; estoque_total: number }): R<T.EstoqueAtualizado, 'estoque_abaixo_reservado'> // G8
+    listar(): R<T.ItemEstoque[]> // T1, G4 · serviço no Dia 4
+    repor(e: T.ReporEntrada): R<T.EstoqueAtualizado, 'quantidade_invalida' | 'premio_indisponivel'> // T2 · Dia 4
+    ajustar(e: T.AjustarEntrada): R<T.EstoqueAtualizado, T.ErroAjustar> // G8 · Dia 4
   }
   produtos: {
-    listar(): R<T.ProdutoEquipe[]> // G1
-    pontos(e: { sku: string; pontos: number }): R<T.PontosAlterados, 'sku_inexistente' | 'pontos_invalidos'> // G2
-    historico(e: { sku: string }): R<T.HistoricoPontos[], 'sku_inexistente'> // G2 (L24)
-    ativar(e: { sku: string }): R<T.ProdutoAtivo, 'sku_inexistente'> // G3
-    desativar(e: { sku: string }): R<T.ProdutoAtivo, 'sku_inexistente'> // G3
+    listar(): R<T.ProdutoEquipe[]> // G1 · serviço no Dia 4
+    pontos(e: { sku: string; pontos: number }): R<T.PontosAlterados, 'sku_inexistente' | 'pontos_invalidos'> // G2 · Dia 4
+    historico(e: { sku: string }): R<T.HistoricoPontos[]> // G2 (L24) · Dia 4
+    ativar(e: { sku: string }): R<T.ProdutoAtivo, 'sku_inexistente'> // G3 · Dia 4
+    desativar(e: { sku: string }): R<T.ProdutoAtivo, 'sku_inexistente'> // G3 · Dia 4
   }
   auditoria: {
-    listar(e: T.PeriodoEntrada): R<T.Pagina<T.EventoAuditoria>> // U1
-    alertas(e: T.PeriodoEntrada): R<T.Pagina<T.AlertaGestao>> // U2 ("auditoria listar" com alertas: true)
+    listar(e: T.PeriodoEntrada): R<T.Pagina<T.EventoAuditoria>> // U1 · serviço no Dia 4 (frente M)
+    alertas(e: T.AlertasEntrada): R<T.Pagina<T.AlertaGestao>> // U2 ("auditoria listar" com alertas: true) · Dia 4
   }
   alerta: {
-    visto(e: { id: number }): R<T.AlertaVisto, T.ErroAlertaVisto> // U3 (outra pessoa da gestão)
+    visto(e: { id: number }): R<T.AlertaVisto, T.ErroAlertaVisto> // U3 (outra pessoa da gestão) · Dia 4
   }
   participante: {
-    sinalizar(e: T.SinalizarEntrada): R<T.ContaSinalizada, T.ErroSinalizar> // U4 (gestão)
+    sinalizar(e: T.SinalizarEntrada): R<T.ContaSinalizada, T.ErroSinalizar> // U4 (gestão) · Dia 4
   }
 }
 ```
 
-**Total: 68 métodos**, cobrindo os 62 serviços do contrato. Cinco serviços viraram dois ou três métodos porque têm entradas e saídas diferentes:
+**Serviço no Dia 4:** a frente A entrega hoje o resgate, a logística, o estoque, os produtos e os prêmios da equipe e a sinalização (`resgate.pedir`, `logistica.*`, `estoque.*`, `produtos.*`, `premios.criar` a `premios.apagar`, `participante.sinalizar`); a frente M, o painel e a auditoria (`admin.painel`, `auditoria.*`, `alerta.visto`). Os tipos seguem as funções SQL que já estão no banco (`resgate_v2`, `catalogo_v2`, `equipe_painel`). `admin.usuarios` ainda não tem serviço ("pode cair", L17); o tipo segue a função `staff_list`. O mock implementa todos do mesmo jeito.
+
+**Total: 69 métodos**, cobrindo os 63 serviços do contrato. Cinco serviços viraram dois ou três métodos porque têm entradas e saídas diferentes:
 
 | Serviço do contrato | Métodos |
 |---|---|
@@ -1279,7 +1350,7 @@ export const lerResumo = cache(async () => (await servicos()).conta.resumo())
 ### 5.5 O mock
 
 **Regras:**
-- **DEVE** implementar **todos** os 68 métodos, com `satisfies Servicos`, dados sintéticos (e-mails `@teste.local`, nomes genéricos, CPFs gerados com dígito verificador e já mascarados nas saídas, protocolos nos formatos `C-123`, `BALY-2026-000123` e `LGPD-000123`) e latência de `MOCK_LATENCIA_MS`.
+- **DEVE** implementar **todos** os 69 métodos, com `satisfies Servicos`, dados sintéticos (e-mails `@teste.local`, nomes genéricos, CPFs gerados com dígito verificador e já mascarados nas saídas, protocolos nos formatos `C-123`, `BALY-2026-000123` e `LGPD-000123`) e latência de `MOCK_LATENCIA_MS`.
 - **DEVE** cobrir os estados do contrato: vazio, cheio, cada erro listado na coluna "Erros" (pelos gatilhos abaixo).
 - **DEVE** manter o estado em memória num objeto em `globalThis` (sobrevive ao recarregamento do servidor de desenvolvimento). Isso só é aceitável no mock.
 - **DEVE** simular a sessão com um cookie `HttpOnly` próprio do mock (ex.: `baly_mock_sessao` com o id da persona) e o `COOKIE_MARCADOR`, gravados e apagados **só dentro de `lib/servicos/mock/`**.
@@ -1391,15 +1462,23 @@ export function criarServicosMock(): Servicos {
 | `admin.entrar` | `auditor@`, `logistica@`, `gestao@`, `gestao2@`, `leitura@`, `multipapel@teste.local` | `{ proximo: 'totp' }` |
 | `admin.entrar` | `semtotp@teste.local` · `participante@teste.local` ou desconhecido | `{ proximo: 'cadastrar_totp' }` · `credenciais_invalidas` (resposta única) |
 | `admin.entrarTotp`, `admin.mfaConfirmar` | `123456` · `000000` | ok · `totp_incorreto` |
-| `admin.ativar` | código `0000000000` · e-mail `convite-vencido@teste.local` | `codigo_incorreto` · `convite_invalido` |
+| `admin.mfaIniciar`, `admin.mfaConfirmar` | persona `convite-vencido@teste.local` (entrou com a senha, mas o convite venceu) | `convite_invalido` |
+| `admin.eu` | persona `semtotp@teste.local` (sessão `aal1`) | ok com `telas: []` e `mfa_ativo: false` |
+| `admin.ativar` | código `0000000000` · e-mail `convite-vencido@teste.local` · senha sem número | `codigo_incorreto` · `convite_invalido` · `entrada_invalida` com `campos.senha: 'senha_fraca'` |
 | `admin.convidar` | e-mail já da equipe · CPF da persona participante · e-mail da persona participante com outro CPF | `ja_na_equipe` · `cpf_participante` · `email_indisponivel` |
 | `admin.papel` | o próprio `usuario_id` | `proprio_papel` |
 | `moderacao.proximo` | sinal sem cupons · já com uma reserva aberta | `fila_vazia` · `reserva_ativa` |
-| `moderacao.abrir` | protocolo `C-404` · motivo com menos de 10 caracteres | `cupom_nao_encontrado` · `motivo_obrigatorio` |
+| `moderacao.abrir` | protocolo `C-404` · motivo com menos de 10 caracteres | `cupom_nao_encontrado` · `entrada_invalida` com `campos.motivo: 'motivo_obrigatorio'` |
+| `moderacao.ver`, `moderacao.foto`, `moderacao.decidir` | id `404` · cupom de uma persona ligada ao auditor | `cupom_nao_encontrado` · `conflito_interesse` |
+| `moderacao.foto` | `foto_id` que não está em `fotos` | `entrada_invalida` |
 | `moderacao.decidir` | antes de pedir a foto · aprovar com `pagina.obrigatoria` sem `confere` · cupom com o sinal `conta_sinalizada` · correção que zera | `foto_nao_vista` · `pagina_pendente` · `conta_nao_aprovavel` · `correcao_zera` |
 | `moderacao.ficha` | protocolo de cupom que não é a reserva do auditor | `reserva_expirada` |
-| `logistica.conferir`, `logistica.avancar` | resgate de conta sinalizada | `conta_sinalizada` |
+| `logistica.ver` | 121ª leitura de endereço na hora | `limite_excedido` com `aguarde_s` |
+| `logistica.conferir`, `logistica.avancar` | resgate de conta sinalizada · de conta bloqueada | `conta_sinalizada` · `conta_restrita` |
 | `logistica.conferir` | resgate fora de `solicitado` | `resgate_fora_de_conferencia` |
+| `premios.apagar`, `premios.editar` (mudando `faixa_pontos`) | prêmio que já teve resgate | `premio_com_resgate` |
+| `estoque.ajustar` | `estoque_total` abaixo do `reservado` | `estoque_abaixo_reservado` |
+| `participante.sinalizar` | protocolo de conta já sinalizada | ok com `novo: false` |
 | `alerta.visto` | alerta criado pela própria pessoa | `alerta_proprio` |
 | Qualquer serviço do painel | papel sem a tela | `sem_permissao` |
 
@@ -1572,9 +1651,11 @@ import type {
   CodigoSinal,
   EstadoEstoque,
   LigacaoConta,
+  MotivoAjusteEstoque,
   Papel,
   ResultadoPagina,
   SituacaoConta,
+  SituacaoEquipe,
   StatusCupom,
   StatusPedidoLgpd,
   StatusResgate,
@@ -1709,8 +1790,8 @@ export const textosOk = {
   ok_marketing_off: 'Pronto, você não receberá mais novidades.',
   ok_cupom_aprovado: '{protocolo} aprovado · {n} pontos creditados',
   ok_cupom_reprovado: '{protocolo} reprovado · participante notificado',
-  ok_cupom_corrigido: '{protocolo} corrigido · {n} de {de} pontos creditados', // (novo)
-  ok_cupom_liberado: '{protocolo} devolvido à fila', // (novo)
+  ok_cupom_corrigido: '{protocolo} corrigido · {n} pontos creditados', // aprovado (DECISOES §4.6)
+  ok_cupom_liberado: '{protocolo} devolvido à fila', // aprovado (DECISOES §4.6)
   ok_cupom_adiado: '{protocolo} adiado por 60 minutos', // (novo)
   ok_resgate_avancou: '{protocolo}: {status}',
   ok_resgate_cancelado: '{protocolo}: Cancelado · {n} pontos devolvidos', // (novo)
@@ -1799,6 +1880,17 @@ export const rotuloPapel = { auditor: 'Auditor', logistica: 'Logística', gestao
   Papel,
   string
 >
+export const rotuloSituacaoEquipe = {
+  convidado: 'Convite pendente', // (novo)
+  ativo: 'Ativo', // (novo)
+  revogado: 'Sem acesso', // (novo)
+} satisfies Record<SituacaoEquipe, string>
+export const rotuloMotivoAjuste = {
+  avaria: 'Avaria', // (novo)
+  contagem: 'Contagem', // (novo)
+  devolucao_fornecedor: 'Devolução ao fornecedor', // (novo)
+  correcao: 'Correção', // (novo)
+} satisfies Record<MotivoAjusteEstoque, string>
 export const rotuloTipoLgpd = { acesso: 'Cópia dos dados', exclusao: 'Exclusão da conta' } satisfies Record<TipoPedidoLgpd, string> // (novo)
 export const rotuloStatusLgpd = { pendente: 'Pendente', executado: 'Atendido' } satisfies Record<StatusPedidoLgpd, string> // (novo)
 
@@ -1832,7 +1924,7 @@ export function textoSinal(codigo: string, params: Params = {}): string {
 }
 ```
 
-**De onde vêm os parâmetros:** `{idade}` = `regras.idade_minima`; `{n}` de `limite_diario` = `regras.max_cupons_dia`; `{s}` = `aguarde_s` ou a contagem até `reenviar_em`; `{n}` de `saldo_insuficiente` = faixa do prêmio − `disponivel`; `{nome}` = `primeiro_nome`; `{data}` de `ok_pedido_lgpd` = `prazo_ate` em `dd/mm/aaaa` (§A.1, `formatarData`); `{protocolo}` de `reserva_ativa` = o protocolo da reserva que a tela guardou (§6.12; sem ele, o texto sai sem o protocolo); nos sinais, os `params` do próprio sinal.
+**De onde vêm os parâmetros:** `{idade}` = `regras.idade_minima`; `{n}` de `limite_diario` = `regras.max_cupons_dia`; `{s}` = `aguarde_s` ou a contagem até `reenviar_em`; `{n}` de `saldo_insuficiente` = faixa do prêmio − `disponivel`; `{nome}` = `primeiro_nome`; `{data}` de `ok_pedido_lgpd` = `prazo_ate` em `dd/mm/aaaa` (§A.1, `formatarData`); `{n}` de `ok_cupom_aprovado` e de `ok_cupom_corrigido` = `pontos_creditados`; `{protocolo}` dos toasts da moderação = o `protocolo` do cupom aberto; nos sinais, os `params` do próprio sinal. `reserva_ativa` não tem parâmetro: a tela mostra a reserva que guardou ao lado (§6.12).
 
 ---
 
@@ -1866,7 +1958,7 @@ Resumo operacional. Os campos, estados e erros completos estão no `specs/CONTRA
 | `/admin/resgates` | L1 | dinâmica | `logistica.listar` |
 | `/admin/resgates/[id]` | L2–L5 | dinâmica, sem *prefetch* | `logistica.ver` |
 | `/admin/estoque` | T1–T2 | dinâmica | `estoque.listar` |
-| `/admin/catalogo` | G1–G8 | dinâmica | `produtos.listar` ∥ `estoque.listar` |
+| `/admin/catalogo` | G1–G9 | dinâmica | `produtos.listar` ∥ `estoque.listar` |
 | `/admin/auditoria?aba=trilha` ou `alertas` | U1–U4 | dinâmica | `auditoria.listar` ou `auditoria.alertas` |
 | `/admin/usuarios` | X1–X3 | dinâmica | `admin.usuarios` |
 | `/admin/lgpd` | W1 | dinâmica | `admin.lgpdListar` |
@@ -1997,7 +2089,7 @@ Resumo operacional. Os campos, estados e erros completos estão no `specs/CONTRA
 - **Folha de resgate** (`resgate` 1310–1352), com um `idem = crypto.randomUUID()` gerado ao abrir:
   1. **P2:** arte, nome, "{disponivel} em estoque", tabela "Saldo atual · Este prêmio −{faixa} · Saldo após o resgate".
   2. **P3:** só **"Receber em casa"** ("Envio pelos Correios com rastreio · até 15 dias úteis"); **sem** "Retirar em loja". CEP com máscara; ao completar 8 dígitos, `endereco.cep` preenche logradouro, bairro, cidade e UF (editáveis). Em `cep_nao_encontrado`, `cep_indisponivel` ou `limite_excedido`, libere a digitação manual de todos os campos. Número e complemento. O endereço **nunca** vem pré-preenchido pelo servidor (o `autocomplete` do navegador pode: `postal-code`, `address-line1`, `address-level2`…). Texto: "O endereço só é pedido agora, no resgate, e é usado apenas para a entrega."
-  3. **P4:** campo **"Confirme sua senha"** (`autocomplete="current-password"`), Turnstile (`acao="resgate"`, **obrigatório**) e "Confirmar resgate" → `resgate.pedir`. Erros: `senha_incorreta` (no campo), `saldo_insuficiente` (`{n}`), `esgotado` (P5: mensagem e lista atualizada), `premio_indisponivel`, `endereco_incompleto` (P5), `conta_restrita` (conta bloqueada **ou sinalizada**: o texto é neutro e a tela não sugere motivo), `servico_pausado`, `captcha_invalido`, `limite_excedido`.
+  3. **P4:** campo **"Confirme sua senha"** (`autocomplete="current-password"`), Turnstile (`acao="resgate"`, **obrigatório**) e "Confirmar resgate" → `resgate.pedir` (serviço no Dia 4). Erros: `senha_incorreta` (no campo), `acesso_bloqueado` (erros de senha demais: contagem de `aguarde_s`, como no `/entrar`), `saldo_insuficiente` (`{n}`), `esgotado` (P5: mensagem e lista atualizada), `premio_indisponivel`, `endereco_incompleto` (P5), `conta_restrita` (conta bloqueada **ou sinalizada**: o texto é neutro e a tela não sugere motivo), `servico_pausado`, `captcha_invalido`, `limite_excedido` (10 pedidos por hora, com `aguarde_s`), `tente_novamente`.
   4. **P6:** "Resgate confirmado!", "Protocolo {protocolo}. Enviamos os detalhes para {email}." (mascarado), linha do tempo a partir de `eventos`: enquanto o status é `solicitado`, mostre **"Solicitado ✓ · Aprovado em andamento"** (`SOLICITADO_PARTICIPANTE`), depois Separado · Enviado · Entregue. "Acompanhar" → `/app/historico?aba=resgates` e "Fechar". A ação chama `revalidatePath('/app', 'layout')`.
 - Se a folha for fechada e reaberta, gere outro `idem`. Se a mesma tentativa falhar por rede, repita com o **mesmo** `idem`.
 
@@ -2027,18 +2119,18 @@ Resumo operacional. Os campos, estados e erros completos estão no `specs/CONTRA
 ### 6.10 Painel: acesso da equipe (Q1–Q5, telas novas)
 
 - **`/admin/entrar`**, etapa 1 (Q1), **em uma etapa só**: e-mail, senha, Turnstile (`acao="admin_entrar"`) → `admin.entrar`. `{ proximo: 'totp' }` → mostra a etapa 2 na mesma página; `{ proximo: 'cadastrar_totp' }` → `/admin/mfa`. Erros: `credenciais_invalidas` (**resposta única** para e-mail ou senha errados e para quem não é da equipe), `acesso_bloqueado`, `captcha_invalido`, `limite_excedido`. "Esqueci a senha" → `/recuperar-senha`.
-- Etapa 2 (Q2), segundo passo: código de 6 dígitos (`inputmode="numeric"`, `autocomplete="one-time-code"`) → `admin.entrarTotp` → vá para a primeira tela de `telas` (dashboard; para quem não tem dashboard, como o auditor, a moderação). Erros: `totp_incorreto`, `limite_excedido`, `sessao_encerrada` (volta à etapa 1).
-- **`/admin/mfa`** (Q3): "Cadastrar autenticador" → `admin.mfaIniciar` → `{ fator_id, qr_svg }`. Exiba o QR **uma vez**, num `<img>` com `src={srcQrTotp(qr_svg)}` (§A.3; nunca `dangerouslySetInnerHTML`) e `alt="QR code para o aplicativo autenticador"`; se `srcQrTotp` devolver `null`, mostre `mensagem('erro_interno')`. Campo de 6 dígitos → `admin.mfaConfirmar({ fator_id, codigo })` → `/admin`. Ao sair da tela ou depois de confirmar, descarte o QR do estado. Nunca guarde, nunca registre. **Sem** pacote gerador de QR e sem "digitar a chave" (o contrato só entrega o `qr_svg`, §11). Erros: `totp_incorreto`, `fator_ja_cadastrado`, `limite_excedido`.
-- **`/admin/convite`** (Q4), página estática: e-mail, **código de 10 dígitos** do e-mail do convite (mesmo componente do `/verificar`) e senha nova (com medidor), **sem Turnstile** → `admin.ativar` → `/admin/mfa`. Nada vai na URL. Erros: `convite_invalido`, `codigo_incorreto`, `senha_fraca`, `limite_excedido`.
+- Etapa 2 (Q2), segundo passo: código de 6 dígitos (`inputmode="numeric"`, `autocomplete="one-time-code"`) → `admin.entrarTotp` → chame `admin.eu` e vá para a primeira tela de `telas` (gestão e leitura: dashboard; auditor: moderação; logística: resgates). Erros: `totp_incorreto`, `limite_excedido` (10 falhas na hora: contagem de `aguarde_s` até a hora virar), `sem_permissao` (papel tirado ou convite vencido: mensagem e "Sair"), `sessao_encerrada` (volta à etapa 1).
+- **`/admin/mfa`** (Q3): "Cadastrar autenticador" → `admin.mfaIniciar` → `{ fator_id, qr_svg }`. Exiba o QR **uma vez**, num `<img>` com `src={srcQrTotp(qr_svg)}` (§A.3; nunca `dangerouslySetInnerHTML`) e `alt="QR code para o aplicativo autenticador"`; se `srcQrTotp` devolver `null`, mostre `mensagem('erro_interno')`. Pedir de novo invalida o QR anterior. Campo de 6 dígitos → `admin.mfaConfirmar({ fator_id, codigo })` → `/admin`. Ao sair da tela ou depois de confirmar, descarte o QR do estado. Nunca guarde, nunca registre. **Sem** pacote gerador de QR e sem "digitar a chave" (o contrato só entrega o `qr_svg`, §11). Erros: `totp_incorreto`, `fator_ja_cadastrado`, `convite_invalido` (o convite venceu antes do primeiro TOTP: peça à gestão um convite novo), `sem_permissao`, `limite_excedido`.
+- **`/admin/convite`** (Q4), página estática: e-mail, **código de 10 dígitos** do e-mail do convite (mesmo componente do `/verificar`) e senha nova (com medidor), **sem Turnstile** → `admin.ativar` → `/admin/mfa`. Nada vai na URL. Erros: `convite_invalido`, `codigo_incorreto` (errado ou vencido), `entrada_invalida` com `campos` (`senha: senha_fraca`, `codigo: codigo_incompleto`, `email: email_invalido`; mostre cada um no seu campo), `limite_excedido` (5 tentativas por hora).
 - **Q5:** qualquer serviço da equipe pode devolver `sessao_equipe_expirada` ou `mfa_obrigatorio` → `/admin/entrar` com a mensagem.
 
 ### 6.11 Painel: moldura e dashboard (Q6, Q7, D1, D5–D8)
 
-- **Moldura** (`admShell` 1405–1411): layout de `admin/(painel)` chama `admin.eu` ∥ `moderacao.fila` com `exigirSessao(…, 'admin')`. Menu **só com as `telas`** recebidas (Dashboard · Moderação · Resgates · Estoque · Catálogo · Auditoria · Usuários · Pedidos LGPD); contador da moderação = `fila.total` (se a fila devolver `sem_permissao`, sem contador). Rodapé: "{nome} · {papéis} · MFA ativo" e "Sessão até HH:MM". `admin.eu` com `sem_permissao` (sessão sem papel na equipe, por exemplo depois de o papel ser tirado) → tela com `mensagem('sem_permissao')` + Sair.
+- **Moldura** (`admShell` 1405–1411): layout de `admin/(painel)` chama `admin.eu` ∥ `moderacao.fila` com `exigirSessao(…, 'admin')`. Menu **só com as `telas`** recebidas (Dashboard · Moderação · Resgates · Estoque · Catálogo · Auditoria · Usuários · Pedidos LGPD). O banco decide por papel: auditor → moderação, estoque, catálogo; logística → resgates, estoque; gestão → dashboard, resgates, estoque, catálogo, auditoria, usuários, LGPD; leitura → dashboard, auditoria. Não copie essa tabela para o código: use só `telas`. Contador da moderação = `fila.total` (se a fila devolver `sem_permissao`, sem contador). Rodapé: "{nome} · {papel} · MFA ativo" (`papeis` tem um item) e "Sessão até HH:MM". `telas` vazia com `mfa_ativo: false` = MFA pendente: leve ao `/admin/entrar` (etapa 2) ou ao `/admin/mfa`. `admin.eu` com `sem_permissao` (sessão sem papel na equipe, por exemplo depois de o papel ser tirado) → tela com `mensagem('sem_permissao')` + Sair.
 - Página fora das `telas` da pessoa: o serviço devolve `sem_permissao` → mostre a mensagem, sem redirecionar.
 - Esconda os botões de ação que o papel não tem (ex.: repor estoque para o auditor), mas lembre que **quem barra é o serviço**.
 - Metadados do painel: `robots: { index: false, follow: false }`.
-- **Dashboard** (`viewAdmin` 1429–1453), papéis leitura e gestão, só com os números do instantâneo:
+- **Dashboard** (`viewAdmin` 1429–1453), papéis leitura e gestão, só com os números do instantâneo (`admin.painel`, serviço no Dia 4; 30 leituras por minuto por pessoa, então nada de recarregar mais que a cada 60 s):
   - **D1** KPIs: participantes (total, "+{hoje} hoje"); cupons (na fila, aprovados hoje, reprovados hoje); pontos emitidos; resgates por estado (Solicitado · Aprovado · Separado · Enviado · Entregue · Cancelado); alertas não vistos (para a gestão, o card leva a `/admin/auditoria?aba=alertas`).
   - **D5** estoque baixo (os 4 menores, barras com `pct_restante`) + "Ver tudo" (só se a pessoa tiver a tela `estoque`).
   - **D6** fila: "{cupons.na_fila} pendentes" e "Abrir moderação" só com a tela `moderacao`. **Sem** tempo médio, % de aprovação, bolinhas de risco nem "92% automáticos".
@@ -2053,15 +2145,15 @@ Uma fila só, ordenada por risco e depois pelo mais antigo, **sem lista de cupon
 **`/admin/moderacao`: fila cega (M1–M3, M13)**
 - **M1:** "{total} na fila" e "Mais antigo: há N h" (`mais_antigo_em`). Contagem por sinal com os itens de `por_sinal` ("Foto repetida · 3", com `rotuloSinal`). Cada contagem serve também para escolher o filtro do M2.
 - **M2:** filtro opcional por sinal ("Todos" por padrão) + botão "Próximo cupom" → `moderacao.proximo(sinal ? { sinal } : {})` → guarde a reserva (`id`, `protocolo`, `reservado_ate`) em `passagem` e `router.push('/admin/moderacao/' + id)`. Erros: `fila_vazia` (M13: "Fila zerada! Todos os cupons foram analisados."; com filtro, "Nenhum cupom com este sinal na fila."), `teto_decisoes`, `reserva_ativa` (mensagem com o `{protocolo}` da reserva guardada, quando houver, e o botão "Voltar ao cupom {protocolo}").
-- **M3:** "Abrir por protocolo": protocolo (`C-123`) + motivo obrigatório (textarea de **10 a 200** caracteres, com contador e o aviso **"Não escreva dados pessoais no motivo."**) → `moderacao.abrir`. Erros: `motivo_obrigatorio`, `reserva_ativa`, `cupom_nao_encontrado`, `cupom_ja_decidido`, `reservado_por_outro`, `conflito_interesse`.
+- **M3:** "Abrir por protocolo": protocolo (`C-123`) + motivo obrigatório (textarea de **10 a 200** caracteres, com contador e o aviso **"Não escreva dados pessoais no motivo."**) → `moderacao.abrir`. Erros: `motivo_obrigatorio` (motivo curto ou longo chega como `entrada_invalida` com `campos.motivo: 'motivo_obrigatorio'`: mostre no campo), `reserva_ativa`, `cupom_nao_encontrado`, `cupom_ja_decidido`, `reservado_por_outro`, `conflito_interesse`.
 
 **`/admin/moderacao/[id]`: cupom aberto (M4–M12)**
-- Carga: `moderacao.ver({ id })` ∥ `moderacao.motivos()`. Erros na carga (`reserva_expirada`, `conflito_interesse`, `cupom_ja_decidido`) → mensagem + "Voltar à fila".
+- Carga: `moderacao.ver({ id })` ∥ `moderacao.motivos()`. Erros na carga (`reserva_expirada`, `conflito_interesse`, `cupom_ja_decidido`, `cupom_nao_encontrado`) → mensagem + "Voltar à fila". Com `conflito_interesse`, a reserva já foi solta pelo banco.
 - **M4 cabeçalho:** "{protocolo} · {participante.nome}"; "CPF {cpf} · {loja.nome ou CNPJ} · {cidade}/{uf}"; pill de risco com `nivelRisco(risco)` e `rotuloRisco` ("Risco alto · 52"); contexto: conta há {conta_dias} dias, e-mail confirmado há {email_confirmado_dias} dias, {cupons_aprovados} cupons aprovados; "Reenvio de {reenvio_de}" quando houver; emissão; chave formatada com **"Copiar chave"** (`navigator.clipboard.writeText`, toast `ok_chave_copiada`). Contagem regressiva da reserva (`reservado_ate`): ao vencer, "Sua reserva deste cupom expirou." e ações desabilitadas. Botão **"Ver ficha"** (M16).
 - **M5 foto** (`components/moderacao/FotoCupom.tsx`, Client Component):
   - ao montar, para a foto escolhida em `fotos` (abas por `ordem`), chama `moderacao.foto({ id, foto_id })` e põe a URL **só** no `src` de um `<img referrerPolicy="no-referrer" draggable={false}>`;
   - **nunca** guarde a URL em `localStorage`, estado persistente, cache, URL da página ou log; **nunca** `next/image`; **sem** botão de baixar; **sem** marca d'água;
-  - se a imagem falhar (URL vencida), peça outra uma vez; `reserva_expirada` → mensagem;
+  - se a imagem falhar (URL vencida), peça outra uma vez; `reserva_expirada`, `conflito_interesse` ou `cupom_nao_encontrado` → mensagem + "Voltar à fila"; `entrada_invalida` (o `foto_id` não é deste cupom: defeito da tela) e `servico_pausado` → mensagem e "Tentar de novo";
   - zoom (+/−, ajustar) e giro (90°) feitos na tela com `transform`, **com botões** (não só gesto) e teclado;
   - a foto é pedida **assim que o cupom abre**: o banco exige que ela tenha sido vista antes da decisão (`foto_nao_vista`). Deixe os botões de decisão desabilitados até a primeira foto carregar;
   - **ajuda visual do QR (S2):** com a mesma URL, logo depois de recebê-la, importe sob demanda `lib/qr/leitorQr.ts` e chame `lerDaUrl` (baixa a foto de novo só na memória, `cache: 'no-store'`) → `conferirQr(texto, cupom.chave)` → pill com `rotuloQr` ("QR confere com a chave · QR de outra nota · QR não lido") e a nota (novo) "Ajuda visual: confira a chave impressa na foto." O texto do QR **nunca** aparece; o resultado **não é gravado nem enviado** e **não bloqueia** nenhuma decisão. Falha de rede ou de CORS = "QR não lido".
@@ -2078,11 +2170,11 @@ Uma fila só, ordenada por risco e depois pelo mais antigo, **sem lista de cupon
   | `nao_consegui` | não | não | sim, com `pagina: 'nao_consegui'` ("Adiar 60 min") |
 
   - **M9 Aprovar (A):** `moderacao.decidir({ id, decisao: 'aprovar', pagina? })` → toast `ok_cupom_aprovado` com `pontos_creditados`.
-  - **M10 Aprovar com correção (C):** folha com *stepper* por item de 0 até a `qtd` declarada (só para menos), novo total ao vivo; confirmar só se pelo menos um item diminuiu e o total não é zero (zero = reprovar, `correcao_zera`). `decisao: 'corrigir'`, `itens: [{ sku, qtd_aprovada }]`, `pagina?` → toast `ok_cupom_corrigido`.
+  - **M10 Aprovar com correção (C):** folha com *stepper* por item de 0 até a `qtd` declarada (só para menos), novo total ao vivo; confirmar só se pelo menos um item diminuiu e o total não é zero (zero = reprovar, `correcao_zera`). `decisao: 'corrigir'`, `itens: [{ sku, qtd_aprovada }]` (sem SKU repetido), `pagina?` → toast `ok_cupom_corrigido` ("{protocolo} corrigido · {n} pontos creditados", com `pontos_creditados`).
   - **M11 Reprovar (R):** folha com os `motivos` (rádios; teclas 1 a 4 escolhem; `Enter` confirma). Pré-seleção pelo risco: com risco alto (≥ 40), o primeiro motivo com `sinaliza_conta`; senão, o primeiro com `permite_reenvio`. `decisao: 'reprovar'`, `motivo_id`, `pagina?` → toast `ok_cupom_reprovado`. Texto: "O participante recebe o motivo no app. A decisão fica na trilha de auditoria."
   - **M12 Liberar (L):** devolve à fila (`decisao: 'liberar'`) → toast `ok_cupom_liberado`; com `nao_consegui`, o cupom só volta depois de 60 min → toast `ok_cupom_adiado`. Depois, `/admin/moderacao`.
   - Depois de aprovar, corrigir ou reprovar: toast e, em seguida, `moderacao.proximo` com o mesmo filtro → próximo cupom, ou "Fila zerada!".
-  - Erros: `pagina_pendente`, `foto_nao_vista`, `teto_decisoes`, `conta_nao_aprovavel`, `conta_impedida`, `correcao_invalida`, `correcao_zera`, `motivo_obrigatorio`, `conflito_interesse`, `reserva_expirada` e `cupom_ja_decidido` (estes dois voltam à fila).
+  - Erros: `pagina_pendente`, `foto_nao_vista`, `teto_decisoes`, `conta_nao_aprovavel`, `conta_impedida`, `correcao_invalida`, `correcao_zera`, `motivo_obrigatorio`, `conflito_interesse`, `reserva_expirada`, `cupom_ja_decidido` e `cupom_nao_encontrado` (estes quatro voltam à fila). Liberar só recusa com os três últimos.
 - **Atalhos:** `A` aprova · `C` abre a correção · `R` abre a reprovação · `L` libera · `P` abre a página oficial (`window.open(pagina.url, '_blank', 'noopener,noreferrer')`, só com `url` em `https://`) · `Esc` fecha folhas. Respeitam a tabela acima. Ignorados com foco em campo de texto ou com Ctrl, Alt ou Meta. Lista visível na tela (`<kbd>`), `aria-keyshortcuts` nos botões e um interruptor "Atalhos de teclado" para desligar (WCAG 2.1.4).
 - **Sem** tempo mínimo por cupom, contagem para decidir, trilhas, lista fechada de motivos de abertura nem tetos de fotos e aberturas.
 
@@ -2090,36 +2182,39 @@ Uma fila só, ordenada por risco e depois pelo mais antigo, **sem lista de cupon
 - "Ver ficha" abre uma folha e só então chama `fichaAcao(protocolo)` → `moderacao.ficha({ protocolo })`, com o protocolo **deste cupom reservado**. Cada abertura fica registrada na auditoria: carregue só no clique, nunca por *prefetch* nem a cada renderização.
 - Mostra: participante (nome e CPF mascarados, conta há N dias, situação com `rotuloSituacao`, cupons aprovados); cupons (protocolo, data, status, pontos, risco e os sinais com `rotuloSinal`), com "Carregar mais" pelo cursor; contas ligadas (nome mascarado, `rotuloLigacao`, situação, cupons aprovados).
 - Sem links para os outros cupons (não estão reservados), sem botão de copiar e nada além do que chegou (nunca nome completo, CPF completo, e-mail, celular ou endereço).
-- Erros: `reserva_expirada` (a reserva venceu: feche a folha), `cupom_nao_encontrado`, `conflito_interesse`, `sem_permissao` (quem não é auditor, inclusive a gestão).
+- Erros: `reserva_expirada` (a reserva venceu: feche a folha), `cupom_nao_encontrado`, `conflito_interesse`, `sem_permissao` (quem não é auditor, inclusive a gestão), `entrada_invalida` (cursor adulterado: recarregue a ficha do começo).
 
 ### 6.13 Logística (L1–L5; lista: logística e gestão; o resto: só logística)
 
-Estados: `solicitado` → `aprovado` → `separado` → `enviado` (rastreio) → `entregue`, ou `cancelado` com motivo (devolve os pontos). A conferência é a passagem `solicitado` → `aprovado`.
-- **L1 `/admin/resgates`** (`viewRes` 1504–1510): tabela Protocolo · Participante (abreviado) · Prêmio · Data · Status · botão do próximo passo. Filtros `?status=` e `?protocolo=` (formato `BALY-2026-000123`); "Carregar mais" com cursor; nos abertos, o mais antigo vem primeiro. **Nenhum endereço na lista.** Para a logística, o protocolo leva ao detalhe com `prefetch={false}`, e em `solicitado` o botão é **"Conferir"**, que abre o detalhe (a conferência exige ver os cupons). Para a gestão, a lista é só leitura (sem links nem botões).
-- **L2 `/admin/resgates/[id]`** (tela nova): destinatário (nome completo) e endereço, pontos, eventos (status, data, por quem), rastreio e os **cupons aprovados do participante** (protocolo, emissão, loja ou CNPJ + UF, pontos, data da aprovação), com "Carregar mais" pelo cursor. **Só esta tela mostra endereço.** Cada carga é registrada na auditoria: não recarregue à toa (sem `router.refresh()` periódico).
-- **L3 "Conferir"** (só em `solicitado`, depois de ver os cupons) → `logistica.conferir` → status Aprovado. Erros: `resgate_nao_encontrado`, `resgate_fora_de_conferencia`, `conta_sinalizada` (só equipe: a conta foi sinalizada depois do pedido; destaque o "Cancelar", único caminho).
-- **L4 Avançar:** botão com o próximo status (Aprovado → Separado → Enviado → Entregue). Para "Enviado", folha com o código de rastreio (3 a 60 caracteres). Toast `ok_resgate_avancou`. Erros: `rastreio_obrigatorio`, `resgate_em_conferencia`, `resgate_final`, `resgate_nao_encontrado`, `conta_sinalizada` (qualquer passo da logística com a conta sinalizada é recusado; só resta cancelar).
-- **L5 Cancelar com motivo** (texto livre de **10 a 200** caracteres, com contador) e confirmação, de `solicitado`, `aprovado` ou `separado` → `logistica.cancelar` → toast `ok_resgate_cancelado` com `pontos_devolvidos`. A gestão recebe alerta e pode sinalizar a conta (U4). Erros: `motivo_obrigatorio`, `nao_cancelavel`.
+Estados: `solicitado` → `aprovado` → `separado` → `enviado` (rastreio) → `entregue`, ou `cancelado` com motivo (devolve os pontos). A conferência é a passagem `solicitado` → `aprovado`. Os cinco serviços chegam no Dia 4 (frente A); os tipos já seguem as funções da `resgate_v2`.
+- **L1 `/admin/resgates`** (`viewRes` 1504–1510): tabela Protocolo · Participante (abreviado) · Prêmio · Data · Status · botão do próximo passo. Filtros `?status=` e `?protocolo=` (formato `BALY-2026-000123`); "Carregar mais" com cursor. Com filtro de estado aberto (`solicitado` a `enviado`), o mais antigo vem primeiro; sem filtro, o mais novo: abra a tela já filtrada em `solicitado` para a logística. **Nenhum endereço na lista.** Para a logística, o protocolo leva ao detalhe com `prefetch={false}`, e em `solicitado` o botão é **"Conferir"**, que abre o detalhe (a conferência exige ver os cupons). Para a gestão, a lista é só leitura (sem links nem botões).
+- **L2 `/admin/resgates/[id]`** (tela nova): destinatário (nome completo) e endereço, pontos, eventos (status, data, por quem; "por" vazio no pedido do participante), rastreio e os **cupons aprovados do participante** (protocolo, emissão, loja ou CNPJ + UF, pontos, data da aprovação), com "Carregar mais" pelo cursor. Com `enderecos_outras_contas > 0`, mostre em destaque (novo) "Endereço usado por outras {n} contas.", que ajuda a decidir a conferência. **Só esta tela mostra endereço.** Cada carga é registrada na auditoria e conta no teto de 120 endereços por hora (`limite_excedido`, com `aguarde_s`): não recarregue à toa (sem `router.refresh()` periódico).
+- **L3 "Conferir"** (só em `solicitado`, depois de ver os cupons) → `logistica.conferir` → status Aprovado. Erros: `resgate_nao_encontrado`, `resgate_fora_de_conferencia`, `conta_sinalizada` (só equipe: a conta foi sinalizada depois do pedido; destaque o "Cancelar", único caminho), `conta_restrita` (conta bloqueada: o mesmo caminho), `tente_novamente`.
+- **L4 Avançar:** botão com o próximo status (Aprovado → Separado → Enviado → Entregue). Para "Enviado", folha com o código de rastreio (3 a 60 caracteres). Toast `ok_resgate_avancou`. Erros: `rastreio_obrigatorio`, `resgate_em_conferencia`, `resgate_final`, `resgate_nao_encontrado`, `conta_sinalizada` e `conta_restrita` (qualquer passo da logística com a conta sinalizada ou bloqueada é recusado; só resta cancelar), `entrada_invalida` (rastreio fora de 3 a 60), `tente_novamente`.
+- **L5 Cancelar com motivo** (texto livre de **10 a 200** caracteres, com contador) e confirmação, de `solicitado`, `aprovado` ou `separado` → `logistica.cancelar` → toast `ok_resgate_cancelado` com `pontos_devolvidos`. Funciona com a conta sinalizada. A gestão recebe alerta e pode sinalizar a conta (U4). Erros: `motivo_obrigatorio`, `nao_cancelavel`, `resgate_nao_encontrado`, `tente_novamente`.
 
-### 6.14 Estoque, catálogo e prêmios (T1–T2, G1–G8)
+### 6.14 Estoque, catálogo e prêmios (T1–T2, G1–G9)
 
-- **`/admin/estoque`** (`viewEst` 1518–1523; lista para auditor, logística e gestão): tabela Prêmio · Faixa · Total · Restante · Nível (barra) · No site (pill) · "+ Repor" (só logística e gestão). **T2:** folha com quantidade (inteiro ≥ 1) → `estoque.repor` → toast `ok_reposto`. Erros: `quantidade_invalida`, `premio_indisponivel`.
+Os serviços desta seção chegam no Dia 4 (frente A); os tipos já seguem as funções da `catalogo_v2`.
+- **`/admin/estoque`** (`viewEst` 1518–1523; lista para auditor, logística e gestão): tabela Prêmio · Faixa · Total · Restante · Nível (barra) · No site (pill) · "+ Repor" (só logística e gestão). A lista traz também os inativos. **T2:** folha com quantidade (inteiro de 1 a 10.000) → `estoque.repor` → toast `ok_reposto`. Erros: `quantidade_invalida`, `premio_indisponivel`.
 - **`/admin/catalogo`** (auditor e gestão; tela nova). Aviso fixo: "Toda mudança vai para a auditoria. Mudanças de pontos, de produtos, de prêmios e do estoque geram alerta para a gestão." (novo)
-  - **G1 Produtos:** SKU, nome, embalagem, pontos, 2×, ativo, limite de alerta, "última mudança: {por} em {em}".
-  - **G2 Mudar pontos** (1 a 1.000), com confirmação "Vale só para cupons enviados depois da mudança." → `produtos.pontos`; "Histórico" abre folha com `produtos.historico`. Erros: `sku_inexistente`, `pontos_invalidos`.
+  - **G1 Produtos:** SKU, nome, embalagem, pontos, 2×, ativo, limite de alerta, "última mudança: {por} em {em}" (`por` nulo: só a data).
+  - **G2 Mudar pontos** (1 a 1.000), com confirmação "Vale só para cupons enviados depois da mudança." → `produtos.pontos`; "Histórico" abre folha com `produtos.historico` (as 200 mudanças mais recentes; pode vir vazio). Erros: `sku_inexistente`, `pontos_invalidos`.
   - **G3** ativar e desativar produto, com confirmação.
   - **G4 Prêmios:** dados do `estoque.listar` com valor de mercado, ativo e "teve resgate".
-  - **G5 Criar prêmio:** nome, faixa de pontos, modelo, valor de mercado, estoque inicial, ordem (opcional). Sem imagem por enquanto (usa a arte padrão). O prêmio **nasce inativo**: depois de criar, mostre (novo) "Prêmio criado inativo. Ative para ele aparecer no site." e o botão de ativar (G7).
-  - **G6 Editar:** os mesmos campos menos o estoque; `faixa_pontos` desabilitada quando `teve_resgate`. Erros: `premio_com_resgate`, `premio_indisponivel`.
+  - **G5 Criar prêmio:** nome (2 a 80), faixa de pontos (1 a 100.000), modelo (2 a 80), valor de mercado (até 99.999,99), estoque inicial (0 a 1.000.000), ordem (opcional). Sem imagem por enquanto (usa a arte padrão). O prêmio **nasce inativo** (`ativo: false` na resposta): depois de criar, mostre (novo) "Prêmio criado inativo. Ative para ele aparecer no site." e o botão de ativar (G7).
+  - **G6 Editar:** os mesmos campos menos o estoque; mande **só os que mudaram** (pelo menos um; nenhum = `entrada_invalida`); `faixa_pontos` desabilitada quando `teve_resgate`. Erros: `premio_com_resgate`, `premio_indisponivel`, `entrada_invalida`.
   - **G7** ativar e desativar prêmio (prêmio com resgate nunca é apagado).
-  - **G8 Ajustar estoque total** (auditor e gestão) → `estoque.ajustar`. Erro: `estoque_abaixo_reservado`.
+  - **G8 Ajustar estoque total** (auditor e gestão), com o motivo opcional da lista (`rotuloMotivoAjuste`: Avaria · Contagem · Devolução ao fornecedor · Correção; sem texto livre) → `estoque.ajustar`. Erros: `estoque_abaixo_reservado`, `quantidade_invalida`, `premio_indisponivel`.
+  - **G9 Apagar prêmio** (novo estado): botão "Apagar" só quando `teve_resgate` é falso e não há nada reservado nem entregue; confirmação → `premios.apagar` → tire a linha da lista. Prêmio usado só se desativa (G7). Erros: `premio_com_resgate` (alguém resgatou nesse meio-tempo: ofereça "Desativar"), `premio_indisponivel`.
 
 ### 6.15 Auditoria, alertas, usuários e pedidos LGPD (U1–U4, X1–X3, W1)
 
-- **`/admin/auditoria?aba=trilha`** (U1; `viewAud` 1528–1532; gestão e leitura): filtro por período (`de` e `ate`, datas no fuso de São Paulo) e lista simples com hora, autor ("{nome} ({papel})" ou "Sistema"), **código** da ação (mostrado como está, em `<code>`; o texto legível vem depois) e alvo. **Sem** o contador "N eventos". "Carregar mais" com cursor. Texto: "Toda ação administrativa e de segurança fica registrada com autor e horário. Ninguém consegue editar nem apagar."
-- **`/admin/auditoria?aba=alertas`** (U2; só gestão): `auditoria.alertas` → mesma lista, mais "Visto por {por} em {em}" ou o botão **"Marcar como visto"** (U3) → `alerta.visto({ id })` → toast `ok_alerta_visto`. O alerta precisa ser visto por **outra** pessoa da gestão: `alerta_proprio` → mensagem (na semana há duas contas de gestão de teste). Erro `alerta_nao_encontrado`. Lista mínima de alertas (pode crescer; a tela não depende dela): criar, editar, ativar, desativar ou apagar prêmio ou produto; mudar pontos; ajustar estoque; repor estoque acima do limite; cancelar resgate; estoque baixo (abaixo de 5%); papel novo ou removido; convite criado; fator novo; 10 falhas de TOTP; mudança de configuração; conflito de interesse barrado; teto de decisões atingido.
-- **U4 "Sinalizar a conta"** (só gestão): botão nos alertas de cancelamento de resgate (o protocolo do alvo vem preenchido) e um formulário avulso na aba de alertas. Campos: protocolo (do resgate ou de um cupom do participante, validado por `protocoloValido`) e motivo de **10 a 200** caracteres (contador e o aviso "Não escreva dados pessoais no motivo."). Confirmação (novo): "A conta não poderá resgatar, e os cupons dela só poderão ser reprovados ou adiados. Tirar a sinalização ainda não é possível." → `participante.sinalizar` → toast `ok_sinalizada`. Erros: `resgate_nao_encontrado`, `cupom_nao_encontrado`, `motivo_obrigatorio`, `sem_permissao`.
-- **`/admin/usuarios`** (gestão; tela nova): **X1** lista (nome, e-mail, papéis, MFA, último acesso), por cursor. **X2** "Convidar": e-mail, nome, **CPF** (máscara e DV) e papel (o endereço da equipe não é coletado) → `admin.convidar`. Erros: `entrada_invalida`, `ja_na_equipe`, `cpf_ja_na_equipe`, `cpf_participante`, `email_indisponivel`, `limite_excedido`. **X3** dar ou tirar papel, com confirmação → `admin.papel`; na própria linha, sem botões de papel (`proprio_papel`). Erros: `papel_invalido`, `ultimo_gestor`, `proprio_papel`.
+Os serviços do painel e da auditoria chegam no Dia 4 (frente M), e o da sinalização, com a frente A; os tipos já seguem as funções da `equipe_painel` e da `resgate_v2`.
+- **`/admin/auditoria?aba=trilha`** (U1; `viewAud` 1528–1532; gestão e leitura): filtro por período (`de` e `ate`, datas no fuso de São Paulo; `de` depois de `ate` é `entrada_invalida`) e lista simples com hora, autor ("{nome} ({papel})" ou "Sistema"), **código** da ação (mostrado como está, em `<code>`; o texto legível vem depois), alvo e um marcador quando `alerta`. `dados` (só as chaves permitidas da ação) pode ficar oculto ou num detalhe recolhido, como chegou. **Sem** o contador "N eventos". "Carregar mais" com cursor. Texto: "Toda ação administrativa e de segurança fica registrada com autor e horário. Ninguém consegue editar nem apagar."
+- **`/admin/auditoria?aba=alertas`** (U2; gestão; a leitura também lista, mas só a gestão marca): `auditoria.alertas`, com o filtro "Só não vistos" (`pendentes: true`) → mesma lista, mais "Visto por {por} em {em}" (sem `por`, só a data) ou o botão **"Marcar como visto"** (U3, só gestão) → `alerta.visto({ id })` → toast `ok_alerta_visto`. O alerta precisa ser visto por **outra** pessoa da gestão: `alerta_proprio` → mensagem (na semana há duas contas de gestão de teste). Erro `alerta_nao_encontrado`. Lista mínima de alertas (pode crescer; a tela não depende dela): criar, editar, ativar, desativar ou apagar prêmio ou produto; mudar pontos; ajustar estoque; repor estoque acima do limite; cancelar resgate; estoque baixo (abaixo de 5%); papel novo ou removido; convite criado; fator novo; 10 falhas de TOTP; mudança de configuração; conflito de interesse barrado; teto de decisões atingido.
+- **U4 "Sinalizar a conta"** (só gestão): botão nos alertas de cancelamento de resgate (o protocolo do alvo vem preenchido) e um formulário avulso na aba de alertas. Campos: protocolo (do resgate ou de um cupom do participante, validado por `protocoloValido`) e motivo de **10 a 200** caracteres (contador e o aviso "Não escreva dados pessoais no motivo."). Confirmação (novo): "A conta não poderá resgatar, e os cupons dela só poderão ser reprovados ou adiados. Tirar a sinalização ainda não é possível." → `participante.sinalizar` → toast `ok_sinalizada` (com `novo: false`, a conta já estava sinalizada ou bloqueada: o mesmo toast serve). Erros: `resgate_nao_encontrado`, `cupom_nao_encontrado`, `motivo_obrigatorio`, `entrada_invalida` (protocolo fora dos dois formatos), `sem_permissao`.
+- **`/admin/usuarios`** (gestão; tela nova): **X1** lista (nome, e-mail, papel, situação com `rotuloSituacaoEquipe`, MFA, último acesso), por cursor; `admin.usuarios` ainda não tem serviço ("pode cair"): se não vier, a tela fica só com o convite. **X2** "Convidar": e-mail, nome, **CPF** (máscara e DV) e papel (o endereço da equipe não é coletado) → `admin.convidar`. Reenviar = convidar de novo: na linha de um convite pendente ou vencido, "Reenviar convite" abre o X2 com o e-mail, o nome e o papel preenchidos, e a gestão digita o CPF de novo (a lista nunca traz CPF). Erros: `entrada_invalida` (`campos`), `ja_na_equipe`, `cpf_ja_na_equipe`, `cpf_participante`, `email_indisponivel`, `limite_excedido` (10 convites por hora). **X3** dar ou tirar papel (uma pessoa tem um papel por vez: dar troca; tirar revoga), com confirmação → `admin.papel`; na própria linha, sem botões de papel (`proprio_papel`). Erros: `papel_invalido`, `ultimo_gestor`, `proprio_papel`.
 - **`/admin/lgpd`** (W1; gestão; tela nova): lista dos pedidos (protocolo, tipo, status, data e prazo; destaque para prazo em até 3 dias, novo), por cursor, **sem dado pessoal** e **sem ações** (o atendimento é um comando da administração, fora das telas).
 
 ---
@@ -2253,7 +2348,7 @@ Estados: `solicitado` → `aprovado` → `separado` → `enviado` (rastreio) →
 
 ## 11. Lacunas abertas e perguntas
 
-O contrato (v1.3) ainda é **rascunho para aprovação**. Mudanças serão avisadas por uma **lista de alterações numerada** (CT-01, CT-02…), cada item dizendo o que muda em `tipos.ts`, `porta.ts` ou `mensagens.ts`. Aplique e cite o número no commit.
+O contrato (v1.5) ainda é **rascunho para aprovação**. Mudanças serão avisadas por uma **lista de alterações numerada** (CT-01, CT-02…), cada item dizendo o que muda em `tipos.ts`, `porta.ts` ou `mensagens.ts`. Aplique e cite o número no commit.
 
 **O que ainda pode mudar (construa de forma que a troca seja pequena):**
 
@@ -2696,7 +2791,8 @@ export function conferirQr(textoQr: string | null, chave: string): ConferenciaQr
 
 ```ts
 // lib/equipe/qrTotp.ts — Q3: o QR do TOTP vem pronto do servidor (`qr_svg`); a tela só exibe e descarta
-const TAMANHO_MAXIMO = 50_000
+/** O mesmo teto do servidor: o SVG do Auth tem um retângulo por módulo (~400 KB medidos no dev em 25/10). */
+const TAMANHO_MAXIMO = 1_000_000
 
 /**
  * Devolve a URL `data:` para um <img>. Dentro de <img>, o SVG não executa script nem carrega nada externo.
