@@ -17,7 +17,7 @@ export const MAPA_SQL = {
   mfa_required: 'mfa_obrigatorio',
   service_paused: 'servico_pausado',
   account_blocked: 'conta_restrita',
-  /** Participante recebe `conta_restrita`; `logistica conferir` sobrescreve para `conta_sinalizada` (§4.5). */
+  /** Participante recebe `conta_restrita`; `logistica conferir` e `avancar` sobrescrevem para `conta_sinalizada`. */
   account_flagged: 'conta_restrita',
   cpf_indisponivel: 'cadastro_nao_concluido',
   // conta_v2 (P-021): recusas devolvidas pelo cadastro pendente e pela create_profile. Os serviços da conta tratam
@@ -123,6 +123,14 @@ export const MAPA_SQL = {
   invalid_points: 'pontos_invalidos',
   setting_invalid_type: 'entrada_invalida',
   setting_out_of_range: 'entrada_invalida',
+  // P-088 (S-07; migrações resgate_v2 e catalogo_v2): conferência pela logística, teto de endereços por hora
+  // (devolvido), estoque abaixo do reservado e prêmio já usado. `invalid_input` → `entrada_invalida` já está no bloco
+  // da moderação (uma chave só no mapa).
+  not_in_review: 'resgate_fora_de_conferencia',
+  not_released: 'resgate_em_conferencia',
+  address_cap: 'limite_excedido',
+  stock_below_reserved: 'estoque_abaixo_reservado',
+  reward_in_use: 'premio_com_resgate',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

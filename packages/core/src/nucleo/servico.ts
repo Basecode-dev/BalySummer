@@ -90,6 +90,11 @@ export interface AjudaComSessao {
   readonly sessao: SessaoVerificada
   readonly ctx: Contexto
   readonly sql: ChamadorSql
+  /**
+   * Funções sem sessão (exceção declarada da D34), só as que o serviço listou em `semSessao` (ex.: o bloqueio do
+   * login na reautenticação do resgate). Não declarada → lança, e o `servico()` responde `erro_interno`.
+   */
+  readonly semSessao: ChamadorSemSessao<FuncaoSemSessao>
   /** Auth com o `Sb-Forwarded-For` do contexto. */
   auth(): AuthSessao
   /** Leitura com RLS pelo token desta chamada. */
@@ -175,6 +180,8 @@ export interface DefinicaoServico<Entrada, S, C extends CodigoErro> extends Defi
   ) => readonly PedidoDeLimite[]
   /** Rota registrada em `access_logs` antes da função SQL (login, envio, resgate, decisões). */
   readonly registrarAcesso?: string
+  /** As funções sem sessão que este serviço chama (exceção declarada da D34), pela `ajuda.semSessao`. */
+  readonly semSessao?: readonly FuncaoSemSessao[]
   readonly executar: (dados: Entrada, ajuda: AjudaComSessao) => Promise<Resultado<S, CodigoErro>>
 }
 
@@ -301,12 +308,28 @@ function exigir<T>(fabrica: (() => T) | undefined, nome: string): T {
 /** Com a sessão verificada no banco, `not_authenticated` quer dizer sessão encerrada (sair, troca de senha). */
 const PADRAO_COM_SESSAO: SobrescritaSql = { not_authenticated: 'sessao_encerrada' }
 
+/** Só as funções sem sessão declaradas pelo serviço, e nunca com `p_session_id` (D34). */
+function chamadorSemSessao<F extends FuncaoSemSessao>(
+  deps: Dependencias,
+  permitidas: readonly string[],
+  registrar: Registrar,
+): ChamadorSemSessao<F> {
+  return {
+    chamar: (funcao, args = {}, opcoes = {}) => {
+      if (!permitidas.includes(funcao)) throw new Error('funcao_sem_sessao_nao_declarada')
+      if (Object.hasOwn(args, 'p_session_id')) throw new Error('parametro_de_sessao_no_servico')
+      return chamarFuncao(deps, funcao, args, opcoes.sobrescrita, registrar)
+    },
+  }
+}
+
 function ajudaComSessao(
   deps: Dependencias,
   sessao: SessaoVerificada,
   token: string,
   ctx: Contexto,
   registrar: Registrar,
+  permitidas: readonly string[] = [],
 ): AjudaComSessao {
   return {
     sessao,
@@ -319,6 +342,7 @@ function ajudaComSessao(
         return chamarFuncao(deps, funcao, comSessao, sobrescrita, registrar)
       },
     },
+    semSessao: chamadorSemSessao(deps, permitidas, registrar),
     auth: () => deps.auth(ctx.ip),
     dbUsuario: () => deps.dbUsuario(token),
     mfa: () => {
@@ -392,6 +416,7 @@ function registrador(deps: Dependencias, servico: string): Registrar {
 
 /** Serviço com usuário (participante ou equipe). */
 export function servico<Entrada, S, C extends CodigoErro = never>(def: DefinicaoServico<Entrada, S, C>): Servico<S, C> {
+  const permitidas: readonly string[] = def.semSessao ?? []
   return async (deps, { entrada, token, ctx }) => {
     const registrar = registrador(deps, def.nome)
     let etapa: EtapaDoServico = 'entrada'
@@ -431,7 +456,7 @@ export function servico<Entrada, S, C extends CodigoErro = never>(def: Definicao
       }
 
       etapa = 'execucao'
-      const resultado = await def.executar(lida.dados, ajudaComSessao(deps, sessao, token, ctx, registrar))
+      const resultado = await def.executar(lida.dados, ajudaComSessao(deps, sessao, token, ctx, registrar, permitidas))
 
       etapa = 'saida'
       return normalizar(def, resultado, def.papeis !== undefined, registrar)
@@ -468,13 +493,7 @@ export function servicoPublico<Entrada, S, C extends CodigoErro = never, F exten
       }
 
       etapa = 'execucao'
-      const sql: ChamadorSemSessao<F> = {
-        chamar: (funcao, args = {}, opcoes = {}) => {
-          if (!permitidas.includes(funcao)) throw new Error('funcao_sem_sessao_nao_declarada')
-          if (Object.hasOwn(args, 'p_session_id')) throw new Error('parametro_de_sessao_no_servico')
-          return chamarFuncao(deps, funcao, args, opcoes.sobrescrita, registrar)
-        },
-      }
+      const sql = chamadorSemSessao<F>(deps, permitidas, registrar)
       const resultado = await def.executar(lida.dados, {
         ctx,
         sql,
@@ -487,7 +506,7 @@ export function servicoPublico<Entrada, S, C extends CodigoErro = never, F exten
         comSessao: async (novo) => {
           const verificada = await deps.verificarSessao(novo)
           if (!verificada.ok) return verificada
-          return ok(ajudaComSessao(deps, verificada.dados, novo, ctx, registrar))
+          return ok(ajudaComSessao(deps, verificada.dados, novo, ctx, registrar, permitidas))
         },
       })
 

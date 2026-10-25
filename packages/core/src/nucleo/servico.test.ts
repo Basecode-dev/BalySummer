@@ -434,6 +434,37 @@ describe('servico(): sessão conferida no banco e ajudas da conta (S-01)', () =>
   })
 })
 
+describe('servico(): funções sem sessão declaradas (reautenticação do resgate, S-07)', () => {
+  const reautenticar = servico({
+    nome: 'teste.reautenticar',
+    entrada: z.strictObject({ funcao: z.string() }),
+    semSessao: ['login_check_srv'],
+    executar: async (dados, ajuda) =>
+      ajuda.semSessao.chamar(dados.funcao as 'login_check_srv', { p_chave: 'login:abc' }),
+  })
+
+  test('a função declarada roda sem p_user_id nem p_session_id (exceção declarada da D34)', async () => {
+    const { deps } = dubles('aal1')
+    const r = await reautenticar(deps, { entrada: { funcao: 'login_check_srv' }, token: TOKEN, ctx: CTX })
+    expect(r).toEqual({ ok: true, dados: { saldo: 7 } })
+    expect(deps.sql.rpc).toHaveBeenCalledWith('login_check_srv', { p_chave: 'login:abc' })
+  })
+
+  test('função sem sessão não declarada → erro_interno, sem chamar o banco', async () => {
+    const { deps } = dubles('aal1')
+    const r = await reautenticar(deps, { entrada: { funcao: 'login_fail_srv' }, token: TOKEN, ctx: CTX })
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(deps.sql.rpc).not.toHaveBeenCalled()
+  })
+
+  test('a sessão continua verificada antes: sem token, nada roda', async () => {
+    const { deps } = dubles('aal1')
+    const r = await reautenticar(deps, { entrada: { funcao: 'login_check_srv' }, token: null, ctx: CTX })
+    expect(r).toEqual({ ok: false, erro: 'nao_autenticado' })
+    expect(deps.sql.rpc).not.toHaveBeenCalled()
+  })
+})
+
 describe('servicoPublico(): comSessao para quem cria a sessão (confirmar, entrar, redefinir)', () => {
   const entrar = servicoPublico({
     nome: 'teste.entrar',
