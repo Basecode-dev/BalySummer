@@ -1,7 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { describe, expect, test, vi } from 'vitest'
 import { REF_DESENVOLVIMENTO, TURNSTILE_SEGREDOS_DE_TESTE } from '../config/env.ts'
-import { ARQUIVOS_HOSTIS, fotoCupomSintetica, fotoCupomSinteticaLimpa, jpegMinimo } from '../foto/sintetico.ts'
+import {
+  ARQUIVOS_HOSTIS,
+  FOTOS_LIMPAVEIS,
+  fotoCupomSintetica,
+  fotoCupomSinteticaLimpa,
+  jpegMinimo,
+  MAIS_ARQUIVOS_HOSTIS,
+} from '../foto/sintetico.ts'
 import { CODIGO_SQL_DA_CHAVE, formatarCnpj } from '../nfce/chave.ts'
 import { gerarChave, gerarCnpj, gerarQr } from '../nfce/sintetico.ts'
 import { criarIpConfiavel } from '../nucleo/adaptador.ts'
@@ -427,6 +434,36 @@ describe('processarFoto (cupom processar): sem decodificar, com reject_upload em
       expect(MOTIVO[arquivo.erro]).toContain(args.p_motivo)
       expect(rpc.mock.calls.some(([nome]) => nome === 'register_receipt_photo')).toBe(false)
       expect(finais.size).toBe(0)
+    },
+  )
+
+  test.each(Object.entries(MAIS_ARQUIVOS_HOSTIS))(
+    'Dia 5: %s → reject_upload com o motivo exato, nada gravado nem registrado',
+    async (_, arquivo) => {
+      const { rpc, originais, finais, caminho, chamar } = cenario()
+      originais.set(caminho, arquivo.bytes())
+      expect(await chamar()).toEqual({ ok: false, erro: arquivo.erro })
+      expect(argsDe(rpc, 'reject_upload').p_motivo).toBe(arquivo.motivo)
+      expect(rpc.mock.calls.some(([nome]) => nome === 'register_receipt_photo')).toBe(false)
+      expect(finais.size).toBe(0)
+    },
+  )
+
+  test.each(Object.entries(FOTOS_LIMPAVEIS))(
+    'Dia 5: %s → gravada limpa, com o SHA-256 do arquivo limpo e o do recebido',
+    async (_, caso) => {
+      const { rpc, originais, finais, caminho, chamar } = cenario()
+      const original = caso.bytes()
+      const limpa = caso.limpa()
+      originais.set(caminho, original)
+      expect(await chamar()).toMatchObject({ ok: true, dados: { bytes_final: limpa.length } })
+      expect(finais.get(caminho)).toEqual(limpa)
+      expect(argsDe(rpc, 'register_receipt_photo')).toMatchObject({
+        p_bytes: limpa.length,
+        p_sha256: sha256(limpa),
+        p_sha256_original: sha256(original),
+      })
+      expect(rpc.mock.calls.some(([nome]) => nome === 'reject_upload')).toBe(false)
     },
   )
 
