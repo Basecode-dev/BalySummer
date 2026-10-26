@@ -207,8 +207,13 @@ jobs:
       - name: Roteiro 2 (cupom e moderação)
         run: pnpm cli roteiro 2 --json
 
+      # Roteiro 3: o saldo vem da moderação; o auditor cria e ativa um prêmio de teste; o participante resgata com a
+      # senha conferida de novo; a logística confere, separa e envia com rastreio; o histórico mostra os eventos.
+      - name: Roteiro 3 (resgate e logística)
+        run: pnpm cli roteiro 3 --json
+
       # Roteiro 4: reprovação com reenvio permitido, reenvio pelo participante e correção para menos pelo auditor
-      # (os pontos do 1º envio, a cartela no fim). O Roteiro 3 (resgate) entra junto com os serviços da S-07.
+      # (os pontos do 1º envio, a cartela no fim).
       - name: Roteiro 4 (reprovação, reenvio e correção)
         run: pnpm cli roteiro 4 --json
 
