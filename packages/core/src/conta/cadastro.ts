@@ -26,6 +26,7 @@ import {
   contarTentativaDeCodigo,
   detalheDoAuth,
   emIso,
+  encerrarSemVerificar,
   ENVIOS_POR_DIA,
   ENVIOS_POR_HORA,
   INTERVALO_DE_REENVIO_S,
@@ -302,7 +303,7 @@ export const confirmar = servicoPublico({
     const sessaoDoAuthNova = verificado.data.session
     if (sessaoDoAuthNova === null) return falha('erro_interno')
     const comSessao = await ajuda.comSessao(sessaoDoAuthNova.access_token)
-    if (!comSessao.ok) return falha('erro_interno')
+    if (!comSessao.ok) return encerrarSemVerificar(ajuda, sessaoDoAuthNova.access_token)
     const concluido = await concluirNaSessao(comSessao.dados)
     if (!concluido.ok) return concluido
     const sessao: SessaoDoAuth = sessaoDoAuth(sessaoDoAuthNova)

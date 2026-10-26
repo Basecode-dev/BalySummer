@@ -23,6 +23,7 @@ import {
   contarTentativaDeLogin,
   detalheDoAuth,
   emIso,
+  encerrarSemVerificar,
   INTERVALO_DE_REENVIO_S,
   sessaoDoAuth,
   TEMPO_MINIMO_MS,
@@ -117,7 +118,7 @@ export const entrar = servicoPublico({
       }
 
       const comSessao = await ajuda.comSessao(data.session.access_token)
-      if (!comSessao.ok) return falha('erro_interno')
+      if (!comSessao.ok) return encerrarSemVerificar(ajuda, data.session.access_token)
       const sessao = comSessao.dados
       const resumo = await sessao.sql.chamar('account_summary')
       if (!resumo.ok) {
@@ -184,7 +185,7 @@ export const redefinirSenha = servicoPublico({
     const nova = verificado.data.session
     if (nova === null) return falha('erro_interno')
     const comSessao = await ajuda.comSessao(nova.access_token)
-    if (!comSessao.ok) return falha('erro_interno')
+    if (!comSessao.ok) return encerrarSemVerificar(ajuda, nova.access_token)
     const sessao = comSessao.dados
 
     const { error } = await sessao.auth().admin.updateUserById(sessao.sessao.user_id, { password: dados.senha })

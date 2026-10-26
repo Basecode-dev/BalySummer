@@ -7,13 +7,13 @@ import {
   comTempoMinimo,
   detalheDoAuth,
   emIso,
+  encerrarSemVerificar,
   sessaoDoAuth,
   TEMPO_MINIMO_MS,
 } from '../conta/regras.ts'
 import { segundosAteVirar } from '../nucleo/contadores.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
-import type { AuthSessao } from '../db/authSessao.ts'
 import { faixaDoIp } from '../nucleo/ip.ts'
 import { servico, servicoPublico } from '../nucleo/servico.ts'
 import type { AjudaComSessao } from '../nucleo/servico.ts'
@@ -47,13 +47,6 @@ async function falhasDeTotp(ajuda: AjudaComSessao, falhou: boolean): Promise<Res
   if (!lido.success) return falha('erro_interno')
   if (!lido.data.bloqueado) return ok(null)
   return falha('limite_excedido', { aguarde_s: lido.data.aguarde_s ?? 3600 })
-}
-
-/** Token que o Auth acabou de emitir e não passou na getClaims: a sessão não fica aberta. */
-async function encerrarSemVerificar(ajuda: { auth: () => AuthSessao; registrar: (d: string) => void }, token: string) {
-  const { error } = await ajuda.auth().admin.signOut(token, 'local')
-  if (error !== null) ajuda.registrar(detalheDoAuth('signOut', error))
-  return falha('erro_interno')
 }
 
 /** `admin entrar`, 1º passo (Q1, Turnstile `admin_entrar`): bloqueio da S-01 com chave própria (`admin:`). */

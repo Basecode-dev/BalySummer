@@ -223,6 +223,52 @@ describe('conta recuperar e redefinir-senha (E2, E3)', () => {
   })
 })
 
+describe('token recém-emitido que não passa na getClaims: a sessão nova não fica aberta', () => {
+  const semGetClaims = () => ({
+    ...amb.deps,
+    verificarSessao: () => Promise.resolve({ ok: false as const, erro: 'sessao_encerrada' as const }),
+  })
+  const abertas = () => [...amb.sessoes.values()].filter((s) => s.ativa).length
+
+  test('conta entrar → erro_interno e a sessão do signIn é encerrada', async () => {
+    await contaPronta()
+    const antes = abertas()
+    const r = await semEsperar(
+      conta.entrar(semGetClaims(), {
+        entrada: { email: 'ana@teste.local', senha: SENHA, turnstile: TURNSTILE },
+        ctx: OUTRA_FAIXA,
+      }),
+    )
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(abertas()).toBe(antes)
+  })
+
+  test('conta redefinir-senha → erro_interno e a sessão do código é encerrada', async () => {
+    await contaPronta()
+    await semEsperar(
+      conta.recuperar(amb.deps, { entrada: { email: 'ana@teste.local', turnstile: TURNSTILE }, ctx: CTX }),
+    )
+    const antes = abertas()
+    const r = await conta.redefinirSenha(semGetClaims(), {
+      entrada: { email: 'ana@teste.local', codigo: CODIGO_CERTO, senha: 'novaSenha456' },
+      ctx: CTX,
+    })
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(abertas()).toBe(antes)
+  })
+
+  test('conta confirmar → erro_interno e a sessão da confirmação é encerrada', async () => {
+    const criado = await semEsperar(conta.criar(amb.deps, { entrada: entradaCriar(), ctx: CTX }))
+    if (!criado.ok) throw new Error(criado.erro)
+    const r = await conta.confirmar(semGetClaims(), {
+      entrada: { token_cadastro: criado.dados.token_cadastro, codigo: CODIGO_CERTO },
+      ctx: CTX,
+    })
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(abertas()).toBe(0)
+  })
+})
+
 describe('conta sair (E4)', () => {
   test('S01-10: depois de sair, o access token antigo (ainda no exp) → sessao_encerrada', async () => {
     const token = await contaPronta()

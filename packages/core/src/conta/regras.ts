@@ -1,7 +1,8 @@
 import type { Sinais } from '../cripto/sinais.ts'
+import type { AuthSessao } from '../db/authSessao.ts'
 import { segundosAteVirar } from '../nucleo/contadores.ts'
 import { falha, ok } from '../nucleo/erros.ts'
-import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import type { CodigoErro, Falha, Resultado } from '../nucleo/erros.ts'
 import type { ChamadorSemSessao, ResultadoSql } from '../nucleo/servico.ts'
 import { emailCanonico } from './email.ts'
 import type { SessaoDoAuth } from './esquemas.ts'
@@ -144,6 +145,19 @@ export function classificarErroDoAuth(erro: ErroDoAuth): TipoDeErroDoAuth {
 export function detalheDoAuth(acao: string, erro: ErroDoAuth): string {
   const codigo = /^[a-z_]{2,60}$/.test(erro.code ?? '') ? (erro.code ?? '') : 'sem_codigo'
   return `${acao}: ${String(erro.status ?? '?')} ${codigo}`
+}
+
+/**
+ * Token que o Auth acabou de emitir e não passou na `getClaims`: a sessão dele é encerrada (nunca fica aberta sem
+ * dono no adaptador) e a resposta é `erro_interno`.
+ */
+export async function encerrarSemVerificar(
+  ajuda: { auth: () => AuthSessao; registrar: (detalhe: string) => void },
+  token: string,
+): Promise<Falha<'erro_interno'>> {
+  const { error } = await ajuda.auth().admin.signOut(token, 'local')
+  if (error !== null) ajuda.registrar(detalheDoAuth('signOut', error))
+  return falha('erro_interno')
 }
 
 /** A sessão que o Auth devolveu, no formato da saída (só para o adaptador). */
