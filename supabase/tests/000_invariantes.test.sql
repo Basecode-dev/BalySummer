@@ -2,7 +2,7 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(43);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- RLS
@@ -78,6 +78,48 @@ select is_empty(
       where c.relnamespace = 'private'::regnamespace and c.relkind in ('r', 'p')
         and has_any_column_privilege(r.papel, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES') $$,
   'tabelas de private: nenhum papel da API tem privilégio');
+
+-- As matrizes acima listam os GRANTs diretos aos papéis da API; um GRANT a PUBLIC valeria para todos sem aparecer
+-- nelas. Nada de public, private ou tests é concedido a PUBLIC (tabela, coluna ou sequência).
+select is_empty(
+  $$ select c.relnamespace::regnamespace::text || '.' || c.relname || ' ' || acl.privilege_type
+       from pg_class c cross join lateral aclexplode(c.relacl) as acl
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace)
+        and acl.grantee = 0
+     union all
+     select c.relnamespace::regnamespace::text || '.' || c.relname || '.' || a.attname || ' ' || acl.privilege_type
+       from pg_attribute a join pg_class c on c.oid = a.attrelid cross join lateral aclexplode(a.attacl) as acl
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace)
+        and acl.grantee = 0 $$,
+  'nada de public, private ou tests concedido a PUBLIC');
+
+-- Privilégio efetivo (direto, por PUBLIC ou por papel herdado): nenhum papel da API escreve em tabela de public.
+select is_empty(
+  $$ select c.relname::text || ' ' || r.papel
+       from pg_class c
+      cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+        and (has_table_privilege(r.papel, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+             or has_any_column_privilege(r.papel, c.oid, 'INSERT, UPDATE, REFERENCES')) $$,
+  'tabelas de public: nenhum papel da API tem privilégio de escrita, nem por PUBLIC ou herança');
+
+select is_empty(
+  $$ select c.relnamespace::regnamespace::text || '.' || c.relname || ' ' || r.papel
+       from pg_class c
+      cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace)
+        and c.relkind = 'S'
+        and has_sequence_privilege(r.papel, c.oid, 'USAGE, SELECT, UPDATE') $$,
+  'sequências: nenhum papel da API usa, lê ou avança');
+
+-- View sem security_invoker roda com os direitos do dono e ignora a RLS de quem consulta. Hoje não há nenhuma.
+select is_empty(
+  $$ select c.relnamespace::regnamespace::text || '.' || c.relname
+       from pg_class c
+      where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace)
+        and c.relkind in ('v', 'm')
+        and not coalesce(c.reloptions, '{}') @> array['security_invoker=true'] $$,
+  'toda view de public, private e tests tem security_invoker (respeita a RLS de quem consulta)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Matriz de funções que a API pode chamar
@@ -195,6 +237,15 @@ select is_empty(
         and not coalesce(p.proconfig, '{}') @> array['search_path=""'] $$,
   'toda função security definer fixa search_path vazio');
 
+-- Uma security definer roda com os direitos do dono: todas pertencem ao postgres, o dono das migrações (nunca a um
+-- papel da API nem ao supabase_admin, criadas por fora das migrações).
+select is_empty(
+  $$ select p.pronamespace::regnamespace::text || '.' || p.proname || ' (' || pg_get_userbyid(p.proowner) || ')'
+       from pg_proc p
+      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace, 'tests'::regnamespace)
+        and p.proowner <> 'postgres'::regrole $$,
+  'toda função de public, private e tests pertence ao postgres');
+
 select results_eq(
   $$ select p.prosecdef, p.provolatile::text collate "default"
        from pg_proc p where p.oid = 'private.descartar_email(jsonb)'::regprocedure $$,
@@ -279,13 +330,14 @@ select is_empty(
       where not (has_function_privilege('anon', a.oid, 'EXECUTE') and has_function_privilege('authenticated', a.oid, 'EXECUTE')) $$,
   'leitura pública vale igual para anon e authenticated (a página pública não depende de login)');
 
--- Com a chave secreta, auth.uid() e auth.jwt() são nulos: só as pendentes ainda os usam.
+-- Com a chave secreta, auth.uid() e auth.jwt() são nulos: só as pendentes ainda os usam. A leitura direta das claims
+-- (`request.jwt.claims`), a forma com aspas (`"auth"."uid"()`), auth.role() e auth.email() são o mesmo atalho.
 select is_empty(
   $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
-      where p.prosrc ~* 'auth\s*\.\s*(uid|jwt)\s*\('
+      where p.prosrc ~* 'auth"?\s*\.\s*"?(uid|jwt|role|email)"?\s*\(' or p.prosrc ~* 'request\.jwt'
      except
      select assinatura from pendentes_de_conversao $$,
-  'nenhuma função usa auth.uid() ou auth.jwt(), fora as pendentes de conversão');
+  'nenhuma função usa auth.uid(), auth.jwt(), auth.role(), auth.email() nem request.jwt.claims, fora as pendentes de conversão');
 
 -- Toda função de service_role recebe a sessão: (p_user_id ou p_actor, p_session_id). As exceções declaradas da D34
 -- (escritas sem sessão, S-01) ficam listadas aqui, cada uma com as conferências próprias na spec.
@@ -318,6 +370,26 @@ select is_empty(
   $$ select assinatura from sem_sessao_declaradas except select assinatura from assinaturas $$,
   'toda exceção declarada da D34 ainda existe (a removida sai da lista)');
 
+-- Receber a sessão não basta: a função tem de passá-la a um conferidor (revisão do banco, Dia 5). O 020 prova o mesmo
+-- pelo comportamento; este pega a função nova que recebe (p_user_id, p_session_id) e os ignora.
+create temp table conferidores (nome text primary key) on commit drop;
+insert into conferidores values ('private.sessao_valida'), ('private.papel'), ('private.cupom_preparar');
+select is_empty(
+  $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
+      where a.assinatura like 'public.%'
+        and has_function_privilege('service_role', a.oid, 'EXECUTE')
+        and coalesce(p.proargnames[1:2], '{}') in ('{p_user_id,p_session_id}', '{p_actor,p_session_id}')
+        and not exists (select 1 from conferidores c
+                         where p.prosrc ~ (replace(c.nome, '.', '\.') || '\(\s*' || p.proargnames[1] || '\s*,\s*p_session_id\M')) $$,
+  'toda função que recebe a sessão a passa a private.sessao_valida, private.papel ou private.cupom_preparar');
+select is_empty(
+  $$ select c.nome from conferidores c
+      where not exists (select 1 from pg_proc p
+                         where p.pronamespace::regnamespace::text || '.' || p.proname = c.nome
+                           and (c.nome = 'private.sessao_valida'
+                                or p.prosrc ~ 'private\.sessao_valida\(\s*p_(uid|user_id)\s*,\s*p_(sid|session_id)\M')) $$,
+  'todo conferidor existe e chama private.sessao_valida com os próprios argumentos');
+
 -- Gatilhos de imutabilidade ligados (uma tabela só de inserção com o gatilho desligado aceitaria UPDATE e DELETE).
 select results_eq(
   $$ select t.tgrelid::regclass::text collate "default", count(*)::integer
@@ -331,6 +403,29 @@ select results_eq(
   $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('private.account_flags', 2), ('private.alert_acks', 2),
             ('private.photo_views', 2), ('private.receipt_opens', 2), ('product_points_history', 2), ('redemption_events', 2) $$,
   'gatilhos de imutabilidade ligados em todas as tabelas só de inserção');
+
+-- Os dois gatilhos de cada tabela só de inserção cobrem coisas diferentes: um, por linha e antes, UPDATE e DELETE; o
+-- outro, por comando e antes, TRUNCATE (que não dispara gatilho de linha). Bits de tgtype: 1 linha, 2 antes,
+-- 8 DELETE, 16 UPDATE, 32 TRUNCATE.
+select is_empty(
+  $$ select t.tgrelid::regclass::text
+       from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+      where not t.tgisinternal and p.pronamespace = 'private'::regnamespace
+        and p.proname in ('forbid_change', 'forbid_change_except_cascade')
+      group by t.tgrelid
+     having not bool_or(t.tgtype & 27 = 27 and t.tgenabled in ('O', 'A'))
+         or not bool_or(t.tgtype & 34 = 34 and t.tgenabled in ('O', 'A')) $$,
+  'cada tabela só de inserção barra UPDATE e DELETE por linha e TRUNCATE por comando');
+
+-- Nenhum gatilho desligado (D) ou só de réplica (R, não dispara nas sessões normais) em public e private: o saldo
+-- derivado do livro-razão, a reserva de estoque e os demais dependem deles.
+select is_empty(
+  $$ select t.tgrelid::regclass::text || '.' || t.tgname || ' (' || t.tgenabled::text || ')'
+       from pg_trigger t join pg_class c on c.oid = t.tgrelid
+      where not t.tgisinternal
+        and c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
+        and t.tgenabled not in ('O', 'A') $$,
+  'nenhum gatilho de public ou private desligado');
 
 -- O mesmo conferidor que o `supabase db lint` usa, aqui dentro dos testes: assim ele roda também no ensaio, antes de
 -- a migração ser aplicada (e ficar imutável).
@@ -363,6 +458,13 @@ select schema_privs_are('private', 'supabase_auth_admin', array['USAGE'], 'o Aut
 select schema_privs_are('tests', 'anon', array[]::text[], 'anon não entra no schema tests');
 select schema_privs_are('tests', 'authenticated', array[]::text[], 'authenticated não entra no schema tests');
 select schema_privs_are('tests', 'service_role', array[]::text[], 'service_role não entra no schema tests');
+-- Criar objeto em public (direto ou por PUBLIC) deixaria um papel da API pôr função ou tabela no caminho da API.
+select is_empty(
+  $$ select s.nome || ' ' || r.papel
+       from (values ('public'), ('private'), ('tests')) as s (nome)
+      cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+      where has_schema_privilege(r.papel, s.nome, 'CREATE') $$,
+  'nenhum papel da API cria objetos em public, private ou tests');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Objeto novo nasce sem privilégio nenhum (privilégios padrão revogados)
