@@ -212,7 +212,7 @@ export function criarConsultarCep(extras: ExtrasDoCep = {}): Servico<SaidaCep, C
     executar: async ({ cep }, ajuda) => {
       // A sessão no banco antes do cache e da rede: o JWT continua válido por até 1 h depois do `conta sair`, e só a
       // `private.sessao_valida` sabe que a sessão acabou (`not_authenticated` → `sessao_encerrada`). A leitura é a do
-      // `conta resumo`, a mais barata com sessão; o resultado não é usado.
+      // `conta resumo` (só do próprio participante, sem campo cifrado); o resultado não é usado.
       const sessao = await ajuda.sql.chamar(FUNCAO_DA_SESSAO)
       if (!sessao.ok) return sessao
       let consulta = cache.ler(cep)
