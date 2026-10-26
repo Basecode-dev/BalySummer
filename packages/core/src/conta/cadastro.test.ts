@@ -180,6 +180,32 @@ describe('conta confirmar (V1): sem Turnstile; o perfil nasce aqui', () => {
     expect(amb.deps.registrarAcesso).toHaveBeenCalledWith(expect.anything(), CTX, 'conta.confirmar')
   })
 
+  test('S01-V5 (§6 item 10): cpf_enc e telefone_enc sem os dígitos, nem em base64, e presos ao AAD do dono', async () => {
+    const token = await tokenDe()
+    expect((await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).ok).toBe(true)
+    const [[uid, perfil] = []] = amb.perfis.entries()
+    const telefoneEnc = perfil?.telefone_enc ?? null
+    if (uid === undefined || perfil === undefined || telefoneEnc === null) throw new Error('sem perfil com celular')
+    const CELULAR = '11987654821'
+    const formatado = CPF_LIVRE.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+    for (const [cifra, digitos, coluna] of [
+      [perfil.cpf_enc, CPF_LIVRE, 'cpf_enc'],
+      [telefoneEnc, CELULAR, 'telefone_enc'],
+    ] as const) {
+      // Nem no texto guardado nem nos bytes de cada parte (uma "cifra" que fosse só base64 passaria no 1º teste).
+      const partes = cifra.split(':').map((p) => Buffer.from(p, 'base64').toString('latin1'))
+      for (const texto of [cifra, ...partes]) {
+        expect(texto).not.toContain(digitos)
+        expect(texto).not.toContain(formatado)
+      }
+      expect(amb.cripto.decifrar(cifra, `profiles.${coluna}:${uid}`)).toBe(digitos)
+      expect(() => amb.cripto.decifrar(cifra, `profiles.${coluna}:outro-usuario`)).toThrow()
+      expect(() => amb.cripto.decifrar(cifra, `cadastros_pendentes.dados:${uid}`)).toThrow()
+    }
+    // Uma coluna não abre com o AAD da outra: a cifra do CPF copiada para o celular não serve.
+    expect(() => amb.cripto.decifrar(perfil.cpf_enc, `profiles.telefone_enc:${uid}`)).toThrow()
+  })
+
   test('S01-15: confirmar não pede Turnstile', async () => {
     const token = await tokenDe()
     expect(amb.deps.turnstile).toHaveBeenCalledTimes(1)
