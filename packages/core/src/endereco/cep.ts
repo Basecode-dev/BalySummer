@@ -17,8 +17,9 @@ import type { SaidaCep } from './esquemas.ts'
  *   `uf` entre as 27 e `cep` igual ao pedido. `erro: true` (ou `"true"`) → `cep_nao_encontrado`; qualquer outra
  *   falha → `cep_indisponivel`, e a tela libera a digitação manual. Campo novo do ViaCEP em texto não derruba a
  *   consulta; campo com outro tipo, sim.
- * - Exige sessão; limite pelo `servico()`: 30 por hora por participante e 60 por minuto por faixa de IP (generoso:
- *   CGNAT junta muita gente na mesma faixa).
+ * - Exige sessão, conferida também no banco (sessão encerrada → `sessao_encerrada`, sem rede); limite pelo
+ *   `servico()`: 30 por hora por participante e 60 por minuto por faixa de IP (generoso: CGNAT junta muita gente na
+ *   mesma faixa).
  * - Cache curto em memória por CEP (endereço e "não encontrado"; indisponível não fica guardado), criado junto com o
  *   serviço (nada de estado no escopo do módulo). A chave do cache é só o CEP, sem nada da pessoa.
  * - O registro de falha leva só o motivo técnico (`http 500`, `timeout`…): nunca o CEP, a URL nem o usuário.
@@ -29,6 +30,8 @@ export const TEMPO_LIMITE_CEP_MS = 3000
 export const LIMITE_DO_CORPO_CEP = 8192
 export const VALIDADE_DO_CACHE_CEP_MS = 10 * 60_000
 const MAX_ENTRADAS_PADRAO = 1000
+/** Confere `p_user_id` + `p_session_id` no banco (`private.sessao_valida`); leitura só do próprio participante. */
+export const FUNCAO_DA_SESSAO = 'account_summary'
 
 export const ERROS_DO_CEP = ['cep_nao_encontrado', 'cep_indisponivel'] as const satisfies readonly CodigoErro[]
 export type CodigoDoCep = (typeof ERROS_DO_CEP)[number]
@@ -207,6 +210,11 @@ export function criarConsultarCep(extras: ExtrasDoCep = {}): Servico<SaidaCep, C
       { uso: 'endereco_cep_ip', valor: faixaDoIp(ctx.ip), maximo: 60, janela_s: 60 },
     ],
     executar: async ({ cep }, ajuda) => {
+      // A sessão no banco antes do cache e da rede: o JWT continua válido por até 1 h depois do `conta sair`, e só a
+      // `private.sessao_valida` sabe que a sessão acabou (`not_authenticated` → `sessao_encerrada`). A leitura é a do
+      // `conta resumo`, a mais barata com sessão; o resultado não é usado.
+      const sessao = await ajuda.sql.chamar(FUNCAO_DA_SESSAO)
+      if (!sessao.ok) return sessao
       let consulta = cache.ler(cep)
       if (consulta === undefined) {
         const nova = await consultarViaCep(buscar, cep)
