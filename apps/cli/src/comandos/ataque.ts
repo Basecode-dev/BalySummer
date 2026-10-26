@@ -1,8 +1,12 @@
 import { parseArgs } from 'node:util'
+import { faseCorridas } from '../ataques/corridas.ts'
 import { faseCupom } from '../ataques/cupom.ts'
 import { fase0 } from '../ataques/fase0.ts'
 import { fase1 } from '../ataques/fase1.ts'
 import { foto } from '../ataques/foto.ts'
+import { faseIdor } from '../ataques/idor.ts'
+import { faseModeracao } from '../ataques/moderacao.ts'
+import { fasePainel } from '../ataques/painel.ts'
 import { faseLeituras } from '../ataques/leituras.ts'
 import { formatarMatriz, rodarMatriz } from '../ataques/matriz.ts'
 import { rodarFaseComPalco } from '../ataques/palco.ts'
@@ -25,6 +29,11 @@ const FASES: Readonly<Record<string, Fase>> = {
   foto,
   cupom: (ctx) => rodarFaseComPalco(faseCupom, ctx),
   leituras: (ctx) => rodarFaseComPalco(faseLeituras, ctx),
+  // Frente M, Dia 5 (plano v3 §6, itens 3, 8, 9 e 12; P-106, P-109): pelos serviços, com a equipe de teste em aal2.
+  idor: (ctx) => rodarFaseComPalco(faseIdor, ctx),
+  moderacao: (ctx) => rodarFaseComPalco(faseModeracao, ctx),
+  corridas: (ctx) => rodarFaseComPalco(faseCorridas, ctx),
+  painel: (ctx) => rodarFaseComPalco(fasePainel, ctx),
 }
 
 /** Um cenário por vez: os de corrida abrem dezenas de sessões cada um e não podem disputar conexões entre si. */

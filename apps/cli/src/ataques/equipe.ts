@@ -1,0 +1,164 @@
+/**
+ * Palco com a equipe de teste (S-02, S-06, S-08) e o resgate pelos serviços (S-07), para os ataques `idor`,
+ * `corridas`, `moderacao` e `painel`. A conta da equipe nasce como a dos roteiros (API de administração, marca de teste,
+ * `admin_roles.origem = 'teste'`, convite vigente) e chega a `aal2` pelo `admin mfa` de verdade (TOTP cadastrado e
+ * verificado no Auth; o segredo fica no cofre do dev, nunca aqui nem no terminal).
+ */
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { randomInt } from 'node:crypto'
+import { equipe } from '@baly/core/admin'
+import type { EnvApi } from '@baly/core/config'
+import type { CodigoErro, Dependencias, Servico } from '@baly/core/nucleo'
+import { resgate } from '@baly/core/resgate'
+import { pastaDeSessoes } from '../comandos/contaSessao.ts'
+import { codigoTotpDaPersona, consultaPeloBanco, dependenciasComCofreDaPersona } from '../dev/equipe.ts'
+import { nomeDoMembroDeTeste } from '../roteiros/equipe.ts'
+import type { PapelDeTeste } from '../roteiros/equipe.ts'
+import { ErroDeUso } from '../saida.ts'
+import { TOKEN_DE_TESTE_TURNSTILE } from './alvo.ts'
+import { Ambiente } from './ambiente.ts'
+import { PalcoDeParticipantes } from './palco.ts'
+import type { Participante } from './palco.ts'
+import type { ContextoDeAtaque, ResultadoDoCenario } from './tipos.ts'
+
+export const resultado = (bloqueado: boolean, evidencia: string): ResultadoDoCenario => ({ bloqueado, evidencia })
+/** O código da recusa, ou `aceito`: nunca os dados (que podem trazer protocolo, saldo ou e-mail mascarado). */
+export const erroDe = (r: { readonly ok: boolean; readonly erro?: string }) => (r.ok ? 'aceito' : (r.erro ?? '?'))
+
+/** Todas as respostas recusadas com um dos códigos esperados. */
+export function todasRecusadas(
+  respostas: readonly { readonly ok: boolean; readonly erro?: string }[],
+  esperados: readonly string[],
+): boolean {
+  return respostas.length > 0 && respostas.every((r) => !r.ok && esperados.includes(r.erro ?? ''))
+}
+
+/**
+ * `admin mfa` pelo serviço, como a CLI faz (`apps/cli/src/comandos/admin.ts`): o segredo do `enroll` vai para o cofre
+ * do dev (numa pasta só desta chamada, apagada no fim) e o código sai de `codigoTotpDaPersona`, na hora do servidor; o
+ * segredo nunca passa por aqui. O `confirmar` verifica o TOTP (a sessão vira `aal2`, e o Auth apaga as outras `aal1`) e
+ * ativa o papel (`staff_activate`). Devolve o token novo, conferido pela `getClaims` dos serviços.
+ */
+export async function sessaoAal2(
+  ctx: ContextoDeAtaque,
+  deps: Dependencias,
+  env: EnvApi,
+  p: Pick<Participante, 'rotulo' | 'uid' | 'sid' | 'token' | 'ctx'>,
+): Promise<string> {
+  const base = pastaDeSessoes(ctx.env)
+  mkdirSync(base, { recursive: true, mode: 0o700 })
+  const pasta = mkdtempSync(join(base, 'ataque-'))
+  try {
+    const consulta = consultaPeloBanco(ctx.raiz, ctx.env)
+    const persona = { pasta, rotulo: 'equipe', userId: p.uid }
+    const chamada = { token: p.token, ctx: p.ctx }
+    const comCofre = await dependenciasComCofreDaPersona(env, deps, persona, consulta)
+    const iniciado = await equipe.cadastrarTotp(comCofre, { ...chamada, entrada: { acao: 'iniciar' } })
+    if (!iniciado.ok) throw new ErroDeUso(`TOTP de ${p.rotulo} não cadastrado (${iniciado.erro}).`)
+    const { codigo, fator_id } = await codigoTotpDaPersona(env, persona, consulta)
+    const confirmado = await equipe.cadastrarTotp(deps, {
+      ...chamada,
+      entrada: { acao: 'confirmar', fator_id, codigo },
+    })
+    if (!confirmado.ok || !('sessao' in confirmado.dados)) {
+      throw new ErroDeUso(`TOTP de ${p.rotulo} não confirmado (${erroDe(confirmado)}).`)
+    }
+    const token = confirmado.dados.sessao.access_token
+    const sessao = await deps.verificarSessao(token)
+    if (!sessao.ok || sessao.dados.aal !== 'aal2' || sessao.dados.session_id !== p.sid) {
+      throw new ErroDeUso(`A sessão de ${p.rotulo} não virou aal2.`)
+    }
+    return token
+  } finally {
+    rmSync(pasta, { recursive: true, force: true })
+  }
+}
+
+export interface OpcoesDoMembro {
+  /** `aal1`: só a senha, sem TOTP (o papel não vale). Padrão: `aal2`. */
+  readonly aal?: 'aal1' | 'aal2'
+  /** `admin_roles.cpf_hash`: o mesmo do perfil de um participante faz dele "a mesma pessoa" (S-06, conta ligada). */
+  readonly cpfHash?: string
+  /** O aparelho de outra persona (conta ligada por aparelho, S-06). */
+  readonly aparelho?: string
+}
+
+export class PalcoComEquipe extends PalcoDeParticipantes {
+  readonly #membros = new Map<string, Participante>()
+
+  /**
+   * `aal2`: convite vigente, como nos roteiros, e o papel ativado pelo próprio `admin mfa`. `aal1`: papel já ativado e
+   * a sessão só com a senha (o 1º passo do `admin entrar`). O `cpfHash` entra depois da ativação.
+   */
+  async adicionarMembro(rotulo: string, papel: PapelDeTeste, opcoes: OpcoesDoMembro = {}): Promise<Participante> {
+    const { id, dados } = await this.novaConta(rotulo)
+    const ativado = opcoes.aal === 'aal1'
+    await this.noBanco(
+      (sql) => sql`
+        insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em, ativado_em)
+        values (${id}, ${papel}, ${nomeDoMembroDeTeste(papel)}, 'teste', now() + interval '1 hour',
+                ${ativado ? sql`now()` : null})`,
+    )
+    const sessao = await this.entrar(rotulo, id, dados, opcoes.aparelho)
+    const membro = ativado ? sessao : { ...sessao, token: await sessaoAal2(this.ctx, this.deps, this.env, sessao) }
+    const { cpfHash } = opcoes
+    if (cpfHash !== undefined) {
+      await this.noBanco((sql) => sql`update public.admin_roles set cpf_hash = ${cpfHash} where user_id = ${id}`)
+    }
+    this.#membros.set(rotulo, membro)
+    return membro
+  }
+
+  /** Um serviço com a sessão e o contexto da persona: `palco.chamar(conta.resumo)(p)`. */
+  chamar<S, C extends CodigoErro>(servico: Servico<S, C>) {
+    return (p: Participante, entrada: unknown = {}) => servico(this.deps, { entrada, token: p.token, ctx: p.ctx })
+  }
+
+  membro(rotulo: string): Participante {
+    const m = this.#membros.get(rotulo)
+    if (m === undefined) throw new ErroDeUso(`Membro da equipe ${rotulo} não preparado.`)
+    return m
+  }
+
+  /** Saldo inicial de cada um (cupom aprovado + crédito no livro-razão, como a `fase1`). Prende a conta no dev (P-076). */
+  async creditar(participantes: readonly Participante[], pontos: number): Promise<void> {
+    const amb = await Ambiente.abrir(this.ctx, 1)
+    try {
+      await amb.creditar(
+        participantes.map((p) => p.uid),
+        pontos,
+      )
+    } finally {
+      await amb.encerrar()
+    }
+  }
+
+  /** Prêmio de teste ativo; quem chama o desativa no fim (`desativarPremio`). */
+  async criarPremio(faixa: number, estoque: number): Promise<number> {
+    const amb = await Ambiente.abrir(this.ctx, 1)
+    try {
+      return Number(await amb.criarProdutoDeResgate(faixa, estoque))
+    } finally {
+      await amb.encerrar()
+    }
+  }
+
+  async desativarPremio(id: number): Promise<void> {
+    await this.noBanco((sql) => sql`update public.reward_products set ativo = false where id = ${id}`)
+  }
+
+  /** `resgate pedir` pelo serviço, com a senha da persona (reautenticação) e um endereço sintético. */
+  pedirResgate(p: Participante, premioId: number, idem: string) {
+    const endereco = {
+      cep: '01001000',
+      logradouro: 'Rua de Teste',
+      numero: String(randomInt(1, 9999)),
+      bairro: 'Centro',
+      cidade: 'São Paulo',
+      uf: 'SP',
+    }
+    const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, premio_id: premioId, idem, endereco, senha: this.senhaDe(p) }
+    return resgate.pedir(this.deps, { entrada, token: p.token, ctx: p.ctx })
+  }
+}
