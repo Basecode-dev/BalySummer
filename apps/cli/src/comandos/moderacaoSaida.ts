@@ -145,7 +145,7 @@ export function textoDaDecisao(d: SaidaDecisao, pedida: DecisaoPedida): string {
     return `${preencher(textosDaModeracao.ok_cupom_reprovado, { protocolo })}${reenvio}`
   }
   if (pedida === 'corrigir') {
-    return preencher(textosDaModeracao.ok_cupom_corrigido.replace(' de {total}', ''), { protocolo, n })
+    return preencher(textosDaModeracao.ok_cupom_corrigido, { protocolo, n })
   }
   return preencher(textosDaModeracao.ok_cupom_aprovado, { protocolo, n })
 }

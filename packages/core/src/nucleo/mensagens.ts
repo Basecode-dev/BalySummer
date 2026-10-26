@@ -146,13 +146,12 @@ export const sinais = {
   conta_sinalizada: 'Conta sinalizada.',
 } as const
 
-/** Sucesso e rótulos da moderação (contrato §1.3; "proposto" = texto da S-06 ainda a aprovar). */
+/** Sucesso e rótulos da moderação (contrato §1.3; corrigido e liberado aprovados pelo responsável, DECISOES §4.6). */
 export const textosDaModeracao = {
   ok_cupom_aprovado: '{protocolo} aprovado · {n} pontos creditados',
   ok_cupom_reprovado: '{protocolo} reprovado · participante notificado',
-  /** proposto (S-06) */
-  ok_cupom_corrigido: '{protocolo} corrigido · {n} de {total} pontos creditados',
-  /** proposto (S-06) */
+  /** `{n}` = `pontos_creditados` do M10 */
+  ok_cupom_corrigido: '{protocolo} corrigido · {n} pontos creditados',
   ok_cupom_liberado: '{protocolo} devolvido à fila',
   aviso_motivo: 'Não escreva dados pessoais no motivo.',
   pagina_sem_endereco: 'Use o endereço de consulta impresso no cupom.',

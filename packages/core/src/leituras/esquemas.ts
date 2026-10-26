@@ -194,3 +194,7 @@ export type ItemHistoricoCupom = z.output<typeof itemHistoricoCupom>
 export type SaidaHistoricoCupons = z.output<typeof saidaHistoricoCupons>
 export type ItemHistoricoResgate = z.output<typeof itemHistoricoResgate>
 export type SaidaHistoricoResgates = z.output<typeof saidaHistoricoResgates>
+
+// `endereco cep` (S-05; CONTRATO-TELAS P3): os esquemas moram em `src/endereco/`.
+export { entradaCep, REGEX_CEP, saidaCep, UFS } from '../endereco/esquemas.ts'
+export type { EntradaCep, SaidaCep, Uf } from '../endereco/esquemas.ts'

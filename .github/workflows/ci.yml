@@ -207,6 +207,23 @@ jobs:
       - name: Roteiro 2 (cupom e moderação)
         run: pnpm cli roteiro 2 --json
 
+      # Roteiro 4: reprovação com reenvio permitido, reenvio pelo participante e correção para menos pelo auditor
+      # (os pontos do 1º envio, a cartela no fim). O Roteiro 3 (resgate) entra junto com os serviços da S-07.
+      - name: Roteiro 4 (reprovação, reenvio e correção)
+        run: pnpm cli roteiro 4 --json
+
+      # Painel e auditoria da gestão (S08-01 a S08-03): a leitura vê só agregados; uma gestão regrava `captcha_ativo`
+      # com o mesmo valor lido (nada muda) para gerar o alerta, e outra gestão o marca como visto.
+      - name: Roteiro do painel (S-08)
+        run: pnpm cli roteiro painel --json
+
+      # Cenários de ataque do cupom e das leituras (P-083; S03, S04 e S05): cada um precisa sair bloqueado, e a conta de
+      # teste que sobrar reprova o passo.
+      - name: Ataques do cupom e das leituras
+        run: |
+          pnpm cli ataque cupom --json
+          pnpm cli ataque leituras --json
+
       - name: Estado e registros dos contêineres (só se algo falhou)
         if: failure()
         run: |

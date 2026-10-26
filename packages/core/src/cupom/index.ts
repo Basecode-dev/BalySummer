@@ -27,6 +27,13 @@ export type {
 export { checarChave, ERROS_DA_CHAVE } from './checarChave.ts'
 export { enviarCupom, ERROS_DO_ENVIO, ERROS_DO_REENVIO, reenviarCupom } from './envio.ts'
 export * from './esquemas.ts'
+export { FUNCOES_SQL_DA_LIMPEZA, LOTE_DA_LIMPEZA, limparFotos, MOTIVOS_DA_LIMPEZA } from './limpeza.ts'
+export type {
+  DependenciasDaLimpezaDeFotos,
+  MotivoDaLimpeza,
+  ResultadoDaLimpezaDeFotos,
+  StorageDaLimpeza,
+} from './limpeza.ts'
 export { criarProcessarFoto, ERROS_DO_PROCESSAR } from './processar.ts'
 export type { CodigoDoProcessar, ExtrasDoProcessarFoto } from './processar.ts'
 export { FUNCOES_SQL_DO_CUPOM } from './sql.ts'

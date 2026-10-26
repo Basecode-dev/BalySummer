@@ -25,6 +25,8 @@
     "./nfce": "./src/nfce/index.ts",
     "./nfce/sintetico": "./src/nfce/sintetico.ts",
     "./nucleo": "./src/nucleo/index.ts",
+    "./painel": "./src/painel/index.ts",
+    "./painel/esquemas": "./src/painel/esquemas.ts",
     "./resgate": "./src/resgate/index.ts",
     "./resgate/esquemas": "./src/resgate/esquemas.ts"
   },

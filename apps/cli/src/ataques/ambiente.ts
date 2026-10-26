@@ -18,6 +18,15 @@ import type { ContextoDeAtaque } from './tipos.ts'
 
 const CIFRA_FICTICIA = 'v1:aXY=:Y2lmcmE=:dGFn'
 
+/**
+ * Senha das contas de teste criadas pela API de administração: 192 bits sorteados mais uma letra e um dígito. O Auth
+ * exige letras e números (`password_requirements = "letters_digits"`): sem o sufixo, cerca de 1 senha em 230 sai sem
+ * dígito e o Auth recusa a conta (HTTP 422), o que derrubava as corridas de resgate, que criam centenas de contas.
+ */
+export function senhaDeTeste(): string {
+  return `${randomBytes(24).toString('base64url')}a1`
+}
+
 export type Tentativa<T> = { readonly ok: true; readonly valor: T } | { readonly ok: false; readonly erro: string }
 
 /**
@@ -111,7 +120,7 @@ export class Ambiente {
       for (let i = 0; i < quantidade; i++) {
         const { data, error } = await admin.auth.admin.createUser({
           email: `ataque-${this.execucao}-${randomUUID()}@teste.local`,
-          password: randomBytes(24).toString('base64url'),
+          password: senhaDeTeste(),
           email_confirm: true,
         })
         if (error !== null) throw new Error(`não foi possível criar a conta de teste (HTTP ${String(error.status)})`)
@@ -148,7 +157,7 @@ export class Ambiente {
     for (let i = 0; i < quantidade; i++) {
       const { data, error } = await admin.auth.admin.createUser({
         email: `equipe-${this.execucao}-${randomUUID()}@teste.local`,
-        password: randomBytes(24).toString('base64url'),
+        password: senhaDeTeste(),
         email_confirm: true,
       })
       if (error !== null) throw new Error(`não foi possível criar a conta de teste (HTTP ${String(error.status)})`)
