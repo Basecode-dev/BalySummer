@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Env } from '../config/env.ts'
 import { cabecalhosDoAuth } from '../nucleo/ip.ts'
 import type { IpConfiavel } from '../nucleo/ip.ts'
-import { opcoesGlobais, SEM_SESSAO } from './clientes.ts'
+import { exigirServidor, opcoesGlobais, SEM_SESSAO } from './clientes.ts'
 import type { OpcoesDeCliente } from './clientes.ts'
 
 export type AuthSessao = SupabaseClient['auth']
@@ -18,6 +18,7 @@ export function criarAuthSessao(
   ip: IpConfiavel,
   opcoes: OpcoesDeCliente = {},
 ): AuthSessao {
+  exigirServidor()
   return createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
     auth: SEM_SESSAO,
     global: opcoesGlobais(opcoes, { ...cabecalhosDoAuth(ip) }),
@@ -46,6 +47,7 @@ export function criarMfaDoUsuario(
   token: string,
   opcoes: OpcoesDeCliente = {},
 ): MfaDoUsuario {
+  exigirServidor()
   const memoria = new Map<string, string>([
     [
       CHAVE_DO_MFA,

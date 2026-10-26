@@ -56,8 +56,11 @@ export default defineConfig(
     rules: { 'no-restricted-syntax': ['error', FORJAR_IP, GENERATE_LINK] },
   },
   {
-    // A chave secreta só existe no servidor: os clientes do Supabase (dbAdmin) só em packages/core e apps/cli.
-    // Quando apps/web existir, o mesmo vale para os arquivos .tsx dela.
+    // A chave secreta só existe no servidor: os clientes do Supabase (dbAdmin) só em packages/core e apps/cli, e
+    // também o que os cria (`dependenciasPadrao` do núcleo) e o IP do adaptador. Teste: packages/core/src/db/lint.test.ts.
+    // O ESLint 10 procura a configuração a partir de cada arquivo: apps/web terá a sua (guia do front §2), que vale no
+    // lugar desta para os arquivos de lá, e precisa repetir esta restrição. Em qualquer lugar, os clientes com a chave
+    // secreta também recusam rodar num navegador (`exigirServidor`, em db/clientes.ts).
     files: ['**/*.ts'],
     ignores: ['packages/core/**', 'apps/cli/**'],
     rules: {
@@ -68,6 +71,10 @@ export default defineConfig(
             {
               group: ['@baly/core/db', '@baly/core/db/*', '**/core/src/db/*'],
               message: 'Clientes do Supabase (chave secreta) são server-only: use os serviços de @baly/core.',
+            },
+            {
+              group: ['@baly/core/nucleo', '@baly/core/adaptador', '**/core/src/nucleo/*'],
+              message: 'O núcleo cria os clientes com a chave secreta (dependenciasPadrao): server-only.',
             },
           ],
         },
