@@ -3,7 +3,7 @@
  * Supabase CLI (`supabase start`, no CI). O modo local existe só em loopback: nenhuma combinação de variáveis faz a
  * CLI tratar um host remoto como "local" e pular o TLS.
  */
-import { modoDoAmbiente } from '@baly/core/config'
+import { modoDoAmbiente, REF_DESENVOLVIMENTO } from '@baly/core/config'
 import type { FonteDeEnv } from '@baly/core/config'
 import { ErroDeUso } from '../saida.ts'
 
@@ -49,4 +49,28 @@ export function destinoDoBanco(env: FonteDeEnv): DestinoDoBanco {
   const url = indicada === '' ? URL_LOCAL_PADRAO : indicada
   exigirLoopback(url, indicada === '' ? 'A URL local padrão' : 'BALY_DB_URL', ['postgresql:', 'postgres:'])
   return { modo: 'local', url }
+}
+
+/**
+ * O projeto ligado só pode ser o de desenvolvimento (D37; v2.0 BD-22): o usuário do pooler é `postgres.<ref>` e o host
+ * é o pooler da Supabase. Com outro projeto em `supabase/.temp` (um `supabase link` errado), `seed`, `banco testar`,
+ * ataques e roteiros recusam antes de conectar. A mensagem nunca traz a URL.
+ */
+export function exigirPoolerDoDesenvolvimento(url: string): URL {
+  let destino: URL
+  try {
+    destino = new URL(url.trim())
+  } catch {
+    throw new ErroDeUso('supabase/.temp/pooler-url não é uma URL válida: rode `pnpm cli diagnostico`.')
+  }
+  const doDesenvolvimento =
+    ['postgresql:', 'postgres:'].includes(destino.protocol) &&
+    decodeURIComponent(destino.username) === `postgres.${REF_DESENVOLVIMENTO}` &&
+    destino.hostname.endsWith('.pooler.supabase.com')
+  if (!doDesenvolvimento) {
+    throw new ErroDeUso(
+      'O projeto ligado em supabase/.temp não é o de desenvolvimento (BalySummer): a CLI só conecta nele. Confira o `supabase link`.',
+    )
+  }
+  return destino
 }

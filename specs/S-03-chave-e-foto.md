@@ -64,8 +64,9 @@ cNF (36–43) · DV (44).
    - **remove** APP1 a APP13 (EXIF, GPS, XMP, ICC…), APP15 e COM; **mantém** APP0, APP14 e os segmentos da imagem;
    - **corta** o que vier depois do EOI;
    - SHA-256 do original (bytes recebidos) e do final (bytes gravados).
-4. Grava o final em `cupons/{uid}/{foto_id}.jpg` (sem `upsert`) → `register_receipt_photo` → apaga o original. Registro
-   recusado → apaga o final; recusa do passo 3 ou outra falha → `reject_upload` com o motivo. Meta: p95 < 1,5 s por
+4. Grava o final em `cupons/{uid}/{foto_id}.jpg` (sem `upsert`) → `register_receipt_photo`. O original **fica** no
+   `cupons-upload` (P-108): com o caminho ocupado, a URL de upload recusa um segundo PUT (409); o job `limpar-fotos`
+   o apaga 3 h depois da emissão, com o token de 2 h vencido. Registro recusado → apaga o final; recusa do passo 3 ou outra falha → `reject_upload` com o motivo. Meta: p95 < 1,5 s por
    foto, medido no roteiro.
 
 ## Funções SQL: novas ou alteradas · migração · quem executa · o que o banco confere

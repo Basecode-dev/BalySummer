@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { EnvInvalidoError } from '@baly/core/config'
+import { EnvInvalidoError, REF_DESENVOLVIMENTO } from '@baly/core/config'
 import { ErroDeUso } from '../saida.ts'
-import { destinoDoBanco, ehLoopback, URL_LOCAL_PADRAO } from './destino.ts'
+import { destinoDoBanco, ehLoopback, exigirPoolerDoDesenvolvimento, URL_LOCAL_PADRAO } from './destino.ts'
 
 describe('destinoDoBanco', () => {
   test('sem BALY_MODO nem BALY_DB_URL, usa o projeto ligado', () => {
@@ -66,5 +66,32 @@ describe('ehLoopback', () => {
 
   test.each(['127.0.0.2', '0.0.0.0', '::1', 'localhost.exemplo.com', '192.168.0.10', ''])('recusa %s', (host) => {
     expect(ehLoopback(host)).toBe(false)
+  })
+})
+
+describe('exigirPoolerDoDesenvolvimento (D37; v2.0 BD-22)', () => {
+  const DEV = `postgresql://postgres.${REF_DESENVOLVIMENTO}@aws-0-sa-east-1.pooler.supabase.com:5432/postgres`
+
+  test('aceita o pooler do projeto de desenvolvimento', () => {
+    expect(
+      exigirPoolerDoDesenvolvimento(`${DEV}
+`).hostname,
+    ).toBe('aws-0-sa-east-1.pooler.supabase.com')
+  })
+
+  test.each([
+    ['outro projeto', 'postgresql://postgres.abcdefghijklmnopqrst@aws-0-sa-east-1.pooler.supabase.com:5432/postgres'],
+    ['usuário sem o ref', 'postgresql://postgres@aws-0-sa-east-1.pooler.supabase.com:5432/postgres'],
+    ['host fora do pooler', `postgresql://postgres.${REF_DESENVOLVIMENTO}@db.exemplo.com:5432/postgres`],
+    ['protocolo errado', `https://postgres.${REF_DESENVOLVIMENTO}@aws-0-sa-east-1.pooler.supabase.com/postgres`],
+    ['URL inválida', 'não é uma url'],
+  ])('recusa %s, sem mostrar a URL na mensagem', (_caso, url) => {
+    expect(() => exigirPoolerDoDesenvolvimento(url)).toThrow(ErroDeUso)
+    try {
+      exigirPoolerDoDesenvolvimento(url)
+    } catch (erro) {
+      expect(String(erro)).not.toContain('pooler.supabase.com')
+      expect(String(erro)).not.toContain('abcdefghijklmnopqrst')
+    }
   })
 })
