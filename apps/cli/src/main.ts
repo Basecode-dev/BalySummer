@@ -13,6 +13,9 @@ import { limparFotosComando } from './comandos/jobFotos.ts'
 import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { comandosDaModeracao } from './comandos/moderacao.ts'
+import { comandosDaAuditoria } from './comandos/auditoria.ts'
+import { comandosDaConfig } from './comandos/config.ts'
+import { comandosDoPainel } from './comandos/painel.ts'
 import { produtos } from './comandos/produtos.ts'
 import { seed } from './comandos/seed.ts'
 import { roteiro } from './roteiros/comando.ts'
@@ -38,6 +41,10 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'moderacao ficha': comandosDaModeracao.ficha,
   'moderacao motivos': comandosDaModeracao.motivos,
   'moderacao decidir': comandosDaModeracao.decidir,
+  'admin painel': comandosDoPainel.painel,
+  'auditoria listar': comandosDaAuditoria.listar,
+  'alerta visto': comandosDaAuditoria.visto,
+  'admin config': comandosDaConfig.config,
   // Frente A: conta do participante (S-01) e sino
   'conta criar': comandosDaConta.criar,
   'conta confirmar': comandosDaConta.confirmar,

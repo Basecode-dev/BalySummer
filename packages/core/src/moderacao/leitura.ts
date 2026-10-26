@@ -44,15 +44,18 @@ export const ERROS_DO_VER = [
   'cupom_ja_decidido',
   'cupom_nao_encontrado',
 ] as const satisfies readonly CodigoErro[]
+// `cupom_ja_decidido`: o banco recusa a foto e a ficha de cupom já decidido (P-091; contrato v1.5, M5 e M16).
 export const ERROS_DA_FOTO = [
   'reserva_expirada',
   'conflito_interesse',
   'cupom_nao_encontrado',
+  'cupom_ja_decidido',
 ] as const satisfies readonly CodigoErro[]
 export const ERROS_DA_FICHA = [
   'reserva_expirada',
   'cupom_nao_encontrado',
   'conflito_interesse',
+  'cupom_ja_decidido',
 ] as const satisfies readonly CodigoErro[]
 
 const CPF_OCULTO = '***.***.***-**'

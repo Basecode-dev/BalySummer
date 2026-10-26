@@ -376,6 +376,13 @@ describe('moderacao foto (M5; L11)', () => {
     expect(r).toEqual({ ok: false, erro: 'entrada_invalida' })
   })
 
+  test('cupom já decidido (receipt_not_pending) → cupom_ja_decidido, sem assinar (P-091; contrato v1.5, M5)', async () => {
+    const { servico, urlDeLeitura } = foto()
+    const { r } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: excecaoSql('receipt_not_pending') })
+    expect(r).toEqual({ ok: false, erro: 'cupom_ja_decidido' })
+    expect(urlDeLeitura).not.toHaveBeenCalled()
+  })
+
   test('Storage não assinou → servico_pausado', async () => {
     const { servico } = foto(null)
     const { r } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: okSql({ path: CAMINHO }) })
@@ -470,6 +477,8 @@ describe('moderacao ficha (M16)', () => {
     [excecaoSql('receipt_not_found', 'P0002'), 'cupom_nao_encontrado'],
     [recusaSql('conflict_of_interest'), 'conflito_interesse'],
     [excecaoSql('forbidden', '42501'), 'sem_permissao'],
+    // P-091 (contrato v1.5, M16): o cupom decidido não pode sair como erro_interno.
+    [excecaoSql('receipt_not_pending'), 'cupom_ja_decidido'],
   ])('recusa do banco → %s', async (resposta, codigo) => {
     const { r } = await rodar(ficha, { protocolo: 'C-1' }, { [F.ficha]: resposta })
     expect(r).toEqual({ ok: false, erro: codigo })
