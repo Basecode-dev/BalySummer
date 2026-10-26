@@ -44,7 +44,7 @@ export const USO_ENVIO_DIA = 'envio_email_dia'
 type ChamadorDeContador = ChamadorSemSessao<'rate_hit_srv'>
 
 /** Um acerto no contador; `true` = ainda dentro do limite. Erro do banco sobe como falha (falha fechado). */
-async function bater(
+export async function bater(
   sql: ChamadorDeContador,
   chave: string,
   limite: number,
@@ -98,6 +98,23 @@ export async function contarTentativaDeCodigo(
   const r = await bater(sql, chave, TENTATIVAS_POR_CODIGO, janela_s)
   if (!r.ok) return r
   return r.dados ? ok(null) : falha('codigo_invalidado')
+}
+
+/**
+ * Tentativas de entrar por chave (e-mail + faixa), contadas **antes** do Auth. O bloqueio de 5 falhas só conta depois
+ * da resposta do Auth: em paralelo, todas as tentativas passariam da leitura dele. O teto fica acima das 5 falhas
+ * para não mudar o caminho normal (e para quem entra algumas vezes seguidas da mesma rede).
+ */
+export const TENTATIVAS_DE_LOGIN = 10
+export const JANELA_DO_LOGIN_S = 900
+
+export async function contarTentativaDeLogin(
+  sql: ChamadorDeContador,
+  chave: string,
+): Promise<Resultado<null, CodigoErro>> {
+  const r = await bater(sql, chave, TENTATIVAS_DE_LOGIN, JANELA_DO_LOGIN_S)
+  if (!r.ok) return r
+  return r.dados ? ok(null) : falha('acesso_bloqueado', { aguarde_s: segundosAteVirar(JANELA_DO_LOGIN_S) })
 }
 
 // ── Auth ────────────────────────────────────────────────────────────────────────────────────────────────────────

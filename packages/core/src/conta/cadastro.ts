@@ -118,6 +118,10 @@ async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCada
   if (error !== null) {
     const tipo = classificarErroDoAuth(error)
     ajuda.registrar(detalheDoAuth('signUp', error))
+    // Cota de e-mails do Auth esgotada: só o e-mail novo chega a enviar (o já confirmado recebe o usuário fictício,
+    // sem envio). Responder `limite_excedido` diria quem tem conta; a resposta é a de sempre, e o incidente fica no
+    // registro acima. O limite por IP do Auth (`over_request_rate_limit`) vem antes da busca e vale para todos.
+    if (error.code === 'over_email_send_rate_limit') return respostaDoCadastro(ajuda, dados.email)
     if (tipo === 'pausado') return falha('servico_pausado')
     if (tipo === 'limite') return falha('limite_excedido')
     if (tipo === 'email_invalido') return falha('entrada_invalida', { campos: { email: 'email_invalido' } })

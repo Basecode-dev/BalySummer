@@ -83,6 +83,27 @@ describe('conta entrar (E1)', () => {
     expect((await entrar('ana@teste.local', SENHA, OUTRA_FAIXA)).ok).toBe(true)
   })
 
+  test('20 senhas erradas ao mesmo tempo: no máximo 10 chegam ao Auth (a tentativa conta antes, não só a falha)', async () => {
+    await contaPronta()
+    amb.auth.signInWithPassword.mockClear()
+    const respostas = await semEsperar(
+      Promise.all(
+        Array.from({ length: 20 }, () =>
+          conta.entrar(amb.deps, {
+            entrada: { email: 'ana@teste.local', senha: 'errada123', turnstile: TURNSTILE },
+            ctx: CTX,
+          }),
+        ),
+      ),
+    )
+    expect(amb.auth.signInWithPassword.mock.calls.length).toBeLessThanOrEqual(10)
+    expect(new Set(respostas.map((r) => (r.ok ? 'ok' : r.erro)))).toEqual(
+      new Set(['credenciais_invalidas', 'acesso_bloqueado']),
+    )
+    // De outra /24, a senha certa continua entrando: o teto é por e-mail + faixa.
+    expect((await entrar('ana@teste.local', SENHA, OUTRA_FAIXA)).ok).toBe(true)
+  })
+
   test('S01-08: e-mail inexistente bloqueia igual (o contador não revela quem existe)', async () => {
     const respostas = []
     for (let i = 0; i < 6; i++) respostas.push(await entrar('ninguem@teste.local', 'errada123'))

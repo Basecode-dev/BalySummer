@@ -102,6 +102,29 @@ describe('conta criar (C3): Turnstile, CPF impedido e idade antes do Auth', () =
     expect(amb.pendentes).toHaveLength(1)
   })
 
+  test('cota de e-mails do Auth esgotada: e-mail novo responde igual ao já confirmado (não vira teste de e-mail)', async () => {
+    // Conta confirmada: o Auth não envia nada e devolve o usuário fictício (ok).
+    const dona = await tokenDe({ email: 'dona@teste.local' })
+    expect((await confirmar({ token_cadastro: dona, codigo: CODIGO_CERTO })).ok).toBe(true)
+    vi.setSystemTime(new Date('2026-10-25T11:00:05-03:00'))
+    // O dublê só devolve sucesso no tipo; o erro do Auth entra por cima, no formato do supabase-js.
+    const cotaEsgotada = {
+      data: { user: null, session: null },
+      error: { name: 'AuthApiError', status: 429, code: 'over_email_send_rate_limit' },
+    }
+    amb.auth.signUp.mockResolvedValueOnce(cotaEsgotada as unknown as Awaited<ReturnType<typeof amb.auth.signUp>>)
+    const novo = await criar({ email: 'novo@teste.local', cpf: '52998224725' })
+    const existente = await criar({ email: 'dona@teste.local', cpf: '52998224725' })
+    const forma = (r: typeof novo) => (r.ok ? Object.keys(r.dados).sort().join(',') : r.erro)
+    expect(forma(novo)).toBe(forma(existente))
+    expect(novo.ok).toBe(true)
+    // O incidente fica registrado (sem dado pessoal) e nada é gravado para o e-mail novo.
+    expect(amb.deps.falhou).toHaveBeenCalledWith(
+      expect.objectContaining({ detalhe: 'signUp: 429 over_email_send_rate_limit' }),
+    )
+    expect(amb.pendentes.filter((p) => p.email_hash === amb.sinais.hash('email', 'novo@teste.local'))).toHaveLength(0)
+  })
+
   test('S01-V5: dados_enc não contém o CPF nem o nome e só abre com o AAD da própria linha', async () => {
     await criar()
     const [pendente] = amb.pendentes

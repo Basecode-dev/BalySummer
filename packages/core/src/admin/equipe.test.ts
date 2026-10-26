@@ -141,6 +141,17 @@ describe('admin entrar, 1º passo (Q1): resposta única', () => {
     expect(eq.auth.signInWithPassword).not.toHaveBeenCalled()
   })
 
+  test('20 senhas erradas ao mesmo tempo: no máximo 10 chegam ao Auth (a tentativa conta antes, não só a falha)', async () => {
+    eq.membro('ana@teste.local', 'auditor')
+    eq.auth.signInWithPassword.mockClear()
+    const entrada = { email: 'ana@teste.local', senha: 'senhaErrada1', turnstile: TURNSTILE }
+    const respostas = await semEsperar(
+      Promise.all(Array.from({ length: 20 }, () => equipe.entrar(eq.deps, { entrada, ctx: CTX }))),
+    )
+    expect(eq.auth.signInWithPassword.mock.calls.length).toBeLessThanOrEqual(10)
+    expect(new Set(respostas.map(erro))).toEqual(new Set(['credenciais_invalidas', 'acesso_bloqueado']))
+  })
+
   test('token recém-emitido que não passa na getClaims → erro_interno, e a sessão nova não fica aberta', async () => {
     eq.membro('ana@teste.local', 'auditor')
     const deps = {
@@ -238,6 +249,16 @@ describe('admin entrar, 2º passo (Q2)', () => {
     })
   })
 
+  test('15 códigos errados ao mesmo tempo: no máximo 10 chegam ao Auth (a tentativa conta antes do verify)', async () => {
+    eq.membro('ana@teste.local', 'auditor')
+    const token = await primeiroPasso()
+    const antes = eq.clientesMfa.length
+    const respostas = await Promise.all(Array.from({ length: 15 }, () => segundo(token, TOTP_ERRADO)))
+    const verificacoes = eq.clientesMfa.slice(antes).reduce((n, c) => n + c.challengeAndVerify.mock.calls.length, 0)
+    expect(verificacoes).toBeLessThanOrEqual(10)
+    expect(new Set(respostas.map(erro))).toEqual(new Set(['totp_incorreto', 'limite_excedido']))
+  })
+
   test('um acerto não conta como falha de TOTP', async () => {
     eq.membro('ana@teste.local', 'auditor')
     const r = await segundo(await primeiroPasso(), TOTP_CERTO)
@@ -311,6 +332,34 @@ describe('admin mfa (Q3): 1 TOTP por pessoa, QR do Auth', () => {
       ok: false,
       erro: 'fator_ja_cadastrado',
     })
+  })
+
+  test('confirmar com o fator já verificado → fator_ja_cadastrado, sem verify (não é uma 2ª porta de TOTP)', async () => {
+    const uid = eq.membro('ana@teste.local', 'auditor')
+    const verificado = eq.fatores.find((f) => f.uid === uid && f.status === 'verified')?.id ?? ''
+    const token = eq.sessao(uid, 'aal1')
+    const antes = eq.clientesMfa.length
+    for (const codigo of [TOTP_ERRADO, TOTP_CERTO]) {
+      expect(await mfa(token, { acao: 'confirmar', fator_id: verificado, codigo })).toEqual({
+        ok: false,
+        erro: 'fator_ja_cadastrado',
+      })
+    }
+    const verificacoes = eq.clientesMfa.slice(antes).reduce((n, c) => n + c.challengeAndVerify.mock.calls.length, 0)
+    expect(verificacoes).toBe(0)
+    expect(eq.sessaoDoToken(token)?.aal).toBe('aal1')
+  })
+
+  test('confirmar com um fator que não é o pendente desta conta → totp_incorreto, sem verify', async () => {
+    const { token } = convidadoAtivo()
+    const iniciado = await mfa(token, { acao: 'iniciar' })
+    if (!iniciado.ok || !('fator_id' in iniciado.dados)) throw new Error('iniciar')
+    const antes = eq.clientesMfa.length
+    expect(await mfa(token, { acao: 'confirmar', fator_id: randomUUID(), codigo: TOTP_CERTO })).toEqual({
+      ok: false,
+      erro: 'totp_incorreto',
+    })
+    expect(eq.clientesMfa.slice(antes).reduce((n, c) => n + c.challengeAndVerify.mock.calls.length, 0)).toBe(0)
   })
 
   test('convite vencido antes da confirmação → convite_invalido, sem verificar o fator', async () => {
