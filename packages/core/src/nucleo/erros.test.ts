@@ -3,7 +3,10 @@ import { falha, ok } from './erros.ts'
 import type { CodigoErro } from './erros.ts'
 import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
 
-/** Os 103 códigos do CONTRATO-TELAS §1.3 (11 comuns + 92 por domínio), na ordem das tabelas. */
+/**
+ * Os 104 códigos do CONTRATO-TELAS §1.3 (11 comuns + 93 por domínio), na ordem das tabelas. `cep_invalido` (código de
+ * campo do `endereco cep`) entrou por pedido da frente U ao coordenador em 25/10, para o §1.3 da próxima versão.
+ */
 const DO_CONTRATO = [
   // comuns
   'nao_autenticado',
@@ -68,6 +71,7 @@ const DO_CONTRATO = [
   'endereco_incompleto',
   'cep_nao_encontrado',
   'cep_indisponivel',
+  'cep_invalido',
   'senha_incorreta',
   'totp_incorreto',
   'fator_ja_cadastrado',
@@ -127,9 +131,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 103 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(103)
-    expect(new Set(DO_CONTRATO).size).toBe(103)
+  test('são exatamente os 104 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(104)
+    expect(new Set(DO_CONTRATO).size).toBe(104)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

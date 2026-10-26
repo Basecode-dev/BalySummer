@@ -6,7 +6,7 @@
  * `qr_svg` do `admin mfa iniciar` é mostrado uma vez pela tela e nunca impresso pela CLI.
  */
 import { ativar, entrar, entrarTotp } from './acesso.ts'
-import { convidar, definirPapel, eu, lgpdListar } from './gestao.ts'
+import { convidar, definirPapel, eu, lgpdListar, usuarios } from './gestao.ts'
 import { cadastrarTotp } from './mfa.ts'
 
 export const equipe = {
@@ -19,9 +19,9 @@ export const equipe = {
   definirPapel,
 } as const
 
-export const admin = { lgpdListar } as const
+export const admin = { lgpdListar, usuarios } as const
 
 export * from './esquemas.ts'
-export { entradaLgpdListar } from './gestao.ts'
+export { entradaLgpdListar, entradaUsuarios } from './gestao.ts'
 export { DURACAO_DA_SESSAO_DA_EQUIPE_MS, sessaoEquipeDe, sessaoEquipeVencida } from './sessaoEquipe.ts'
 export type { SessaoEquipe } from './sessaoEquipe.ts'

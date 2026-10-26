@@ -87,6 +87,34 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
   })
 
+  // P-088 (S-07, migração resgate_v2 e catalogo_v2): códigos novos do resgate, da logística, do estoque e dos prêmios.
+  test.each([
+    ['not_in_review', 'P0001', 'resgate_fora_de_conferencia'],
+    ['not_released', 'P0001', 'resgate_em_conferencia'],
+    ['stock_below_reserved', 'P0001', 'estoque_abaixo_reservado'],
+    ['reward_in_use', 'P0001', 'premio_com_resgate'],
+    ['invalid_input', '22023', 'entrada_invalida'],
+    ['redemption_not_found', 'P0002', 'resgate_nao_encontrado'],
+    ['redemption_final', 'P0001', 'resgate_final'],
+    ['tracking_required', '22023', 'rastreio_obrigatorio'],
+    ['redemption_not_cancellable', 'P0001', 'nao_cancelavel'],
+    ['invalid_quantity', '22023', 'quantidade_invalida'],
+    ['reward_not_found', 'P0002', 'premio_indisponivel'],
+    ['out_of_stock', 'P0001', 'esgotado'],
+    ['insufficient_points', 'P0001', 'saldo_insuficiente'],
+    ['address_required', '22023', 'endereco_incompleto'],
+    ['service_paused', 'P0001', 'servico_pausado'],
+    ['reason_required', '22023', 'motivo_obrigatorio'],
+    ['receipt_not_found', 'P0002', 'cupom_nao_encontrado'],
+  ])('P-088: exceção %s (%s) vira %s', (sql, sqlstate, contrato) => {
+    expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
+  })
+
+  test('P-088: address_cap e rate_limited devolvidos viram limite_excedido', () => {
+    expect(codigoDoMotivoSql('address_cap')).toBe('limite_excedido')
+    expect(codigoDoMotivoSql('rate_limited')).toBe('limite_excedido')
+  })
+
   // P-021: motivos devolvidos pelas funções da conta_v2 (cadastro pendente e criação do perfil).
   test.each([
     ['usuario_invalido', 'cadastro_nao_concluido'],

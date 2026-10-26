@@ -12,7 +12,6 @@ import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { admin, equipe } from '@baly/core/admin'
 import { ok } from '@baly/core/nucleo'
-import type { Contexto } from '@baly/core/nucleo'
 import { gerarDadosSinteticos } from '../ataques/personas.ts'
 import type { Comando } from '../comando.ts'
 import { exigirAmbienteDeDesenvolvimento } from '../dev/ambiente.ts'
@@ -23,7 +22,7 @@ import {
   dependenciasComCofreDaPersona,
 } from '../dev/equipe.ts'
 import { ErroDeUso } from '../saida.ts'
-import { ambienteDaEquipe, comGuardaDoDev, guardarSessaoDaEquipe } from './adminCli.ts'
+import { ambienteDaEquipe, comGuardaDoDev, guardarSessaoDaEquipe, sessaoDaPersona } from './adminCli.ts'
 import {
   exigirOpcao,
   imprimirResultado,
@@ -33,20 +32,10 @@ import {
   sessaoDoEmail,
   tokenTurnstile,
 } from './contaCli.ts'
-import type { AmbienteDaCli } from './contaCli.ts'
 import { contextoDaSessao, contextoDoServico, exigirEmailDeTeste, gravarSessao, lerSessao } from './contaSessao.ts'
 import type { SessaoDaCli } from './contaSessao.ts'
 
 const minusculo = (email: string) => email.trim().toLowerCase()
-
-/** A sessão gravada desta persona (com token) e o contexto dela; sem sessão → erro de uso. */
-function sessaoDaPersona(amb: AmbienteDaCli, rotulo: string): { sessao: SessaoDaCli; token: string; ctx: Contexto } {
-  const sessao = lerSessao(amb.pasta, rotulo)
-  if (sessao?.sessao === undefined || sessao.user_id === null) {
-    throw new ErroDeUso(`Sem sessão da equipe em "${rotulo}": rode antes o admin entrar (ou o admin ativar).`)
-  }
-  return { sessao, token: sessao.sessao.access_token, ctx: contextoDoServico(contextoDaSessao(sessao)) }
-}
 
 /** O que identifica a persona para regravar a sessão (sem os tokens antigos). */
 function baseDaPersona(sessao: SessaoDaCli) {
@@ -366,4 +355,38 @@ const lgpd: Comando = {
   },
 }
 
-export const comandosDaEquipe = { entrar, ativar, mfa, eu, convidar, papel, lgpd }
+const usuarios: Comando = {
+  uso: 'admin usuarios [--cursor <c>] [--limite <n>]',
+  resumo: 'Equipe (X1, gestão): nome, e-mail, papel, situação, MFA e último acesso',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, cursor: { type: 'string' }, limite: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await admin.usuarios(amb.deps, {
+      entrada: {
+        ...(values.cursor === undefined ? {} : { cursor: values.cursor }),
+        ...(values.limite === undefined ? {} : { limite: Number(values.limite) }),
+      },
+      token,
+      ctx,
+    })
+    return imprimirResultado(r, values.json, (d) =>
+      [
+        ...d.itens.map(
+          (u) =>
+            `${u.nome === '' ? '(sem nome)' : u.nome} · ${u.email} · ${u.papeis.join(', ')} · ${u.situacao} · ` +
+            `${u.mfa_ativo ? 'MFA ativo' : 'MFA pendente'} · último acesso ${u.ultimo_acesso_em ?? 'nunca'}`,
+        ),
+        d.itens.length === 0 ? 'Ninguém na equipe.' : '',
+        d.proximo_cursor === null ? '' : `Mais: --cursor ${d.proximo_cursor}`,
+      ]
+        .filter((linha) => linha !== '')
+        .join('\n'),
+    )
+  },
+}
+
+export const comandosDaEquipe = { entrar, ativar, mfa, eu, convidar, papel, lgpd, usuarios }

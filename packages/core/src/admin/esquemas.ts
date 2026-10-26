@@ -111,6 +111,22 @@ export const saidaConvidar = z.object({ convidado: z.literal(true), expira_em: z
 
 export const saidaPapel = z.object({ papeis: z.array(esquemaPapel) })
 
+/** X1: a equipe, do convite mais novo para o mais antigo (um papel por pessoa, como no Q6). */
+export const saidaUsuarios = z.object({
+  itens: z.array(
+    z.object({
+      usuario_id: z.uuid(),
+      nome: z.string(),
+      email: z.string(),
+      papeis: z.array(esquemaPapel),
+      situacao: z.enum(['convidado', 'ativo', 'revogado']),
+      mfa_ativo: z.boolean(),
+      ultimo_acesso_em: z.string().nullable(),
+    }),
+  ),
+  proximo_cursor: z.string().nullable(),
+})
+
 export const saidaLgpdListar = z.object({
   itens: z.array(saidaPedidoLgpdItem),
   proximo_cursor: z.string().nullable(),

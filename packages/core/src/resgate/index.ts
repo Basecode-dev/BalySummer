@@ -1,0 +1,51 @@
+/**
+ * Resgate, logística, estoque, catálogo da equipe e prêmios (frente A; S-07; CONTRATO-TELAS P4, L1 a L5, T1, T2,
+ * G1 a G8 e U4), de `@baly/core/resgate`. Cada serviço segue o `servico()` do núcleo; as dependências reais vêm de
+ * `dependenciasPadrao(env)`. O endereço é cifrado e decifrado só aqui (`endereco.ts`); os esquemas são puros.
+ */
+import {
+  estoqueAjustar,
+  estoqueListar,
+  estoqueRepor,
+  premiosApagar,
+  premiosAtivar,
+  premiosCriar,
+  premiosDesativar,
+  premiosEditar,
+  produtosAtivar,
+  produtosDesativar,
+  produtosHistorico,
+  produtosListar,
+  produtosPontos,
+} from './catalogo.ts'
+import { avancar, cancelar, conferir, listar, sinalizar, ver } from './logistica.ts'
+import { pedir } from './pedir.ts'
+
+export const resgate = { pedir } as const
+
+export const logistica = { listar, ver, conferir, avancar, cancelar } as const
+
+/** U4 (gestão). */
+export const participante = { sinalizar } as const
+
+export const estoque = { listar: estoqueListar, repor: estoqueRepor, ajustar: estoqueAjustar } as const
+
+/** G1 a G3: o `produtos listar` público continua em `@baly/core/catalogo`. */
+export const produtosEquipe = {
+  listar: produtosListar,
+  pontos: produtosPontos,
+  ativar: produtosAtivar,
+  desativar: produtosDesativar,
+  historico: produtosHistorico,
+} as const
+
+export const premios = {
+  criar: premiosCriar,
+  editar: premiosEditar,
+  ativar: premiosAtivar,
+  desativar: premiosDesativar,
+  apagar: premiosApagar,
+} as const
+
+export * from './esquemas.ts'
+export { RESGATES_POR_HORA } from './pedir.ts'
