@@ -65,6 +65,7 @@ Baly · Colega (front).
 - [ ] **P-133** `semDadoPessoal` da auditoria filtra só o primeiro nível de `dados`; e `moderacao foto --abrir` deixa a foto no `%TEMP%` (revisor de código, baixa) — M — 27/10 · **andamento:** 26/10, encaminhado à M
 - [ ] **P-134** Tempos iguais (1 s) de `criar`, `reenviar` e `recuperar` testados só com dublês: medir com o envio real de e-mail na integração (revisor de código) — C — 31/10
 - [ ] **P-135** `seed`, `banco testar`, ataques e roteiros não recusavam um `supabase/.temp/pooler-url` de outro projeto (v2.0 BD-22) (revisor de código, baixa) — C — 26/10 · **andamento:** 26/10, `exigirPoolerDoDesenvolvimento` no ponto comum de conexão (`apps/cli/src/banco/`), com testes, no PR #31
+- [ ] **P-136** O `pnpm lint` do checkout principal varre as worktrees dos agentes (`.claude/worktrees`) e reprova o trabalho em andamento deles; o CI não é afetado. Ignorar `.claude/**` no `eslint.config.js`, depois do merge da A (que mexe no arquivo hoje) — C — 27/10
 
 ## 5. Antes da produção (30/10)
 
