@@ -122,10 +122,6 @@ export function armazemDublado(ordem: string[]) {
       finais.set(caminho, Uint8Array.from(bytes))
       return Promise.resolve(true)
     }),
-    apagarOriginal: vi.fn<ArmazemDeFotos['apagarOriginal']>((caminho) => {
-      anotar('armazem:apagarOriginal')
-      return Promise.resolve(originais.delete(caminho))
-    }),
     apagarFinal: vi.fn<ArmazemDeFotos['apagarFinal']>((caminho) => {
       anotar('armazem:apagarFinal')
       return Promise.resolve(finais.delete(caminho))

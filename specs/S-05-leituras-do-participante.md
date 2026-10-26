@@ -1,4 +1,4 @@
-# S-05 · Leituras do participante | Frente U (+ A em `endereco cep`) + B (migrações 2 e 3) | Status: rascunho
+# S-05 · Leituras do participante | Frente U (inclusive `endereco cep`) + B (migrações 2 e 3) | Status: rascunho
 
 Fontes: plano v3 §3.2, §5 e §8 (Dias 3 e 4); v2.0 A.2 e A.5; `CLAUDE.md` regra 10; `CONTRATO-TELAS.md` (S2 a S4, A4 a
 A7, P1, P3, H2 a H4, §1.2, L03, L10, L22); `DECISOES-DIA-0.md` (prevalece). Depende da S-01/S-02 (sessão,
@@ -33,7 +33,7 @@ A7, P1, P3, H2 a H4, §1.2, L03, L10, L22); `DECISOES-DIA-0.md` (prevalece). Dep
 | `cartela` · `leituras/cartela` | sessão | `{disponivel, acumulado, em_analise, usados, proximo_premio?:{id, nome, faixa_pontos, faltam, imagem_url?}, premios_liberados:{quantidade, maior?:{id, nome}}, atividade:[{tipo:'cupom'\|'resgate', status, rotulo, em, pontos}]}` (até 5) |
 | `historico cupons [--cursor c] [--limite n]` · `leituras/historicoCupons` | `cursor?`, `limite` | `itens:[{id, protocolo, loja?, cnpj, uf, emissao (MM/AAAA), enviado_em, status, pontos, corrigido, qtd_total, itens:[{sku, nome, embalagem, qtd, qtd_aprovada?}], chave, motivo?, pode_reenviar, prazo_ate?}]` |
 | `historico resgates [--cursor c] [--limite n]` · `leituras/historicoResgates` | `cursor?`, `limite` | `itens:[{id, protocolo, premio:{nome, modelo, imagem_url?}, pontos, em, status, eventos:[{status, em}], rastreio?, cancelado}]` |
-| `endereco cep <cep>` · `leituras/cep` (implementado pela frente A, plano §8, Dia 4) | `cep`: `^\d{5}-?\d{3}$`, normalizado para 8 dígitos | `{logradouro, bairro, cidade, uf}`; na falha, a tela libera a digitação manual |
+| `endereco cep <cep>` · `packages/core/src/endereco/` (implementado pela frente U no Dia 4, PR #26; export `./endereco`, P-092) | `cep`: `^\d{5}-?\d{3}$`, normalizado para 8 dígitos | `{logradouro, bairro, cidade, uf}`; na falha, a tela libera a digitação manual |
 
 **Regras de exibição** (protótipo e contrato §1.3):
 - Pontos do cupom: aprovado → `pontos_aprovados` (já corrigido); em análise → `pontos_declarados`; reprovado ou

@@ -3,17 +3,22 @@
  *
  * O catálogo do banco (conexão somente leitura, TLS conferido) diz quem pode executar cada função e escrever em cada
  * tabela de `public`. Cada combinação que o catálogo diz estar fechada é tentada de verdade pelo PostgREST, como
- * anônimo (só a chave publicável) e como participante (sessão real), e precisa voltar recusada por permissão
- * (`42501`). O que o catálogo diz estar aberto não é chamado (não grava nada no banco compartilhado): é falha, salvo
- * se estiver na lista explícita de pendentes de conversão (funções da Fase 1, que a D34 converte por domínio) ou na de
- * leituras permitidas. Assinatura antiga que a D34 apagou e voltou ao banco também é falha (S01-A3).
+ * anônimo (só a chave publicável), como participante (2, com sessão real) e como auditor (`aal1` e `aal2`, com o TOTP de
+ * verdade), e precisa voltar recusada por permissão (`42501`). O que o catálogo diz estar aberto não é chamado (não
+ * grava nada no banco compartilhado): é falha, salvo se estiver na lista explícita de pendentes de conversão (funções
+ * da Fase 1, que a D34 converte por domínio) ou na de leituras permitidas. Assinatura antiga que a D34 apagou e voltou ao banco também é falha (S01-A3).
  */
+import { criarIpConfiavel } from '@baly/core/adaptador'
+import { carregarEnvApi } from '@baly/core/config'
 import type { FonteDeEnv } from '@baly/core/config'
+import { dependenciasPadrao } from '@baly/core/nucleo'
 import { conectarPeloAmbiente } from '../banco/executor.ts'
 import type { Sql } from '../banco/executor.ts'
+import { nomeDoMembroDeTeste } from '../roteiros/equipe.ts'
 import { ErroDeUso } from '../saida.ts'
 import { alvoDaApi } from './alvo.ts'
 import type { AlvoDaApi } from './alvo.ts'
+import { sessaoAal2 } from './equipe.ts'
 import { LoteDePersonas, provedorSupabase } from './personas.ts'
 import type { RelatorioDeLimpeza } from './personas.ts'
 
@@ -608,7 +613,38 @@ export function resumir(linhas: readonly LinhaDaMatriz[], avisos: number): Resum
 }
 
 const PARTICIPANTES = ['participante-1', 'participante-2'] as const
+/** Plano v3 §6, item 3: um auditor `aal1` (só a senha) e outro `aal2` (o verify do TOTP apaga as `aal1` da conta). */
+const AUDITORES = ['auditor-aal1', 'auditor-aal2'] as const
 const SONDAS_SIMULTANEAS = 6
+
+/**
+ * Auditor de teste. `aal1`: papel já ativado e a sessão só com a senha. `aal2`: convite vigente e o `admin mfa` de
+ * verdade, que ativa o papel e promove a sessão.
+ */
+async function identidadeDoAuditor(ctx: ContextoDaMatriz, lote: LoteDePersonas, rotulo: string): Promise<Identidade> {
+  const persona = await lote.criar(rotulo)
+  const aal1 = rotulo === 'auditor-aal1'
+  const sql = await conectarPeloAmbiente(ctx.raiz, ctx.env)
+  try {
+    await sql`
+      insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em, ativado_em)
+      values (${persona.userId}, 'auditor', ${nomeDoMembroDeTeste('auditor')}, 'teste', now() + interval '1 hour',
+              ${aal1 ? sql`now()` : null})`
+  } finally {
+    await sql.end({ timeout: 5 })
+  }
+  if (aal1) return { rotulo, papel: 'authenticated', token: persona.accessToken }
+  const env = carregarEnvApi(ctx.env)
+  const { ip, userAgent, aparelho } = persona.contexto
+  const token = await sessaoAal2(ctx, dependenciasPadrao(env), env, {
+    rotulo,
+    uid: persona.userId,
+    sid: persona.sessionId,
+    token: persona.accessToken,
+    ctx: { ip: criarIpConfiavel(ip), user_agent: userAgent, aparelho },
+  })
+  return { rotulo, papel: 'authenticated', token }
+}
 
 export interface ContextoDaMatriz {
   readonly raiz: string
@@ -632,6 +668,7 @@ export async function rodarMatriz(ctx: ContextoDaMatriz, listas: Listas = LISTAS
       const persona = await lote.criar(rotulo)
       identidades.push({ rotulo, papel: 'authenticated', token: persona.accessToken })
     }
+    for (const rotulo of AUDITORES) identidades.push(await identidadeDoAuditor(ctx, lote, rotulo))
 
     const controles = await Promise.all(identidades.map((i) => controlar(alvo, i, catalogo.tabelas)))
     const funcoes = await emParalelo(catalogo.funcoes, SONDAS_SIMULTANEAS, (f) =>
@@ -698,7 +735,7 @@ export function formatarMatriz(r: ResultadoDaMatriz): string {
   const participantes = r.identidades.filter((i) => i.papel === 'authenticated').map((i) => i.rotulo)
   const linhas = [
     `Matriz de chamada direta · ${onde}`,
-    `Identidades: anônimo (chave publicável); ${participantes.join(' e ')} (sessão real, JWT com session_id)`,
+    `Identidades: anônimo (chave publicável); ${participantes.join(', ')} (sessão real, JWT com session_id)`,
     `Controles: ${r.controles.map((c) => `${c.ok ? '✓' : '✗'} ${c.identidade} ${c.evidencia}`).join(' · ')}`,
     '',
     `Funções de public (${String(r.funcoes.length)})`,

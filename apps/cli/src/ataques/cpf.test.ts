@@ -76,4 +76,25 @@ describe('mascararCpf e contemCpf', () => {
     expect(contemCpf(mascararCpf('11144477735'))).toBe(false)
     expect(contemCpf('protocolo 123456789012')).toBe(false)
   })
+
+  test('UUID cujo último bloco é letra + 11 dígitos (mesmo um CPF válido) não acusa: a borda não aceita letra', () => {
+    expect(contemCpf('aparelho 7d3c2b1a-0000-4000-8000-a11144477735')).toBe(false)
+    expect(contemCpf(JSON.stringify({ aparelho: '7d3c2b1a-0000-4000-8000-f12345678909' }))).toBe(false)
+    expect(contemCpf('x11144477735y')).toBe(false)
+  })
+
+  test('CPF válido, com e sem pontuação, dentro de texto e de JSON, continua acusando (mesmo depois de um falso)', () => {
+    for (const cpf of ['11144477735', '111.444.777-35', '529.982.247-25']) {
+      expect(contemCpf(`o cpf ${cpf} vazou`)).toBe(true)
+      expect(contemCpf(JSON.stringify({ dados: { cpf } }))).toBe(true)
+    }
+    expect(contemCpf('id a11144477735 e o cpf 52998224725')).toBe(true)
+    expect(contemCpf('protocolo 12345678900 e o cpf 111.444.777-35')).toBe(true)
+  })
+
+  test('11 dígitos com verificador inválido (ou todos iguais) não acusam', () => {
+    expect(contemCpf('pedido 12345678900')).toBe(false)
+    expect(contemCpf('123.456.789-00')).toBe(false)
+    expect(contemCpf(JSON.stringify({ n: '00000000000' }))).toBe(false)
+  })
 })

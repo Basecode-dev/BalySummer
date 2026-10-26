@@ -84,6 +84,9 @@ Cada item do §6 do plano de 7 dias vira pelo menos um teste automatizado. Os de
   `service_role` com sessão alheia é recusado e com a própria passa.
 - Um arquivo por assunto em `supabase/tests/`; testar **acesso permitido e negado**. O `BalySummer` já tem dados de
   teste: o teste confere **só o que ele mesmo cria** (`where at = now()`), nunca totais do banco inteiro.
+  Exceção aceita (26/10, `025_consistencia_global`): **igualdades** que valem para quaisquer dados, como saldo =
+  soma do livro-razão por usuário e estoque reservado ou entregue = contagem de resgates por prêmio. Nunca contagem ou
+  total esperado.
 - Função de escrita nova entra nas matrizes de `000_invariantes` no mesmo PR.
 
 **Personas sintéticas** (harness da frente M em `apps/cli/src/ataques/`):

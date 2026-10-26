@@ -144,6 +144,36 @@ describe('admin painel (S08-01; D1, D5–D7; S9)', () => {
   })
 })
 
+describe('auditoria listar: dado pessoal aninhado em `dados` também não sai (revisão do Dia 5)', () => {
+  test('chave pessoal dentro de objeto ou lista é tirada em qualquer nível; o resto fica', async () => {
+    const aninhado = {
+      itens: [
+        {
+          ...LISTA_DA_AUDITORIA.itens[0],
+          acao: 'configuracao_alterada',
+          dados: {
+            chave: 'suporte_url',
+            antes: { email: 'ana@teste.local', valor: 1 },
+            depois: [{ cpf: '52998224725', ok: true }, 'texto'],
+            mais: { lista: [{ nome_completo: 'Carlos Alberto Mendes', ip: '2001:db8::1', n: 2 }] },
+          },
+        },
+      ],
+      proximo_antes_de: null,
+    }
+    const { r } = await rodar(auditoriaListar, {}, { [F.auditoria]: okSql(aninhado) })
+    if (!r.ok) throw new Error(r.erro)
+    expect(r.dados.itens[0]?.dados).toEqual({
+      chave: 'suporte_url',
+      antes: { valor: 1 },
+      depois: [{ ok: true }, 'texto'],
+      mais: { lista: [{ n: 2 }] },
+    })
+    const saida = JSON.stringify(r)
+    for (const proibido of ['52998224725', '@teste.local', 'Mendes', '2001:db8']) expect(saida).not.toContain(proibido)
+  })
+})
+
 describe('auditoria listar (S08-02; U1/U2)', () => {
   test('autor abreviado com o papel; "sistema" sem nome; visto por quem; cursor opaco para a próxima página', async () => {
     const { r, ordem } = await rodar(

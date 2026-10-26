@@ -68,9 +68,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # Dois commits: o resultado e o primeiro pai (no PR, a main; no push, a main de antes do merge), para a
+      # conferência das migrações abaixo.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      # Migração aplicada é imutável (regra de ouro 12; plano v3 §6.1): em `supabase/migrations` só entra arquivo novo.
+      # Alterar, apagar ou renomear uma migração existente reprova; a correção é uma migração nova.
+      - name: Migrações existentes não mudam
+        if: github.event_name != 'schedule'
+        run: |
+          mudadas="$(git diff --name-only --diff-filter=MDRT HEAD^1 HEAD -- supabase/migrations)"
+          if [ -n "$mudadas" ]; then
+            echo "::error::Migração existente alterada, apagada ou renomeada. Crie uma migração nova:"
+            printf '%s\n' "$mudadas"
+            exit 1
+          fi
+          echo "Nenhuma migração existente mudou."
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
@@ -228,6 +244,16 @@ jobs:
         run: |
           pnpm cli ataque cupom --json
           pnpm cli ataque leituras --json
+
+      # Acesso a dado de outro participante pelos serviços (IDOR, token depois do `conta sair`), recusas da moderação
+      # (a URL da foto depois de 61 s, por isso ~2 min), papéis errados no painel e corridas pelos serviços (200 pedidos
+      # de resgate para 10 unidades na pilha local, mesmo `idem` e mesmo CPF). Plano v3 §6, itens 3, 8, 9 e 12.
+      - name: Ataques de IDOR, moderação, painel e corridas
+        run: |
+          pnpm cli ataque idor --json
+          pnpm cli ataque moderacao --json
+          pnpm cli ataque painel --json
+          pnpm cli ataque corridas --json
 
       # Conta e Auth (plano v3 §6, itens 1, 4, 5 e 6): Auth direto sem CAPTCHA, serviço sem Turnstile, IP forjado, chave
       # legada e JWT forjado, API fechada, CPF sem sequestro e o 31º `/verify` em 5 min (este, só na pilha local).
