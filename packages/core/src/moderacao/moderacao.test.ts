@@ -11,6 +11,7 @@ import {
   CHAVE,
   contexto,
   CPF_CIFRADO,
+  cripto,
   CPF_DO_PARTICIPANTE,
   cupomParaRevisao,
   DONO,
@@ -234,6 +235,20 @@ describe('moderacao ver (M4, M6, M7, M8)', () => {
       email_confirmado_dias: 12,
       cupons_aprovados: 3,
     })
+  })
+
+  test('CPF que não abre (AAD de outra linha, cifra corrompida) → oculto, o cupom continua visível e a falha é registrada', async () => {
+    const deOutraLinha = cripto.cifrar(CPF_DO_PARTICIPANTE, 'profiles.cpf_enc:outra-linha')
+    for (const cpf_enc of [deOutraLinha, 'v1:nao:e:cifra']) {
+      const linha = cupomParaRevisao()
+      const participante = { ...(linha.participante as Record<string, unknown>), cpf_enc }
+      const { r, deps } = await rodar(ver, { id: 123 }, { [F.ver]: okSql({ ...linha, participante }) })
+      const { falhou } = deps
+      if (!r.ok) throw new Error(r.erro)
+      expect(r.dados.participante.cpf).toBe('***.***.***-**')
+      expect(falhou).toHaveBeenCalledWith(expect.objectContaining({ detalhe: 'cpf_enc_nao_abre' }))
+      expect(JSON.stringify(falhou.mock.calls)).not.toContain(CPF_DO_PARTICIPANTE)
+    }
   })
 
   test('cupom: protocolo, emissão e loja pela chave, chave inteira (para "Copiar chave"), itens, teto e fotos', async () => {
