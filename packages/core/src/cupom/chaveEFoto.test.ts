@@ -371,7 +371,8 @@ describe('processarFoto (cupom processar): sem decodificar, com reject_upload em
     expect(r).toEqual({ ok: true, dados: { foto_id: fotoId, bytes_final: limpa.length, metadados_removidos: true } })
     expect(limpa.length).toBeLessThan(original.length)
     expect(finais.get(caminho)).toEqual(limpa)
-    expect(originais.has(caminho)).toBe(false)
+    // P-108: o original fica para o job `limpar-fotos` (o caminho ocupado faz a url_upload recusar outro PUT).
+    expect(originais.get(caminho)).toEqual(original)
     expect(argsDe(rpc, 'register_receipt_photo')).toEqual({
       p_upload_id: fotoId,
       p_bytes: limpa.length,
@@ -390,7 +391,6 @@ describe('processarFoto (cupom processar): sem decodificar, com reject_upload em
       'armazem:baixar',
       'armazem:gravar',
       'sql:register_receipt_photo',
-      'armazem:apagarOriginal',
     ])
     semVazamento(r)
   })

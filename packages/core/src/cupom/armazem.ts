@@ -50,7 +50,10 @@ export interface ArmazemDeFotos {
   baixarOriginal(caminho: string, maxBytes: number): Promise<DownloadDoOriginal>
   /** Grava no `cupons`, sem `upsert` (o mesmo caminho não é gravado duas vezes). */
   gravarFinal(caminho: string, bytes: Uint8Array): Promise<boolean>
-  apagarOriginal(caminho: string): Promise<boolean>
+  /**
+   * Só a foto final de um registro recusado. O original não é apagado aqui (P-108): ocupando o caminho, ele faz a
+   * `url_upload` recusar um segundo PUT; quem o apaga é o job `limpar-fotos`, depois de o token do Storage vencer.
+   */
   apagarFinal(caminho: string): Promise<boolean>
 }
 
@@ -75,8 +78,6 @@ async function semExcecao<T>(acao: () => Promise<T>, seFalhar: T): Promise<T> {
 export function criarArmazemDeFotos(storage: StorageDoSupabase): ArmazemDeFotos {
   const upload = () => storage.from(BUCKET_UPLOAD)
   const fotos = () => storage.from(BUCKET_FOTOS)
-  const apagar = (bucket: () => ArquivosDoBucket, caminho: string) =>
-    semExcecao(async () => (await bucket().remove([caminho])).error === null, false)
 
   return {
     urlDeUpload: (caminho) =>
@@ -114,7 +115,6 @@ export function criarArmazemDeFotos(storage: StorageDoSupabase): ArmazemDeFotos 
         return error === null
       }, false),
 
-    apagarOriginal: (caminho) => apagar(upload, caminho),
-    apagarFinal: (caminho) => apagar(fotos, caminho),
+    apagarFinal: (caminho) => semExcecao(async () => (await fotos().remove([caminho])).error === null, false),
   }
 }
