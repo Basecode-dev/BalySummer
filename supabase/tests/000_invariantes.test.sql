@@ -2,7 +2,7 @@
 -- BRIEFING M2: nada acessível pela API sem GRANT explícito; RLS em toda tabela.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(44);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- RLS
@@ -236,6 +236,16 @@ select is_empty(
         and p.prosecdef
         and not coalesce(p.proconfig, '{}') @> array['search_path=""'] $$,
   'toda função security definer fixa search_path vazio');
+
+-- Função da API que trava linha define lock_timeout (BD-05): a espera longa vira 55P03 (`tente_novamente`) em vez de
+-- segurar a conexão. As auxiliares de private herdam o valor de quem as chama; os jobs usam `skip locked`.
+select is_empty(
+  $$ select p.proname::text
+       from pg_proc p
+      where p.pronamespace = 'public'::regnamespace
+        and p.prosrc ~* 'for\s+(update|share|no\s+key\s+update|key\s+share)\M'
+        and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) as c where c like 'lock\_timeout=%') $$,
+  'toda função de public que trava linha (for update/share) define lock_timeout');
 
 -- Uma security definer roda com os direitos do dono: todas pertencem ao postgres, o dono das migrações (nunca a um
 -- papel da API nem ao supabase_admin, criadas por fora das migrações).
