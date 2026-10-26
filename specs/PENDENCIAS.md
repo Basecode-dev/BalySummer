@@ -72,7 +72,7 @@ Baly · Colega (front).
 - [ ] **P-140** `consents.ip_hash` fica para sempre como prova do consentimento? Decidir o prazo (LGPD) — R/B — 05/11
 - [ ] **P-141** Runbook: um pedido judicial de guarda dos registros de acesso por prazo maior (Marco Civil, art. 15, §2) exige desagendar o `baly_reter_acessos` para a conta pedida — C — antes da produção
 - [ ] **P-142** GraphQL na produção: projeto novo nasce com o `pg_graphql` ligado; com o `config.toml` do #33 (só `public`) o endpoint sai da API, mas conferir na produção que `/graphql/v1` não responde e avaliar desligar a extensão por migração — B/C — 30/10
-- [ ] **P-143** 31º `/verify` na pilha local: a Supabase CLI 2.119 não define `GOTRUE_RATE_LIMIT_HEADER`, e o Auth local pode não limitar por IP. Se o `ataque conta` acusar no CI, marcar "não se aplica" na pilha local e rodar no dev com `BALY_ATAQUE_VERIFY=1` numa janela sem outras frentes — C — 27/10
+- [ ] **P-143** 31º `/verify` na pilha local: a Supabase CLI 2.119 não define `GOTRUE_RATE_LIMIT_HEADER`, e o Auth local pode não limitar por IP. Se o `ataque conta` acusar no CI, marcar "não se aplica" na pilha local e rodar no dev com `BALY_ATAQUE_VERIFY=1` numa janela sem outras frentes — C — 27/10 · **andamento:** 26/10, confirmado no CI do #34: 31 respostas 403 sem 429 na pilha local; pedido à A marcar "pulado" só no modo local; a prova fica no dev, pelo coordenador
 - [ ] **P-144** O lint do `apps/web` (configuração própria) precisa proibir `@baly/core/db`, `@baly/core/nucleo` e `@baly/core/adaptador` fora de `lib/servicos/**`; pôr no guia do front — C/Colega — 31/10
 - [ ] **P-145** Comentário de `packages/core/src/endereco/index.ts` ainda diz que a exportação `@baly/core/endereco` não existe (o #34 a criou) — U — 28/10
 - [ ] **P-146** Registro de acesso em `logistica listar`, `estoque listar` e `equipe eu` (dados mínimos): a S-08 diz "todo serviço da equipe"; decidir se vale para eles — C/R — 28/10
@@ -80,7 +80,7 @@ Baly · Colega (front).
 - [ ] **P-148** `registrarAcesso` responde `tente_novamente`, e não `sessao_encerrada`, a um token já encerrado (`cupom url`, `cupom enviar`, `resgate pedir`, moderação, painel): tratar `not_authenticated` como `sessao_encerrada` (achado da M) — A — 28/10
 - [ ] **P-149** §6, item 11 ponta a ponta: login, envio, resgate e decisão pelos serviços geram linha em `access_logs` (o `021` prova a função; falta o caminho do serviço) — M/B — 28/10
 - [ ] **P-150** §6, item 7: "QR com host falso → sem link + sinal" na versão simplificada (o QR é lido no aparelho e o servidor recebe só a chave): confirmar se o sinal ainda se aplica e ajustar o plano ou o teste — U/C — 28/10
-- [ ] **P-151** Primeira execução no modo local (CI) das fases novas `conta`, `idor`, `moderacao`, `painel` e `corridas` (200 pedidos simultâneos ao `siteverify` e ao Auth local) — C — 27/10
+- [ ] **P-151** Primeira execução no modo local (CI) das fases novas `conta`, `idor`, `moderacao`, `painel` e `corridas` (200 pedidos simultâneos ao `siteverify` e ao Auth local) — C — 27/10 · **andamento:** 26/10, 1º CI: no #34, só o `/verify` da pilha local (P-143); no #35, só o S03-A4, que depende do #32; as fases `idor`, `moderacao`, `painel` e `corridas` rodam no CI do #35 depois do merge do #32
 
 ## 5. Antes da produção (30/10)
 
