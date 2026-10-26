@@ -19,7 +19,7 @@ aparelho (telas) ou CLI (semana): foto → JPEG, lado maior ≤ 2.000 px, ≤ 3 
                                                                                 │
 cupom url:       sessão + Turnstile + limite → caminho {uid}/{uuid}.jpg gerado pelo servidor → uploads_emitidos
 cupom processar: tamanho → assinatura JPEG → segmentos: SOF (dimensões), sai APP1–APP13, APP15 e COM → corta após
-                 o EOI → SHA-256 (original e final) → grava em `cupons` → register_receipt_photo → apaga o original
+                 o EOI → SHA-256 (original e final) → grava em `cupons` → register_receipt_photo (o original fica: P-108)
 moderação:       auditor com papel → URL de leitura de 60 s (photo_views) → página oficial (consulta_uf) + "copiar
                  chave" → QR da foto lido no navegador do auditor (barcode-detector), só como ajuda visual
 ```
@@ -74,9 +74,10 @@ moderação:       auditor com papel → URL de leitura de 60 s (photo_views) �
   escolhe o caminho.
 - O cliente envia com `uploadToSignedUrl(path, token, blob, { contentType: 'image/jpeg' })`. A foto não passa pela
   função (limite de 4,5 MB da Vercel, na etapa das telas).
-- O token do Storage vale 2 h e não dá para encurtar: quem impõe os **5 min** é `uploads_emitidos.expira_em`. Depois
-  que o original é apagado, o mesmo caminho aceitaria novo upload: por isso **cada caminho de `uploads_emitidos` é
-  processado uma vez só**.
+- O token do Storage vale 2 h e não dá para encurtar: quem impõe os **5 min** é `uploads_emitidos.expira_em`. Por
+  isso **cada caminho de `uploads_emitidos` é processado uma vez só**, e o `processar` **não apaga o original**
+  (P-108): com o caminho ocupado, um segundo PUT na mesma URL (sem `upsert`) dá 409. Quem apaga é o job
+  `limpar-fotos`, que só recebe o original 3 h depois da emissão; na produção, esse job precisa estar agendado.
 
 ## 4. Processamento (`cupom processar`)
 
@@ -103,7 +104,8 @@ resta dele antes de usar, e a varredura é uma passada só (tempo linear). Lê d
 6. **SHA-256 do original** (bytes recebidos) **e do final** (bytes regravados), com `node:crypto`. O do original
    alimenta `foto_repetida` e `reenvio_mesma_foto`.
 7. **Gravação:** grava a foto final em `cupons`, chama `register_receipt_photo` (só `service_role`, com `p_user_id` +
-   `p_session_id`; caminho, aparelho e IP lidos de `uploads_emitidos`, nunca de parâmetro) e apaga o original. Em
+   `p_session_id`; caminho, aparelho e IP lidos de `uploads_emitidos`, nunca de parâmetro). O original fica para o job
+   `limpar-fotos` (P-108). Em
    `receipt_photos`: caminho, bytes, largura, altura e os dois SHA-256 (nomes de coluna definidos pela frente B).
    Nada de QR da foto no banco.
 

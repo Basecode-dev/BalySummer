@@ -40,7 +40,7 @@ Baly · Colega (front).
 - [ ] **P-105** Decidir se exportar e anonimizar dados (LGPD) entram na lista de alertas à gestão (DECISOES §4.5) — C/R — 28/10
 - [ ] **P-106** Concorrência do resgate (S07-V5 a V7: saldo, estoque e idempotência sob pedidos simultâneos pelos serviços) nos ataques e no CI; hoje só a `fase1` cobre o banco direto — M — 27/10
 - [ ] **P-107** `admin lgpd listar` não registra o acesso; a S-08 pede `registrarAcesso` em todo serviço da equipe — A — 27/10
-- [ ] **P-108** A `url_upload` aceita um novo PUT depois de processada (HTTP 200: o processar apaga o original e libera o caminho), e o arquivo fica órfão até o job (3 h, P-093). Avaliar deixar o original para o job apagar, para o PUT repetido dar 409 — U — 27/10
+- [ ] **P-108** A `url_upload` aceita um novo PUT depois de processada (HTTP 200: o processar apaga o original e libera o caminho), e o arquivo fica órfão até o job (3 h, P-093). Avaliar deixar o original para o job apagar, para o PUT repetido dar 409 — U — 27/10 · **andamento:** 26/10, PR #32 (76341de: o original fica para o job, e o 2º PUT dá 409 no dev); fecha no merge
 - [ ] **P-109** `ataque painel` (S08-04): chamadas diretas e papéis errados contra os serviços do painel (a matriz já cobre as funções SQL) — M — 27/10
 - [ ] **P-110** (opcional) Roteiro 2 no motor comum dos Roteiros 3 e 4 — M — 28/10
 - [ ] **P-113** Rodar `job limpar-fotos --confirmar` no dev (apaga do Storage os originais processados e as fotos órfãs, todos sintéticos; o ensaio de 26/10 listou 100 numa rodada), só com o ok do responsável — R — 28/10
@@ -61,11 +61,13 @@ Baly · Colega (front).
 - [ ] **P-129** Sessão do Auth que fica aberta quando o `comSessao` falha (`conta/acesso.ts:107` e `:174`, `conta/cadastro.ts:300`); fechar como o `admin entrar` (revisor de código, baixa) — A — 28/10 · **andamento:** 26/10, encaminhado à A
 - [ ] **P-130** Idempotência de `estoque repor` e `premios criar` (repetição depois de timeout soma o estoque duas vezes ou duplica o prêmio): `idem` na entrada e `UNIQUE` no banco (revisor de código, baixa) — A/B — 30/10
 - [ ] **P-131** Versão no HMAC do CPF (a skill de LGPD pede; trocar o pepper hoje quebraria a unicidade): prefixo ou coluna de versão (revisor de código, baixa) — A/B — antes da produção
-- [ ] **P-132** `endereco cep` não confere a sessão no banco: o token de quem saiu ainda consulta CEP por até 1 h (S-05) (revisor de código, baixa) — U — 27/10 · **andamento:** 26/10, encaminhado à U
+- [ ] **P-132** `endereco cep` não confere a sessão no banco: o token de quem saiu ainda consulta CEP por até 1 h (S-05) (revisor de código, baixa) — U — 27/10 · **andamento:** 26/10, encaminhado à U · **andamento:** 26/10, PR #32 (5ec5553: `account_summary` antes do cache e do ViaCEP; `sessao_encerrada` no dev); fecha no merge
 - [ ] **P-133** `semDadoPessoal` da auditoria filtra só o primeiro nível de `dados`; e `moderacao foto --abrir` deixa a foto no `%TEMP%` (revisor de código, baixa) — M — 27/10 · **andamento:** 26/10, encaminhado à M
 - [ ] **P-134** Tempos iguais (1 s) de `criar`, `reenviar` e `recuperar` testados só com dublês: medir com o envio real de e-mail na integração (revisor de código) — C — 31/10
 - [ ] **P-135** `seed`, `banco testar`, ataques e roteiros não recusavam um `supabase/.temp/pooler-url` de outro projeto (v2.0 BD-22) (revisor de código, baixa) — C — 26/10 · **andamento:** 26/10, `exigirPoolerDoDesenvolvimento` no ponto comum de conexão (`apps/cli/src/banco/`), com testes, no PR #31
 - [ ] **P-136** O `pnpm lint` do checkout principal varre as worktrees dos agentes (`.claude/worktrees`) e reprova o trabalho em andamento deles; o CI não é afetado. Ignorar `.claude/**` no `eslint.config.js`, depois do merge da A (que mexe no arquivo hoje) — C — 27/10
+- [ ] **P-137** Agendar na produção o `job limpar-fotos` (de hora em hora) e o `job limpar-pendentes`: desde a P-108, todo original processado depende do job para sair do `cupons-upload` (e pode ter EXIF, se o aparelho não comprimiu). Decidir onde roda (Vercel Cron numa rota do servidor ou Actions agendado da produção) — C/A — 30/10
+- [ ] **P-138** `ataque cupom`: o cenário S03-A4 deve exigir que o PUT repetido seja recusado (hoje só informa o HTTP); levar ao `ataque foto` os dois catálogos novos de fotos hostis da U, ajustando a contagem de 29 — M — 27/10
 
 ## 5. Antes da produção (30/10)
 
