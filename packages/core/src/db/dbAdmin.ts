@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Env } from '../config/env.ts'
 import type { ErroDoBanco } from '../nucleo/mapaSql.ts'
-import { opcoesGlobais, SEM_SESSAO } from './clientes.ts'
+import { exigirServidor, opcoesGlobais, SEM_SESSAO } from './clientes.ts'
 import type { OpcoesDeCliente } from './clientes.ts'
 
 export interface RespostaSql {
@@ -25,6 +25,7 @@ export function criarDbAdmin(
   env: Pick<Env, 'SUPABASE_URL' | 'SUPABASE_SECRET_KEY'>,
   opcoes: OpcoesDeCliente = {},
 ): DbAdmin {
+  exigirServidor()
   const cliente = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
     auth: SEM_SESSAO,
     global: opcoesGlobais(opcoes),

@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util'
 import { faseCorridas } from '../ataques/corridas.ts'
+import { faseConta } from '../ataques/conta.ts'
 import { faseCupom } from '../ataques/cupom.ts'
 import { fase0 } from '../ataques/fase0.ts'
 import { fase1 } from '../ataques/fase1.ts'
@@ -34,6 +35,8 @@ const FASES: Readonly<Record<string, Fase>> = {
   moderacao: (ctx) => rodarFaseComPalco(faseModeracao, ctx),
   corridas: (ctx) => rodarFaseComPalco(faseCorridas, ctx),
   painel: (ctx) => rodarFaseComPalco(fasePainel, ctx),
+  // Frente A (Dia 5): Auth endurecido, chave legada, API fechada e CPF sem sequestro (plano v3 §6, itens 1, 4, 5, 6)
+  conta: (ctx) => rodarFaseComPalco(faseConta, ctx),
 }
 
 /** Um cenário por vez: os de corrida abrem dezenas de sessões cada um e não podem disputar conexões entre si. */

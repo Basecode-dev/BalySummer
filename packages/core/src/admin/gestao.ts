@@ -200,6 +200,8 @@ export const lgpdListar = servico({
   entrada: entradaLgpdListar,
   saida: saidaLgpdListar,
   papeis: ['gestao'],
+  // P-107: todo serviço da equipe que lê dado de pessoas registra o acesso (S-08; Marco Civil).
+  registrarAcesso: 'admin.lgpdListar',
   executar: async (dados, ajuda) => {
     const r = await ajuda.sql.chamar(
       'lgpd_requests_list',
@@ -270,6 +272,7 @@ export const usuarios = servico({
   entrada: entradaUsuarios,
   saida: saidaUsuarios,
   papeis: ['gestao'],
+  registrarAcesso: 'admin.usuarios',
   executar: async (dados, ajuda) => {
     const r = await ajuda.sql.chamar(
       'staff_list',

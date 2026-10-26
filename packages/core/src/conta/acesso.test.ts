@@ -83,6 +83,27 @@ describe('conta entrar (E1)', () => {
     expect((await entrar('ana@teste.local', SENHA, OUTRA_FAIXA)).ok).toBe(true)
   })
 
+  test('20 senhas erradas ao mesmo tempo: no máximo 10 chegam ao Auth (a tentativa conta antes, não só a falha)', async () => {
+    await contaPronta()
+    amb.auth.signInWithPassword.mockClear()
+    const respostas = await semEsperar(
+      Promise.all(
+        Array.from({ length: 20 }, () =>
+          conta.entrar(amb.deps, {
+            entrada: { email: 'ana@teste.local', senha: 'errada123', turnstile: TURNSTILE },
+            ctx: CTX,
+          }),
+        ),
+      ),
+    )
+    expect(amb.auth.signInWithPassword.mock.calls.length).toBeLessThanOrEqual(10)
+    expect(new Set(respostas.map((r) => (r.ok ? 'ok' : r.erro)))).toEqual(
+      new Set(['credenciais_invalidas', 'acesso_bloqueado']),
+    )
+    // De outra /24, a senha certa continua entrando: o teto é por e-mail + faixa.
+    expect((await entrar('ana@teste.local', SENHA, OUTRA_FAIXA)).ok).toBe(true)
+  })
+
   test('S01-08: e-mail inexistente bloqueia igual (o contador não revela quem existe)', async () => {
     const respostas = []
     for (let i = 0; i < 6; i++) respostas.push(await entrar('ninguem@teste.local', 'errada123'))
@@ -199,6 +220,52 @@ describe('conta recuperar e redefinir-senha (E2, E3)', () => {
       campos: { senha: 'senha_fraca' },
     })
     expect(amb.auth.verifyOtp).not.toHaveBeenCalled()
+  })
+})
+
+describe('token recém-emitido que não passa na getClaims: a sessão nova não fica aberta', () => {
+  const semGetClaims = () => ({
+    ...amb.deps,
+    verificarSessao: () => Promise.resolve({ ok: false as const, erro: 'sessao_encerrada' as const }),
+  })
+  const abertas = () => [...amb.sessoes.values()].filter((s) => s.ativa).length
+
+  test('conta entrar → erro_interno e a sessão do signIn é encerrada', async () => {
+    await contaPronta()
+    const antes = abertas()
+    const r = await semEsperar(
+      conta.entrar(semGetClaims(), {
+        entrada: { email: 'ana@teste.local', senha: SENHA, turnstile: TURNSTILE },
+        ctx: OUTRA_FAIXA,
+      }),
+    )
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(abertas()).toBe(antes)
+  })
+
+  test('conta redefinir-senha → erro_interno e a sessão do código é encerrada', async () => {
+    await contaPronta()
+    await semEsperar(
+      conta.recuperar(amb.deps, { entrada: { email: 'ana@teste.local', turnstile: TURNSTILE }, ctx: CTX }),
+    )
+    const antes = abertas()
+    const r = await conta.redefinirSenha(semGetClaims(), {
+      entrada: { email: 'ana@teste.local', codigo: CODIGO_CERTO, senha: 'novaSenha456' },
+      ctx: CTX,
+    })
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(abertas()).toBe(antes)
+  })
+
+  test('conta confirmar → erro_interno e a sessão da confirmação é encerrada', async () => {
+    const criado = await semEsperar(conta.criar(amb.deps, { entrada: entradaCriar(), ctx: CTX }))
+    if (!criado.ok) throw new Error(criado.erro)
+    const r = await conta.confirmar(semGetClaims(), {
+      entrada: { token_cadastro: criado.dados.token_cadastro, codigo: CODIGO_CERTO },
+      ctx: CTX,
+    })
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(abertas()).toBe(0)
   })
 })
 

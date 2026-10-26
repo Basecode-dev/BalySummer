@@ -14,6 +14,8 @@
     "./cupom/esquemas": "./src/cupom/esquemas.ts",
     "./db": "./src/db/index.ts",
     "./diagnostico": "./src/diagnostico/index.ts",
+    "./endereco": "./src/endereco/index.ts",
+    "./endereco/esquemas": "./src/endereco/esquemas.ts",
     "./erros": "./src/nucleo/erros.ts",
     "./foto": "./src/foto/index.ts",
     "./foto/sintetico": "./src/foto/sintetico.ts",

@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { envDeTeste } from '../config/env.fixture.ts'
 import { criarIpConfiavel } from '../nucleo/adaptador.ts'
-import { criarAuthSessao } from './authSessao.ts'
+import { criarAuthSessao, criarMfaDoUsuario } from './authSessao.ts'
+import { criarClienteAdmin } from './clientes.ts'
 import { criarDbAdmin } from './dbAdmin.ts'
 import { criarDbUsuario } from './dbUsuario.ts'
 
@@ -95,5 +96,26 @@ describe('dbAdmin: funções service_role', () => {
       data: { saldo: 7 },
       error: null,
     })
+  })
+})
+
+describe('chave secreta só no servidor (§6 item 2): trava em tempo de execução', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  test('num navegador (window e document), nenhum cliente com a chave secreta nasce', () => {
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('document', {})
+    const ip = criarIpConfiavel('198.51.100.7')
+    expect(() => criarDbAdmin(env)).toThrow('chave_secreta_fora_do_servidor')
+    expect(() => criarClienteAdmin(env)).toThrow('chave_secreta_fora_do_servidor')
+    expect(() => criarAuthSessao(env, ip)).toThrow('chave_secreta_fora_do_servidor')
+    expect(() => criarMfaDoUsuario(env, ip, TOKEN)).toThrow('chave_secreta_fora_do_servidor')
+  })
+
+  test('no Node (CLI, servidor), os clientes nascem normalmente', () => {
+    expect(() => criarDbAdmin(env)).not.toThrow()
+    expect(() => criarClienteAdmin(env)).not.toThrow()
   })
 })

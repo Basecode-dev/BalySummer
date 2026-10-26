@@ -47,6 +47,13 @@ async function confirmar(
   dados: { fator_id: string; codigo: string },
   ajuda: AjudaComSessao,
 ): Promise<Resultado<Confirmado, CodigoErro>> {
+  // Só o cadastro pendente desta conta: confirmar um fator já verificado seria uma 2ª porta de TOTP (aal2), sem o
+  // contador de falhas e o alerta do `admin entrar`.
+  const fatores = await fatoresTotp(ajuda)
+  if (!fatores.ok) return fatores
+  if (fatores.dados.verificados.length > 0) return falha('fator_ja_cadastrado')
+  if (!fatores.dados.pendentes.includes(dados.fator_id)) return falha('totp_incorreto')
+
   const { data, error } = await ajuda.mfa().challengeAndVerify({ factorId: dados.fator_id, code: dados.codigo })
   if (error !== null) return falha(erroDoVerify(ajuda, error))
   // A sessão desta chamada agora é `aal2` no banco (o verify a promoveu, com o mesmo session_id).

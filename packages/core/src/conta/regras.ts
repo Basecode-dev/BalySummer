@@ -1,7 +1,8 @@
 import type { Sinais } from '../cripto/sinais.ts'
+import type { AuthSessao } from '../db/authSessao.ts'
 import { segundosAteVirar } from '../nucleo/contadores.ts'
 import { falha, ok } from '../nucleo/erros.ts'
-import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import type { CodigoErro, Falha, Resultado } from '../nucleo/erros.ts'
 import type { ChamadorSemSessao, ResultadoSql } from '../nucleo/servico.ts'
 import { emailCanonico } from './email.ts'
 import type { SessaoDoAuth } from './esquemas.ts'
@@ -44,7 +45,7 @@ export const USO_ENVIO_DIA = 'envio_email_dia'
 type ChamadorDeContador = ChamadorSemSessao<'rate_hit_srv'>
 
 /** Um acerto no contador; `true` = ainda dentro do limite. Erro do banco sobe como falha (falha fechado). */
-async function bater(
+export async function bater(
   sql: ChamadorDeContador,
   chave: string,
   limite: number,
@@ -100,6 +101,23 @@ export async function contarTentativaDeCodigo(
   return r.dados ? ok(null) : falha('codigo_invalidado')
 }
 
+/**
+ * Tentativas de entrar por chave (e-mail + faixa), contadas **antes** do Auth. O bloqueio de 5 falhas só conta depois
+ * da resposta do Auth: em paralelo, todas as tentativas passariam da leitura dele. O teto fica acima das 5 falhas
+ * para não mudar o caminho normal (e para quem entra algumas vezes seguidas da mesma rede).
+ */
+export const TENTATIVAS_DE_LOGIN = 10
+export const JANELA_DO_LOGIN_S = 900
+
+export async function contarTentativaDeLogin(
+  sql: ChamadorDeContador,
+  chave: string,
+): Promise<Resultado<null, CodigoErro>> {
+  const r = await bater(sql, chave, TENTATIVAS_DE_LOGIN, JANELA_DO_LOGIN_S)
+  if (!r.ok) return r
+  return r.dados ? ok(null) : falha('acesso_bloqueado', { aguarde_s: segundosAteVirar(JANELA_DO_LOGIN_S) })
+}
+
 // ── Auth ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** O que o serviço lê de um erro do Auth: só status, código e nome (a mensagem pode ecoar o que foi enviado). */
@@ -127,6 +145,19 @@ export function classificarErroDoAuth(erro: ErroDoAuth): TipoDeErroDoAuth {
 export function detalheDoAuth(acao: string, erro: ErroDoAuth): string {
   const codigo = /^[a-z_]{2,60}$/.test(erro.code ?? '') ? (erro.code ?? '') : 'sem_codigo'
   return `${acao}: ${String(erro.status ?? '?')} ${codigo}`
+}
+
+/**
+ * Token que o Auth acabou de emitir e não passou na `getClaims`: a sessão dele é encerrada (nunca fica aberta sem
+ * dono no adaptador) e a resposta é `erro_interno`.
+ */
+export async function encerrarSemVerificar(
+  ajuda: { auth: () => AuthSessao; registrar: (detalhe: string) => void },
+  token: string,
+): Promise<Falha<'erro_interno'>> {
+  const { error } = await ajuda.auth().admin.signOut(token, 'local')
+  if (error !== null) ajuda.registrar(detalheDoAuth('signOut', error))
+  return falha('erro_interno')
 }
 
 /** A sessão que o Auth devolveu, no formato da saída (só para o adaptador). */

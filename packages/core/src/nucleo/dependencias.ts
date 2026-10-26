@@ -1,4 +1,4 @@
-import { lerChaveSinais, lerSegredoTurnstile } from '../config/env.ts'
+import { lerChaveSinais, lerHostnamesTurnstile, lerSegredoTurnstile } from '../config/env.ts'
 import type { EnvApi, FonteDeEnv } from '../config/env.ts'
 import { criarCripto } from '../cripto/index.ts'
 import type { Cripto } from '../cripto/index.ts'
@@ -52,7 +52,8 @@ export function dependenciasPadrao(env: EnvApi, opcoes: OpcoesDasDependencias = 
     turnstile: criarVerificadorTurnstile({
       segredo: () => lerSegredoTurnstile(fonte),
       ambiente: { modo: env.modo, ref: env.ref },
-      hostnames: opcoes.hostnames ?? [],
+      // P-034: da opção ou de `TURNSTILE_HOSTNAMES` (opcional), lida a cada validação, como o segredo.
+      hostnames: opcoes.hostnames ?? (() => lerHostnamesTurnstile(fonte)),
     }),
     conferirPapel: criarConferidorDePapel(sql),
     consumirLimite: criarConsumidorDeLimite(sql, lerSinais),

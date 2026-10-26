@@ -255,6 +255,11 @@ jobs:
           pnpm cli ataque painel --json
           pnpm cli ataque corridas --json
 
+      # Conta e Auth (plano v3 §6, itens 1, 4, 5 e 6): Auth direto sem CAPTCHA, serviço sem Turnstile, IP forjado, chave
+      # legada e JWT forjado, API fechada, CPF sem sequestro e o 31º `/verify` em 5 min (este, só na pilha local).
+      - name: Ataques da conta
+        run: pnpm cli ataque conta --json
+
       - name: Estado e registros dos contêineres (só se algo falhou)
         if: failure()
         run: |

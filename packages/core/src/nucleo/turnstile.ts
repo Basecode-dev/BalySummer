@@ -39,8 +39,11 @@ export interface ConfigTurnstile {
   /** Lido só na hora de validar: quem não usa Turnstile não precisa da variável. Pode lançar `EnvInvalidoError`. */
   readonly segredo: () => string
   readonly ambiente: { readonly modo: ModoAmbiente; readonly ref: string | null }
-  /** Hosts do site aceitos no token (etapa das telas); vazio = não confere. Não vale para as chaves de teste. */
-  readonly hostnames?: readonly string[]
+  /**
+   * Hosts do site aceitos no token (P-034); vazio = não confere. Não vale para as chaves de teste. Como função, é lido
+   * a cada validação (como o segredo): configuração inválida falha só quem usa Turnstile.
+   */
+  readonly hostnames?: readonly string[] | (() => readonly string[])
   readonly tempoLimiteMs?: number
   /** Só para testes. */
   readonly fetch?: typeof fetch
@@ -58,13 +61,14 @@ const ERROS_NOSSOS = new Set(['missing-input-secret', 'invalid-input-secret', 'b
 
 export function criarVerificadorTurnstile(config: ConfigTurnstile): VerificadorTurnstile {
   const buscar = config.fetch ?? fetch
-  const hostnames = config.hostnames ?? []
+  const lerHostnames = () => (typeof config.hostnames === 'function' ? config.hostnames() : (config.hostnames ?? []))
 
   return async ({ token, acao, ip }) => {
     if (typeof token !== 'string' || token === '' || token.length > TAMANHO_MAXIMO_DO_TOKEN) {
       return falha('captcha_invalido')
     }
     const segredo = config.segredo()
+    const hostnames = lerHostnames()
     const deTeste = TURNSTILE_SEGREDOS_DE_TESTE.includes(segredo)
     // Chave de teste aprova qualquer coisa: fora do desenvolvimento, é configuração errada, nunca "passa".
     if (deTeste && !ehAmbienteDeDesenvolvimento(config.ambiente)) return falha('erro_interno')

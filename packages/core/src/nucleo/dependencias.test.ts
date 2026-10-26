@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import { envDeTeste } from '../config/env.fixture.ts'
 import { carregarEnvApi } from '../config/env.ts'
@@ -41,6 +41,36 @@ describe('dependenciasPadrao: o que ainda não existe ou não está configurado 
     expect(hashes.ip(CTX.ip)).toBe(criarSinais(chave).hash('ip', CTX.ip))
     expect(hashes.aparelho('a1')).toBe(criarSinais(chave).hash('aparelho', 'a1'))
     expect(() => hashesDoContextoPadrao({}).ip(CTX.ip)).toThrow('SIGNALS_HMAC_KEY')
+  })
+
+  test('P-034: TURNSTILE_HOSTNAMES preenchida recusa token de outro site; vazia não confere; inválida falha fechado', async () => {
+    const segredo = ['0x4', 'A'.repeat(7), 'SEGREDO-DE-TESTE-DO-SERVICO'].join('')
+    const respostaDe = (hostname: string) =>
+      new Response(JSON.stringify({ success: true, 'error-codes': [], action: 'entrar', hostname }), {
+        headers: { 'content-type': 'application/json' },
+      })
+    let hostDaResposta = 'outro-site.com'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(() => Promise.resolve(respostaDe(hostDaResposta))),
+    )
+    try {
+      const pedido = { token: 't', acao: 'entrar' as const, ip: CTX.ip }
+      const com = (hostnames?: string) =>
+        dependenciasPadrao(env, {
+          fonte: {
+            TURNSTILE_SECRET_KEY: segredo,
+            ...(hostnames === undefined ? {} : { TURNSTILE_HOSTNAMES: hostnames }),
+          },
+        })
+      expect(await com('vaidebaly.com.br').turnstile(pedido)).toEqual({ ok: false, erro: 'captcha_invalido' })
+      expect(await com().turnstile(pedido)).toEqual({ ok: true, dados: null })
+      hostDaResposta = 'vaidebaly.com.br'
+      expect(await com('vaidebaly.com.br,www.vaidebaly.com.br').turnstile(pedido)).toEqual({ ok: true, dados: null })
+      await expect(com('https://vaidebaly.com.br').turnstile(pedido)).rejects.toThrow('TURNSTILE_HOSTNAMES')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   test('sem TURNSTILE_SECRET_KEY, só o serviço com Turnstile falha (erro_interno, sem chamar a Cloudflare)', async () => {

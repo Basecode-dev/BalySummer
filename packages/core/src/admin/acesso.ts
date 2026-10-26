@@ -1,17 +1,19 @@
 import { z } from 'zod'
-import { consultarBloqueio, registrarFalha } from '../conta/acesso.ts'
+import { chavesDoLogin, consultarBloqueio, registrarFalha } from '../conta/acesso.ts'
 import { emailCanonico } from '../conta/email.ts'
 import {
+  bater,
   classificarErroDoAuth,
   comTempoMinimo,
   detalheDoAuth,
   emIso,
+  encerrarSemVerificar,
   sessaoDoAuth,
   TEMPO_MINIMO_MS,
 } from '../conta/regras.ts'
+import { segundosAteVirar } from '../nucleo/contadores.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
-import type { AuthSessao } from '../db/authSessao.ts'
 import { faixaDoIp } from '../nucleo/ip.ts'
 import { servico, servicoPublico } from '../nucleo/servico.ts'
 import type { AjudaComSessao } from '../nucleo/servico.ts'
@@ -47,13 +49,6 @@ async function falhasDeTotp(ajuda: AjudaComSessao, falhou: boolean): Promise<Res
   return falha('limite_excedido', { aguarde_s: lido.data.aguarde_s ?? 3600 })
 }
 
-/** Token que o Auth acabou de emitir e não passou na getClaims: a sessão não fica aberta. */
-async function encerrarSemVerificar(ajuda: { auth: () => AuthSessao; registrar: (d: string) => void }, token: string) {
-  const { error } = await ajuda.auth().admin.signOut(token, 'local')
-  if (error !== null) ajuda.registrar(detalheDoAuth('signOut', error))
-  return falha('erro_interno')
-}
-
 /** `admin entrar`, 1º passo (Q1, Turnstile `admin_entrar`): bloqueio da S-01 com chave própria (`admin:`). */
 export const entrar = servicoPublico({
   nome: 'equipe.entrar',
@@ -64,8 +59,9 @@ export const entrar = servicoPublico({
   semSessao: ['login_check_srv', 'login_fail_srv', 'login_alerta_srv', 'rate_hit_srv'],
   executar: (dados, ajuda) =>
     comTempoMinimo(TEMPO_MINIMO_MS, async () => {
-      const chave = ajuda.sinais().chave('login', `admin:${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
-      const bloqueio = await consultarBloqueio(ajuda, chave)
+      const chaves = chavesDoLogin(ajuda, `admin:${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
+      const chave = chaves.bloqueio
+      const bloqueio = await consultarBloqueio(ajuda, chaves)
       if (!bloqueio.ok) return bloqueio
 
       const { data, error } = await ajuda.auth().signInWithPassword({ email: dados.email, password: dados.senha })
@@ -133,6 +129,7 @@ export const entrarTotp = servico({
   entrada: entradaEntrarTotp,
   saida: saidaEntrarTotp,
   erros: ['totp_incorreto'],
+  semSessao: ['rate_hit_srv'],
   executar: async (dados, ajuda) => {
     const linha = await linhaDaEquipe(ajuda)
     if (!linha.ok) return linha
@@ -145,6 +142,11 @@ export const entrarTotp = servico({
     // 10 falhas na hora: nem chama o Auth.
     const bloqueio = await falhasDeTotp(ajuda, false)
     if (!bloqueio.ok) return bloqueio
+    // A falha só é contada depois do verify: em paralelo, todas passariam da leitura acima. A tentativa conta antes,
+    // no mesmo teto de 10 por hora por conta, acertos inclusive.
+    const tentativa = await bater(ajuda.semSessao, ajuda.sinais().chave('admin_totp', ajuda.sessao.user_id), 10, 3600)
+    if (!tentativa.ok) return tentativa
+    if (!tentativa.dados) return falha('limite_excedido', { aguarde_s: segundosAteVirar(3600) })
 
     const { data, error } = await ajuda.mfa().challengeAndVerify({ factorId: fator, code: dados.totp })
     if (error !== null) {

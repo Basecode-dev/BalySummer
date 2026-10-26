@@ -20,8 +20,10 @@ import {
   comTempoMinimo,
   contarEnvio,
   contarTentativaDeCodigo,
+  contarTentativaDeLogin,
   detalheDoAuth,
   emIso,
+  encerrarSemVerificar,
   INTERVALO_DE_REENVIO_S,
   sessaoDoAuth,
   TEMPO_MINIMO_MS,
@@ -44,15 +46,25 @@ function segundosAte(ate: string | null | undefined): number {
 
 export type FuncoesDoLogin = 'login_check_srv' | 'login_fail_srv' | 'login_alerta_srv' | 'rate_hit_srv'
 
-/** Bloqueio da chave (e-mail + faixa; na equipe, com o prefixo `admin:`, S-02), sem chamar o Auth. */
+/** As duas chaves de `valor` (e-mail + faixa; na equipe, com o prefixo `admin:`, S-02): o bloqueio e as tentativas. */
+export function chavesDoLogin(ajuda: AjudaPublica<FuncoesDoLogin>, valor: string) {
+  const sinais = ajuda.sinais()
+  return { bloqueio: sinais.chave('login', valor), tentativa: sinais.chave('login_tentativa', valor) }
+}
+
+/**
+ * Bloqueio da chave, sem chamar o Auth; livre, a tentativa já conta (`contarTentativaDeLogin`), antes do Auth: a
+ * falha só é contada depois da resposta dele, e várias tentativas em paralelo passariam todas da leitura.
+ */
 export async function consultarBloqueio(
   ajuda: AjudaPublica<FuncoesDoLogin>,
-  chave: string,
+  chaves: { readonly bloqueio: string; readonly tentativa: string },
 ): Promise<Resultado<null, CodigoErro>> {
-  const consulta = await ajuda.sql.chamar('login_check_srv', { p_chave: chave })
+  const consulta = await ajuda.sql.chamar('login_check_srv', { p_chave: chaves.bloqueio })
   if (!consulta.ok) return consulta
   const bloqueio = BLOQUEIO.parse(consulta.dados)
-  return bloqueio.bloqueado ? falha('acesso_bloqueado', { aguarde_s: segundosAte(bloqueio.ate) }) : ok(null)
+  if (bloqueio.bloqueado) return falha('acesso_bloqueado', { aguarde_s: segundosAte(bloqueio.ate) })
+  return contarTentativaDeLogin(ajuda.sql, chaves.tentativa)
 }
 
 /** Conta a falha (bloqueio por e-mail + faixa; teto por e-mail) e devolve a resposta única. */
@@ -89,8 +101,9 @@ export const entrar = servicoPublico({
   semSessao: ['login_check_srv', 'login_fail_srv', 'login_alerta_srv', 'rate_hit_srv'],
   executar: (dados, ajuda) =>
     comTempoMinimo(TEMPO_MINIMO_MS, async () => {
-      const chave = ajuda.sinais().chave('login', `${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
-      const bloqueio = await consultarBloqueio(ajuda, chave)
+      const chaves = chavesDoLogin(ajuda, `${emailCanonico(dados.email)}|${faixaDoIp(ajuda.ctx.ip)}`)
+      const chave = chaves.bloqueio
+      const bloqueio = await consultarBloqueio(ajuda, chaves)
       if (!bloqueio.ok) return bloqueio
 
       const { data, error } = await ajuda.auth().signInWithPassword({ email: dados.email, password: dados.senha })
@@ -105,7 +118,7 @@ export const entrar = servicoPublico({
       }
 
       const comSessao = await ajuda.comSessao(data.session.access_token)
-      if (!comSessao.ok) return falha('erro_interno')
+      if (!comSessao.ok) return encerrarSemVerificar(ajuda, data.session.access_token)
       const sessao = comSessao.dados
       const resumo = await sessao.sql.chamar('account_summary')
       if (!resumo.ok) {
@@ -172,7 +185,7 @@ export const redefinirSenha = servicoPublico({
     const nova = verificado.data.session
     if (nova === null) return falha('erro_interno')
     const comSessao = await ajuda.comSessao(nova.access_token)
-    if (!comSessao.ok) return falha('erro_interno')
+    if (!comSessao.ok) return encerrarSemVerificar(ajuda, nova.access_token)
     const sessao = comSessao.dados
 
     const { error } = await sessao.auth().admin.updateUserById(sessao.sessao.user_id, { password: dados.senha })

@@ -10,6 +10,7 @@ import {
   ehAmbienteDeDesenvolvimento,
   EnvInvalidoError,
   lerChaveSinais,
+  lerHostnamesTurnstile,
   lerSegredoTurnstile,
   modoDoAmbiente,
   REF_DESENVOLVIMENTO,
@@ -114,6 +115,34 @@ describe('TURNSTILE_SECRET_KEY', () => {
     expect(real).toEqual([{ nome: 'TURNSTILE_SECRET_KEY', trechos: [segredoTurnstileDeProducao()] }])
     expect(segredosPresentes({ TURNSTILE_SECRET_KEY: TURNSTILE_TESTE })).toEqual([])
   })
+})
+
+describe('TURNSTILE_HOSTNAMES (P-034): hosts do site aceitos no token, opcional', () => {
+  test('ausente ou vazia → lista vazia (não confere: dev e CI usam o segredo de teste)', () => {
+    expect(lerHostnamesTurnstile({})).toEqual([])
+    expect(lerHostnamesTurnstile({ TURNSTILE_HOSTNAMES: '  ' })).toEqual([])
+  })
+
+  test('lista separada por vírgula, com espaços e maiúsculas normalizados', () => {
+    expect(lerHostnamesTurnstile({ TURNSTILE_HOSTNAMES: 'VaideBaly.com.br, www.vaidebaly.com.br ,localhost' })).toEqual(
+      ['vaidebaly.com.br', 'www.vaidebaly.com.br', 'localhost'],
+    )
+  })
+
+  test.each(['https://vaidebaly.com.br', 'vaidebaly.com.br:443', '*.vaidebaly.com.br', 'vaidebaly.com.br/x', 'a,,b'])(
+    'formato inválido (%s) → EnvInvalidoError com o nome, nunca com o valor',
+    (valor) => {
+      let erro: unknown
+      try {
+        lerHostnamesTurnstile({ TURNSTILE_HOSTNAMES: valor })
+      } catch (e) {
+        erro = e
+      }
+      expect(erro).toBeInstanceOf(EnvInvalidoError)
+      expect((erro as EnvInvalidoError).variaveis).toEqual(['TURNSTILE_HOSTNAMES'])
+      expect((erro as Error).message).not.toContain(valor)
+    },
+  )
 })
 
 const estadoNaFase2 = (fonte: Record<string, string | undefined>) =>

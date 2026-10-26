@@ -68,6 +68,16 @@ describe('S07-V2: cifra do endereço com AAD do dono', () => {
     expect(decifrarEndereco(cripto, DONO, cifra)).toEqual({ ...endereco, complemento: 'Apto 12' })
   })
 
+  test('§6 item 10: nem os bytes de cada parte (em base64) trazem CEP, número ou logradouro', () => {
+    const cifra = cifrarEndereco(cripto, DONO, endereco)
+    const partes = cifra.split(':').map((p) => Buffer.from(p, 'base64').toString('latin1'))
+    for (const parte of partes) {
+      for (const pedaco of ['01310100', '01310-100', '1578', 'Paulista', 'Apto']) expect(parte).not.toContain(pedaco)
+    }
+    // A cifra do endereço não abre com o AAD de outra coluna do mesmo dono.
+    expect(() => cripto.decifrar(cifra, `profiles.cpf_enc:${DONO}`)).toThrow()
+  })
+
   test('AAD de outro usuário não abre (cifra copiada para outra conta)', () => {
     const cifra = cifrarEndereco(cripto, DONO, endereco)
     expect(decifrarEndereco(cripto, OUTRO, cifra)).toBeNull()
