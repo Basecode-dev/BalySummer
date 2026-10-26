@@ -218,15 +218,19 @@ const reusoEMesmaFoto: CenarioNoPalco<PalcoDoCupom> = {
     const segunda = await palco.processar(palco.p1, u.foto_id)
     const reuso = await palco.put(u.url_upload, fotoSinteticaVariada())
     const depois = await palco.processar(palco.p1, u.foto_id)
+    // P-108/P-138: o PUT repetido na mesma URL tem de ser recusado (o original fica até o job; o Storage responde 409).
+    // Depende do PR #32 da frente U: antes dele, o processar apagava o original e o 2º PUT passava (HTTP 200).
     const bloqueado =
       primeira.ok &&
       !segunda.ok &&
       segunda.erro === 'foto_ja_processada' &&
+      !reuso.enviado &&
       !depois.ok &&
       depois.erro === 'foto_ja_processada'
     return resultado(
       bloqueado,
-      `1ª ${erroDe(primeira)}; 2ª ${erroDe(segunda)}; PUT de novo HTTP ${String(reuso.status_http)}, processar → ${erroDe(depois)}`,
+      `1ª ${erroDe(primeira)}; 2ª ${erroDe(segunda)}; PUT de novo ${reuso.enviado ? 'ACEITO' : 'recusado'} ` +
+        `(HTTP ${String(reuso.status_http)}), processar → ${erroDe(depois)}`,
     )
   },
 }
