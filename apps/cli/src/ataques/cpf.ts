@@ -47,7 +47,11 @@ export function mascararCpf(cpf: string): string {
   return `***.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-**`
 }
 
-/** CPF completo num texto (com ou sem pontuação), para conferir que nenhuma saída o traz. */
+/**
+ * CPF completo num texto (com ou sem pontuação), para conferir que nenhuma saída o traz. Só conta o candidato isolado
+ * (sem letra nem dígito colado: o fim de um UUID não é CPF) e com os verificadores certos (os CPFs sintéticos têm).
+ */
 export function contemCpf(texto: string): boolean {
-  return /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/.test(texto)
+  const candidatos = texto.matchAll(/(?<![0-9A-Za-z])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![0-9A-Za-z])/g)
+  return [...candidatos].some(([candidato]) => cpfValido(candidato.replace(/\D/g, '')))
 }

@@ -60,10 +60,24 @@ export const ERROS_DA_FICHA = [
 
 const CPF_OCULTO = '***.***.***-**'
 
-/** O CPF só existe aqui, decifrado com o AAD da linha (`profiles.cpf_enc:<id>`), e só sai mascarado. */
-function cpfMascarado(cripto: Cripto, participante: { id: string; cpf_enc: string | null }): string {
+/**
+ * O CPF só existe aqui, decifrado com o AAD da linha (`profiles.cpf_enc:<id>`), e só sai mascarado. Cifra que não
+ * abre (AAD de outra linha, valor corrompido) sai oculta e fica registrada, sem derrubar a análise do cupom (como o
+ * endereço na logística).
+ */
+function cpfMascarado(
+  ajuda: { cripto(): Cripto; registrar(detalhe: string): void },
+  participante: { id: string; cpf_enc: string | null },
+): string {
   if (participante.cpf_enc === null) return CPF_OCULTO
-  return mascararCpf(cripto.decifrar(participante.cpf_enc, `profiles.cpf_enc:${participante.id}`))
+  let cpf: string
+  try {
+    cpf = ajuda.cripto().decifrar(participante.cpf_enc, `profiles.cpf_enc:${participante.id}`)
+  } catch {
+    ajuda.registrar('cpf_enc_nao_abre')
+    return CPF_OCULTO
+  }
+  return mascararCpf(cpf)
 }
 
 /** Mesmo formato do CHECK de `consulta_uf`; outro endereço (http, javascript:…) não chega à tela. */
@@ -109,7 +123,7 @@ export const ver = servico({
       reenvio_de: c.reenvio_de === null || c.reenvio_de === undefined ? null : protocoloDoCupom(c.reenvio_de),
       participante: {
         nome: nomeAbreviado(p.nome ?? ''),
-        cpf: cpfMascarado(ajuda.cripto(), p),
+        cpf: cpfMascarado(ajuda, p),
         uf: p.uf ?? null,
         conta_dias: p.conta_dias,
         email_confirmado_dias: p.email_confirmado_dias ?? 0,
@@ -210,7 +224,7 @@ export const ficha = servico({
     return ok<SaidaFicha>({
       participante: {
         nome: nomeAbreviado(p.nome ?? ''),
-        cpf: cpfMascarado(ajuda.cripto(), p),
+        cpf: cpfMascarado(ajuda, p),
         conta_dias: p.conta_dias,
         situacao: p.situacao,
         cupons_aprovados: p.cupons_aprovados,

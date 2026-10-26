@@ -13,11 +13,12 @@ import { carregarEnvApi } from '@baly/core/config'
 import type { EnvApi } from '@baly/core/config'
 import { criarArmazemDeFotos, criarServicosDoCupom } from '@baly/core/cupom'
 import type { ServicosDoCupom } from '@baly/core/cupom'
-import { criarDbAdmin } from '@baly/core/db'
+import { criarAuthSessao, criarDbAdmin } from '@baly/core/db'
 import { criarIpConfiavel } from '@baly/core/adaptador'
 import { dependenciasPadrao, hashesDoContextoPadrao } from '@baly/core/nucleo'
 import type { Contexto, Dependencias } from '@baly/core/nucleo'
 import { conectarPeloAmbiente } from '../banco/executor.ts'
+import type { Sql } from '../banco/executor.ts'
 import { enviarArquivo, fotoSinteticaVariada } from '../comandos/cupomArquivo.ts'
 import type { EnvioDoArquivo, TipoDeArquivo } from '../comandos/cupomArquivo.ts'
 import { registrosPeloBanco } from '../dev/contaDeTeste.ts'
@@ -25,7 +26,7 @@ import { ErroDeUso } from '../saida.ts'
 import { alvoDaApi } from './alvo.ts'
 import type { AlvoDaApi } from './alvo.ts'
 import { DOMINIO_DE_TESTE, gerarDadosSinteticos, provedorSupabase } from './personas.ts'
-import type { ProvedorDeContas } from './personas.ts'
+import type { DadosSinteticos, ProvedorDeContas } from './personas.ts'
 import type { ContextoDeAtaque, ResultadoDoCenario } from './tipos.ts'
 
 // ── Fase com palco: preparo e limpeza em volta dos cenários ─────────────────────────────────────────────────────────
@@ -115,8 +116,10 @@ export interface RespostaRest {
 
 /** Token de teste do Turnstile, que o segredo de teste do dev e da pilha local aceita (P-047). */
 const TURNSTILE_DE_TESTE = { turnstile: 'XXXX.DUMMY.TOKEN.XXXX' }
-const CIFRA_FICTICIA = 'v1:aXY=:Y2lmcmE=:dGFn'
 const TEMPO_DA_API_MS = 30_000
+
+/** CPF fictício do perfil de teste: o HMAC real nunca é de ninguém, então serve o SHA-256 do id da conta. */
+export const cpfHashDeTeste = (id: string) => createHash('sha256').update(id).digest('hex')
 
 interface ContaCriada {
   readonly id: string
@@ -128,6 +131,7 @@ export class PalcoDeParticipantes {
   readonly execucao = randomUUID().slice(0, 8)
   readonly #criadas: ContaCriada[] = []
   readonly #participantes = new Map<string, Participante>()
+  readonly #senhas = new Map<string, string>()
   #alvo: AlvoDaApi | null = null
   #env: EnvApi | null = null
   #deps: Dependencias | null = null
@@ -168,35 +172,78 @@ export class PalcoDeParticipantes {
       hashes: hashesDoContextoPadrao(),
     })
     this.#provedor = provedorSupabase(this.#alvo)
-    for (const rotulo of rotulos) this.#participantes.set(rotulo, await this.#criarParticipante(rotulo))
+    for (const rotulo of rotulos) await this.adicionarParticipante(rotulo)
   }
 
-  async #criarParticipante(rotulo: string): Promise<Participante> {
+  /** Participante novo, com perfil de teste. `aparelho` repete o de outra persona (conta ligada, S-06). */
+  async adicionarParticipante(rotulo: string, aparelho?: string): Promise<Participante> {
+    const { id, dados } = await this.novaConta(rotulo)
+    // O CPF sintético cifrado de verdade (como o `conta confirmar` grava): a moderação o decifra e mascara.
+    const cripto = this.deps.cripto?.()
+    if (cripto === undefined) throw new ErroDeUso('As dependências não trazem a cifra do CPF.')
+    const cpfEnc = cripto.cifrar(dados.cpf, `profiles.cpf_enc:${id}`)
+    await this.noBanco(
+      (sql) => sql`
+        insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_enc, origem)
+        values (${id}, ${`[teste] Ataque ${rotulo}`}, ${cpfHashDeTeste(id)}, ${cpfEnc}, '1990-01-15', null, 'teste')`,
+    )
+    const participante = await this.entrar(rotulo, id, dados, aparelho)
+    this.#participantes.set(rotulo, participante)
+    return participante
+  }
+
+  /** Conta nova pela API de administração, registrada para a limpeza antes de qualquer outro passo. */
+  protected async novaConta(rotulo: string): Promise<{ readonly id: string; readonly dados: DadosSinteticos }> {
     const provedor = this.#provedor
     if (provedor === null) throw new ErroDeUso('O palco ainda não foi preparado.')
     const dados = gerarDadosSinteticos(this.execucao, rotulo)
     const id = await provedor.criar(dados.email, dados.senha, { origem: 'teste', execucao: this.execucao })
-    // Registrada antes de qualquer outro passo: se algo falhar, a limpeza ainda a encontra.
     this.#criadas.push({ id, email: dados.email })
-    const sql = await conectarPeloAmbiente(this.ctx.raiz, this.ctx.env)
-    try {
-      await sql`
-        insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_enc, origem)
-        values (${id}, ${`[teste] Ataque ${rotulo}`}, ${createHash('sha256').update(id).digest('hex')},
-                ${CIFRA_FICTICIA}, '1990-01-15', ${CIFRA_FICTICIA}, 'teste')`
-    } finally {
-      await sql.end({ timeout: 5 })
+    this.#senhas.set(id, dados.senha)
+    return { id, dados }
+  }
+
+  /**
+   * Sessão real pelo Auth do servidor, como o `conta entrar`: chave secreta e o IP sintético da persona no
+   * `Sb-Forwarded-For` (o limite de entradas por IP do Auth vale por persona, não por esta máquina). O JWT passa pela
+   * mesma `getClaims` dos serviços.
+   */
+  protected async entrar(rotulo: string, id: string, dados: DadosSinteticos, aparelho?: string): Promise<Participante> {
+    const ip = criarIpConfiavel(dados.ip)
+    const { data, error } = await criarAuthSessao(this.env, ip).signInWithPassword({
+      email: dados.email,
+      password: dados.senha,
+    })
+    if (error !== null) {
+      throw new ErroDeUso(`${rotulo} não entrou (HTTP ${String(error.status ?? '?')}, ${error.code ?? 'sem código'}).`)
     }
-    const sessao = await provedor.entrar(dados.email, dados.senha)
-    if (sessao.userId !== id || sessao.sessionId === '') {
+    const verificada = await this.deps.verificarSessao(data.session.access_token)
+    if (!verificada.ok || verificada.dados.user_id !== id) {
       throw new ErroDeUso(`A sessão de ${rotulo} não é da conta de teste criada.`)
     }
     return {
       rotulo,
       uid: id,
-      sid: sessao.sessionId,
-      token: sessao.accessToken,
-      ctx: { ip: criarIpConfiavel(dados.ip), user_agent: dados.userAgent, aparelho: dados.aparelho },
+      sid: verificada.dados.session_id,
+      token: data.session.access_token,
+      ctx: { ip, user_agent: dados.userAgent, aparelho: aparelho ?? dados.aparelho },
+    }
+  }
+
+  /** A senha da persona, só para a reautenticação do `resgate pedir`. Nunca sai na evidência. */
+  senhaDe(p: Participante): string {
+    const senha = this.#senhas.get(p.uid)
+    if (senha === undefined) throw new ErroDeUso(`Senha de ${p.rotulo} desconhecida.`)
+    return senha
+  }
+
+  /** Conexão do dono do banco (dados de teste do palco), aberta e fechada a cada uso. */
+  async noBanco<T>(consulta: (sql: Sql) => Promise<T>, conexoes = 1): Promise<T> {
+    const sql = await conectarPeloAmbiente(this.ctx.raiz, this.ctx.env, conexoes)
+    try {
+      return await consulta(sql)
+    } finally {
+      await sql.end({ timeout: 5 })
     }
   }
 
