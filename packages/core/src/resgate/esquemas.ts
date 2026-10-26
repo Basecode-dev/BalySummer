@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { esquemaCursor } from '../conta/avisos.ts'
+import { UFS } from '../endereco/esquemas.ts'
 
 /**
  * Esquemas do resgate, da logística, do estoque, do catálogo da equipe e dos prêmios (S-07; CONTRATO-TELAS P4, L1 a
@@ -7,10 +8,8 @@ import { esquemaCursor } from '../conta/avisos.ts'
  * em pontos, saldo, status, estoque, cifra ou hash do endereço, forma de entrega nem horários.
  */
 
-export const UFS = [
-  'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA',
-  'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO',
-] as const // prettier-ignore
+/** As 27 UFs vêm do endereço (frente U, `@baly/core/endereco/esquemas`): uma lista só para o CEP e o resgate (P-092). */
+export { UFS }
 
 export const STATUS_DO_RESGATE = ['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
 export type StatusDoResgate = (typeof STATUS_DO_RESGATE)[number]
