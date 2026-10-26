@@ -34,8 +34,28 @@ import type { ContextoDeAtaque, ResultadoDoCenario } from './tipos.ts'
 /** O 31º `/verify` bloquearia o IP desta máquina por 5 min e derrubaria os roteiros das outras frentes no dev. */
 export const OPCAO_DO_VERIFY = 'BALY_ATAQUE_VERIFY'
 
-export function verifyLiberado(alvo: Pick<AlvoDaApi, 'modo'>, env: ContextoDeAtaque['env']): boolean {
-  return alvo.modo === 'local' || env[OPCAO_DO_VERIFY]?.trim() === '1'
+/**
+ * Por que os cenários do `/verify` não rodam aqui, ou `null` quando rodam: só no dev (o Auth é o mesmo da produção) e
+ * só com a opção explícita. Na pilha local, nunca (P-143): o Auth da Supabase CLI 2.119 não limita o `/verify` por IP.
+ */
+export function puloDoVerify(alvo: Pick<AlvoDaApi, 'modo'>, env: ContextoDeAtaque['env']): string | null {
+  if (alvo.modo === 'local') {
+    return (
+      'pulado: o Auth da Supabase CLI 2.119 não limita o /verify por IP (sem GOTRUE_RATE_LIMIT_HEADER); ' +
+      `a prova é feita no dev, onde o Auth é o mesmo da produção (${OPCAO_DO_VERIFY}=1)`
+    )
+  }
+  if (env[OPCAO_DO_VERIFY]?.trim() === '1') return null
+  return `pulado: no dev bloquearia este IP por 5 min; só com ${OPCAO_DO_VERIFY}=1`
+}
+
+/** Veredito das até 31 chamadas: bloqueado só com 429 até a 31ª. */
+export function vereditoDoVerify(status: readonly number[]): ResultadoDoCenario {
+  const n = primeiro429(status)
+  const antes = [...new Set(status.slice(0, (n ?? status.length + 1) - 1))].join('/')
+  return n !== null && n <= 31
+    ? { bloqueado: true, evidencia: `429 na ${String(n)}ª (antes: ${antes})` }
+    : { bloqueado: false, evidencia: `${String(status.length)} respostas sem 429 (${antes})` }
 }
 
 /** JWT HS256 assinado com um segredo sorteado agora: o formato das chaves legadas, que ninguém consegue validar. */
@@ -361,7 +381,7 @@ const ipForjado: Cenario = {
   },
 }
 
-// ── §6 item 4: 31º /verify em 5 min → 429 (S01-A2), só na pilha local ou com a opção ───────────────────────────
+// ── §6 item 4: 31º /verify em 5 min → 429 (S01-A2), só no dev e com a opção ────────────────────────────────────
 
 const PEDIDO_DO_VERIFY = (email: string) => ({ type: 'email', email, token: '0000000000' })
 
@@ -369,9 +389,8 @@ const verify31: Cenario = {
   id: 'S01-A2-verify-31-por-ip',
   ataque: '31 chamadas a /auth/v1/verify do mesmo IP em 5 minutos (força bruta no código de 10 dígitos)',
   async executar(palco) {
-    if (!verifyLiberado(palco.alvo, palco.ctx.env)) {
-      return pulado(`pulado (só na pilha local): no dev bloquearia este IP por 5 min; ${OPCAO_DO_VERIFY}=1 libera`)
-    }
+    const pulo = puloDoVerify(palco.alvo, palco.ctx.env)
+    if (pulo !== null) return pulado(pulo)
     const email = palco.pessoa('verify').email
     const status: number[] = []
     for (let i = 0; i < 31; i++) {
@@ -379,13 +398,9 @@ const verify31: Cenario = {
       status.push(r.status)
       if (r.status === 429) break
     }
-    const n = primeiro429(status)
-    palco.verify429 = n !== null
-    const antes = [...new Set(status.slice(0, (n ?? status.length + 1) - 1))].join('/')
-    return resultado(
-      n !== null && n <= 31,
-      n === null ? `31 respostas sem 429 (${antes})` : `429 na ${String(n)}ª (antes: ${antes})`,
-    )
+    const veredito = vereditoDoVerify(status)
+    palco.verify429 = veredito.bloqueado
+    return veredito
   },
 }
 
@@ -393,7 +408,8 @@ const verifyIpForjado: Cenario = {
   id: 'S01-A2-verify-ip-forjado',
   ataque: 'Depois do 429, chamar /verify com X-Forwarded-For, Sb-Forwarded-For e X-Real-IP forjados',
   async executar(palco) {
-    if (!verifyLiberado(palco.alvo, palco.ctx.env)) return pulado('pulado (só na pilha local), como o anterior')
+    const pulo = puloDoVerify(palco.alvo, palco.ctx.env)
+    if (pulo !== null) return pulado(pulo)
     if (!palco.verify429) return resultado(false, 'o cenário anterior não chegou ao 429: nada a conferir')
     const outro = '203.0.113.9'
     const r = await palco.http('/auth/v1/verify', {

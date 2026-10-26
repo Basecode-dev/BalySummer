@@ -5,16 +5,30 @@ import {
   jwtForjado,
   OPCAO_DO_VERIFY,
   primeiro429,
+  puloDoVerify,
   temposParecidos,
-  verifyLiberado,
+  vereditoDoVerify,
 } from './conta.ts'
 
 describe('ataque conta: peças puras', () => {
-  test('o 31º /verify só roda na pilha local ou com a opção explícita (no dev bloquearia o IP de todos)', () => {
-    expect(verifyLiberado({ modo: 'local' }, {})).toBe(true)
-    expect(verifyLiberado({ modo: 'ligado' }, {})).toBe(false)
-    expect(verifyLiberado({ modo: 'ligado' }, { [OPCAO_DO_VERIFY]: '1' })).toBe(true)
-    expect(verifyLiberado({ modo: 'ligado' }, { [OPCAO_DO_VERIFY]: 'sim' })).toBe(false)
+  test('o 31º /verify só roda no dev e só com a opção explícita (P-143); na pilha local, sempre pulado', () => {
+    // Pilha local: o Auth da Supabase CLI não limita o /verify por IP. Pulado mesmo com a opção.
+    for (const env of [{}, { [OPCAO_DO_VERIFY]: '1' }]) {
+      expect(puloDoVerify({ modo: 'local' }, env)).toMatch(/GOTRUE_RATE_LIMIT_HEADER.*prova.*dev/)
+    }
+    // Dev: sem a opção, pulado (bloquearia o IP desta máquina); com ela, roda.
+    expect(puloDoVerify({ modo: 'ligado' }, {})).toMatch(new RegExp(`${OPCAO_DO_VERIFY}=1`))
+    expect(puloDoVerify({ modo: 'ligado' }, { [OPCAO_DO_VERIFY]: 'sim' })).not.toBeNull()
+    expect(puloDoVerify({ modo: 'ligado' }, { [OPCAO_DO_VERIFY]: '1' })).toBeNull()
+  })
+
+  test('veredito do /verify no dev: 31 respostas sem 429 reprovam; 429 até a 31ª bloqueia', () => {
+    const semLimite = vereditoDoVerify(Array.from({ length: 31 }, () => 403))
+    expect(semLimite.bloqueado).toBe(false)
+    expect(semLimite.evidencia).toBe('31 respostas sem 429 (403)')
+    const naHora = vereditoDoVerify([...Array.from({ length: 30 }, () => 403), 429])
+    expect(naHora).toEqual({ bloqueado: true, evidencia: '429 na 31ª (antes: 403)' })
+    expect(vereditoDoVerify([403, 429]).bloqueado).toBe(true)
   })
 
   test('JWT forjado: HS256, payload legível e assinatura que muda a cada chamada (segredo sorteado)', () => {
