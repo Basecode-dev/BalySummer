@@ -5,9 +5,10 @@
  */
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as esperar } from 'node:timers/promises'
 import { FOTO_MAX_BYTES } from '@baly/core/foto'
 import { ErroDeUso } from '../saida.ts'
 
@@ -57,11 +58,56 @@ function abrirNoSistema(arquivo: string): void {
   filho.unref()
 }
 
-/** Grava num arquivo temporário com nome sorteado e o entrega ao visualizador de imagens do sistema. */
-export function abrirFoto(bytes: Uint8Array): void {
-  const arquivo = join(tmpdir(), `baly-foto-${randomBytes(8).toString('hex')}.jpg`)
+const FOTO_TEMPORARIA = /^baly-foto-[0-9a-f]{16}\.jpg$/
+/** Quanto o visualizador tem para ler o arquivo antes de ele ser apagado (a CLI espera esse tempo). */
+export const ESPERA_ANTES_DE_APAGAR_MS = 15_000
+/** Sobra de uma execução interrompida: apagada na próxima `--abrir`. */
+const IDADE_DA_SOBRA_MS = 10 * 60_000
+
+export interface OpcoesDeAbrir {
+  readonly pasta?: string
+  readonly esperaMs?: number
+  readonly abrir?: (arquivo: string) => void
+  readonly agora?: () => number
+}
+
+/** Apaga, sem lançar, um arquivo temporário de foto (o visualizador pode ainda segurá-lo no Windows). */
+function apagarSemFalhar(arquivo: string): void {
+  try {
+    rmSync(arquivo, { force: true })
+  } catch {
+    // Fica para a varredura da próxima execução.
+  }
+}
+
+/** As fotos temporárias de execuções anteriores (interrompidas, ou com o arquivo preso) mais velhas que 10 min. */
+export function limparFotosTemporarias(pasta: string, agora: number): void {
+  for (const nome of readdirSync(pasta)) {
+    if (!FOTO_TEMPORARIA.test(nome)) continue
+    const arquivo = join(pasta, nome)
+    try {
+      if (agora - statSync(arquivo).mtimeMs > IDADE_DA_SOBRA_MS) apagarSemFalhar(arquivo)
+    } catch {
+      // Sumiu entre a listagem e o stat: nada a fazer.
+    }
+  }
+}
+
+/**
+ * Grava num arquivo temporário com nome sorteado, entrega ao visualizador de imagens do sistema e o apaga depois de
+ * `ESPERA_ANTES_DE_APAGAR_MS` (a foto do cupom não fica no `%TEMP%`); antes, varre as sobras de execuções anteriores.
+ */
+export async function abrirFoto(bytes: Uint8Array, opcoes: OpcoesDeAbrir = {}): Promise<void> {
+  const pasta = opcoes.pasta ?? tmpdir()
+  limparFotosTemporarias(pasta, (opcoes.agora ?? Date.now)())
+  const arquivo = join(pasta, `baly-foto-${randomBytes(8).toString('hex')}.jpg`)
   salvarFoto(arquivo, bytes)
-  abrirNoSistema(arquivo)
+  try {
+    ;(opcoes.abrir ?? abrirNoSistema)(arquivo)
+    await esperar(opcoes.esperaMs ?? ESPERA_ANTES_DE_APAGAR_MS)
+  } finally {
+    apagarSemFalhar(arquivo)
+  }
 }
 
 /** Copia a chave para a área de transferência pela entrada padrão do programa do sistema (nunca em argumento). */

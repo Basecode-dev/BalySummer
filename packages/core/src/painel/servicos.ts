@@ -58,8 +58,25 @@ function abreviarOuNulo(nome: string | null): string | null {
   return nome === null ? null : abreviar(nome)
 }
 
+/** Mais fundo que isto, o valor sai como nulo (nenhuma ação grava `dados` assim; evita recursão sem fim). */
+const PROFUNDIDADE_MAXIMA = 8
+
+/** Tira as chaves pessoais em qualquer nível, dentro de objetos e de listas (`{antes: {email}}` também). */
+function limparValor(valor: unknown, profundidade: number): unknown {
+  if (Array.isArray(valor)) {
+    return profundidade >= PROFUNDIDADE_MAXIMA ? null : valor.map((v: unknown) => limparValor(v, profundidade + 1))
+  }
+  if (typeof valor !== 'object' || valor === null) return valor
+  if (profundidade >= PROFUNDIDADE_MAXIMA) return null
+  return Object.fromEntries(
+    Object.entries(valor)
+      .filter(([chave]) => !CHAVE_PESSOAL.test(chave))
+      .map(([chave, v]) => [chave, limparValor(v, profundidade + 1)]),
+  )
+}
+
 function semDadoPessoal(dados: Readonly<Record<string, unknown>> | null): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(dados ?? {}).filter(([chave]) => !CHAVE_PESSOAL.test(chave)))
+  return limparValor(dados ?? {}, 0) as Record<string, unknown>
 }
 
 /** D1/D5–D7: os números do instantâneo de 60 s (S9). O banco limita a 30 consultas por minuto por pessoa. */

@@ -1,10 +1,13 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import type { SaidaFicha, SaidaFoto, SaidaVer } from '@baly/core/moderacao'
 import { ErroDeUso } from '../saida.ts'
 import { pastaDaEquipe } from './adminCli.ts'
 import { pastaDeSessoes } from './contaSessao.ts'
 import { entradaDoDecidir, lerItensCorrigidos, pastaDaModeracao } from './moderacao.ts'
-import { baixarFoto } from './moderacaoFoto.ts'
+import { abrirFoto, baixarFoto, limparFotosTemporarias } from './moderacaoFoto.ts'
 import {
   chaveCurta,
   fotoParaCli,
@@ -211,6 +214,61 @@ describe('foto --abrir/--salvar: só baixa do próprio projeto, sem redirecionar
     const grande = new Uint8Array(3_145_729)
     grande.set(jpeg)
     await expect(baixarFoto(URL_ASSINADA, ORIGEM, buscarCom(grande).buscar)).rejects.toThrow('3 MB')
+  })
+})
+
+describe('moderacao foto --abrir: a foto do cupom não fica no %TEMP% (revisão do Dia 5)', () => {
+  const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0)
+  const pastaTemporaria = () => mkdtempSync(join(tmpdir(), 'baly-teste-foto-'))
+  const fotos = (pasta: string) => readdirSync(pasta).filter((n) => n.startsWith('baly-foto-'))
+
+  test('entrega o arquivo ao visualizador e o apaga depois da espera', async () => {
+    const pasta = pastaTemporaria()
+    try {
+      const abertos: string[] = []
+      await abrirFoto(jpeg, {
+        pasta,
+        esperaMs: 0,
+        abrir: (arquivo) => {
+          abertos.push(arquivo)
+          expect(readFileSync(arquivo)).toEqual(Buffer.from(jpeg))
+        },
+      })
+      expect(abertos).toHaveLength(1)
+      expect(fotos(pasta)).toEqual([])
+    } finally {
+      rmSync(pasta, { recursive: true, force: true })
+    }
+  })
+
+  test('apaga também quando o visualizador falha', async () => {
+    const pasta = pastaTemporaria()
+    try {
+      const falha = () => {
+        throw new Error('sem visualizador')
+      }
+      await expect(abrirFoto(jpeg, { pasta, esperaMs: 0, abrir: falha })).rejects.toThrow('sem visualizador')
+      expect(fotos(pasta)).toEqual([])
+    } finally {
+      rmSync(pasta, { recursive: true, force: true })
+    }
+  })
+
+  test('varre as sobras de execuções interrompidas (só as nossas, mais velhas que 10 min)', () => {
+    const pasta = pastaTemporaria()
+    try {
+      const velha = join(pasta, 'baly-foto-0123456789abcdef.jpg')
+      const nova = join(pasta, 'baly-foto-fedcba9876543210.jpg')
+      const alheia = join(pasta, 'outra-foto.jpg')
+      for (const arquivo of [velha, nova, alheia]) writeFileSync(arquivo, jpeg)
+      const onzeMinutosAtras = (Date.now() - 11 * 60_000) / 1000
+      utimesSync(velha, onzeMinutosAtras, onzeMinutosAtras)
+      utimesSync(alheia, onzeMinutosAtras, onzeMinutosAtras)
+      limparFotosTemporarias(pasta, Date.now())
+      expect(readdirSync(pasta).sort()).toEqual(['baly-foto-fedcba9876543210.jpg', 'outra-foto.jpg'])
+    } finally {
+      rmSync(pasta, { recursive: true, force: true })
+    }
   })
 })
 

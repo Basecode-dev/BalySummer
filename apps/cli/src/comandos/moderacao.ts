@@ -150,7 +150,7 @@ const foto: Comando = {
     if (r.ok && (values.abrir || values.salvar !== undefined)) {
       const bytes = await baixarFoto(r.dados.url, amb.env.SUPABASE_URL)
       if (values.salvar === undefined) {
-        abrirFoto(bytes)
+        await abrirFoto(bytes)
         destino = 'aberta'
       } else {
         salvarFoto(values.salvar, bytes)
