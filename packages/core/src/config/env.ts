@@ -246,7 +246,7 @@ export function segredosPresentes(fonte: FonteDeEnv): SegredoPresente[] {
   })
 }
 
-export type NomeComProblema = NomeVariavel | NomeVariavelLocal | 'BALY_MODO'
+export type NomeComProblema = NomeVariavel | NomeVariavelLocal | 'BALY_MODO' | 'TURNSTILE_HOSTNAMES'
 
 export class EnvInvalidoError extends Error {
   readonly variaveis: readonly NomeComProblema[]
@@ -338,6 +338,22 @@ export function lerSegredoTurnstile(fonte: FonteDeEnv = process.env): string {
   const [conferencia] = conferir(fonte, ['TURNSTILE_SECRET_KEY'])
   if (conferencia?.estado !== 'ok') throw new EnvInvalidoError(['TURNSTILE_SECRET_KEY'])
   return fonte.TURNSTILE_SECRET_KEY ?? ''
+}
+
+/** Um nome de host DNS (ou `localhost`), em minúsculas: sem esquema, porta, caminho nem curinga. */
+const HOSTNAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/
+
+/**
+ * Hosts do site aceitos no token do Turnstile (P-034), opcional: `TURNSTILE_HOSTNAMES=vaidebaly.com.br,www.…`. Vazia,
+ * a conferência fica desligada (dev e CI usam o segredo de teste, que não traz o host do site). Lança
+ * `EnvInvalidoError` com o nome, nunca com o valor.
+ */
+export function lerHostnamesTurnstile(fonte: FonteDeEnv = process.env): readonly string[] {
+  const valor = fonte.TURNSTILE_HOSTNAMES?.trim() ?? ''
+  if (valor === '') return []
+  const hosts = valor.split(',').map((host) => host.trim().toLowerCase())
+  if (!hosts.every((host) => HOSTNAME.test(host))) throw new EnvInvalidoError(['TURNSTILE_HOSTNAMES'])
+  return hosts
 }
 
 /** Chave dos sinais e contadores, lida só por quem a usa. Lança `EnvInvalidoError` com o nome, nunca com o valor. */
