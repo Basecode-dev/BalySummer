@@ -48,6 +48,37 @@ describe('ataque corridas (plano v3 §6, item 12; P-106): resgates simultâneos 
     expect(avaliarCorridaDeEstoque(comErro, gravado, contas)).toBe(false)
   })
 
+  test('sob carga (CI, execução 40296906400): Auth local sobrecarregado e lock_timeout são recusas legítimas', () => {
+    const vezes = <T>(n: number, item: T): T[] => Array.from({ length: n }, () => item)
+    const respostas = [
+      ...vezes(10, aceito),
+      ...vezes(110, esgotado),
+      ...vezes(74, { ok: false, erro: 'servico_pausado' }),
+      ...vezes(4, { ok: false, erro: 'saldo_insuficiente' }),
+      ...vezes(2, { ok: false, erro: 'tente_novamente' }),
+    ]
+    const contas = [...vezes(10, ganhou), ...vezes(40, perdeu)]
+    expect(avaliarCorridaDeEstoque(respostas, { reservado: 10, resgates: 10 }, contas)).toBe(true)
+    const comLimite = [...respostas.slice(0, 199), { ok: false, erro: 'limite_excedido' }]
+    expect(avaliarCorridaDeEstoque(comLimite, { reservado: 10, resgates: 10 }, contas)).toBe(true)
+  })
+
+  test('menos de 10 aceitos (a sobrecarga não deixou chegar ao estoque) reprova: o teste não provou nada', () => {
+    const { contas } = protegido()
+    const nove = [
+      ...Array.from({ length: 9 }, () => aceito),
+      ...Array.from({ length: 15 }, () => ({ ok: false, erro: 'servico_pausado' })),
+    ]
+    const contasNove = [...contas.slice(0, 9), perdeu, perdeu, perdeu]
+    expect(avaliarCorridaDeEstoque(nove, { reservado: 9, resgates: 9 }, contasNove)).toBe(false)
+  })
+
+  test('código de recusa fora da lista (ex.: sem_permissao) reprova', () => {
+    const { respostas, gravado, contas } = protegido()
+    const estranho = [...respostas.slice(0, 23), { ok: false, erro: 'sem_permissao' }]
+    expect(avaliarCorridaDeEstoque(estranho, gravado, contas)).toBe(false)
+  })
+
   test('tamanho: 24 no dev (2 por persona), 200 no modo local (4 por persona), ou o da variável', () => {
     expect(tamanhoDaCorrida({})).toEqual({ pedidos: 24, porPersona: 2 })
     expect(tamanhoDaCorrida({ BALY_MODO: 'local' })).toEqual({ pedidos: 200, porPersona: 4 })

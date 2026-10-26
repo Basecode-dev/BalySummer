@@ -42,8 +42,15 @@ export interface ContaDepois {
 }
 
 /**
+ * Recusas legítimas sob carga: estoque ou saldo acabou, `lock_timeout` (`tente_novamente`), o limite por hora e o Auth
+ * sobrecarregado na reautenticação (`servico_pausado`). Qualquer outro código reprova.
+ */
+const RECUSAS_DA_CORRIDA = ['esgotado', 'saldo_insuficiente', 'tente_novamente', 'limite_excedido', 'servico_pausado']
+
+/**
  * Exatamente `estoque` resgates (respostas e banco), o estoque fechado, ninguém com mais de um, e o saldo de cada um
- * igual à soma do livro-razão: 0 para quem resgatou, a faixa para quem não.
+ * igual à soma do livro-razão: 0 para quem resgatou, a faixa para quem não. Menos aceitos que o estoque reprova: se a
+ * carga não deixou chegar a ele, a corrida não foi provada.
  */
 export function avaliarCorridaDeEstoque(
   respostas: readonly { readonly ok: boolean; readonly erro?: string }[],
@@ -51,9 +58,7 @@ export function avaliarCorridaDeEstoque(
   contas: readonly ContaDepois[],
 ): boolean {
   const aceitos = respostas.filter((r) => r.ok).length
-  const recusasCertas = respostas.every(
-    (r) => r.ok || ['esgotado', 'saldo_insuficiente', 'tente_novamente'].includes(r.erro ?? ''),
-  )
+  const recusasCertas = respostas.every((r) => r.ok || RECUSAS_DA_CORRIDA.includes(r.erro ?? ''))
   const saldos = contas.every(
     (c) => c.saldo === c.soma && c.resgates <= 1 && c.saldo === (c.resgates === 1 ? 0 : FAIXA),
   )
