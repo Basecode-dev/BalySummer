@@ -719,6 +719,15 @@ describe('admin lgpd listar (W1; S01-20, P-070)', () => {
     })
   })
 
+  test('P-107: a leitura dos pedidos registra o acesso (Marco Civil); sem o registro, tente_novamente', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const token = eq.sessao(gestao, 'aal2')
+    expect((await chamar(admin.lgpdListar)(token)).ok).toBe(true)
+    expect(eq.acessos).toContainEqual({ uid: gestao, rota: 'admin.lgpdListar' })
+    eq.controle.falharRegistroDeAcesso = true
+    expect(await chamar(admin.lgpdListar)(token)).toEqual({ ok: false, erro: 'tente_novamente' })
+  })
+
   test('participante, auditor, logística e leitura → sem_permissao', async () => {
     const pedro = eq.participante('pedro@teste.local', CPF_PARTICIPANTE)
     expect(await chamar(admin.lgpdListar)(eq.sessao(pedro, 'aal2'))).toEqual({ ok: false, erro: 'sem_permissao' })
@@ -778,6 +787,13 @@ describe('admin usuarios (X1; staff_list, só gestão)', () => {
     await chamar(admin.usuarios)(token, { cursor, limite: 1 })
     const segunda = eq.deps.sql.rpc.mock.calls.filter(([funcao]) => funcao === 'staff_list')[1]
     expect(segunda?.[1]).toMatchObject({ p_antes_em: LINHA.criado_em, p_antes_id: ID, p_limite: 1, p_actor: gestao })
+  })
+
+  test('a lista (nome e e-mail da equipe) registra o acesso, como a dos pedidos LGPD', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    comStaffList({ itens: [LINHA], proximo: null })
+    expect((await chamar(admin.usuarios)(eq.sessao(gestao, 'aal2'))).ok).toBe(true)
+    expect(eq.acessos).toContainEqual({ uid: gestao, rota: 'admin.usuarios' })
   })
 
   test('cursor adulterado → entrada_invalida; outros papéis → sem_permissao', async () => {
