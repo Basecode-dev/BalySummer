@@ -160,6 +160,18 @@ describe('supabase/config.toml', () => {
     expect([...valores.keys()].filter((k) => k.startsWith('storage.buckets.')).length).toBe(6)
   })
 
+  test('API fechada (§6, item 5): só o schema public, sem GraphQL, Realtime nem S3', () => {
+    const valores = lerToml(TEXTO)
+    expect(valores.get('api.schemas')).toEqual(['public'])
+    expect(valores.get('api.extra_search_path')).not.toContain('private')
+    expect(valores.get('realtime.enabled')).toBe(false)
+    expect(valores.get('storage.s3_protocol.enabled')).toBe(false)
+    // Nenhum remoto reabre o que a base fecha.
+    expect(
+      [...valores.keys()].filter((k) => /^remotes\.[^.]+\.(api\.|realtime\.|storage\.s3_protocol\.)/.test(k)),
+    ).toEqual([])
+  })
+
   // As conferências acima só valem se acusarem os problemas: cada caso abaixo estraga uma cópia do arquivo.
   test('acusa o hook de e-mail ligado na base', () => {
     const estragado = `${TEXTO}\n[auth.hook.send_email]\nenabled = true\nuri = "${URI_DESCARTE}"\n`

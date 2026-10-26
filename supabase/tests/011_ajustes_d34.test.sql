@@ -119,14 +119,16 @@ select results_eq(
   $$ select j.jobname::text, j.schedule::text, j.command::text, j.username::text, j.active
        from cron.job j where j.jobname like 'baly\_%' order by j.jobname $$,
   $$ values ('baly_expirar_uploads',   '*/15 * * * *', 'select private.expirar_uploads(1000)',             'postgres', true),
-            ('baly_limpar_contadores', '7 * * * *',    'select public.limpar_contadores_srv(10000)',       'postgres', true),
+            ('baly_limpar_contadores', '*/5 * * * *',  'select public.limpar_contadores_srv(25000)',       'postgres', true),
             ('baly_limpar_cron',       '50 6 * * *',   'delete from cron.job_run_details where end_time < now() - interval ''7 days''',
              'postgres', true),
             ('baly_limpar_pendentes',  '20 6 * * *',   'select private.limpar_pendentes_vencidos(1000)',   'postgres', true),
             ('baly_painel',            '* * * * *',    'select private.painel_recalcular()',               'postgres', true),
+            ('baly_reter_acessos',     '25 * * * *',   'select private.reter_acessos(50000)',              'postgres', true),
             ('baly_reter_uploads',     '40 6 * * *',   'select private.reter_uploads(10000)',              'postgres', true) $$,
-  'jobs agendados em UTC: uploads a cada 15 min, contadores de hora em hora, pendentes às 03:20 e retenção dos uploads '
-  'às 03:40, histórico do pg_cron às 03:50 de Brasília, painel a cada minuto (equipe_painel e leituras_participante)');
+  'jobs agendados em UTC: uploads a cada 15 min, contadores a cada 5 min, acessos de 6 meses de hora em hora, pendentes '
+  'às 03:20 e retenção dos uploads às 03:40, histórico do pg_cron às 03:50 de Brasília, painel a cada minuto '
+  '(equipe_painel, leituras_participante e retencao_dados)');
 
 -- Cadastros pendentes: só os vencidos há mais de 1 dia saem (os dados pessoais cifrados não ficam guardados à toa).
 insert into auth.users (id, email, created_at) values

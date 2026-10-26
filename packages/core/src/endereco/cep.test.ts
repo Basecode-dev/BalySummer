@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { dublesDoCupom, TOKEN } from '../cupom/dubles.fixture.ts'
+import { dublesDoCupom, excecaoSql, okSql, TOKEN } from '../cupom/dubles.fixture.ts'
+import type { RespostaDublada } from '../cupom/dubles.fixture.ts'
 import { criarIpConfiavel } from '../nucleo/adaptador.ts'
 import { falha } from '../nucleo/erros.ts'
 import type { Contexto } from '../nucleo/servico.ts'
-import { criarConsultarCep, LIMITE_DO_CORPO_CEP, TEMPO_LIMITE_CEP_MS, VALIDADE_DO_CACHE_CEP_MS } from './cep.ts'
+import {
+  criarConsultarCep,
+  FUNCAO_DA_SESSAO,
+  LIMITE_DO_CORPO_CEP,
+  TEMPO_LIMITE_CEP_MS,
+  VALIDADE_DO_CACHE_CEP_MS,
+} from './cep.ts'
 import { UFS } from './esquemas.ts'
 
 /**
@@ -48,11 +55,18 @@ function respostaEmPedacos(texto: string): Response {
   return new Response(corpo, { status: 200, headers: JSON_UTF8 })
 }
 
-function montar(resposta: () => Promise<Response> = () => Promise.resolve(respostaJson(PRACA_DA_SE)), extras = {}) {
+/** O que a `account_summary` responde (só a sessão importa ao CEP). */
+const SESSAO_VALIDA = okSql({ nome: '[teste] CEP', saldo: 0, nao_lidas: 0, em_analise: 0 })
+
+function montar(
+  resposta: () => Promise<Response> = () => Promise.resolve(respostaJson(PRACA_DA_SE)),
+  extras = {},
+  sessaoNoBanco: RespostaDublada = SESSAO_VALIDA,
+) {
   const fetch = vi.fn<typeof globalThis.fetch>(resposta)
   let agora = 1_000_000
   const consultar = criarConsultarCep({ fetch, agora: () => agora, ...extras })
-  const dubles = dublesDoCupom()
+  const dubles = dublesDoCupom({ [FUNCAO_DA_SESSAO]: sessaoNoBanco })
   const chamar = (entrada: unknown, token: string | null = TOKEN) =>
     consultar(dubles.deps, { entrada, token, ctx: CTX })
   const avancar = (ms: number) => {
@@ -204,10 +218,27 @@ describe('consultarCep (endereco cep, ViaCEP)', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  test('sessão conferida no banco: token de quem já saiu → sessao_encerrada, sem rede nem cache', async () => {
+    expect(FUNCAO_DA_SESSAO).toBe('account_summary')
+    const saiu = excecaoSql('not_authenticated', '28000')
+    const { chamar, fetch, rpc, usuario, sessao } = montar(undefined, {}, saiu)
+    expect(await chamar({ cep: '01001000' })).toEqual({ ok: false, erro: 'sessao_encerrada' })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(rpc).toHaveBeenCalledWith('account_summary', { p_user_id: usuario, p_session_id: sessao })
+
+    // Com o CEP já no cache (de quando a sessão valia), a sessão encerrada continua recusada.
+    let valida = true
+    const comCache = montar(undefined, {}, () => (valida ? SESSAO_VALIDA : saiu))
+    expect(await comCache.chamar({ cep: '01001000' })).toEqual({ ok: true, dados: ESPERADO })
+    valida = false
+    expect(await comCache.chamar({ cep: '01001000' })).toEqual({ ok: false, erro: 'sessao_encerrada' })
+    expect(comCache.fetch).toHaveBeenCalledTimes(1)
+  })
+
   test('limite pelo servico(): 30 por hora por participante e por faixa de IP; estourado → sem rede', async () => {
     const { chamar, fetch, deps, usuario, ordem } = montar()
     await chamar({ cep: '01001000' })
-    expect(ordem).toEqual(['sessao', 'limite'])
+    expect(ordem).toEqual(['sessao', 'limite', 'sql:account_summary'])
     expect(deps.consumirLimite).toHaveBeenCalledWith([
       { uso: 'endereco_cep', valor: usuario, maximo: 30, janela_s: 3600 },
       { uso: 'endereco_cep_ip', valor: '198.51.100.0/24', maximo: 60, janela_s: 60 },

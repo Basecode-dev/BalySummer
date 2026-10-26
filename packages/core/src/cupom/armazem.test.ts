@@ -98,17 +98,26 @@ describe('armazém de fotos (Storage com a chave secreta)', () => {
     expect(await armazem.gravarFinal(CAMINHO, bytes)).toBe(false)
   })
 
-  test('apagar o original (cupons-upload) e o final (cupons), sem lançar', async () => {
+  test('apagar só a foto final (cupons), sem lançar', async () => {
     const { storage, from, arquivos } = storageDublado()
     const armazem = criarArmazemDeFotos(storage)
-    expect(await armazem.apagarOriginal(CAMINHO)).toBe(true)
-    expect(from).toHaveBeenLastCalledWith(BUCKET_UPLOAD)
     expect(await armazem.apagarFinal(CAMINHO)).toBe(true)
     expect(from).toHaveBeenLastCalledWith(BUCKET_FOTOS)
     expect(arquivos.remove).toHaveBeenCalledWith([CAMINHO])
     arquivos.remove.mockResolvedValueOnce({ data: null, error: foraDoAr })
-    expect(await armazem.apagarOriginal(CAMINHO)).toBe(false)
+    expect(await armazem.apagarFinal(CAMINHO)).toBe(false)
     arquivos.remove.mockRejectedValueOnce(new Error('rede'))
     expect(await armazem.apagarFinal(CAMINHO)).toBe(false)
+  })
+
+  test('P-108: o armazém não tem como apagar o original (ele é do job limpar-fotos)', () => {
+    const { storage } = storageDublado()
+    expect(Object.keys(criarArmazemDeFotos(storage)).sort()).toEqual([
+      'apagarFinal',
+      'baixarOriginal',
+      'gravarFinal',
+      'metadadosDoOriginal',
+      'urlDeUpload',
+    ])
   })
 })

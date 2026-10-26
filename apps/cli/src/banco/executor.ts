@@ -4,7 +4,7 @@ import postgres from 'postgres'
 import { carregarEnv } from '@baly/core/config'
 import type { FonteDeEnv } from '@baly/core/config'
 import { ErroDeUso } from '../saida.ts'
-import { destinoDoBanco, exigirLoopback } from './destino.ts'
+import { destinoDoBanco, exigirLoopback, exigirPoolerDoDesenvolvimento } from './destino.ts'
 import { interpretarTap } from './tap.ts'
 
 export type Sql = postgres.Sql
@@ -30,8 +30,9 @@ export async function conectarPeloAmbiente(raiz: string, env: FonteDeEnv, conexo
 }
 
 /**
- * Conexão com o banco do projeto ligado, pelo pooler. O certificado do servidor é conferido contra a autoridade da
- * Supabase guardada em `supabase/certs` (a mesma do repositório oficial da Supabase CLI).
+ * Conexão com o banco do projeto ligado, pelo pooler. Só o projeto de desenvolvimento é aceito
+ * (`exigirPoolerDoDesenvolvimento`). O certificado do servidor é conferido contra a autoridade da Supabase guardada em
+ * `supabase/certs` (a mesma do repositório oficial da Supabase CLI).
  */
 export async function conectar(raiz: string, senha: string, opcoes: OpcoesDeConexao = {}): Promise<Sql> {
   const conexoes = opcoes.conexoes ?? 1
@@ -48,7 +49,7 @@ export async function conectar(raiz: string, senha: string, opcoes: OpcoesDeCone
   ]).catch(() => {
     throw new ErroDeUso('Projeto não ligado ou certificado ausente: rode `pnpm cli diagnostico`.')
   })
-  const destino = new URL(url.trim())
+  const destino = exigirPoolerDoDesenvolvimento(url)
   if (conexoes > 1) destino.port = '6543'
   return postgres(destino.href, { ...comuns, password: senha, ssl: { ca, rejectUnauthorized: true } })
 }

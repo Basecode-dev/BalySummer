@@ -47,9 +47,13 @@ async function recusar(
  * 1. `claim_upload`: do dono, `emitido` e dentro de `expira_em` → `processando`, uma vez só;
  * 2. tamanho pelos metadados, antes de baixar (> 3 MB → `photo_too_big`);
  * 3. baixa do `cupons-upload` e trata em TypeScript puro, **sem decodificar a imagem** (`tratarFoto`);
- * 4. grava o final no `cupons` (sem `upsert`) → `register_receipt_photo` → apaga o original.
+ * 4. grava o final no `cupons` (sem `upsert`) → `register_receipt_photo`.
  * Toda recusa dos passos 2 e 3, e a falha do Storage, chamam `reject_upload` com o motivo; registro recusado apaga a
  * foto final. Nada de caminho, hash ou dimensão vem do cliente, e nada disso sai na resposta.
+ *
+ * O original **fica** no `cupons-upload` (P-108): com o caminho ocupado, a `url_upload` (sem `upsert`, token de 2 h)
+ * recusa um PUT repetido com 409, em vez de aceitar um arquivo que nunca seria processado. Quem o apaga é o job
+ * `limpar-fotos`, que o recebe da `storage_cleanup_candidates` só 3 h depois da emissão, com o token já vencido.
  */
 export function criarProcessarFoto({ fotos }: ExtrasDoProcessarFoto): Servico<SaidaProcessarFoto, CodigoDoProcessar> {
   return servico({
@@ -99,8 +103,6 @@ export function criarProcessarFoto({ fotos }: ExtrasDoProcessarFoto): Servico<Sa
         await fotos.apagarFinal(caminho)
         return registro
       }
-      // Melhor esforço: se falhar, o job de órfãs apaga o original (que já não pode ser processado de novo).
-      await fotos.apagarOriginal(caminho)
       return ok<SaidaProcessarFoto>({ foto_id, bytes_final: foto.bytesFinal, metadados_removidos: true })
     },
   })
