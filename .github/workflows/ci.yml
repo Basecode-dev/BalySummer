@@ -229,6 +229,16 @@ jobs:
           pnpm cli ataque cupom --json
           pnpm cli ataque leituras --json
 
+      # Acesso a dado de outro participante pelos serviços (IDOR, token depois do `conta sair`), recusas da moderação
+      # (a URL da foto depois de 61 s, por isso ~2 min), papéis errados no painel e corridas pelos serviços (200 pedidos
+      # de resgate para 10 unidades na pilha local, mesmo `idem` e mesmo CPF). Plano v3 §6, itens 3, 8, 9 e 12.
+      - name: Ataques de IDOR, moderação, painel e corridas
+        run: |
+          pnpm cli ataque idor --json
+          pnpm cli ataque moderacao --json
+          pnpm cli ataque painel --json
+          pnpm cli ataque corridas --json
+
       - name: Estado e registros dos contêineres (só se algo falhou)
         if: failure()
         run: |
