@@ -17,3 +17,6 @@ export { cartela, historicoCupons, historicoResgates, premiosLogado } from './lo
 export { criarLeiturasPublicas, criarLeitorPublico } from './publicas.ts'
 export type { LeiturasPublicas, LeitorPublico } from './publicas.ts'
 export { FUNCOES_SQL_DAS_LEITURAS } from './sql.ts'
+// `endereco cep` (S-05): o serviço mora em `src/endereco/`; os esquemas saem pelo `./esquemas.ts` acima.
+export { criarConsultarCep, ERROS_DO_CEP } from '../endereco/index.ts'
+export type { CodigoDoCep, ExtrasDoCep } from '../endereco/index.ts'
