@@ -75,7 +75,7 @@ select is(public.product_points_history_list(pg_temp.uid('g'), pg_temp.sid('g'),
 -- Prêmios (G5 a G7, apagar; S07-P10)
 -- =====================================================================================================================
 create function pg_temp.criar(p text, p_nome text default 'Prêmio Cat', p_faixa integer default 50) returns jsonb language sql as $$
-  select public.create_reward(pg_temp.uid(p), pg_temp.sid(p), p_nome, p_faixa, 'Modelo Cat', 39.90, 100, 7);
+  select public.create_reward(pg_temp.uid(p), pg_temp.sid(p), p_nome, p_faixa, 'Modelo Cat', 39.90, 100, gen_random_uuid(), 7);
 $$;
 select throws_ok($$ select pg_temp.criar('l') $$, '42501', 'forbidden', 'logística não cria prêmio');
 select throws_ok($$ select pg_temp.criar('a', 'X') $$, '22023', 'invalid_input', 'nome de 1 caractere é recusado');
@@ -119,13 +119,13 @@ select throws_ok($$ select public.delete_reward(pg_temp.uid('g'), pg_temp.sid('g
 insert into public.reward_products (nome, faixa_pontos, modelo, estoque_total, reservado, ativo) values ('Prêmio Estoque', 10, 'Modelo E', 100, 10, true);
 select set_config('t.e', (select id::text from public.reward_products where nome = 'Prêmio Estoque'), true);
 create function pg_temp.repor(p text, p_qtd integer) returns jsonb language sql as $$
-  select public.restock(pg_temp.uid(p), pg_temp.sid(p), current_setting('t.e')::bigint, p_qtd);
+  select public.restock(pg_temp.uid(p), pg_temp.sid(p), current_setting('t.e')::bigint, p_qtd, gen_random_uuid());
 $$;
 create function pg_temp.ajustar(p text, p_total integer, p_motivo text default 'contagem') returns jsonb language sql as $$
   select public.adjust_stock(pg_temp.uid(p), pg_temp.sid(p), current_setting('t.e')::bigint, p_total, p_motivo);
 $$;
 select throws_ok($$ select pg_temp.repor('a', 5) $$, '42501', 'forbidden', 'auditor não repõe estoque');
-select is(pg_temp.repor('l', 5) - 'id', '{"ok": true, "estoque_total": 105, "disponivel": 95, "estado": "disponivel"}'::jsonb,
+select is(pg_temp.repor('l', 5) - 'id', '{"ok": true, "estoque_total": 105, "disponivel": 95, "estado": "disponivel", "repetido": false}'::jsonb,
   'a logística repõe 5 unidades');
 select is((select count(*)::integer from public.audit_log where acao = 'estoque_reposto' and entidade_id = current_setting('t.e') and not alerta), 1,
   'reposição pequena vai só para a auditoria');
@@ -133,7 +133,7 @@ select is((pg_temp.repor('g', 501) ->> 'estoque_total')::integer, 606, 'a gestã
 select is(pg_temp.alertas('estoque_reposto', current_setting('t.e')), 1, 'reposição acima do parâmetro (500) gera alerta');
 select throws_ok($$ select pg_temp.repor('l', 0) $$, '22023', 'invalid_quantity', 'repor zero');
 select throws_ok($$ select pg_temp.repor('l', 10001) $$, '22023', 'invalid_quantity', 'repor acima do teto (10.000)');
-select throws_ok($$ select public.restock(pg_temp.uid('l'), pg_temp.sid('l'), -1, 5) $$, 'P0002', 'reward_not_found', 'repor prêmio inexistente');
+select throws_ok($$ select public.restock(pg_temp.uid('l'), pg_temp.sid('l'), -1, 5, gen_random_uuid()) $$, 'P0002', 'reward_not_found', 'repor prêmio inexistente');
 select throws_ok($$ select pg_temp.ajustar('l', 50) $$, '42501', 'forbidden', 'logística não ajusta o total');
 select throws_ok($$ select pg_temp.ajustar('a', 9) $$, 'P0001', 'stock_below_reserved', 'total abaixo do reservado (10)');
 select throws_ok($$ select pg_temp.ajustar('a', 50, 'porque sim') $$, '22023', 'invalid_input', 'motivo fora da lista fechada');
