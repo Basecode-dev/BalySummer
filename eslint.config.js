@@ -22,6 +22,8 @@ export default defineConfig(
     'supabase/.temp/',
     'supabase/.branches/',
     'prototipo-baly.html',
+    // Worktrees dos agentes (Claude Code): cada uma tem o próprio lint; o checkout principal não as varre (P-136).
+    '.claude/worktrees/',
   ]),
   {
     files: ['**/*.ts'],
