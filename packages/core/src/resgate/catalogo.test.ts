@@ -13,6 +13,9 @@ const chamar = <T>(
   entrada: unknown,
 ) => servico(amb.deps, { entrada, token, ctx: contexto() })
 
+const IDEM = '8f6c2b1e-4d3a-4b5c-9e7f-0a1b2c3d4e5f'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
 const ITEM_DO_ESTOQUE = {
   premio_id: 3,
   nome: 'Garrafa',
@@ -43,11 +46,14 @@ describe('estoque (T1, T2, G8)', () => {
   test('repor: logística e gestão; auditor não repõe', async () => {
     const amb = montarResgate()
     amb.responder('restock', () => ({
-      data: { ok: true, id: 3, estoque_total: 600, disponivel: 590, estado: 'disponivel' },
+      data: { ok: true, id: 3, estoque_total: 600, disponivel: 590, estado: 'disponivel', repetido: false },
       error: null,
     }))
     const r = await chamar(estoque.repor, amb, amb.logistica.token, { premio_id: 3, quantidade: 100 })
-    expect(r).toEqual({ ok: true, dados: { estoque_total: 600, disponivel: 590, estado: 'disponivel' } })
+    expect(r).toEqual({
+      ok: true,
+      dados: { estoque_total: 600, disponivel: 590, estado: 'disponivel', repetido: false },
+    })
     expect(amb.chamadasDe('restock')[0]?.args).toMatchObject({ p_reward_id: 3, p_quantidade: 100 })
     expect(await chamar(estoque.repor, amb, amb.auditor.token, { premio_id: 3, quantidade: 1 })).toEqual({
       ok: false,
@@ -96,6 +102,42 @@ describe('estoque (T1, T2, G8)', () => {
     }))
     await chamar(estoque.ajustar, amb, amb.gestao.token, { premio_id: 3, estoque_total: 5 })
     expect(amb.chamadasDe('adjust_stock')[0]?.args.p_motivo).toBeNull()
+  })
+
+  test('P-130: repor com idem → p_idem; repetido do banco passa; sem idem, o serviço gera um uuid', async () => {
+    const amb = montarResgate()
+    amb.responder('restock', (args) => ({
+      data: { ok: true, estoque_total: 600, disponivel: 590, estado: 'disponivel', repetido: args.p_idem === IDEM },
+      error: null,
+    }))
+    expect(await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade: 100, idem: IDEM })).toEqual({
+      ok: true,
+      dados: { estoque_total: 600, disponivel: 590, estado: 'disponivel', repetido: true },
+    })
+    expect(amb.chamadasDe('restock')[0]?.args.p_idem).toBe(IDEM)
+
+    const gerado = await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade: 100 })
+    expect(gerado).toMatchObject({ ok: true, dados: { repetido: false } })
+    expect(String(amb.chamadasDe('restock')[1]?.args.p_idem)).toMatch(UUID)
+    await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade: 100 })
+    // Cada pedido sem idem é um pedido novo (o idem gerado nunca se repete).
+    expect(amb.chamadasDe('restock')[2]?.args.p_idem).not.toBe(amb.chamadasDe('restock')[1]?.args.p_idem)
+  })
+
+  test('P-130: mesmo idem com outra quantidade → idem_reutilizado (lançado ou devolvido); idem que não é uuid → campo', async () => {
+    const amb = montarResgate()
+    amb.lancar('restock', 'idem_reutilizado')
+    expect(await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade: 7, idem: IDEM })).toEqual({
+      ok: false,
+      erro: 'idem_reutilizado',
+    })
+    amb.responder('restock', () => ({ data: { ok: false, motivo: 'idem_reutilizado' }, error: null }))
+    expect(await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade: 7, idem: IDEM })).toEqual({
+      ok: false,
+      erro: 'idem_reutilizado',
+    })
+    const r = await chamar(estoque.repor, amb, amb.gestao.token, { premio_id: 3, quantidade: 7, idem: 'abc' })
+    expect(r).toEqual({ ok: false, erro: 'entrada_invalida', campos: { idem: 'entrada_invalida' } })
   })
 
   test('prêmio inexistente → premio_indisponivel', async () => {
@@ -187,7 +229,7 @@ describe('produtos da equipe (G1 a G3)', () => {
 describe('prêmios (G5 a G7 e apagar)', () => {
   test('criar nasce inativo e devolve o id; logística não cria', async () => {
     const amb = montarResgate()
-    amb.responder('create_reward', () => ({ data: { ok: true, id: 9, ativo: false }, error: null }))
+    amb.responder('create_reward', () => ({ data: { ok: true, id: 9, ativo: false, repetido: false }, error: null }))
     const entrada = {
       nome: 'Garrafa',
       faixa_pontos: 30,
@@ -197,7 +239,7 @@ describe('prêmios (G5 a G7 e apagar)', () => {
     }
     expect(await chamar(premios.criar, amb, amb.auditor.token, entrada)).toEqual({
       ok: true,
-      dados: { id: 9, ativo: false },
+      dados: { id: 9, ativo: false, repetido: false },
     })
     expect(amb.chamadasDe('create_reward')[0]?.args).toMatchObject({
       p_nome: 'Garrafa',
@@ -208,6 +250,41 @@ describe('prêmios (G5 a G7 e apagar)', () => {
       p_ordem: 0,
     })
     expect(await chamar(premios.criar, amb, amb.logistica.token, entrada)).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('P-130: criar com idem → p_idem; o mesmo idem devolve o mesmo prêmio (repetido); sem idem, gera', async () => {
+    const amb = montarResgate()
+    amb.responder('create_reward', (args) => ({
+      data: { ok: true, id: 9, ativo: false, repetido: args.p_idem === IDEM },
+      error: null,
+    }))
+    const entrada = {
+      nome: 'Garrafa',
+      faixa_pontos: 30,
+      modelo: 'Inox 500 ml',
+      valor_mercado: 19.9,
+      estoque_inicial: 5,
+    }
+    expect(await chamar(premios.criar, amb, amb.gestao.token, { ...entrada, idem: IDEM })).toEqual({
+      ok: true,
+      dados: { id: 9, ativo: false, repetido: true },
+    })
+    expect(amb.chamadasDe('create_reward')[0]?.args.p_idem).toBe(IDEM)
+    expect(await chamar(premios.criar, amb, amb.gestao.token, entrada)).toMatchObject({
+      ok: true,
+      dados: { repetido: false },
+    })
+    expect(String(amb.chamadasDe('create_reward')[1]?.args.p_idem)).toMatch(UUID)
+  })
+
+  test('P-130: criar com o mesmo idem e outros dados → idem_reutilizado', async () => {
+    const amb = montarResgate()
+    amb.lancar('create_reward', 'idem_reutilizado')
+    const entrada = { nome: 'Outro', faixa_pontos: 40, modelo: 'Inox 500 ml', valor_mercado: 19.9, estoque_inicial: 5 }
+    expect(await chamar(premios.criar, amb, amb.gestao.token, { ...entrada, idem: IDEM })).toEqual({
+      ok: false,
+      erro: 'idem_reutilizado',
+    })
   })
 
   test('editar: nulo = não muda; sem nenhum campo → entrada_invalida; faixa com resgate → premio_com_resgate', async () => {

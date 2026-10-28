@@ -4,8 +4,9 @@ import type { CodigoErro } from './erros.ts'
 import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
 
 /**
- * Os 104 códigos do CONTRATO-TELAS §1.3 (11 comuns + 93 por domínio), na ordem das tabelas. `cep_invalido` (código de
- * campo do `endereco cep`) entrou por pedido da frente U ao coordenador em 25/10, para o §1.3 da próxima versão.
+ * Os 105 códigos do CONTRATO-TELAS §1.3 (11 comuns + 94 por domínio), na ordem das tabelas. `cep_invalido` (código de
+ * campo do `endereco cep`) entrou por pedido da frente U ao coordenador em 25/10, e `idem_reutilizado` (P-130,
+ * `estoque repor` e `premios criar`) pelo coordenador no Dia 6, para o §1.3 da próxima versão.
  */
 const DO_CONTRATO = [
   // comuns
@@ -110,6 +111,7 @@ const DO_CONTRATO = [
   'sku_inexistente',
   'pontos_invalidos',
   'premio_com_resgate',
+  'idem_reutilizado',
   'alerta_nao_encontrado',
   'alerta_proprio',
   'parametro_desconhecido',
@@ -131,9 +133,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 104 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(104)
-    expect(new Set(DO_CONTRATO).size).toBe(104)
+  test('são exatamente os 105 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(105)
+    expect(new Set(DO_CONTRATO).size).toBe(105)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })
@@ -154,6 +156,9 @@ describe('códigos de erro e mensagens', () => {
     expect(mensagens.cpf_impedido).not.toMatch(/funcion/i)
     expect(mensagens.chave_uf).toBe(mensagens.chave_tpemis)
     expect(mensagens.upload_expirado).toBe('Envie a foto de novo.')
+    expect(mensagens.idem_reutilizado).toBe(
+      'Este pedido já foi feito com outros dados. Atualize a tela e tente de novo.',
+    )
   })
 
   test('o texto ao participante nunca revela a sinalização da conta', () => {

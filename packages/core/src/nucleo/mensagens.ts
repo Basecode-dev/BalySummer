@@ -79,6 +79,8 @@ export const mensagens = {
   sku_inexistente: 'Produto não encontrado.',
   pontos_invalidos: 'Pontos devem ficar entre 1 e 1.000.',
   premio_com_resgate: 'Prêmio com resgate: só é possível desativar.',
+  /** P-130: `estoque repor` e `premios criar` com o mesmo `idem` e outros dados */
+  idem_reutilizado: 'Este pedido já foi feito com outros dados. Atualize a tela e tente de novo.',
 
   // ── Frente U: chave, foto e envio do cupom ─────────────────────────────────────────────────────────────────────
   qr_nao_reconhecido: 'Este QR code não é de um cupom fiscal eletrônico. Digite a chave.',

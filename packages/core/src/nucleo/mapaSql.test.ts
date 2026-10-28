@@ -110,6 +110,11 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
   })
 
+  test('P-130: idem_reutilizado (mesmo idem com outros dados), lançado ou devolvido, vira idem_reutilizado', () => {
+    expect(codigoDoErroSql({ code: 'P0001', message: 'idem_reutilizado' })).toBe('idem_reutilizado')
+    expect(codigoDoMotivoSql('idem_reutilizado')).toBe('idem_reutilizado')
+  })
+
   test('P-088: address_cap e rate_limited devolvidos viram limite_excedido', () => {
     expect(codigoDoMotivoSql('address_cap')).toBe('limite_excedido')
     expect(codigoDoMotivoSql('rate_limited')).toBe('limite_excedido')

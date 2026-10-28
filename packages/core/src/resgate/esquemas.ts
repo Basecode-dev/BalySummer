@@ -224,12 +224,19 @@ export const saidaEstoqueListar = z.array(
 )
 export type SaidaEstoqueListar = z.output<typeof saidaEstoqueListar>
 
+/**
+ * P-130: chave de idempotência das ações da equipe que somam ou criam (repor, criar prêmio). A tela gera ao abrir a
+ * folha e repete no "tentar de novo"; sem ela, o serviço gera uma (pedido novo a cada chamada).
+ */
+const idem = z.uuid().optional()
+
 export const entradaRepor = z.strictObject({
   premio_id: id,
   quantidade: z
     .int({ error: 'quantidade_invalida' })
     .min(1, { error: 'quantidade_invalida' })
     .max(REPOSICAO_MAXIMA, { error: 'quantidade_invalida' }),
+  idem,
 })
 
 export const entradaAjustar = z.strictObject({
@@ -246,6 +253,9 @@ export const saidaEstoque = z.object({
   disponivel: z.int(),
   estado: z.enum(ESTADOS_DO_ESTOQUE),
 })
+
+/** T2: `repetido` = o mesmo `idem` já tinha reposto (o banco devolve o resultado da primeira vez, sem somar de novo). */
+export const saidaReposicao = saidaEstoque.extend({ repetido: z.boolean() })
 
 // ── Produtos da equipe (G1 a G3) ────────────────────────────────────────────────────────────────────────────────
 
@@ -311,6 +321,7 @@ export const entradaCriarPremio = z.strictObject({
   valor_mercado: valorMercado,
   estoque_inicial: z.int().min(0).max(1_000_000),
   ordem: ordem.optional(),
+  idem,
 })
 
 export const entradaEditarPremio = z
@@ -325,7 +336,7 @@ export const entradaEditarPremio = z
   .refine((d) => [d.nome, d.faixa_pontos, d.modelo, d.valor_mercado, d.ordem].some((campo) => campo !== undefined))
 
 export const saidaPremioId = z.object({ id })
-/** G5: o prêmio nasce inativo. */
-export const saidaPremioCriado = z.object({ id, ativo: z.literal(false) })
+/** G5: o prêmio nasce inativo; `repetido` = o mesmo `idem` já tinha criado este prêmio (P-130). */
+export const saidaPremioCriado = z.object({ id, ativo: z.literal(false), repetido: z.boolean() })
 export const saidaPremioAtivo = z.object({ id, ativo: z.boolean() })
 export const saidaPremioApagado = z.object({ id, apagado: z.literal(true) })

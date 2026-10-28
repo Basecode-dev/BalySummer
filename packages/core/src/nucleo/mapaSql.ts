@@ -131,6 +131,8 @@ export const MAPA_SQL = {
   address_cap: 'limite_excedido',
   stock_below_reserved: 'estoque_abaixo_reservado',
   reward_in_use: 'premio_com_resgate',
+  // P-130 (frente B, Dia 6): `restock` e `create_reward` com `p_idem`; o mesmo idem com outros parâmetros.
+  idem_reutilizado: 'idem_reutilizado',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL
