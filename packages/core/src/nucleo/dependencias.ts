@@ -56,7 +56,10 @@ export function dependenciasPadrao(env: EnvApi, opcoes: OpcoesDasDependencias = 
       hostnames: opcoes.hostnames ?? (() => lerHostnamesTurnstile(fonte)),
     }),
     conferirPapel: criarConferidorDePapel(sql),
-    consumirLimite: criarConsumidorDeLimite(sql, lerSinais),
+    // P-154: o SQLSTATE de um contador que falhou (o `servico()` registra depois a recusa, com o nome do serviço).
+    consumirLimite: criarConsumidorDeLimite(sql, lerSinais, (detalhe) => {
+      opcoes.falhou?.({ servico: 'nucleo.limite', etapa: 'limite', detalhe })
+    }),
     registrarAcesso: criarRegistroDeAcesso(sql, lerCripto, lerSinais),
     sql,
     auth: (ip) => criarAuthSessao(env, ip),

@@ -7,7 +7,10 @@ import type { OpcoesDeCliente } from './clientes.ts'
 
 export interface RespostaSql {
   readonly data: unknown
-  /** Só `code` e `message`: `details` e `hint` podem trazer dados da linha e não saem daqui. */
+  /**
+   * Só `code`, `message` e o status HTTP: `details` e `hint` podem trazer dados da linha e não saem daqui. Status 0 =
+   * sem resposta (rede), que o núcleo trata como instabilidade, não como defeito (P-154).
+   */
   readonly error: ErroDoBanco | null
 }
 
@@ -34,8 +37,11 @@ export function criarDbAdmin(
     async rpc(funcao, args) {
       const resposta = await cliente.rpc(funcao, args)
       const data: unknown = resposta.data
-      const { error } = resposta
-      return { data: data ?? null, error: error === null ? null : { code: error.code, message: error.message } }
+      const { error, status } = resposta
+      return {
+        data: data ?? null,
+        error: error === null ? null : { code: error.code, message: error.message, status },
+      }
     },
     storage: cliente.storage,
   }

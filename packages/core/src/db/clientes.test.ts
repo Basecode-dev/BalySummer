@@ -76,7 +76,7 @@ describe('dbUsuario: leitura com RLS pelo token do usuário', () => {
 })
 
 describe('dbAdmin: funções service_role', () => {
-  test('chama a função pela chave secreta e devolve só code e message do erro', async () => {
+  test('chama a função pela chave secreta e devolve só code, message e o status HTTP do erro', async () => {
     const corpo = { code: 'P0001', message: 'forbidden', details: 'Failing row contains (123)', hint: 'dica' }
     const { chamadas, buscar } = fetchDublado({ status: 400, corpo })
     const resposta = await criarDbAdmin(env, { fetch: buscar }).rpc('account_summary', {
@@ -87,7 +87,15 @@ describe('dbAdmin: funções service_role', () => {
     expect(chamadas[0]?.metodo).toBe('POST')
     expect(chamadas[0]?.cabecalhos.get('apikey')).toBe(env.SUPABASE_SECRET_KEY)
     expect(JSON.parse(chamadas[0]?.corpo ?? '')).toEqual({ p_user_id: 'u', p_session_id: 's' })
-    expect(resposta).toEqual({ data: null, error: { code: 'P0001', message: 'forbidden' } })
+    expect(resposta).toStrictEqual({ data: null, error: { code: 'P0001', message: 'forbidden', status: 400 } })
+  })
+
+  test('P-154: sem resposta (rede) → status 0, para o núcleo responder servico_pausado e não erro_interno', async () => {
+    const buscar: typeof fetch = () => Promise.reject(new TypeError('fetch failed'))
+    const resposta = await criarDbAdmin(env, { fetch: buscar }).rpc('redeem', {})
+    expect(resposta.data).toBeNull()
+    expect(resposta.error?.status).toBe(0)
+    expect(resposta.error?.code ?? '').toBe('')
   })
 
   test('devolve os dados da função quando dá certo', async () => {

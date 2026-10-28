@@ -33,6 +33,40 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     )
   })
 
+  // P-154: falha passageira do banco ou da API sob carga não é defeito nosso (erro_interno): a transação foi desfeita
+  // (ou nem começou) e o usuário tenta de novo; banco ou API fora do ar é instabilidade.
+  test.each([
+    ['40P01', 'deadlock detected'],
+    ['40001', 'could not serialize access due to concurrent update'],
+    ['57014', 'canceling statement due to statement timeout'],
+    ['53300', 'sorry, too many clients already'],
+    ['PGRST003', 'Timed out acquiring connection from connection pool.'],
+  ])('P-154: %s (%s) vira tente_novamente', (code, message) => {
+    expect(codigoDoErroSql({ code, message })).toBe('tente_novamente')
+  })
+
+  test.each([
+    ['PGRST000', 'Could not connect with the database due to an incorrect db-uri or due to the database being down.'],
+    ['PGRST001', 'Could not connect with the database due to an internal error.'],
+    ['PGRST002', 'Could not query the database for the schema cache. Retrying.'],
+    ['08006', 'connection failure'],
+    ['57P01', 'terminating connection due to administrator command'],
+    ['57P03', 'the database system is starting up'],
+  ])('P-154: %s (%s) vira servico_pausado', (code, message) => {
+    expect(codigoDoErroSql({ code, message })).toBe('servico_pausado')
+  })
+
+  test('P-154: sem resposta da API (rede, status 0) ou 5xx sem código (proxy) → servico_pausado', () => {
+    expect(codigoDoErroSql({ code: '', message: 'TypeError: fetch failed', status: 0 })).toBe('servico_pausado')
+    expect(codigoDoErroSql({ message: '<html>502 Bad Gateway</html>', status: 502 })).toBe('servico_pausado')
+    // Com código do PostgREST ou do Postgres, ou 4xx sem código, continua pelo código (defeito: erro_interno).
+    expect(codigoDoErroSql({ code: 'PGRST202', message: 'Could not find the function', status: 404 })).toBe(
+      'erro_interno',
+    )
+    expect(codigoDoErroSql({ message: 'Request Entity Too Large', status: 413 })).toBe('erro_interno')
+    expect(codigoDoErroSql({ code: 'P0001', message: 'service_paused', status: 400 })).toBe('servico_pausado')
+  })
+
   test('erro desconhecido, com dados ou herdado do Object vira erro_interno', () => {
     expect(codigoDoErroSql({ code: '23505', message: 'duplicate key value violates unique constraint' })).toBe(
       'erro_interno',
@@ -108,6 +142,11 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     ['receipt_not_found', 'P0002', 'cupom_nao_encontrado'],
   ])('P-088: exceção %s (%s) vira %s', (sql, sqlstate, contrato) => {
     expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
+  })
+
+  test('P-130: idem_reutilizado (mesmo idem com outros dados), lançado ou devolvido, vira idem_reutilizado', () => {
+    expect(codigoDoErroSql({ code: 'P0001', message: 'idem_reutilizado' })).toBe('idem_reutilizado')
+    expect(codigoDoMotivoSql('idem_reutilizado')).toBe('idem_reutilizado')
   })
 
   test('P-088: address_cap e rate_limited devolvidos viram limite_excedido', () => {

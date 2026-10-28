@@ -131,6 +131,8 @@ export const MAPA_SQL = {
   address_cap: 'limite_excedido',
   stock_below_reserved: 'estoque_abaixo_reservado',
   reward_in_use: 'premio_com_resgate',
+  // P-130 (frente B, Dia 6): `restock` e `create_reward` com `p_idem`; o mesmo idem com outros parâmetros.
+  idem_reutilizado: 'idem_reutilizado',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL
@@ -138,14 +140,56 @@ export type CodigoSql = keyof typeof MAPA_SQL
 /** Troca pontual do destino, só onde o contrato manda (ex.: `account_flagged` → `conta_sinalizada` na logística). */
 export type SobrescritaSql = Partial<Record<CodigoSql, CodigoErro>>
 
-/** O que o cliente do Supabase devolve num erro do PostgREST (só `code` e `message` são lidos). */
+/** O que o cliente do Supabase devolve num erro do PostgREST (só `code`, `message` e o status HTTP são lidos). */
 export interface ErroDoBanco {
   readonly code?: string | undefined
   readonly message?: string | undefined
+  /** Status HTTP da resposta; 0 = sem resposta (rede, conexão recusada ou derrubada). Ausente nos dublês antigos. */
+  readonly status?: number | undefined
 }
 
-/** `lock_timeout`: trava ocupada; o usuário tenta de novo (§1.4). */
-const SQLSTATE_TRAVA_OCUPADA = '55P03'
+/**
+ * P-154: falhas passageiras sob carga, que não são defeito nosso (`erro_interno`). Concorrência e capacidade (a
+ * transação foi desfeita, ou nem começou): `tente_novamente`, como o `lock_timeout` do §1.4. Banco ou API fora do ar:
+ * `servico_pausado`. Nenhuma função nossa lança com estes SQLSTATEs (usamos P0001, P0002, 22023, 28000 e 42501).
+ */
+const SQLSTATE_TENTE_NOVAMENTE: ReadonlySet<string> = new Set([
+  '55P03', // lock_not_available: `lock_timeout`, trava ocupada (§1.4)
+  '40P01', // deadlock_detected: o Postgres desfez uma das transações
+  '40001', // serialization_failure
+  '57014', // query_canceled: `statement_timeout`
+  '53300', // too_many_connections
+  'PGRST003', // PostgREST: tempo esgotado esperando uma conexão do pool
+])
+const SQLSTATE_PAUSADO: ReadonlySet<string> = new Set([
+  'PGRST000', // PostgREST sem conexão com o banco
+  'PGRST001', // PostgREST: erro interno de conexão
+  'PGRST002', // PostgREST sem o cache do esquema (banco subindo)
+  '57P01', // admin_shutdown
+  '57P02', // crash_shutdown
+  '57P03', // cannot_connect_now (banco subindo)
+])
+/** connection_exception (classe 08). */
+const CLASSE_DE_CONEXAO = /^08[0-9A-Z]{3}$/
+
+export function falhaPassageiraDoBanco(erro: ErroDoBanco): 'tente_novamente' | 'servico_pausado' | null {
+  const codigo = erro.code ?? ''
+  if (SQLSTATE_TENTE_NOVAMENTE.has(codigo)) return 'tente_novamente'
+  if (SQLSTATE_PAUSADO.has(codigo) || CLASSE_DE_CONEXAO.test(codigo)) return 'servico_pausado'
+  // Sem código: a resposta não é do PostgREST (rede, ou um proxy na frente dele com 5xx).
+  const status = erro.status
+  if (codigo === '' && status !== undefined && (status === 0 || status >= 500)) return 'servico_pausado'
+  return null
+}
+
+/** Para o registro de falha: o SQLSTATE e, se a mensagem tiver cara de código nosso (snake_case), o código. */
+export function detalheDoBanco(erro: ErroDoBanco): string {
+  const sqlstate = erro.code === undefined || erro.code === '' ? '?' : erro.code
+  const mensagem = erro.message?.trim() ?? ''
+  const codigo = /^[a-z][a-z0-9_]{2,59}$/.test(mensagem) ? ` ${mensagem}` : ''
+  const http = sqlstate === '?' && erro.status !== undefined ? ` http ${String(erro.status)}` : ''
+  return `sqlstate ${sqlstate}${codigo}${http}`
+}
 
 /** `Object.hasOwn`: `constructor` ou `__proto__` vindos do banco não podem casar com o protótipo. */
 function ehCodigoSql(valor: string): valor is CodigoSql {
@@ -157,7 +201,7 @@ export function codigoDoMotivoSql(motivo: string, sobrescrita: SobrescritaSql = 
   return sobrescrita[motivo] ?? MAPA_SQL[motivo]
 }
 
+/** A falha passageira vale qualquer que seja a mensagem; senão, o código nosso que a função lançou. */
 export function codigoDoErroSql(erro: ErroDoBanco, sobrescrita: SobrescritaSql = {}): CodigoErro {
-  if (erro.code === SQLSTATE_TRAVA_OCUPADA) return 'tente_novamente'
-  return codigoDoMotivoSql(erro.message?.trim() ?? '', sobrescrita)
+  return falhaPassageiraDoBanco(erro) ?? codigoDoMotivoSql(erro.message?.trim() ?? '', sobrescrita)
 }

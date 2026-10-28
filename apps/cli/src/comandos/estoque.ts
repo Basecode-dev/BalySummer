@@ -2,10 +2,11 @@
  * `pnpm cli estoque <ação>` (frente A; S-07, CONTRATO-TELAS T1, T2 e G8), com a sessão da equipe. Papéis: listar =
  * logística, auditor e gestão; repor = logística e gestão; ajustar = auditor e gestão (conferidos no banco).
  *
- * Contrato (`--sessao <rótulo> --json`): `estoque listar` → T1 (lista); `estoque repor --id n --quantidade q` e
- * `estoque ajustar --id n --total t [--motivo avaria|contagem|devolucao_fornecedor|correcao]` →
- * `{estoque_total, disponivel, estado}`.
+ * Contrato (`--sessao <rótulo> --json`): `estoque listar` → T1 (lista); `estoque repor --id n --quantidade q
+ * [--idem <uuid>]` → `{estoque_total, disponivel, estado, repetido}` (P-130); `estoque ajustar --id n --total t
+ * [--motivo avaria|contagem|devolucao_fornecedor|correcao]` → `{estoque_total, disponivel, estado}`.
  */
+import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { estoque } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
@@ -44,23 +45,28 @@ const listar: Comando = {
 }
 
 const repor: Comando = {
-  uso: 'estoque repor --id <prêmio> --quantidade <n>',
-  resumo: 'Repõe unidades (T2; logística e gestão), de 1 até o teto de reposição',
+  uso: 'estoque repor --id <prêmio> --quantidade <n> [--idem <uuid>]',
+  resumo: 'Repõe unidades (T2; logística e gestão), de 1 até o teto; o mesmo --idem não soma de novo',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
-      options: { ...OPCOES_COMUNS, id: { type: 'string' }, quantidade: { type: 'string' } },
+      options: { ...OPCOES_COMUNS, id: { type: 'string' }, quantidade: { type: 'string' }, idem: { type: 'string' } },
     })
     const amb = ambienteDaEquipe()
     const { token, ctx } = sessaoDaPersona(amb, values.sessao)
-    const entrada = { premio_id: numeroOuTexto(values.id), quantidade: numeroOuTexto(values.quantidade) }
+    // P-130: gerado aqui, como a tela gera ao abrir a folha; repetir com o mesmo --idem depois de um timeout é seguro.
+    const idem = values.idem ?? randomUUID()
+    const entrada = { premio_id: numeroOuTexto(values.id), quantidade: numeroOuTexto(values.quantidade), idem }
     const r = await estoque.repor(amb.deps, { entrada, token, ctx })
     return imprimirResultado(
       r,
       values.json,
       (d) =>
-        `+${String(values.quantidade)} unidades. Total ${String(d.estoque_total)}, disponível ` +
-        `${String(d.disponivel)} (${ESTADOS[d.estado] ?? d.estado}).`,
+        (d.repetido
+          ? 'Reposição já feita com este idem (nada somado de novo).'
+          : `+${String(values.quantidade)} unidades.`) +
+        ` Total ${String(d.estoque_total)}, disponível ${String(d.disponivel)} (${ESTADOS[d.estado] ?? d.estado}).` +
+        ` idem ${idem}`,
     )
   },
 }
