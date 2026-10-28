@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { jpegMinimo } from '../foto/sintetico.ts'
+import { SINAIS } from '../moderacao/esquemas.ts'
 import { lerQr } from '../nfce/qr.ts'
 import { gerarChave } from '../nfce/sintetico.ts'
 import { criarIpConfiavel } from '../nucleo/adaptador.ts'
@@ -145,5 +146,25 @@ describe('§6 item 7: do QR sai só a chave (aparelho e CLI)', () => {
     const lido = lerQr(texto)
     expect(lido).toStrictEqual({ ok: true, chave: CHAVE, versao: 2, ambiente: 1 })
     expect(JSON.stringify(lido)).not.toMatch(/evil|fazenda|http|javascript/)
+  })
+})
+
+// P-150: na versão simplificada o host do QR não chega ao servidor (só a chave), então não pode virar sinal. Os sinais
+// de QR saíram com a S2 (`qr_outra_nota*`, `qr_ilegivel`) e a validação de host com a S3 (DECISOES-DIA-0 §4.2 e §4.4).
+describe('§6 item 7 na versão simplificada (P-150): o QR não gera sinal', () => {
+  test('os sinais são os 7 da S7 e o interno conta_sinalizada; nenhum de QR, host, URL ou página', () => {
+    expect([...SINAIS].sort()).toEqual(
+      [
+        'aparelho_compartilhado',
+        'chave_ja_tentada',
+        'conta_nova',
+        'conta_sinalizada',
+        'foto_repetida',
+        'mesma_loja_repetida',
+        'muitos_itens',
+        'pontos_altos',
+      ].sort(),
+    )
+    expect(SINAIS.filter((sinal) => /qr|host|url|link|portal|pagina/.test(sinal))).toEqual([])
   })
 })

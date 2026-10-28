@@ -1,7 +1,7 @@
 /**
- * Endereço (frente U; S-05 `endereco cep`; CONTRATO-TELAS P3): a consulta de CEP do resgate. Até haver uma exportação
- * `@baly/core/endereco` (o `package.json` é da frente A), sai por `@baly/core/leituras` (serviço) e
- * `@baly/core/leituras/esquemas` (esquemas puros, para a tela).
+ * Endereço (frente U; S-05 `endereco cep`; CONTRATO-TELAS P3): a consulta de CEP do resgate, por `@baly/core/endereco`
+ * (serviço, só no servidor) e `@baly/core/endereco/esquemas` (esquemas puros, que a tela pode importar no cliente).
+ * As reexportações em `@baly/core/leituras` e `@baly/core/leituras/esquemas` continuam, para quem já as usa.
  */
 export {
   criarConsultarCep,

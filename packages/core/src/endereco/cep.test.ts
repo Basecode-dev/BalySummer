@@ -185,6 +185,7 @@ describe('consultarCep (endereco cep, ViaCEP)', () => {
   })
 
   test('S05-V3: CEP com letras, 7 ou 9 dígitos, ../ ou campo a mais → entrada_invalida, sem sessão nem rede', async () => {
+    // Código de campo do contrato (§1.3): `campos.cep: cep_invalido`, "CEP inválido: são 8 números."
     for (const cep of [
       '0100100a',
       '0100100',
@@ -194,17 +195,19 @@ describe('consultarCep (endereco cep, ViaCEP)', () => {
       '01001 000',
       '',
       '٠١٠٠١٠٠٠',
+      '0'.repeat(13),
+      1001000,
     ]) {
       const { chamar, fetch, ordem } = montar()
       expect(await chamar({ cep })).toEqual({
         ok: false,
         erro: 'entrada_invalida',
-        campos: { cep: 'entrada_invalida' },
+        campos: { cep: 'cep_invalido' },
       })
       expect(fetch).not.toHaveBeenCalled()
       expect(ordem).toEqual([])
     }
-    for (const entrada of [{ cep: 1001000 }, { cep: '01001000', url: 'https://exemplo.test/' }, {}, null, '01001000']) {
+    for (const entrada of [{ cep: '01001000', url: 'https://exemplo.test/' }, {}, null, '01001000']) {
       const { chamar, fetch, ordem } = montar()
       expect(await chamar(entrada)).toMatchObject({ ok: false, erro: 'entrada_invalida' })
       expect(fetch).not.toHaveBeenCalled()
