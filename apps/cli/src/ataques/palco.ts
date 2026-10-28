@@ -168,8 +168,10 @@ export class PalcoDeParticipantes {
   /** Alvo, serviços e participantes com sessão real e perfil de teste. */
   async preparar(rotulos: readonly string[]): Promise<void> {
     this.#alvo = alvoDaApi(this.ctx.env)
-    this.#env = carregarEnvApi(this.ctx.env)
-    this.#deps = dependenciasObservadas(dependenciasPadrao(this.#env), this.registros)
+    const env = carregarEnvApi(this.ctx.env)
+    this.#env = env
+    // O `falhou` nas opções: o contador do limite registra o SQLSTATE do `rate_hit_srv` por ele (P-154).
+    this.#deps = dependenciasObservadas(this.registros, (falhou) => dependenciasPadrao(env, { falhou }))
     this.#cupom = criarServicosDoCupom({
       fotos: criarArmazemDeFotos(criarDbAdmin(this.#env).storage),
       hashes: hashesDoContextoPadrao(),

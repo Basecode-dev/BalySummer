@@ -5,9 +5,10 @@
  * cada uma roda no seu `AsyncLocalStorage`. Assim, a evidência traz, para todo código inesperado, o detalhe registrado
  * naquela resposta, sem mudar o núcleo.
  *
- * As etapas da linha do serviço (Turnstile, sessão, papel, limite e registro de acesso) também são observadas: elas
- * recusam sem chamar o `falhou` (ex.: o limite devolve `erro_interno` quando o `rate_hit_srv` falha), e saber a etapa
- * já aponta onde procurar.
+ * O `falhou` entra na fábrica das dependências (`dependenciasPadrao(env, { falhou })`), e não só no objeto pronto: o
+ * contador do limite registra o SQLSTATE do `rate_hit_srv` pelo `falhou` das opções (P-154, frente A). As etapas da
+ * linha do serviço (Turnstile, sessão, papel, limite e registro de acesso) também são observadas: algumas recusam sem
+ * registrar nada, e saber a etapa já aponta onde procurar.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Dependencias, EtapaDoServico, RegistroDeFalha } from '@baly/core/nucleo'
@@ -48,23 +49,32 @@ function observarEtapa<A extends unknown[], R extends { readonly ok: boolean; re
   }
 }
 
-/** As dependências do palco: o `falhou` (mantido o que já houver) e as etapas da linha do serviço observadas. */
-export function dependenciasObservadas(deps: Dependencias, registros: RegistrosDoServico): Dependencias {
-  const anterior = deps.falhou
+/** O `falhou` que a fábrica recebe: o registro de cada falha, com o nome do serviço, a etapa e o detalhe. */
+export type Falhou = (registro: RegistroDeFalha) => void
+
+/**
+ * As dependências do palco: a fábrica recebe o `falhou` dos registros (o palco passa
+ * `(falhou) => dependenciasPadrao(env, { falhou })`), e as etapas da linha do serviço saem observadas.
+ */
+export function dependenciasObservadas(
+  registros: RegistrosDoServico,
+  fabrica: (falhou: Falhou) => Dependencias,
+): Dependencias {
+  const deps = fabrica(registros.anotar)
   return {
     ...deps,
-    falhou: (registro) => {
-      anterior?.(registro)
-      registros.anotar(registro)
-    },
+    falhou: deps.falhou ?? registros.anotar,
     turnstile: observarEtapa(registros, 'turnstile', 'turnstile', deps.turnstile),
     verificarSessao: observarEtapa(registros, 'sessao', 'verificarSessao', deps.verificarSessao),
     conferirPapel: observarEtapa(registros, 'papel', 'conferirPapel', deps.conferirPapel),
     consumirLimite: observarEtapa(registros, 'limite', 'consumirLimite', deps.consumirLimite),
     registrarAcesso: async (sessao, ctx, rota) => {
-      const gravou = await deps.registrarAcesso(sessao, ctx, rota)
-      if (!gravou) registros.anotar({ servico: 'núcleo', etapa: 'acesso', detalhe: `registrarAcesso ${rota} → falhou` })
-      return gravou
+      const registro = await deps.registrarAcesso(sessao, ctx, rota)
+      if (registro !== true) {
+        const motivo = registro === false ? 'falhou' : registro
+        registros.anotar({ servico: 'núcleo', etapa: 'acesso', detalhe: `registrarAcesso ${rota} → ${motivo}` })
+      }
+      return registro
     },
   }
 }
