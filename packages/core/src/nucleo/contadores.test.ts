@@ -92,6 +92,35 @@ describe('consumirLimite: rate_hit_srv com a chave em HMAC (P-028)', () => {
     expect(sql.rpc).not.toHaveBeenCalled()
   })
 
+  test('P-154: falha passageira do banco no contador → tente_novamente ou servico_pausado, registrada com o SQLSTATE', async () => {
+    const pedido = [{ uso: 'x', valor: 'y', maximo: 1, janela_s: 60 }]
+    const registros: string[] = []
+    const registrar = (detalhe: string) => {
+      registros.push(detalhe)
+    }
+    const pool = sqlQueResponde({ data: null, error: { code: 'PGRST003', message: 'Timed out acquiring connection' } })
+    expect(await criarConsumidorDeLimite(pool, () => sinais, registrar)(pedido)).toEqual({
+      ok: false,
+      erro: 'tente_novamente',
+    })
+    const rede = sqlQueResponde({ data: null, error: { code: '', message: 'TypeError: fetch failed', status: 0 } })
+    expect(await criarConsumidorDeLimite(rede, () => sinais, registrar)(pedido)).toEqual({
+      ok: false,
+      erro: 'servico_pausado',
+    })
+    // Código do mapa vindo do contador não vaza (seria defeito nosso): continua erro_interno, também registrado.
+    const mapeado = sqlQueResponde({ data: null, error: { code: '22023', message: 'invalid_input' } })
+    expect(await criarConsumidorDeLimite(mapeado, () => sinais, registrar)(pedido)).toEqual({
+      ok: false,
+      erro: 'erro_interno',
+    })
+    expect(registros).toEqual([
+      'rate_hit_srv: sqlstate PGRST003',
+      'rate_hit_srv: sqlstate ? http 0',
+      'rate_hit_srv: sqlstate 22023 invalid_input',
+    ])
+  })
+
   test('pedido mal formado (uso, máximo ou janela) → erro_interno, sem chamar o banco', async () => {
     const sql = sqlQueResponde()
     const consumir = criarConsumidorDeLimite(sql, () => sinais)

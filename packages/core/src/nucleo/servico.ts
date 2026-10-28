@@ -7,8 +7,8 @@ import type { DbUsuario } from '../db/dbUsuario.ts'
 import { CODIGOS_SO_EQUIPE, ehCodigoComum, falha, ok } from './erros.ts'
 import type { CodigoErro, Falha, Ok, Resultado } from './erros.ts'
 import type { IpConfiavel } from './ip.ts'
-import { codigoDoErroSql, codigoDoMotivoSql } from './mapaSql.ts'
-import type { ErroDoBanco, SobrescritaSql } from './mapaSql.ts'
+import { codigoDoErroSql, codigoDoMotivoSql, detalheDoBanco, falhaPassageiraDoBanco } from './mapaSql.ts'
+import type { SobrescritaSql } from './mapaSql.ts'
 import { ehCodigoErro } from './mensagens.ts'
 import type { SessaoVerificada, VerificadorDeSessao } from './sessao.ts'
 import type { AcaoTurnstile, VerificadorTurnstile } from './turnstile.ts'
@@ -280,12 +280,6 @@ function ehRecusaDevolvida(dados: unknown): dados is { ok: false; motivo: string
   return ehObjetoSimples(dados) && dados.ok === false && typeof dados.motivo === 'string'
 }
 
-/** Só o SQLSTATE e, se a mensagem tiver cara de código nosso (snake_case), o código. Nunca texto livre do banco. */
-function detalheDoBanco(erro: ErroDoBanco): string {
-  const codigo = erro.message?.trim() ?? ''
-  return `sqlstate ${erro.code ?? '?'}${/^[a-z][a-z0-9_]{2,59}$/.test(codigo) ? ` ${codigo}` : ''}`
-}
-
 type Registrar = (etapa: EtapaDoServico, detalhe: string) => void
 
 async function chamarFuncao(
@@ -298,7 +292,10 @@ async function chamarFuncao(
   const resposta = await deps.sql.rpc(funcao, args)
   if (resposta.error !== null) {
     const codigo = codigoDoErroSql(resposta.error, sobrescrita)
-    if (codigo === 'erro_interno') registrar('execucao', detalheDoBanco(resposta.error))
+    // A falha passageira (P-154) também fica registrada: a recusa é legítima, mas a causa precisa aparecer.
+    if (codigo === 'erro_interno' || falhaPassageiraDoBanco(resposta.error) !== null) {
+      registrar('execucao', detalheDoBanco(resposta.error))
+    }
     return falha(codigo)
   }
   if (!ehRecusaDevolvida(resposta.data)) return ok(resposta.data)
@@ -420,6 +417,12 @@ function normalizar<S, C extends CodigoErro>(
   return falha(erro, extras)
 }
 
+/** Estourar o limite é recusa normal; qualquer outra falha do contador (banco) fica registrada com o serviço (P-154). */
+function recusaDoLimite(limite: Falha, registrar: Registrar): Falha {
+  if (limite.erro !== 'limite_excedido') registrar('limite', limite.erro)
+  return limite
+}
+
 function registrador(deps: Dependencias, servico: string): Registrar {
   return (etapa, detalhe) => {
     deps.falhou?.({ servico, etapa, detalhe })
@@ -461,7 +464,7 @@ export function servico<Entrada, S, C extends CodigoErro = never>(def: Definicao
       const pedidos = def.limite?.(lida.dados, { ctx, sessao }) ?? []
       if (pedidos.length > 0) {
         const limite = await deps.consumirLimite(pedidos)
-        if (!limite.ok) return limite
+        if (!limite.ok) return recusaDoLimite(limite, registrar)
       }
 
       etapa = 'acesso'
@@ -506,7 +509,7 @@ export function servicoPublico<Entrada, S, C extends CodigoErro = never, F exten
       const pedidos = def.limite?.(lida.dados, { ctx }) ?? []
       if (pedidos.length > 0) {
         const limite = await deps.consumirLimite(pedidos)
-        if (!limite.ok) return limite
+        if (!limite.ok) return recusaDoLimite(limite, registrar)
       }
 
       etapa = 'execucao'

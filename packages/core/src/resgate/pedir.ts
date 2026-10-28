@@ -52,7 +52,10 @@ async function reautenticar(ajuda: AjudaComSessao, senha: string): Promise<Resul
   const conta = await ajuda.auth().admin.getUserById(uid)
   if (conta.error !== null) {
     ajuda.registrar(detalheDoAuth('getUserById', conta.error))
-    return falha(classificarErroDoAuth(conta.error) === 'pausado' ? 'servico_pausado' : 'erro_interno')
+    // P-154: o Auth limitando (429) é limite, como no `signInWithPassword` abaixo, e não defeito nosso.
+    const tipo = classificarErroDoAuth(conta.error)
+    if (tipo === 'pausado') return falha('servico_pausado')
+    return falha(tipo === 'limite' ? 'limite_excedido' : 'erro_interno')
   }
   const email = conta.data.user.email
   if (email === undefined || email === '') return falha('erro_interno')

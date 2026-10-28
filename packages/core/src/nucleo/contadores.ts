@@ -4,7 +4,7 @@ import type { RespostaSql } from '../db/dbAdmin.ts'
 import { falha, ok } from './erros.ts'
 import type { Resultado } from './erros.ts'
 import type { IpConfiavel } from './ip.ts'
-import { codigoDoErroSql } from './mapaSql.ts'
+import { codigoDoErroSql, detalheDoBanco, falhaPassageiraDoBanco } from './mapaSql.ts'
 import type { Contexto, PedidoDeLimite, RegistroDeAcesso } from './servico.ts'
 import type { SessaoVerificada } from './sessao.ts'
 
@@ -43,11 +43,14 @@ function pedidoValido(p: PedidoDeLimite): boolean {
 
 /**
  * Um `rate_hit_srv` por contador, com a chave `uso:<HMAC(uso:valor)>`: o valor (e-mail, faixa de IP…) nunca vai cru.
- * Todos os contadores são consumidos; se algum estourou, `limite_excedido` com a espera do maior deles.
+ * Todos os contadores são consumidos; se algum estourou, `limite_excedido` com a espera do maior deles. Erro do banco:
+ * falha passageira (P-154) vira `tente_novamente` ou `servico_pausado`; o resto, `erro_interno`. Os dois vão ao
+ * `registrar` com o SQLSTATE (sem dado pessoal), porque o `servico()` só vê o código da recusa.
  */
 export function criarConsumidorDeLimite(
   sql: ChamadorRpc,
   sinais: () => Sinais,
+  registrar?: (detalhe: string) => void,
 ): (pedidos: readonly PedidoDeLimite[]) => Promise<Resultado<null, 'limite_excedido'>> {
   return async (pedidos) => {
     if (!pedidos.every(pedidoValido)) return falha('erro_interno')
@@ -63,7 +66,12 @@ export function criarConsumidorDeLimite(
         sql.rpc('rate_hit_srv', { p_chave: chaves[i], p_limite: p.maximo, p_janela: `${String(p.janela_s)} seconds` }),
       ),
     )
-    if (respostas.some((r) => r.error !== null || typeof r.data !== 'boolean')) return falha('erro_interno')
+    const erro = respostas.find((r) => r.error !== null)?.error
+    if (erro !== undefined && erro !== null) {
+      registrar?.(`rate_hit_srv: ${detalheDoBanco(erro)}`)
+      return falha(falhaPassageiraDoBanco(erro) ?? 'erro_interno')
+    }
+    if (respostas.some((r) => typeof r.data !== 'boolean')) return falha('erro_interno')
     const estourados = pedidos.filter((_p, i) => respostas[i]?.data === false)
     if (estourados.length === 0) return ok(null)
     return falha('limite_excedido', { aguarde_s: Math.max(...estourados.map((p) => segundosAteVirar(p.janela_s))) })

@@ -155,6 +155,32 @@ describe('resgate pedir (P4): Turnstile, senha de novo, endereço cifrado pelo s
     expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: contrato })
   })
 
+  test('P-154: Auth limitando a leitura da conta (429) → limite_excedido, não erro_interno; senha nem é testada', async () => {
+    const amb = montarResgate()
+    amb.auth.admin.getUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { name: 'AuthApiError', status: 429, code: 'over_request_rate_limit' },
+    })
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'limite_excedido' })
+    expect(amb.signIns).toHaveLength(0)
+    expect(amb.registros.some((x) => x.detalhe === 'getUserById: 429 over_request_rate_limit')).toBe(true)
+  })
+
+  test('P-154: sob carga, o Auth fora (5xx/rede) e o banco passageiro dão recusas de instabilidade', async () => {
+    const amb = montarResgate()
+    amb.auth.admin.getUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { name: 'AuthRetryableFetchError', status: 0, code: 'sem_codigo' },
+    })
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'servico_pausado' })
+    amb.lancar('redeem', 'deadlock detected', '40P01')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'tente_novamente' })
+    amb.lancar('redeem', 'Timed out acquiring connection from connection pool.', 'PGRST003')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'tente_novamente' })
+    amb.lancar('redeem', 'canceling statement due to statement timeout', '57014')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'tente_novamente' })
+  })
+
   test('trava ocupada (55P03) → tente_novamente', async () => {
     const amb = montarResgate()
     amb.lancar('redeem', 'canceling statement due to lock timeout', '55P03')
