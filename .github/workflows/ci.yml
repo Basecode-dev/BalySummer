@@ -266,6 +266,6 @@ jobs:
           docker ps --all --filter name=supabase_ --format 'table {{.Names}}\t{{.Status}}'
           for nome in $(docker ps --all --filter name=supabase_ --format '{{.Names}}'); do
             echo "::group::$nome"
-            docker logs --tail 200 "$nome" 2>&1 || true
+            docker logs --tail 2000 "$nome" 2>&1 || true
             echo "::endgroup::"
           done
