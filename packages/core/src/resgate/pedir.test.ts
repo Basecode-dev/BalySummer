@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
+import { criarRegistroDeAcesso } from '../nucleo/contadores.ts'
 import { contexto, ENDERECO, EMAIL, montarResgate, SENHA, TURNSTILE } from './dubles.fixture.ts'
 import { decifrarEndereco, hashDoEndereco } from './endereco.ts'
 import { esquemaEndereco } from './esquemas.ts'
@@ -154,6 +155,32 @@ describe('resgate pedir (P4): Turnstile, senha de novo, endereço cifrado pelo s
     expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: contrato })
   })
 
+  test('P-154: Auth limitando a leitura da conta (429) → limite_excedido, não erro_interno; senha nem é testada', async () => {
+    const amb = montarResgate()
+    amb.auth.admin.getUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { name: 'AuthApiError', status: 429, code: 'over_request_rate_limit' },
+    })
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'limite_excedido' })
+    expect(amb.signIns).toHaveLength(0)
+    expect(amb.registros.some((x) => x.detalhe === 'getUserById: 429 over_request_rate_limit')).toBe(true)
+  })
+
+  test('P-154: sob carga, o Auth fora (5xx/rede) e o banco passageiro dão recusas de instabilidade', async () => {
+    const amb = montarResgate()
+    amb.auth.admin.getUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { name: 'AuthRetryableFetchError', status: 0, code: 'sem_codigo' },
+    })
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'servico_pausado' })
+    amb.lancar('redeem', 'deadlock detected', '40P01')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'tente_novamente' })
+    amb.lancar('redeem', 'Timed out acquiring connection from connection pool.', 'PGRST003')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'tente_novamente' })
+    amb.lancar('redeem', 'canceling statement due to statement timeout', '57014')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'tente_novamente' })
+  })
+
   test('trava ocupada (55P03) → tente_novamente', async () => {
     const amb = montarResgate()
     amb.lancar('redeem', 'canceling statement due to lock timeout', '55P03')
@@ -197,6 +224,22 @@ describe('resgate pedir (P4): Turnstile, senha de novo, endereço cifrado pelo s
     expect(r.ok).toBe(true)
     expect(amb.registros.some((x) => x.detalhe.startsWith('signOut'))).toBe(true)
     expect(JSON.stringify(amb.registros)).not.toContain(EMAIL)
+  })
+
+  test('P-148: token já encerrado (log_access_srv recusa a sessão) → sessao_encerrada, antes da senha', async () => {
+    const amb = montarResgate()
+    amb.deps = {
+      ...amb.deps,
+      registrarAcesso: criarRegistroDeAcesso(
+        amb.deps.sql,
+        () => amb.cripto,
+        () => amb.sinais,
+      ),
+    }
+    amb.lancar('log_access_srv', 'not_authenticated', '28000')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'sessao_encerrada' })
+    expect(amb.signIns).toHaveLength(0)
+    expect(amb.chamadasDe('redeem')).toHaveLength(0)
   })
 
   test('falha do registro de acesso (Marco Civil) → tente_novamente, antes da senha e do redeem', async () => {

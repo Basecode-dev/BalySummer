@@ -124,6 +124,8 @@ export type CodigoLogisticaCatalogo =
   | 'sku_inexistente'
   | 'pontos_invalidos'
   | 'premio_com_resgate'
+  /** P-130: o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
+  | 'idem_reutilizado'
 
 export type CodigoGestao =
   | 'alerta_nao_encontrado'

@@ -194,6 +194,21 @@ describe('servico(): Zod → Turnstile → sessão → papel → limite → aces
     expect(deps.consumirLimite).toHaveBeenCalledWith([{ uso: 'teste', valor: '12345678909', maximo: 5, janela_s: 60 }])
   })
 
+  test('P-154: limite que falha sem estourar (banco) → o código do contador, registrado na etapa limite', async () => {
+    const { deps, ordem } = dubles('aal2')
+    deps.consumirLimite.mockResolvedValueOnce(falha('tente_novamente'))
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'tente_novamente',
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao', 'papel'])
+    expect(deps.falhou).toHaveBeenCalledWith({ servico: 'teste.completo', etapa: 'limite', detalhe: 'tente_novamente' })
+    // Estourar o limite é recusa normal: não é registrado como falha.
+    deps.consumirLimite.mockResolvedValueOnce(falha('limite_excedido', { aguarde_s: 60 }))
+    await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })
+    expect(deps.falhou).toHaveBeenCalledTimes(1)
+  })
+
   test('falha do registro de acesso (Marco Civil) → tente_novamente; a função SQL não roda', async () => {
     const { deps, ordem } = dubles('aal2')
     deps.registrarAcesso.mockImplementationOnce(() => {
@@ -205,6 +220,30 @@ describe('servico(): Zod → Turnstile → sessão → papel → limite → aces
       erro: 'tente_novamente',
     })
     expect(ordem).toEqual(['turnstile', 'sessao', 'papel', 'limite', 'acesso'])
+  })
+
+  test('P-148: o registro de acesso diz que a sessão acabou → sessao_encerrada (a tela manda ao login)', async () => {
+    const { deps, ordem } = dubles('aal2')
+    deps.registrarAcesso.mockImplementationOnce(() => {
+      ordem.push('acesso')
+      return Promise.resolve('sessao_encerrada')
+    })
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'sessao_encerrada',
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao', 'papel', 'limite', 'acesso'])
+  })
+
+  test('P-148: na ajuda (entrar, confirmar), sessão encerrada no registro continua sendo recusa (falso)', async () => {
+    const { deps } = dubles('aal1')
+    deps.registrarAcesso.mockResolvedValueOnce('sessao_encerrada')
+    const entrar = servico({
+      nome: 'teste.registro_na_ajuda',
+      entrada: z.strictObject({}),
+      executar: async (_dados, ajuda) => ok(await ajuda.registrarAcesso('conta.entrar')),
+    })
+    expect(await entrar(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: true, dados: false })
   })
 })
 
@@ -244,6 +283,23 @@ describe('servico(): erros mapeados e nada vaza', () => {
     expect(r).toEqual({ ok: false, erro: 'erro_interno' })
     expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain('12345678909')
     expect(deps.falhou).toHaveBeenCalledWith({ servico: 'teste.simples', etapa: 'execucao', detalhe: 'sqlstate 23514' })
+  })
+
+  test('P-154: falha passageira do banco (deadlock) → tente_novamente, ainda registrada com o SQLSTATE', async () => {
+    const { deps } = dubles('aal1', { data: null, error: { code: '40P01', message: 'deadlock detected' } })
+    expect(await chamar(simples(), deps)).toEqual({ ok: false, erro: 'tente_novamente' })
+    expect(deps.falhou).toHaveBeenCalledWith({ servico: 'teste.simples', etapa: 'execucao', detalhe: 'sqlstate 40P01' })
+  })
+
+  test('P-154: API sem resposta (rede) → servico_pausado, registrada sem texto do erro', async () => {
+    const erro = { code: '', message: 'TypeError: fetch failed', status: 0 }
+    const { deps } = dubles('aal1', { data: null, error: erro })
+    expect(await chamar(simples(), deps)).toEqual({ ok: false, erro: 'servico_pausado' })
+    expect(deps.falhou).toHaveBeenCalledWith({
+      servico: 'teste.simples',
+      etapa: 'execucao',
+      detalhe: 'sqlstate ? http 0',
+    })
   })
 
   test('participante nunca recebe conta_sinalizada: vira conta_restrita, mesmo se o serviço declarar (§4.5)', async () => {

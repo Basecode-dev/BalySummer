@@ -7,8 +7,8 @@ import type { DbUsuario } from '../db/dbUsuario.ts'
 import { CODIGOS_SO_EQUIPE, ehCodigoComum, falha, ok } from './erros.ts'
 import type { CodigoErro, Falha, Ok, Resultado } from './erros.ts'
 import type { IpConfiavel } from './ip.ts'
-import { codigoDoErroSql, codigoDoMotivoSql } from './mapaSql.ts'
-import type { ErroDoBanco, SobrescritaSql } from './mapaSql.ts'
+import { codigoDoErroSql, codigoDoMotivoSql, detalheDoBanco, falhaPassageiraDoBanco } from './mapaSql.ts'
+import type { SobrescritaSql } from './mapaSql.ts'
 import { ehCodigoErro } from './mensagens.ts'
 import type { SessaoVerificada, VerificadorDeSessao } from './sessao.ts'
 import type { AcaoTurnstile, VerificadorTurnstile } from './turnstile.ts'
@@ -48,14 +48,22 @@ export interface RegistroDeFalha {
   readonly detalhe: string
 }
 
+/**
+ * Resultado do registro de acesso (Marco Civil, `log_access_srv`): `true` = gravado; `false` = falhou (a ação é
+ * recusada com `tente_novamente`); `'sessao_encerrada'` = o banco não reconhece mais a sessão (sair, troca de senha),
+ * e a ação é recusada com `sessao_encerrada`, para a tela mandar ao login (P-148). A string é verdadeira num `if`:
+ * quem lê este valor trata `'sessao_encerrada'` antes, ou compara com `true`.
+ */
+export type RegistroDeAcesso = boolean | 'sessao_encerrada'
+
 export interface Dependencias {
   readonly verificarSessao: VerificadorDeSessao
   readonly turnstile: VerificadorTurnstile
   /** `private.papel` no banco: papel ativo, sessão ≤ 8 h, `aal2` e TOTP recente (S-02). */
   readonly conferirPapel: (sessao: SessaoVerificada, papeis: readonly Papel[]) => Promise<Resultado<null>>
   readonly consumirLimite: (pedidos: readonly PedidoDeLimite[]) => Promise<Resultado<null>>
-  /** Marco Civil (`log_access_srv`). Falso = falhou, e a ação é recusada com `tente_novamente`. */
-  readonly registrarAcesso: (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<boolean>
+  /** Marco Civil (`log_access_srv`); ver `RegistroDeAcesso`. */
+  readonly registrarAcesso: (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<RegistroDeAcesso>
   readonly sql: { rpc(funcao: string, args: Readonly<Record<string, unknown>>): Promise<RespostaSql> }
   readonly auth: (ip: IpConfiavel) => AuthSessao
   /** MFA do Auth em nome do dono do token (S-02). Ausente: quem precisa falha fechado. */
@@ -108,7 +116,10 @@ export interface AjudaComSessao {
   verificar(token: string): ReturnType<VerificadorDeSessao>
   /** Encerra no Auth a sessão desta chamada (`local`) ou todas as da conta (`global`). Falso se o Auth recusou. */
   encerrar(escopo: 'local' | 'global'): Promise<boolean>
-  /** Marco Civil, para quem registra no meio da execução (ex.: entrar). Falso = falhou: recuse a ação. */
+  /**
+   * Marco Civil, para quem registra no meio da execução (ex.: entrar, com a sessão que o Auth acabou de criar). Falso
+   * = falhou ou a sessão já não vale: recuse a ação.
+   */
   registrarAcesso(rota: string): Promise<boolean>
   cripto(): Cripto
   sinais(): Sinais
@@ -269,12 +280,6 @@ function ehRecusaDevolvida(dados: unknown): dados is { ok: false; motivo: string
   return ehObjetoSimples(dados) && dados.ok === false && typeof dados.motivo === 'string'
 }
 
-/** Só o SQLSTATE e, se a mensagem tiver cara de código nosso (snake_case), o código. Nunca texto livre do banco. */
-function detalheDoBanco(erro: ErroDoBanco): string {
-  const codigo = erro.message?.trim() ?? ''
-  return `sqlstate ${erro.code ?? '?'}${/^[a-z][a-z0-9_]{2,59}$/.test(codigo) ? ` ${codigo}` : ''}`
-}
-
 type Registrar = (etapa: EtapaDoServico, detalhe: string) => void
 
 async function chamarFuncao(
@@ -287,7 +292,10 @@ async function chamarFuncao(
   const resposta = await deps.sql.rpc(funcao, args)
   if (resposta.error !== null) {
     const codigo = codigoDoErroSql(resposta.error, sobrescrita)
-    if (codigo === 'erro_interno') registrar('execucao', detalheDoBanco(resposta.error))
+    // A falha passageira (P-154) também fica registrada: a recusa é legítima, mas a causa precisa aparecer.
+    if (codigo === 'erro_interno' || falhaPassageiraDoBanco(resposta.error) !== null) {
+      registrar('execucao', detalheDoBanco(resposta.error))
+    }
     return falha(codigo)
   }
   if (!ehRecusaDevolvida(resposta.data)) return ok(resposta.data)
@@ -360,7 +368,7 @@ function ajudaComSessao(
       registrar('execucao', `signOut ${String(error.status ?? '?')} ${error.code ?? 'sem codigo'}`)
       return false
     },
-    registrarAcesso: (rota) => deps.registrarAcesso(sessao, ctx, rota),
+    registrarAcesso: async (rota) => (await deps.registrarAcesso(sessao, ctx, rota)) === true,
     cripto: () => exigir(deps.cripto, 'cripto'),
     sinais: () => exigir(deps.sinais, 'sinais'),
     registrar: (detalhe) => {
@@ -409,6 +417,12 @@ function normalizar<S, C extends CodigoErro>(
   return falha(erro, extras)
 }
 
+/** Estourar o limite é recusa normal; qualquer outra falha do contador (banco) fica registrada com o serviço (P-154). */
+function recusaDoLimite(limite: Falha, registrar: Registrar): Falha {
+  if (limite.erro !== 'limite_excedido') registrar('limite', limite.erro)
+  return limite
+}
+
 function registrador(deps: Dependencias, servico: string): Registrar {
   return (etapa, detalhe) => {
     deps.falhou?.({ servico, etapa, detalhe })
@@ -450,12 +464,15 @@ export function servico<Entrada, S, C extends CodigoErro = never>(def: Definicao
       const pedidos = def.limite?.(lida.dados, { ctx, sessao }) ?? []
       if (pedidos.length > 0) {
         const limite = await deps.consumirLimite(pedidos)
-        if (!limite.ok) return limite
+        if (!limite.ok) return recusaDoLimite(limite, registrar)
       }
 
       etapa = 'acesso'
-      if (def.registrarAcesso !== undefined && !(await deps.registrarAcesso(sessao, ctx, def.registrarAcesso))) {
-        return falha('tente_novamente')
+      if (def.registrarAcesso !== undefined) {
+        const registro = await deps.registrarAcesso(sessao, ctx, def.registrarAcesso)
+        // P-148: token encerrado (sair, troca de senha) vai ao login, como no `PADRAO_COM_SESSAO` da função SQL.
+        if (registro === 'sessao_encerrada') return falha('sessao_encerrada')
+        if (!registro) return falha('tente_novamente')
       }
 
       etapa = 'execucao'
@@ -492,7 +509,7 @@ export function servicoPublico<Entrada, S, C extends CodigoErro = never, F exten
       const pedidos = def.limite?.(lida.dados, { ctx }) ?? []
       if (pedidos.length > 0) {
         const limite = await deps.consumirLimite(pedidos)
-        if (!limite.ok) return limite
+        if (!limite.ok) return recusaDoLimite(limite, registrar)
       }
 
       etapa = 'execucao'

@@ -3,9 +3,11 @@
  * sessão da equipe (auditor e gestão). O `premios listar` do participante é da frente U (leituras).
  *
  * Contrato (`--sessao <rótulo> --json`): `premios criar --nome n --faixa f --modelo m --valor 19.90 --estoque e
- * [--ordem o]` → `{id}` (nasce inativo); `premios editar --id n [--nome] [--faixa] [--modelo] [--valor] [--ordem]` →
- * `{id}`; `premios ativar|desativar --id n` → `{id, ativo}`; `premios apagar --id n` → `{id, apagado:true}`.
+ * [--ordem o] [--idem <uuid>]` → `{id, ativo:false, repetido}` (nasce inativo; P-130); `premios editar --id n [--nome]
+ * [--faixa] [--modelo] [--valor] [--ordem]` → `{id}`; `premios ativar|desativar --id n` → `{id, ativo}`;
+ * `premios apagar --id n` → `{id, apagado:true}`.
  */
+import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { premios } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
@@ -40,24 +42,29 @@ function camposDoPremio(values: { [K in keyof typeof OPCOES_DO_PREMIO]?: string 
 }
 
 const criar: Comando = {
-  uso: 'premios criar --nome <n> --faixa <pts> --modelo <m> --valor <R$> --estoque <n> [--ordem <n>]',
-  resumo: 'Cria um prêmio (G5; auditor e gestão): nasce inativo; ativar é outro passo',
+  uso: 'premios criar --nome <n> --faixa <pts> --modelo <m> --valor <R$> --estoque <n> [--ordem <n>] [--idem <uuid>]',
+  resumo: 'Cria um prêmio (G5; auditor e gestão): nasce inativo; o mesmo --idem devolve o mesmo prêmio',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
-      options: { ...OPCOES_COMUNS, ...OPCOES_DO_PREMIO, estoque: { type: 'string' } },
+      options: { ...OPCOES_COMUNS, ...OPCOES_DO_PREMIO, estoque: { type: 'string' }, idem: { type: 'string' } },
     })
     const amb = ambienteDaEquipe()
     const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    // P-130: gerado aqui, como a tela gera ao abrir a folha; repetir com o mesmo --idem não cria outro prêmio.
+    const idem = values.idem ?? randomUUID()
     const entrada = {
       ...camposDoPremio(values),
       ...(values.estoque === undefined ? {} : { estoque_inicial: numeroOuTexto(values.estoque) }),
+      idem,
     }
     const r = await premios.criar(amb.deps, { entrada, token, ctx })
     return imprimirResultado(
       r,
       values.json,
-      (d) => `Prêmio #${String(d.id)} criado (inativo). Ative: pnpm cli premios ativar --id ${String(d.id)}`,
+      (d) =>
+        `Prêmio #${String(d.id)} ${d.repetido ? 'já criado com este idem (nenhum novo)' : 'criado (inativo)'}. ` +
+        `Ative: pnpm cli premios ativar --id ${String(d.id)} · idem ${idem}`,
     )
   },
 }

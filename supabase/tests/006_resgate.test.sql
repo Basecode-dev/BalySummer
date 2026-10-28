@@ -130,7 +130,7 @@ select throws_ok(
 select throws_ok(
   $$ select public.cancel_redemption('aaaaaaaa-0000-4000-8000-0000000000e1', gen_random_uuid(), (select id from public.redemptions), 'quero meus pontos de volta') $$,
   '42501', null, 'participante não cancela resgate pela função da equipe');
-select throws_ok($$ select public.restock('aaaaaaaa-0000-4000-8000-0000000000e1', gen_random_uuid(), current_setting('t.w1')::bigint, 100) $$,
+select throws_ok($$ select public.restock('aaaaaaaa-0000-4000-8000-0000000000e1', gen_random_uuid(), current_setting('t.w1')::bigint, 100, gen_random_uuid()) $$,
   '42501', null, 'participante não repõe estoque');
 reset role;
 
@@ -200,12 +200,12 @@ select throws_ok($$ select public.advance_redemption(pg_temp.uid('log'), pg_temp
 
 -- Reposição.
 create function pg_temp.repor(p text, p_w text, p_qtd integer) returns jsonb language sql as $$
-  select public.restock(pg_temp.uid(p), pg_temp.sid(p), current_setting(p_w)::bigint, p_qtd);
+  select public.restock(pg_temp.uid(p), pg_temp.sid(p), current_setting(p_w)::bigint, p_qtd, gen_random_uuid());
 $$;
 select is((pg_temp.repor('log', 't.w2', 5) ->> 'estoque_total')::integer, 6, 'a logística repõe 5 unidades');
 select throws_ok($$ select pg_temp.repor('log', 't.w2', 0) $$, '22023', 'invalid_quantity', 'reposição de zero é recusada');
 select throws_ok($$ select pg_temp.repor('log', 't.w2', -3) $$, '22023', 'invalid_quantity', 'reposição negativa é recusada');
-select throws_ok($$ select public.restock(pg_temp.uid('log'), pg_temp.sid('log'), 999999999, 5) $$, 'P0002', 'reward_not_found',
+select throws_ok($$ select public.restock(pg_temp.uid('log'), pg_temp.sid('log'), 999999999, 5, gen_random_uuid()) $$, 'P0002', 'reward_not_found',
   'repor produto inexistente é recusado');
 
 -- A gestão também repõe estoque (S-02: repor é da logística e da gestão).

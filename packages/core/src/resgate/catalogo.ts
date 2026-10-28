@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { entradaVazia } from '../conta/esquemas.ts'
 import { falha, ok } from '../nucleo/erros.ts'
@@ -22,6 +23,7 @@ import {
   saidaPremioId,
   saidaProdutoAtivo,
   saidaProdutosEquipe,
+  saidaReposicao,
 } from './esquemas.ts'
 
 /**
@@ -56,6 +58,8 @@ const ESTOQUE = z.object({
   estoque_total: z.int(),
   disponivel: z.int(),
   estado: z.enum(['disponivel', 'ultimas_unidades', 'esgotado']),
+  /** P-130: só no `restock`; ausente = primeira vez. */
+  repetido: z.boolean().optional(),
 })
 
 function lerEstoque(dados: unknown) {
@@ -65,17 +69,32 @@ function lerEstoque(dados: unknown) {
   return ok({ estoque_total, disponivel, estado })
 }
 
-/** T2: soma ao total (1 até o teto); acima do parâmetro de reposição grande, o banco alerta a gestão. */
+function lerReposicao(dados: unknown) {
+  const lido = ESTOQUE.safeParse(dados)
+  if (!lido.success) return falha('erro_interno')
+  const { estoque_total, disponivel, estado, repetido } = lido.data
+  return ok({ estoque_total, disponivel, estado, repetido: repetido ?? false })
+}
+
+/**
+ * T2: soma ao total (1 até o teto); acima do parâmetro de reposição grande, o banco alerta a gestão. P-130: com o
+ * `idem` (gerado aqui se não vier), repetir depois de um timeout não soma de novo: o banco devolve a primeira resposta
+ * com `repetido`, e o mesmo `idem` com outros dados é `idem_reutilizado`.
+ */
 export const estoqueRepor = servico({
   nome: 'estoque.repor',
   entrada: entradaRepor,
-  saida: saidaEstoque,
-  erros: ['quantidade_invalida', 'premio_indisponivel'],
+  saida: saidaReposicao,
+  erros: ['quantidade_invalida', 'premio_indisponivel', 'idem_reutilizado'],
   papeis: ['logistica', 'gestao'],
   registrarAcesso: 'estoque.repor',
   executar: async (dados, { sql }) => {
-    const r = await sql.chamar('restock', { p_reward_id: dados.premio_id, p_quantidade: dados.quantidade })
-    return r.ok ? lerEstoque(r.dados) : r
+    const r = await sql.chamar('restock', {
+      p_reward_id: dados.premio_id,
+      p_quantidade: dados.quantidade,
+      p_idem: dados.idem ?? randomUUID(),
+    })
+    return r.ok ? lerReposicao(r.dados) : r
   },
 })
 
@@ -170,12 +189,19 @@ export const produtosDesativar = ativacaoDoProduto(false)
 // ── Prêmios ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const PREMIO_ID = z.object({ ok: z.literal(true), id: z.int().positive() })
+/** P-130: `repetido` ausente = primeira vez. */
+const PREMIO_CRIADO = PREMIO_ID.extend({ repetido: z.boolean().optional() })
 
-/** G5: nasce **inativo** (ativar é outro passo, cada um com alerta à gestão). */
+/**
+ * G5: nasce **inativo** (ativar é outro passo, cada um com alerta à gestão). P-130: com o `idem` (gerado aqui se não
+ * vier), repetir depois de um timeout devolve o mesmo prêmio (`repetido`), sem criar outro; o mesmo `idem` com outros
+ * dados é `idem_reutilizado`.
+ */
 export const premiosCriar = servico({
   nome: 'premios.criar',
   entrada: entradaCriarPremio,
   saida: saidaPremioCriado,
+  erros: ['idem_reutilizado'],
   papeis: EDITORES,
   registrarAcesso: 'premios.criar',
   executar: async (dados, { sql }) => {
@@ -186,10 +212,12 @@ export const premiosCriar = servico({
       p_valor_mercado: dados.valor_mercado,
       p_estoque_inicial: dados.estoque_inicial,
       p_ordem: dados.ordem ?? 0,
+      p_idem: dados.idem ?? randomUUID(),
     })
     if (!r.ok) return r
-    const lido = PREMIO_ID.safeParse(r.dados)
-    return lido.success ? ok({ id: lido.data.id, ativo: false as const }) : falha('erro_interno')
+    const lido = PREMIO_CRIADO.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    return ok({ id: lido.data.id, ativo: false as const, repetido: lido.data.repetido ?? false })
   },
 })
 
