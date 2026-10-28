@@ -179,7 +179,8 @@ export class PalcoDosAcessos extends PalcoDaModeracao {
 
 const login: CenarioNoPalco<PalcoDosAcessos> = {
   id: 'MARCO-CIVIL-login',
-  ataque: 'Entrar pelo serviço (`conta entrar`) duas vezes na mesma hora e do mesmo IP sem deixar uma linha (só uma)',
+  ataque:
+    'Entrar pelo serviço (`conta entrar`) duas vezes, do mesmo IP e na mesma hora, sem deixar a linha (ou com duas)',
   async executar(palco) {
     const p = palco.comIpNovo(palco.participante('p'))
     const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, email: palco.emailDe(p), senha: palco.senhaDe(p) }
