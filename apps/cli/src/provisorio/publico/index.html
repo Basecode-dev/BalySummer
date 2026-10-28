@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="app-token" content="__TOKEN_DO_APP__" />
+    <title>App provisório · Vai de Baly</title>
+    <link rel="stylesheet" href="/estilo.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="faixa" role="banner">
+      <strong>PROVISÓRIO:</strong> só no desenvolvimento (BalySummer), com contas e fotos fictícias. Chama os serviços de
+      verdade do backend. Será descartado quando entrar o site do colega.
+      <span id="alvo" class="faixa-alvo"></span>
+    </header>
+
+    <nav class="abas" role="tablist" aria-label="Lado do app">
+      <button type="button" role="tab" id="aba-cliente" aria-controls="palco" data-aba="cliente">Cliente</button>
+      <button type="button" role="tab" id="aba-auditor" aria-controls="palco" data-aba="auditor">Auditor</button>
+    </nav>
+
+    <main id="palco" role="tabpanel" tabindex="-1">
+      <noscript>Esta página precisa de JavaScript ligado.</noscript>
+      <p>Carregando…</p>
+    </main>
+
+    <aside class="registro" aria-label="Chamadas ao servidor">
+      <details open>
+        <summary>Chamadas ao servidor (últimas 40)</summary>
+        <ol id="registro-lista" reversed></ol>
+      </details>
+    </aside>
+  </body>
+</html>

@@ -103,6 +103,25 @@ export default defineConfig(
     rules: { eqeqeq: 'error', 'no-console': 'error', 'no-undef': 'error', 'no-unused-vars': 'error' },
   },
   {
+    // App provisório (apps/cli/src/provisorio, cliente e auditor; descartável, P-169): JavaScript do navegador, sem
+    // build. Só acrescenta regras (globais do navegador e as básicas); ao descartar o app, apagar este bloco.
+    files: ['apps/cli/src/provisorio/publico/**/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        document: 'readonly',
+        navigator: 'readonly',
+        localStorage: 'readonly',
+        fetch: 'readonly',
+        crypto: 'readonly',
+        performance: 'readonly',
+        URL: 'readonly',
+        Node: 'readonly',
+      },
+    },
+    rules: { eqeqeq: 'error', 'no-console': 'error', 'no-undef': 'error', 'no-unused-vars': 'error' },
+  },
+  {
     // Só o adaptador (CLI ou Next.js) cria o IpConfiavel: um serviço nunca decide qual é o IP do cliente.
     files: ['packages/core/src/**/*.ts'],
     // Testes e dublês de teste (`*.fixture.ts`, que só os testes importam) montam o contexto como um adaptador.
