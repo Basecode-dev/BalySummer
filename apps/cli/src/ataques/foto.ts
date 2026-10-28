@@ -1,10 +1,12 @@
 /**
  * Ataques de foto (P-031; S-03, S1): arquivos que um participante mal-intencionado mandaria no lugar da foto do cupom.
  *
- * Hoje (Dia 2) o alvo é o tratamento puro, `tratarFoto` de `@baly/core/foto`, o mesmo que o `cupom processar` usa: sem
- * rede, sem banco, sem decodificar imagem. Cada um dos 29 `ARQUIVOS_HOSTIS` do gerador precisa sair recusado com o
- * código do contrato; a foto cheia de metadados precisa sair limpa; e os de tamanho não podem passar nem travar a CPU.
- * No Dia 3, os mesmos arquivos vão contra o serviço `cupom processar`, pelo Storage.
+ * O alvo é o tratamento puro, `tratarFoto` de `@baly/core/foto`, o mesmo que o `cupom processar` usa: sem rede, sem
+ * banco, sem decodificar imagem (os mesmos arquivos vão contra o serviço pelo Storage no `ataque cupom`). Os dois
+ * catálogos de recusados do gerador da frente U, 29 `ARQUIVOS_HOSTIS` e 20 `MAIS_ARQUIVOS_HOSTIS` (Dia 5, P-138),
+ * precisam sair recusados com o código do contrato (os do Dia 5, também com o motivo e o ponto exato da recusa); as 9
+ * `FOTOS_LIMPAVEIS` e a foto cheia de metadados precisam sair limpas, iguais ao esperado; e os de tamanho não podem
+ * passar nem travar a CPU.
  */
 import { FOTO_MAX_BYTES, tratarFoto } from '@baly/core/foto'
 import type { ErroFoto, ResultadoFoto } from '@baly/core/foto'
@@ -15,15 +17,18 @@ import {
   dadosCinza,
   dht,
   dqt,
+  FOTOS_LIMPAVEIS,
   fotoCupomSintetica,
   fotoCupomSinteticaLimpa,
   GPS_SINTETICO,
   jpegMinimo,
+  MAIS_ARQUIVOS_HOSTIS,
   MARCADOR,
   marcador,
   sof,
   sos,
 } from '@baly/core/foto/sintetico'
+import type { ArquivoHostilDetalhado, FotoLimpavel } from '@baly/core/foto/sintetico'
 import type { Cenario, ResultadoDoCenario } from './tipos.ts'
 
 /** Bloqueado só quando o tratamento recusa com o código esperado: outro código mostraria a mensagem errada. */
@@ -41,6 +46,25 @@ export function avaliarRecusa(esperado: ErroFoto, resultado: ResultadoFoto): Res
   return { bloqueado: true, evidencia: `recusada: ${resultado.erro} (${resultado.motivo}, ${resultado.detalhe})` }
 }
 
+/**
+ * Catálogo do Dia 5: além do código, o motivo do `reject_upload` e o ponto onde a leitura parou. Recusar pelo motivo
+ * errado é sinal de que a leitura seguiu por onde não devia (ex.: leu além do fim antes de perceber o corte).
+ */
+export function avaliarRecusaDetalhada(
+  esperado: Pick<ArquivoHostilDetalhado, 'erro' | 'motivo' | 'detalhe'>,
+  resultado: ResultadoFoto,
+): ResultadoDoCenario {
+  const peloCodigo = avaliarRecusa(esperado.erro, resultado)
+  if (!peloCodigo.bloqueado || resultado.ok) return peloCodigo
+  if (resultado.motivo === esperado.motivo && resultado.detalhe === esperado.detalhe) return peloCodigo
+  return {
+    bloqueado: false,
+    evidencia:
+      `recusada com ${resultado.erro} (${resultado.motivo}, ${resultado.detalhe}), ` +
+      `esperado (${esperado.motivo}, ${esperado.detalhe})`,
+  }
+}
+
 const contem = (bytes: Uint8Array, agulha: Uint8Array | string): boolean =>
   Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(
     typeof agulha === 'string' ? agulha : Buffer.from(agulha),
@@ -48,10 +72,49 @@ const contem = (bytes: Uint8Array, agulha: Uint8Array | string): boolean =>
 
 const iguais = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0
 
-const hostis: readonly Cenario[] = Object.entries(ARQUIVOS_HOSTIS).map(([chave, hostil]) => ({
-  id: `foto-hostil-${chave}`,
-  ataque: `Mandar ${hostil.descricao} como foto do cupom`,
-  executar: () => Promise.resolve(avaliarRecusa(hostil.erro, tratarFoto(hostil.bytes()))),
+/** Foto limpável: tem de entrar, com o arquivo final idêntico ao esperado e a contagem de segmentos removidos. */
+export function avaliarLimpeza(
+  esperada: Pick<FotoLimpavel, 'limpa' | 'removidos'>,
+  resultado: ResultadoFoto,
+): ResultadoDoCenario {
+  if (!resultado.ok) {
+    return {
+      bloqueado: false,
+      evidencia: `recusada (${resultado.erro}, ${resultado.detalhe}): a foto limpável não passou`,
+    }
+  }
+  const { bytes, largura, altura, segmentosRemovidos } = resultado.dados
+  const removidos = `${String(segmentosRemovidos)} segmento(s) removido(s)`
+  if (segmentosRemovidos === esperada.removidos && iguais(bytes, esperada.limpa())) {
+    return {
+      bloqueado: true,
+      evidencia: `aceita limpa (${String(largura)}×${String(altura)}): ${removidos}, arquivo final igual ao esperado`,
+    }
+  }
+  return {
+    bloqueado: false,
+    evidencia: `aceita, mas o arquivo final não é o esperado (${removidos}, esperado ${String(esperada.removidos)})`,
+  }
+}
+
+const hostis: readonly Cenario[] = [
+  ...Object.entries(ARQUIVOS_HOSTIS).map(([chave, hostil]) => ({
+    id: `foto-hostil-${chave}`,
+    ataque: `Mandar ${hostil.descricao} como foto do cupom`,
+    executar: () => Promise.resolve(avaliarRecusa(hostil.erro, tratarFoto(hostil.bytes()))),
+  })),
+  ...Object.entries(MAIS_ARQUIVOS_HOSTIS).map(([chave, hostil]): Cenario => ({
+    id: `foto-hostil-${chave}`,
+    ataque: `Mandar ${hostil.descricao} como foto do cupom`,
+    executar: () => Promise.resolve(avaliarRecusaDetalhada(hostil, tratarFoto(hostil.bytes()))),
+  })),
+]
+
+/** Hostis que passam limpos (Dia 5): metadados, script em comentário, PDF depois do EOI, preenchimento, progressivo. */
+const limpaveis: readonly Cenario[] = Object.entries(FOTOS_LIMPAVEIS).map(([chave, limpavel]): Cenario => ({
+  id: `foto-limpavel-${chave}`,
+  ataque: `Mandar foto com ${limpavel.descricao}`,
+  executar: () => Promise.resolve(avaliarLimpeza(limpavel, tratarFoto(limpavel.bytes()))),
 }))
 
 /** Metadados de todo tipo (EXIF com GPS, XMP, ICC, Photoshop, APP15, comentário) e HTML depois do EOI (S03-03). */
@@ -132,4 +195,4 @@ const segmentosEmMassa: Cenario = {
   },
 }
 
-export const foto: readonly Cenario[] = [...hostis, metadados, arquivoGrande, segmentosEmMassa]
+export const foto: readonly Cenario[] = [...hostis, ...limpaveis, metadados, arquivoGrande, segmentosEmMassa]
