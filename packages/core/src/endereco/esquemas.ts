@@ -40,13 +40,19 @@ export type Uf = (typeof UFS)[number]
 /** 8 dígitos ASCII, com ou sem o hífen depois do 5º (`\d` sem a flag `u` não aceita dígitos de outras escritas). */
 export const REGEX_CEP = /^\d{5}-?\d{3}$/
 
-/** O CEP chega normalizado para 8 dígitos; qualquer outro campo (URL, host…) é `entrada_invalida`. */
+/** Código de campo do contrato (§1.3) para CEP mal formado: "CEP inválido: são 8 números." */
+const CEP_INVALIDO = { error: 'cep_invalido' } as const
+
+/**
+ * O CEP chega normalizado para 8 dígitos; mal formado → `campos.cep: cep_invalido`. Qualquer outro campo (URL, host…)
+ * é `entrada_invalida`.
+ */
 export const entradaCep = z.strictObject({
   cep: z
-    .string()
-    .max(12)
+    .string(CEP_INVALIDO)
+    .max(12, CEP_INVALIDO)
     .trim()
-    .regex(REGEX_CEP)
+    .regex(REGEX_CEP, CEP_INVALIDO)
     .transform((cep) => cep.replace('-', '')),
 })
 export type EntradaCep = z.input<typeof entradaCep>
