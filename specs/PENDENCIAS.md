@@ -65,6 +65,8 @@ Baly · Colega (front).
 - [ ] **P-165** Testes com subprocesso (`executor.test.ts`, `db/lint.test.ts`, `personas.test.ts`) estouram 5 s quando várias frentes rodam ao mesmo tempo; dar tempo próprio a eles — C/A/M — 30/10
 - [ ] **P-166** Caminhos que ainda devolvem `erro_interno` sem registrar o detalhe: Turnstile com erro de configuração, `conferirPapel` e, no `resgate pedir`, e-mail vazio, bloqueio fora do formato, `user.id` diferente e `redeem` fora do formato — A — 30/10
 - [ ] **P-168** No Windows, o subprocesso do `admin entrar` caiu uma vez no Roteiro 2 com o código `0xC0000409` (falha nativa do processo do Node, depois de 1,3 s), em 28/10; não se repetiu em duas novas rodadas nem no CI (Linux). Se voltar: rodar com `BALY_DEPURAR=1`, guardar a saída de erro e conferir a versão do Node 24 — C — se repetir
+- [ ] **P-169** Descartar o front provisório de aceite depois do aceite e da chegada das telas do colega: apagar `apps/aceite/`, o script `aceite` do `package.json` e o bloco de `apps/aceite/publico/**` no `eslint.config.js` — C — 31/10
+- [ ] **P-170** `apps/cli/src/comandos/admin.test.ts` falhou uma vez na suíte cheia e passou sozinho e na rodada seguinte (visto pelo agente do front de aceite, 28/10); investigar se é tempo sob carga (como a P-165) ou estado compartilhado — A — 30/10
 
 ## 5. Antes da produção (30/10)
 
