@@ -110,9 +110,10 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
     return membro
   }
 
-  /** Um serviço com a sessão e o contexto da persona: `palco.chamar(conta.resumo)(p)`. */
+  /** Um serviço com a sessão e o contexto da persona: `palco.chamar(conta.resumo)(p)`. Registros observados (P-154). */
   chamar<S, C extends CodigoErro>(servico: Servico<S, C>) {
-    return (p: Participante, entrada: unknown = {}) => servico(this.deps, { entrada, token: p.token, ctx: p.ctx })
+    return (p: Participante, entrada: unknown = {}) =>
+      this.registros.observar(() => servico(this.deps, { entrada, token: p.token, ctx: p.ctx }))
   }
 
   membro(rotulo: string): Participante {
@@ -159,6 +160,6 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
       uf: 'SP',
     }
     const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, premio_id: premioId, idem, endereco, senha: this.senhaDe(p) }
-    return resgate.pedir(this.deps, { entrada, token: p.token, ctx: p.ctx })
+    return this.registros.observar(() => resgate.pedir(this.deps, { entrada, token: p.token, ctx: p.ctx }))
   }
 }

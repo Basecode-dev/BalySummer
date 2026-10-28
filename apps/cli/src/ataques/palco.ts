@@ -27,6 +27,7 @@ import { alvoDaApi } from './alvo.ts'
 import type { AlvoDaApi } from './alvo.ts'
 import { DOMINIO_DE_TESTE, gerarDadosSinteticos, provedorSupabase } from './personas.ts'
 import type { DadosSinteticos, ProvedorDeContas } from './personas.ts'
+import { dependenciasObservadas, detalhesDosInesperados, RegistrosDoServico } from './registros.ts'
 import type { ContextoDeAtaque, ResultadoDoCenario } from './tipos.ts'
 
 // ── Fase com palco: preparo e limpeza em volta dos cenários ─────────────────────────────────────────────────────────
@@ -129,6 +130,8 @@ interface ContaCriada {
 export class PalcoDeParticipantes {
   readonly ctx: ContextoDeAtaque
   readonly execucao = randomUUID().slice(0, 8)
+  /** O que o `servico()` registrou em cada resposta das chamadas do palco (P-154). */
+  readonly registros = new RegistrosDoServico()
   readonly #criadas: ContaCriada[] = []
   readonly #participantes = new Map<string, Participante>()
   readonly #senhas = new Map<string, string>()
@@ -166,7 +169,7 @@ export class PalcoDeParticipantes {
   async preparar(rotulos: readonly string[]): Promise<void> {
     this.#alvo = alvoDaApi(this.ctx.env)
     this.#env = carregarEnvApi(this.ctx.env)
-    this.#deps = dependenciasPadrao(this.#env)
+    this.#deps = dependenciasObservadas(dependenciasPadrao(this.#env), this.registros)
     this.#cupom = criarServicosDoCupom({
       fotos: criarArmazemDeFotos(criarDbAdmin(this.#env).storage),
       hashes: hashesDoContextoPadrao(),
@@ -285,8 +288,19 @@ export class PalcoDeParticipantes {
     return { status: resposta.status, codigo: campo('code') || campo('statusCode'), json }
   }
 
+  /**
+   * Para a evidência das fases que contam códigos: o detalhe que o serviço registrou em cada resposta com código fora
+   * de `esperados` (vazio quando não há nenhum). Só funciona com respostas das chamadas observadas pelo palco.
+   */
+  inesperados(respostas: readonly { readonly ok: boolean; readonly erro?: string }[], esperados: readonly string[]) {
+    const texto = detalhesDosInesperados(respostas, esperados, (r) => this.registros.de(r))
+    return texto === '' ? '' : `; ${texto}`
+  }
+
   async pedirUrl(p: Participante): Promise<{ readonly foto_id: string; readonly url_upload: string }> {
-    const r = await this.cupom.pedirUpload(this.deps, { entrada: TURNSTILE_DE_TESTE, token: p.token, ctx: p.ctx })
+    const r = await this.registros.observar(() =>
+      this.cupom.pedirUpload(this.deps, { entrada: TURNSTILE_DE_TESTE, token: p.token, ctx: p.ctx }),
+    )
     if (!r.ok) throw new ErroDeUso(`cupom url recusado: ${r.erro}`)
     return { foto_id: r.dados.foto_id, url_upload: r.dados.url_upload }
   }
@@ -296,7 +310,9 @@ export class PalcoDeParticipantes {
   }
 
   processar(p: Participante, foto_id: string) {
-    return this.cupom.processarFoto(this.deps, { entrada: { foto_id }, token: p.token, ctx: p.ctx })
+    return this.registros.observar(() =>
+      this.cupom.processarFoto(this.deps, { entrada: { foto_id }, token: p.token, ctx: p.ctx }),
+    )
   }
 
   /** URL → PUT → processar: o `foto_id` pronto para o envio. */
