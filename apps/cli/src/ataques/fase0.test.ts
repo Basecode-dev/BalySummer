@@ -1,8 +1,15 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { conferirPacote, conferirWorkflow, conferirWorkspace, fase0, procurarCredenciais } from './fase0.ts'
+import {
+  conferirPacote,
+  conferirWorkflow,
+  conferirWorkspace,
+  fase0,
+  pacotesDoWorkspace,
+  procurarCredenciais,
+} from './fase0.ts'
 import { git } from './git.ts'
 import type { Cenario } from './tipos.ts'
 
@@ -148,6 +155,28 @@ describe('arquivos reais do repositório', () => {
 
   test('versões exatas, Node 24, pnpm 11 e cadeia de pacotes endurecida', async () => {
     expect((await cenario('versao-solta').executar({ raiz: RAIZ, env: {} })).bloqueado).toBe(true)
+  })
+})
+
+describe('pacotesDoWorkspace', () => {
+  let raiz: string
+  beforeEach(async () => {
+    raiz = await mkdtemp(join(tmpdir(), 'baly-workspace-'))
+  })
+  afterEach(async () => {
+    await rm(raiz, { recursive: true, force: true })
+  })
+
+  test('pacote é a pasta com package.json, como no pnpm (ex.: apps/aceite, sem package.json, fica fora)', async () => {
+    for (const pasta of ['packages/core', 'apps/cli', 'apps/aceite/src']) {
+      await mkdir(join(raiz, pasta), { recursive: true })
+    }
+    await writeFile(join(raiz, 'packages', 'core', 'package.json'), '{}')
+    await writeFile(join(raiz, 'apps', 'cli', 'package.json'), '{}')
+    expect(await pacotesDoWorkspace(raiz)).toEqual([
+      join('packages', 'core', 'package.json'),
+      join('apps', 'cli', 'package.json'),
+    ])
   })
 })
 
