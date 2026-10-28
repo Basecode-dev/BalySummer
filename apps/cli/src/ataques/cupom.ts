@@ -40,7 +40,7 @@ export class PalcoDoCupom extends PalcoDeParticipantes {
 
   enviar(p: Participante, chave: string, fotos: readonly string[]) {
     const entrada = { chave, fotos, itens: [{ sku: 'trad', qtd: 1 }], idem: randomUUID() }
-    return enviarCupom(this.deps, { entrada, token: p.token, ctx: p.ctx })
+    return this.registros.observar(() => enviarCupom(this.deps, { entrada, token: p.token, ctx: p.ctx }))
   }
 }
 
@@ -246,7 +246,8 @@ const mesmaFotoEmParalelo: CenarioNoPalco<PalcoDoCupom> = {
     const recusas = paralelas.filter((r) => !r.ok).map(erroDe)
     return resultado(
       processadas === 1 && recusas.every((e) => e === 'foto_ja_processada'),
-      `${String(processadas)} processada; demais: ${recusas.join(', ')}`,
+      `${String(processadas)} processada; demais: ${recusas.join(', ')}` +
+        palco.inesperados(paralelas, ['foto_ja_processada']),
     )
   },
 }
@@ -413,7 +414,8 @@ const mesmaChaveEmParalelo: CenarioNoPalco<PalcoDoCupom> = {
     const recusas = corrida.filter((r) => !r.ok).map(erroDe)
     return resultado(
       aceitos === 1 && recusas.length === 1 && recusas[0] === 'chave_ja_usada',
-      `${String(aceitos)} aceito; recusa: ${recusas.join(', ') || 'nenhuma'}`,
+      `${String(aceitos)} aceito; recusa: ${recusas.join(', ') || 'nenhuma'}` +
+        palco.inesperados(corrida, ['chave_ja_usada']),
     )
   },
 }
@@ -434,7 +436,8 @@ const limiteDiario: CenarioNoPalco<PalcoDoCupom> = {
     const erros = [...new Set(corrida.filter((r) => !r.ok).map(erroDe))]
     return resultado(
       antes.every((a) => a === 'aceito') && aceitos === 1 && erros.length === 1 && erros[0] === 'limite_diario',
-      `antes: ${antes.join(', ')}; aceitos na corrida: ${String(aceitos)}; recusas: ${erros.join(', ') || 'nenhuma'}`,
+      `antes: ${antes.join(', ')}; aceitos na corrida: ${String(aceitos)}; recusas: ${erros.join(', ') || 'nenhuma'}` +
+        palco.inesperados(corrida, ['limite_diario']),
     )
   },
 }

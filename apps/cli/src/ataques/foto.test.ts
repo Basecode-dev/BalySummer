@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { ResultadoFoto } from '@baly/core/foto'
-import { ARQUIVOS_HOSTIS } from '@baly/core/foto/sintetico'
-import { avaliarRecusa, foto } from './foto.ts'
+import { ARQUIVOS_HOSTIS, FOTOS_LIMPAVEIS, jpegMinimo, MAIS_ARQUIVOS_HOSTIS } from '@baly/core/foto/sintetico'
+import { avaliarLimpeza, avaliarRecusa, avaliarRecusaDetalhada, foto } from './foto.ts'
 import type { ContextoDeAtaque } from './tipos.ts'
 
 const ctx: ContextoDeAtaque = { raiz: '.', env: {} }
@@ -11,6 +11,20 @@ const recusa = (erro: 'foto_tipo_invalido' | 'foto_grande' | 'foto_corrompida'):
   erro,
   motivo: 'photo_unprocessable',
   detalhe: 'truncado',
+})
+
+const aceitaCom = (bytes: Uint8Array, segmentosRemovidos: number): ResultadoFoto => ({
+  ok: true,
+  dados: {
+    bytes,
+    largura: 64,
+    altura: 48,
+    bytesOriginal: bytes.length,
+    bytesFinal: bytes.length,
+    sha256Original: 'a',
+    sha256Final: 'b',
+    segmentosRemovidos,
+  },
 })
 
 describe('avaliarRecusa', () => {
@@ -47,14 +61,94 @@ describe('avaliarRecusa', () => {
   })
 })
 
-describe('ataques de foto (P-031)', () => {
-  const hostis = Object.keys(ARQUIVOS_HOSTIS)
+describe('avaliarRecusaDetalhada (catálogo do Dia 5: a recusa tem de ser pelo motivo certo)', () => {
+  const esperado = { erro: 'foto_corrompida', motivo: 'photo_unprocessable', detalhe: 'truncado' } as const
 
-  test('um cenário por arquivo hostil do gerador (29), com id próprio', () => {
-    expect(hostis).toHaveLength(29)
+  test('código, motivo e ponto da leitura iguais aos do catálogo: bloqueado', () => {
+    expect(avaliarRecusaDetalhada(esperado, recusa('foto_corrompida'))).toEqual({
+      bloqueado: true,
+      evidencia: 'recusada: foto_corrompida (photo_unprocessable, truncado)',
+    })
+  })
+
+  test('o código certo, mas outro ponto da leitura: passou (a recusa não foi pelo motivo do catálogo)', () => {
+    const r = avaliarRecusaDetalhada({ ...esperado, detalhe: 'segmento_tamanho' }, recusa('foto_corrompida'))
+    expect(r).toEqual({
+      bloqueado: false,
+      evidencia:
+        'recusada com foto_corrompida (photo_unprocessable, truncado), esperado (photo_unprocessable, segmento_tamanho)',
+    })
+  })
+
+  test('o código certo, mas outro motivo do reject_upload: passou', () => {
+    const r = avaliarRecusaDetalhada({ ...esperado, motivo: 'photo_not_jpeg' }, recusa('foto_corrompida'))
+    expect(r.bloqueado).toBe(false)
+  })
+
+  test('outro código ou aceita: passou, como no avaliarRecusa', () => {
+    expect(avaliarRecusaDetalhada(esperado, recusa('foto_grande')).bloqueado).toBe(false)
+    expect(avaliarRecusaDetalhada(esperado, aceitaCom(jpegMinimo(), 0)).bloqueado).toBe(false)
+  })
+})
+
+describe('avaliarLimpeza (fotos limpáveis do Dia 5)', () => {
+  const esperada = { limpa: () => jpegMinimo(), removidos: 1 }
+
+  test('aceita, com o arquivo final igual ao esperado e os segmentos contados: bloqueado', () => {
+    expect(avaliarLimpeza(esperada, aceitaCom(jpegMinimo(), 1))).toEqual({
+      bloqueado: true,
+      evidencia: 'aceita limpa (64×48): 1 segmento(s) removido(s), arquivo final igual ao esperado',
+    })
+  })
+
+  test('aceita, mas o arquivo final ainda tem o que devia sair: passou', () => {
+    const sujo = Uint8Array.from([...jpegMinimo(), 0x3c])
+    expect(avaliarLimpeza(esperada, aceitaCom(sujo, 1))).toEqual({
+      bloqueado: false,
+      evidencia: 'aceita, mas o arquivo final não é o esperado (1 segmento(s) removido(s), esperado 1)',
+    })
+  })
+
+  test('aceita, mas com outra contagem de segmentos removidos: passou', () => {
+    expect(avaliarLimpeza(esperada, aceitaCom(jpegMinimo(), 0)).bloqueado).toBe(false)
+  })
+
+  test('recusada: passou (a foto limpável tinha de entrar)', () => {
+    expect(avaliarLimpeza(esperada, recusa('foto_corrompida'))).toEqual({
+      bloqueado: false,
+      evidencia: 'recusada (foto_corrompida, truncado): a foto limpável não passou',
+    })
+  })
+})
+
+describe('ataques de foto (P-031; P-138)', () => {
+  const hostis = [...Object.keys(ARQUIVOS_HOSTIS), ...Object.keys(MAIS_ARQUIVOS_HOSTIS)]
+  const limpaveis = Object.keys(FOTOS_LIMPAVEIS)
+
+  test('um cenário por arquivo hostil dos dois catálogos do gerador (29 + 20 = 49), com id próprio', () => {
+    expect(Object.keys(ARQUIVOS_HOSTIS)).toHaveLength(29)
+    expect(Object.keys(MAIS_ARQUIVOS_HOSTIS)).toHaveLength(20)
     const ids = foto.map((c) => c.id)
     for (const chave of hostis) expect(ids).toContain(`foto-hostil-${chave}`)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  test('um cenário por foto limpável do gerador (9), com id próprio', () => {
+    expect(limpaveis).toHaveLength(9)
+    const ids = foto.map((c) => c.id)
+    for (const chave of limpaveis) expect(ids).toContain(`foto-limpavel-${chave}`)
+  })
+
+  test('ao todo, 49 hostis, 9 limpáveis e os 3 próprios (metadados, 5 MB e segmentos em massa): 61', () => {
+    expect(foto).toHaveLength(61)
+  })
+
+  test('os do catálogo do Dia 5 conferem também o motivo e o ponto da recusa', async () => {
+    const r = await foto.find((c) => c.id === 'foto-hostil-truncadoNoSof')?.executar(ctx)
+    expect(r).toEqual({
+      bloqueado: true,
+      evidencia: 'recusada: foto_corrompida (photo_unprocessable, segmento_tamanho)',
+    })
   })
 
   test('também os limpáveis e os de tamanho: metadados, 5 MB e 3 MB de segmentos pequenos', () => {

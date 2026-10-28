@@ -6,6 +6,9 @@
  *
  * Tamanho: `BALY_CORRIDA_PEDIDOS` (11 a 400). Sem ela, 24 pedidos no dev (12 personas × 2: cada persona com cupom fica
  * no dev, P-076) e 200 no modo local do CI (50 × 4). Cada persona tem saldo para um prêmio só.
+ *
+ * Para todo código inesperado, a evidência traz o que o `servico()` registrou naquela resposta (P-154: um
+ * `erro_interno` em 200 pedidos no CI, sem causa visível): os 3 detalhes mais frequentes, com a contagem.
  */
 import { randomUUID } from 'node:crypto'
 import { conta } from '@baly/core/conta'
@@ -139,7 +142,7 @@ const estoqueESaldo: CenarioNoPalco<PalcoDasCorridas> = {
       `${String(pedidos)} pedidos de ${String(personas.length)} personas: ${contagem(respostas)}; gravado: ` +
         `${String(gravado?.reservado)} reservadas, ${String(gravado?.resgates)} resgates; ${String(ganhadores)} ` +
         `personas com 1 resgate; saldo = livro-razão em ${String(contas.filter((c) => c.saldo === c.soma).length)} ` +
-        `de ${String(contas.length)}`,
+        `de ${String(contas.length)}${palco.inesperados(respostas, RECUSAS_DA_CORRIDA)}`,
     )
   },
 }
@@ -160,7 +163,7 @@ const mesmoIdem: CenarioNoPalco<PalcoDasCorridas> = {
       ids.size === 1 && recusas && depois?.resgates === 1 && depois.saldo === FAIXA && depois.soma === FAIXA,
       `8 envios: ${contagem(respostas)}; ${String(ids.size)} resgate nas respostas; gravado: ` +
         `${String(depois?.resgates)} resgate, saldo ${String(depois?.saldo)} de ${String(2 * FAIXA)} ` +
-        `(livro-razão ${String(depois?.soma)})`,
+        `(livro-razão ${String(depois?.soma)})${palco.inesperados(respostas, ['tente_novamente'])}`,
     )
   },
 }
@@ -174,18 +177,22 @@ const mesmoCpf: CenarioNoPalco<PalcoDasCorridas> = {
     const b = gerarDadosSinteticos(palco.execucao, 'cpf-b')
     const ctx = palco.participante('idem').ctx
     const criar = (email: string) =>
-      conta.criar(palco.deps, {
-        entrada: {
-          turnstile: TOKEN_DE_TESTE_TURNSTILE,
-          ...{ nome: 'Persona Corrida Cpf', cpf: a.cpf, nascimento: '1990-01-15', email, senha: a.senha },
-          ...{ aceite_termos: true, marketing: false },
-        },
-        ctx,
-      })
+      palco.registros.observar(() =>
+        conta.criar(palco.deps, {
+          entrada: {
+            turnstile: TOKEN_DE_TESTE_TURNSTILE,
+            ...{ nome: 'Persona Corrida Cpf', cpf: a.cpf, nascimento: '1990-01-15', email, senha: a.senha },
+            ...{ aceite_termos: true, marketing: false },
+          },
+          ctx,
+        }),
+      )
     try {
       const criados = await Promise.all([criar(a.email), criar(b.email)])
       const confirmados = await Promise.all(
-        [a.email, b.email].map((email) => confirmarCadastroPeloDev(palco.env, palco.deps, { email, ctx })),
+        [a.email, b.email].map((email) =>
+          palco.registros.observar(() => confirmarCadastroPeloDev(palco.env, palco.deps, { email, ctx })),
+        ),
       )
       const [perfis] = await palco.noBanco(
         (sql) => sql<{ n: number }[]>`
@@ -200,7 +207,7 @@ const mesmoCpf: CenarioNoPalco<PalcoDasCorridas> = {
           erroDe(recusa ?? { ok: true }) === 'cadastro_nao_concluido' &&
           perfis?.n === 1,
         `criar: ${criados.map(erroDe).join(', ')}; confirmar: ${confirmados.map(erroDe).join(', ')}; perfis ` +
-          `com o CPF: ${String(perfis?.n)}`,
+          `com o CPF: ${String(perfis?.n)}${palco.inesperados([...criados, ...confirmados], ['cadastro_nao_concluido'])}`,
       )
     } finally {
       await palco.limparCadastros([a.email, b.email], inicio)
