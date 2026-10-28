@@ -1,9 +1,11 @@
+import { resolve, sep } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { REF_DESENVOLVIMENTO } from '../../../packages/core/src/config/env.ts'
 import { conferirAlvo } from './alvo.ts'
 
-const RAIZ = 'C:\\repo'
-const ARQUIVO = 'C:\\fora-do-repo\\dev.env'
+// Caminhos absolutos em qualquer sistema (no Windows, C:\…; no Linux do CI, /…): a trava exige caminho absoluto.
+const RAIZ = resolve(sep, 'repo')
+const ARQUIVO = resolve(sep, 'fora-do-repo', 'dev.env')
 const fonte = { BALY_ENV_FILE: ARQUIVO }
 
 /** Um arquivo de ambiente sintético (sem segredo nenhum: só o que a trava lê). */
@@ -51,7 +53,7 @@ describe('trava do projeto de desenvolvimento', () => {
   })
 
   test('recusa arquivo ausente e BALY_ENV_FILE relativo', () => {
-    expect(conferirAlvo(RAIZ, { BALY_ENV_FILE: 'C:\\outro.env' }, arquivoCom(DEV)).ok).toBe(false)
+    expect(conferirAlvo(RAIZ, { BALY_ENV_FILE: resolve(sep, 'outro.env') }, arquivoCom(DEV)).ok).toBe(false)
     expect(conferirAlvo(RAIZ, { BALY_ENV_FILE: 'relativo.env' }, arquivoCom(DEV)).ok).toBe(false)
   })
 })
