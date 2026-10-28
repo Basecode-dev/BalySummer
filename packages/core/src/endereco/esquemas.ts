@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /**
  * Entrada e saída do `endereco cep` (S-05; CONTRATO-TELAS P3). Puro (só Zod), para a tela pré-validar o CEP com a
- * mesma regra do servidor (`@baly/core/leituras/esquemas`).
+ * mesma regra do servidor (`@baly/core/endereco/esquemas`; também reexportado em `@baly/core/leituras/esquemas`).
  */
 
 /** As 27 UFs, pela sigla: a resposta do ViaCEP e, na S-07, o endereço do resgate. */
