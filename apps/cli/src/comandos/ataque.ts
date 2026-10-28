@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util'
+import { faseAcessos } from '../ataques/acessos.ts'
 import { faseCorridas } from '../ataques/corridas.ts'
 import { faseConta } from '../ataques/conta.ts'
 import { faseCupom } from '../ataques/cupom.ts'
@@ -35,6 +36,8 @@ const FASES: Readonly<Record<string, Fase>> = {
   moderacao: (ctx) => rodarFaseComPalco(faseModeracao, ctx),
   corridas: (ctx) => rodarFaseComPalco(faseCorridas, ctx),
   painel: (ctx) => rodarFaseComPalco(fasePainel, ctx),
+  // Frente M, Dia 6 (plano v3 §6, item 11; P-149): login, envio, resgate e decisão gravam a linha de `access_logs`.
+  acessos: (ctx) => rodarFaseComPalco(faseAcessos, ctx),
   // Frente A (Dia 5): Auth endurecido, chave legada, API fechada e CPF sem sequestro (plano v3 §6, itens 1, 4, 5, 6)
   conta: (ctx) => rodarFaseComPalco(faseConta, ctx),
 }

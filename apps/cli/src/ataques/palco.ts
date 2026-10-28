@@ -233,6 +233,13 @@ export class PalcoDeParticipantes {
     }
   }
 
+  /** O e-mail da persona, só para entrar pelo serviço (`conta entrar`). Nunca sai na evidência. */
+  emailDe(p: Participante): string {
+    const conta = this.#criadas.find((c) => c.id === p.uid)
+    if (conta === undefined) throw new ErroDeUso(`E-mail de ${p.rotulo} desconhecido.`)
+    return conta.email
+  }
+
   /** A senha da persona, só para a reautenticação do `resgate pedir`. Nunca sai na evidência. */
   senhaDe(p: Participante): string {
     const senha = this.#senhas.get(p.uid)
