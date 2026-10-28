@@ -411,7 +411,8 @@ select results_eq(
         and t.tgenabled in ('O', 'A')
       group by 1 order by 1 $$,
   $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('private.account_flags', 2), ('private.alert_acks', 2),
-            ('private.photo_views', 2), ('private.receipt_opens', 2), ('product_points_history', 2), ('redemption_events', 2) $$,
+            ('private.idempotencia', 2), ('private.photo_views', 2), ('private.receipt_opens', 2), ('product_points_history', 2),
+            ('redemption_events', 2) $$,
   'gatilhos de imutabilidade ligados em todas as tabelas só de inserção');
 
 -- Os dois gatilhos de cada tabela só de inserção cobrem coisas diferentes: um, por linha e antes, UPDATE e DELETE; o
