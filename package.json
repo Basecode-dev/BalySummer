@@ -10,6 +10,7 @@
   },
   "scripts": {
     "cli": "node apps/cli/src/main.ts",
+    "aceite": "node apps/aceite/src/servidor.ts",
     "supabase": "node scripts/supabase.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -3,6 +3,7 @@
  * As conferências puras (`procurarCredenciais`, `conferirWorkflow`, `conferirPacote`, `conferirWorkspace`) também
  * rodam nos testes automáticos, para que uma regressão seja barrada em todo PR.
  */
+import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { segredosPresentes } from '@baly/core/config'
@@ -248,12 +249,17 @@ export function conferirWorkspace(yaml: string): string[] {
   return problemas
 }
 
-async function pacotesDoWorkspace(raiz: string): Promise<string[]> {
+/**
+ * Os `package.json` dos pacotes internos. Pacote é a pasta de `packages/` ou `apps/` que tem `package.json`, como no
+ * pnpm: uma pasta sem ele (ex.: `apps/aceite`, o front provisório de aceite) não instala nada e fica fora.
+ */
+export async function pacotesDoWorkspace(raiz: string): Promise<string[]> {
   const grupos = await Promise.all(
     ['packages', 'apps'].map(async (grupo) =>
       (await readdir(join(raiz, grupo), { withFileTypes: true }))
         .filter((entrada) => entrada.isDirectory())
-        .map((entrada) => join(grupo, entrada.name, 'package.json')),
+        .map((entrada) => join(grupo, entrada.name, 'package.json'))
+        .filter((pacote) => existsSync(join(raiz, pacote))),
     ),
   )
   return grupos.flat()
