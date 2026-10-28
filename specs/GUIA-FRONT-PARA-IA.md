@@ -28,7 +28,7 @@
 
 ### 0.1 O que mudou desde a 2.1 (28/10/2026, contrato v1.6)
 
-O backend terminou os serviços (Dias 4 e 5) e o contrato foi conferido serviço a serviço contra o código (Dia 6). Todos os serviços existem: saem as marcas "serviço no Dia 4". As mudanças são pequenas; aplique como CT-01 a CT-09 (§11).
+O backend terminou os serviços (Dias 4 e 5) e o contrato foi conferido serviço a serviço contra o código (Dia 6). Todos os serviços existem: saem as marcas "serviço no Dia 4". Entram também as entregas das frentes no Dia 6 (PRs de 28/10) e o que o teste rápido com o Next.js 16 ensinou. As mudanças são pequenas; aplique como CT-01 a CT-13 (§11).
 
 | # | Assunto | O que muda em `tipos.ts`, `porta.ts`, `mensagens.ts` ou nas telas |
 |---|---|---|
@@ -40,11 +40,11 @@ O backend terminou os serviços (Dias 4 e 5) e o contrato foi conferido serviço
 | CT-06 | Moderação (M5, M16) | `ErroFoto` e `ErroFicha` ganham `cupom_ja_decidido` (P-098 resolvida) |
 | CT-07 | Campos | `Regras.foto_max_bytes`; `avisos.listar` devolve `ListaAvisos` (com `nao_lidas`); `CupomAprovadoResgate.aprovado_em` e `ItemEstoque.valor_mercado` podem ser nulos; `EventoAuditoria` traz `visto` sempre (nulo fora de alerta) e `autor.papel: Papel`; `AlertaGestao` vira alias de `EventoAuditoria` |
 | CT-08 | Equipe (X1, X2) | `admin.usuarios` existe (a tela X1 deixa de ser "pode cair"); a reativação de conta revogada já funciona no serviço (P-099) |
-| CT-09 | CEP (P3) | O `endereco.cep` confere a sessão no banco antes do ViaCEP (`sessao_encerrada` para quem saiu). CEP fora do formato: a S-05 pede `campos.cep: 'cep_invalido'`, mas hoje o serviço devolve `campos.cep: 'entrada_invalida'` (divergência da frente U): trate os dois |
-
-**Muda hoje, em PRs da frente A** (o tipo entra quando o PR entrar; até lá, não mude nada):
-- **P-148:** com uma sessão já encerrada, os serviços que registram acesso (envio de cupom, resgate, moderação, painel…) passam a responder `sessao_encerrada` em vez de `tente_novamente`. A tela já trata os dois.
-- **P-130:** `estoque.repor` e `premios.criar` ganham `idem` (uuid) na entrada, `repetido` na saída e o erro `idem_reutilizado`. Gere o `idem` como no cupom: uma vez por ação, reaproveitado na repetição.
+| CT-09 | CEP (P3) | O `endereco.cep` confere a sessão no banco antes do ViaCEP (`sessao_encerrada` para quem saiu). CEP fora do formato: `entrada_invalida` com `campos.cep: 'cep_invalido'` |
+| CT-10 | Sessão encerrada (P-148) | Com a sessão já encerrada (sair, troca de senha), os serviços que registram acesso (envio de cupom, resgate, moderação, painel…) respondem `sessao_encerrada`, não `tente_novamente`. Nada muda nos tipos: os dois são comuns, e a tela já trata os dois (§6.1) |
+| CT-11 | Idempotência da equipe (P-130) | `ReporEntrada` e `PremioCriarEntrada` ganham `idem?: string` (uuid: gere ao abrir a folha e reaproveite no "tentar de novo", como no cupom); as saídas ganham `repetido: boolean` (`Reposicao`, `PremioCriado`); erro novo `idem_reutilizado` ("Este pedido já foi feito com outros dados. Atualize a tela e tente de novo.") em `estoque.repor` e `premios.criar` |
+| CT-12 | Falhas passageiras (P-154) | O banco sobrecarregado ou fora do ar deixa de virar `erro_interno`: vira `tente_novamente` (concorrência, *timeout*, conexões esgotadas) ou `servico_pausado` (banco ou API fora do ar, sem resposta). No resgate, o Auth limitando vira `limite_excedido`. Nada muda nos tipos (códigos comuns); mostre "Tentar de novo" nos dois |
+| CT-13 | Next.js e integração | Next **≥ 16.4.1** (a 16.4.0 tem falhas críticas, §3); `tsconfig` com `esModuleInterop` e `resolveJsonModule` (§3.1); `server-only`, os módulos do `@baly/core` que podem ir ao cliente, contexto, cookies e as páginas públicas na integração (§3.3) |
 
 ### 0.2 O que mudou da 2.0 para a 2.1 (25/10/2026, contrato v1.5)
 
@@ -143,7 +143,7 @@ Se a ferramenta não permitir o monorepo:
 |---|---|---|
 | Node | **24** (`.node-version` da raiz) | Nada de Node < 24 |
 | pnpm | **11** (`packageManager` da raiz) | Nada de npm ou yarn |
-| Next.js | **16.x, no mínimo 16.4.1** | App Router; `proxy.ts` (não `middleware.ts`); Turbopack |
+| Next.js | **16.x, no mínimo 16.4.1** | App Router; `proxy.ts` (não `middleware.ts`); Turbopack. **Nunca a 16.4.0:** tem duas falhas críticas de execução remota de código (GHSA-2464-fhr4-w9xw, GHSA-673q-mjm6-r5xr) e uma de negação de serviço (GHSA-p3m5-59mp-jv5r). O teste de 28/10 com o `@baly/core` rodou na 16.4.1 |
 | React / React DOM | 19.x, na versão que o Next pedir | Server Components, Server Actions, `useTransition`, `useOptimistic` |
 | TypeScript | **6.0.3** (a mesma da raiz) | Estrito (§3.1); sem `any`, sem `@ts-ignore`, sem `enum` |
 | Tailwind CSS | **4.x** (`@tailwindcss/postcss`) | Tokens em `@theme` (§8.4) |
@@ -175,6 +175,8 @@ Use as mesmas regras estritas do `packages/core`, para que os tipos do backend e
     "isolatedModules": true,
     "erasableSyntaxOnly": true, // sem enum e sem parameter properties, como no core
     "allowImportingTsExtensions": true, // o core importa com extensão .ts
+    "esModuleInterop": true, // o Next 16 escreve estes dois no tsconfig: deixe-os (teste de 28/10)
+    "resolveJsonModule": true,
     "noEmit": true,
     "skipLibCheck": true,
     "incremental": true,
@@ -260,9 +262,15 @@ export default defineConfig(
 
 | Situação | Pacotes |
 |---|---|
-| Esperadas (liste mesmo assim) | `next`, `react`, `react-dom`, `typescript`, `@types/react`, `@types/react-dom`, `@types/node` (24.x), `tailwindcss`, `@tailwindcss/postcss`, `zod`, plugin ESLint do Next, `typescript-eslint`, `server-only` e `client-only` (se o Next não os resolver sozinho), `@playwright/test`, **`barcode-detector` `3.2.3`** (leitor de QR em WebAssembly, §6.6 e §6.12; versão conferida em 24/10/2026 no README e nos tipos publicados no unpkg; ela fixa `zxing-wasm` em `3.1.6`) |
+| Esperadas (liste mesmo assim) | `next`, `react`, `react-dom`, `typescript`, `@types/react`, `@types/react-dom`, `@types/node` (24.x), `tailwindcss`, `@tailwindcss/postcss`, `zod`, plugin ESLint do Next, `typescript-eslint`, `client-only` (se o Next não o resolver sozinho; o `server-only` **já vem no Next 16**: não instale), `@playwright/test`, **`barcode-detector` `3.2.3`** (leitor de QR em WebAssembly, §6.6 e §6.12; versão conferida em 24/10/2026 no README e nos tipos publicados no unpkg; ela fixa `zxing-wasm` em `3.1.6`) |
 | A decidir (pergunte antes) | `@axe-core/playwright` (acessibilidade nos testes) |
 | **NÃO DEVE** | Qualquer `@supabase/*`; gerador de QR (o QR do TOTP vem pronto do servidor em `qr_svg`); compressão ou conversão de imagem em pacote (`browser-image-compression`, conversor de HEIC…: use `canvas`); kits de UI com dependências (Radix, MUI, Chakra…); estado global (Redux, Zustand…); formulários (react-hook-form…); datas (date-fns, dayjs, moment: use `Intl`); ícones em pacote (use o sprite SVG do protótipo); animação (framer-motion…); gráficos; confete em pacote; axios; lodash; wrapper do Turnstile; analytics, telemetria ou qualquer script de terceiro |
+
+**O `@baly/core` no Next (teste rápido de 28/10).** Um projeto Next.js 16.4.1 fora do repositório importou o `@baly/core` e chamou três serviços (`catalogo` e `regras` numa página estática, `conta resumo` e `cartela` com sessão, `endereco cep` numa rota) no `next start`. Hoje você não importa o core (§2.1); isto vale para a integração e para quem escrever `lib/servicos/`:
+- **`server-only` em todo arquivo que importa os módulos de servidor do core** (`@baly/core/nucleo`, `@baly/core/adaptador`, `@baly/core/db`, `@baly/core/config` e os serviços): a primeira linha é `import 'server-only'`, junto com a regra de lint do §3.2 (P-144). Motivo, visto no teste: o build **não** barra um Client Component que importe `@baly/core/db` (o core não usa `server-only`), e o cliente do Supabase vai para o pacote do navegador; só o `exigirServidor()` quebra, já no navegador. Com o `import 'server-only'` no adaptador, o `next build` falha, como deve.
+- **No cliente, só os módulos puros do core:** `@baly/core/nfce` (o `lerQr`), os `*/esquemas` (`@baly/core/cupom/esquemas`, `@baly/core/leituras/esquemas`, `@baly/core/moderacao/esquemas`, `@baly/core/resgate/esquemas`, `@baly/core/painel/esquemas`, `@baly/core/endereco/esquemas`) e `@baly/core/mensagens`.
+- **Contexto:** o `IpConfiavel` vem de `x-real-ip` **só na Vercel** (lá a plataforma sobrescreve o cabeçalho; fora dela ele é forjável, e o adaptador usa um IP fixo). Sessão e aparelho ficam em cookies `HttpOnly` criados pelo servidor. O serviço do CEP (`criarConsultarCep()`) é criado **uma vez por instância** do servidor (ele guarda um cache curto por CEP), nunca a cada requisição.
+- **Páginas públicas:** hoje o `catalogo` e o `regras` exigem as dependências completas (`dependenciasPadrao(env)`), que pedem a chave secreta e o chaveiro já no `next build` e na revalidação, embora as leituras usem só a chave publicável. Isso vai mudar (pendência das frentes A e U: as leituras públicas sem as dependências do servidor). **Até lá:** no mock, nada muda (`servicosPublicos()` continua sem cookies e sem headers); na integração, as variáveis do servidor ficam disponíveis no ambiente do build (na Vercel, variáveis só de servidor, nunca `NEXT_PUBLIC_`), e só `lib/servicos/index.ts`, com `import 'server-only'`, as lê. Não troque a página estática por dinâmica para contornar.
 
 ### 3.4 Estrutura de pastas
 
@@ -358,7 +366,7 @@ apps/web/
 | Renderizar o widget do Turnstile **só nas 7 ações do contrato**: criar conta (C3), entrar (E1), reenviar código (V2), recuperar senha · pedir o código (E2), entrada da equipe (Q1), `cupom url` (K7, passo 2 do cupom e do reenvio) e pedir resgate (P4, junto com a senha) | O serviço valida o token antes de seguir (com a chave secreta, o Auth pula o próprio CAPTCHA). **Não** há Turnstile em confirmar o código (V1), redefinir a senha (E3), aceitar convite (Q4), `cupom processar`, `cupom enviar` nem `cupom reenviar` |
 | Reiniciar o Turnstile depois de cada uso do token, com sucesso ou não | O token é de uso único |
 | Chamar os serviços de uma tela **em paralelo** (`Promise.all`) | Sem cascata de `await` (desempenho) |
-| Gerar `idem` com `crypto.randomUUID()` uma vez por cupom, por reenvio e por resgate, e reaproveitar na repetição | Repetir depois de falha de rede devolve o mesmo cupom ou resgate, sem duplicar |
+| Gerar `idem` com `crypto.randomUUID()` uma vez por cupom, por reenvio, por resgate, por reposição de estoque e por prêmio criado, e reaproveitar na repetição | Repetir depois de falha de rede devolve o mesmo cupom ou resgate, sem duplicar |
 | Desabilitar o botão enquanto a ação está pendente | Evita duplo envio |
 | Envolver toda chamada de Server Action feita pelo cliente em `try/catch` e mostrar `mensagem('erro_interno')` na falha | Falha de rede ou de servidor lança no cliente |
 | Usar `prefetch={false}` em links do painel que abrem leitura auditada (`/admin/moderacao/[id]`, `/admin/resgates/[id]`) e carregar a ficha do participante (M16) só no clique | O *prefetch* registraria leituras que a pessoa não fez |
@@ -530,6 +538,8 @@ export type CodigoLogisticaCatalogo =
   | 'sku_inexistente'
   | 'pontos_invalidos'
   | 'premio_com_resgate'
+  /** o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
+  | 'idem_reutilizado'
 
 export type CodigoGestao =
   | 'alerta_nao_encontrado'
@@ -1119,8 +1129,11 @@ export interface ItemEstoque {
   teve_resgate: boolean
 }
 export interface EstoqueAtualizado { estoque_total: number; disponivel: number; estado: EstadoEstoque }
-/** Repor: de 1 até o teto de reposição (10.000). */
-export interface ReporEntrada { premio_id: number; quantidade: number }
+/** Repor: de 1 até o teto de reposição (10.000). `idem`: uuid gerado ao abrir a folha e reaproveitado no "tentar de
+ * novo" (sem ele, o servidor gera um e cada chamada é um pedido novo). */
+export interface ReporEntrada { premio_id: number; quantidade: number; idem?: string }
+/** `repetido`: o mesmo `idem` já tinha reposto; o servidor devolve o resultado da primeira vez, sem somar de novo. */
+export interface Reposicao extends EstoqueAtualizado { repetido: boolean }
 /** Lista fechada: nada de texto livre na auditoria. */
 export type MotivoAjusteEstoque = 'avaria' | 'contagem' | 'devolucao_fornecedor' | 'correcao'
 /** Ajustar o total: de 0 a 1.000.000, nunca abaixo do reservado. */
@@ -1143,12 +1156,13 @@ export interface PremioCriarEntrada {
   valor_mercado: number // 0 a 99.999,99, duas casas
   estoque_inicial: number // 0 a 1.000.000
   ordem?: number // 0 a 100.000; padrão 0
+  idem?: string // uuid, como no repor
 }
-/** Nasce inativo: ativar (G7) é outro passo. */
-export interface PremioCriado { id: number; ativo: false }
+/** Nasce inativo: ativar (G7) é outro passo. `repetido`: o mesmo `idem` já tinha criado este prêmio (nenhum outro). */
+export interface PremioCriado { id: number; ativo: false; repetido: boolean }
 /** Só os campos que mudam (pelo menos um); o estoque não muda aqui. `faixa_pontos` só muda se o prêmio nunca teve
  * resgate, nem cancelado (`premio_com_resgate`). */
-export interface PremioEditarEntrada extends Partial<Omit<PremioCriarEntrada, 'estoque_inicial'>> {
+export interface PremioEditarEntrada extends Partial<Omit<PremioCriarEntrada, 'estoque_inicial' | 'idem'>> {
   id: number
 }
 export interface PremioAtivo { id: number; ativo: boolean }
@@ -1259,7 +1273,7 @@ export interface Servicos extends ServicosPublicos {
   }
   premios: ServicosPublicos['premios'] & {
     listarLogado(): R<T.PremioParticipante[]> // P1 ("premios listar" com sessão)
-    criar(e: T.PremioCriarEntrada): R<T.PremioCriado> // G5 (nasce inativo; P-130 muda hoje: idem, repetido)
+    criar(e: T.PremioCriarEntrada): R<T.PremioCriado, 'idem_reutilizado'> // G5 (nasce inativo; idem, P-130)
     editar(e: T.PremioEditarEntrada): R<{ id: number }, 'premio_com_resgate' | 'premio_indisponivel'> // G6
     ativar(e: { id: number }): R<T.PremioAtivo, 'premio_indisponivel'> // G7
     desativar(e: { id: number }): R<T.PremioAtivo, 'premio_indisponivel'> // G7
@@ -1307,7 +1321,7 @@ export interface Servicos extends ServicosPublicos {
   }
   estoque: {
     listar(): R<T.ItemEstoque[]> // T1, G4
-    repor(e: T.ReporEntrada): R<T.EstoqueAtualizado, 'quantidade_invalida' | 'premio_indisponivel'> // T2 (P-130 muda hoje)
+    repor(e: T.ReporEntrada): R<T.Reposicao, 'quantidade_invalida' | 'premio_indisponivel' | 'idem_reutilizado'> // T2 (idem, P-130)
     ajustar(e: T.AjustarEntrada): R<T.EstoqueAtualizado, T.ErroAjustar> // G8
   }
   produtos: {
@@ -1330,7 +1344,7 @@ export interface Servicos extends ServicosPublicos {
 }
 ```
 
-**Todos os serviços existem** (conferidos contra o código em 28/10, contrato v1.6). Os tipos acima são os das saídas reais. Duas mudanças chegam hoje em PRs da frente A e entram nos tipos quando o PR entrar (§0.1): P-148 (`sessao_encerrada` no lugar de `tente_novamente` para sessão encerrada) e P-130 (`idem`, `repetido` e `idem_reutilizado` em `estoque.repor` e `premios.criar`).
+**Todos os serviços existem** (conferidos contra o código em 28/10, contrato v1.6, com as entregas do Dia 6). Os tipos acima são os das saídas reais.
 
 **Total: 70 métodos**, cobrindo os 64 serviços do contrato (entrou o `cupom.ver`). Cinco serviços viraram dois ou três métodos porque têm entradas e saídas diferentes:
 
@@ -1554,6 +1568,7 @@ export function criarServicosMock(): Servicos {
 | `logistica.conferir` | resgate fora de `solicitado` | `resgate_fora_de_conferencia` |
 | `premios.apagar`, `premios.editar` (mudando `faixa_pontos`) | prêmio que já teve resgate | `premio_com_resgate` |
 | `estoque.ajustar` | `estoque_total` abaixo do `reservado` | `estoque_abaixo_reservado` |
+| `estoque.repor`, `premios.criar` | o mesmo `idem` com os mesmos dados · o mesmo `idem` com outros dados | ok com `repetido: true` (sem somar nem criar de novo) · `idem_reutilizado` |
 | `participante.sinalizar` | protocolo de conta já sinalizada | ok com `novo: false` |
 | `alerta.visto` | alerta criado pela própria pessoa | `alerta_proprio` |
 | Qualquer serviço do painel | papel sem a tela | `sem_permissao` |
@@ -1852,6 +1867,7 @@ export const mensagens = {
   sku_inexistente: 'Produto não encontrado.',
   pontos_invalidos: 'Pontos devem ficar entre 1 e 1.000.',
   premio_com_resgate: 'Prêmio com resgate: só é possível desativar.',
+  idem_reutilizado: 'Este pedido já foi feito com outros dados. Atualize a tela e tente de novo.', // (novo) P-130
   // gestão
   alerta_nao_encontrado: 'Alerta não encontrado.',
   alerta_proprio: 'Este alerta precisa ser visto por outra pessoa da gestão.',
@@ -2165,7 +2181,7 @@ Resumo operacional. Os campos, estados e erros completos estão no `specs/CONTRA
 - **Lista (P1)** (`viewPremios` 1302–1308): "Você tem {disponivel} pontos disponíveis"; pill "+{em_analise} pontos em análise"; cartões com faixa, pill de estado, e: "Resgatar" se `disponivel ≥ faixa_pontos` e o estado não é `esgotado`; senão, barra + "Faltam N pontos" ou "Esgotado". A tela calcula; o servidor confere.
 - **Folha de resgate** (`resgate` 1310–1352), com um `idem = crypto.randomUUID()` gerado ao abrir:
   1. **P2:** arte, nome, "{disponivel} em estoque", tabela "Saldo atual · Este prêmio −{faixa} · Saldo após o resgate".
-  2. **P3:** só **"Receber em casa"** ("Envio pelos Correios com rastreio · até 15 dias úteis"); **sem** "Retirar em loja". CEP com máscara; ao completar 8 dígitos, `endereco.cep` preenche logradouro, bairro, cidade e UF (editáveis). Em `cep_nao_encontrado`, `cep_indisponivel` ou `limite_excedido`, libere a digitação manual de todos os campos. CEP fora do formato vem como `entrada_invalida` em `campos.cep` (`cep_invalido` pela S-05; hoje o serviço manda `entrada_invalida`: mostre "CEP inválido: são 8 números." nos dois casos). Número e complemento. O endereço **nunca** vem pré-preenchido pelo servidor (o `autocomplete` do navegador pode: `postal-code`, `address-line1`, `address-level2`…). Texto: "O endereço só é pedido agora, no resgate, e é usado apenas para a entrega."
+  2. **P3:** só **"Receber em casa"** ("Envio pelos Correios com rastreio · até 15 dias úteis"); **sem** "Retirar em loja". CEP com máscara; ao completar 8 dígitos, `endereco.cep` preenche logradouro, bairro, cidade e UF (editáveis). Em `cep_nao_encontrado`, `cep_indisponivel` ou `limite_excedido`, libere a digitação manual de todos os campos. CEP fora do formato vem como `entrada_invalida` com `campos.cep: 'cep_invalido'` ("CEP inválido: são 8 números.", no campo). Número e complemento. O endereço **nunca** vem pré-preenchido pelo servidor (o `autocomplete` do navegador pode: `postal-code`, `address-line1`, `address-level2`…). Texto: "O endereço só é pedido agora, no resgate, e é usado apenas para a entrega."
   3. **P4:** campo **"Confirme sua senha"** (`autocomplete="current-password"`), Turnstile (`acao="resgate"`, **obrigatório**) e "Confirmar resgate" → `resgate.pedir`. Endereço fora da forma volta como `entrada_invalida` com `campos["endereco.<campo>"]: 'endereco_incompleto'` (marque o campo). Erros: `senha_incorreta` (no campo), `acesso_bloqueado` (erros de senha demais: contagem de `aguarde_s`, como no `/entrar`), `saldo_insuficiente` (`{n}`), `esgotado` (P5: mensagem e lista atualizada), `premio_indisponivel`, `endereco_incompleto` (P5), `conta_restrita` (conta bloqueada **ou sinalizada**: o texto é neutro e a tela não sugere motivo), `servico_pausado`, `captcha_invalido`, `limite_excedido` (10 pedidos por hora, com `aguarde_s`), `tente_novamente`.
   4. **P6:** "Resgate confirmado!", "Protocolo {protocolo}. Enviamos os detalhes para {email}." (mascarado), linha do tempo a partir de `eventos`: enquanto o status é `solicitado`, mostre **"Solicitado ✓ · Aprovado em andamento"** (`SOLICITADO_PARTICIPANTE`), depois Separado · Enviado · Entregue. "Acompanhar" → `/app/historico?aba=resgates` e "Fechar". A ação chama `revalidatePath('/app', 'layout')`.
 - Se a folha for fechada e reaberta, gere outro `idem`. Se a mesma tentativa falhar por rede, repita com o **mesmo** `idem`.
@@ -2272,13 +2288,13 @@ Estados: `solicitado` → `aprovado` → `separado` → `enviado` (rastreio) →
 
 ### 6.14 Estoque, catálogo e prêmios (T1–T2, G1–G9)
 
-- **`/admin/estoque`** (`viewEst` 1518–1523; lista para auditor, logística e gestão): tabela Prêmio · Faixa · Total · Restante · Nível (barra) · No site (pill) · "+ Repor" (só logística e gestão). A lista traz também os inativos. **T2:** folha com quantidade (inteiro de 1 a 10.000) → `estoque.repor` → toast `ok_reposto`. Erros: `quantidade_invalida` (fora da faixa chega em `campos.quantidade`), `premio_indisponivel`. Muda hoje (P-130): a folha gera um `idem` ao abrir e o reaproveita na repetição, como o resgate.
+- **`/admin/estoque`** (`viewEst` 1518–1523; lista para auditor, logística e gestão): tabela Prêmio · Faixa · Total · Restante · Nível (barra) · No site (pill) · "+ Repor" (só logística e gestão). A lista traz também os inativos. **T2:** folha com quantidade (inteiro de 1 a 10.000) → `estoque.repor` → toast `ok_reposto`. A folha gera um `idem` (`crypto.randomUUID()`) ao abrir e o reaproveita no "tentar de novo", como o resgate (P-130); com `repetido: true`, a reposição já tinha sido feita (mesmo toast, sem somar de novo). Erros: `quantidade_invalida` (fora da faixa chega em `campos.quantidade`), `premio_indisponivel`, `idem_reutilizado` (feche a folha e recarregue a lista).
 - **`/admin/catalogo`** (auditor e gestão; tela nova). Aviso fixo: "Toda mudança vai para a auditoria. Mudanças de pontos, de produtos, de prêmios e do estoque geram alerta para a gestão." (novo)
   - **G1 Produtos:** SKU, nome, embalagem, pontos, 2×, ativo, limite de alerta, "última mudança: {por} em {em}" (`por` nulo: só a data).
   - **G2 Mudar pontos** (1 a 1.000), com confirmação "Vale só para cupons enviados depois da mudança." → `produtos.pontos`; "Histórico" abre folha com `produtos.historico` (as 200 mudanças mais recentes; pode vir vazio). Erros: `sku_inexistente`, `pontos_invalidos`.
   - **G3** ativar e desativar produto, com confirmação.
   - **G4 Prêmios:** dados do `estoque.listar` com valor de mercado, ativo e "teve resgate".
-  - **G5 Criar prêmio:** nome (2 a 80), faixa de pontos (1 a 100.000), modelo (2 a 80), valor de mercado (até 99.999,99), estoque inicial (0 a 1.000.000), ordem (opcional). Sem imagem por enquanto (usa a arte padrão). O prêmio **nasce inativo** (`ativo: false` na resposta): depois de criar, mostre (novo) "Prêmio criado inativo. Ative para ele aparecer no site." e o botão de ativar (G7).
+  - **G5 Criar prêmio:** nome (2 a 80), faixa de pontos (1 a 100.000), modelo (2 a 80), valor de mercado (até 99.999,99), estoque inicial (0 a 1.000.000), ordem (opcional). Sem imagem por enquanto (usa a arte padrão). O prêmio **nasce inativo** (`ativo: false` na resposta): depois de criar, mostre (novo) "Prêmio criado inativo. Ative para ele aparecer no site." e o botão de ativar (G7). Como no T2, um `idem` por abertura do formulário, reaproveitado no "tentar de novo" (`repetido: true` = o mesmo prêmio, nenhum outro criado; `idem_reutilizado` = recarregue a lista antes de criar de novo).
   - **G6 Editar:** os mesmos campos menos o estoque; mande **só os que mudaram** (pelo menos um; nenhum = `entrada_invalida`); `faixa_pontos` desabilitada quando `teve_resgate`. Erros: `premio_com_resgate`, `premio_indisponivel`, `entrada_invalida`.
   - **G7** ativar e desativar prêmio (prêmio com resgate nunca é apagado).
   - **G8 Ajustar estoque total** (auditor e gestão), com o motivo opcional da lista (`rotuloMotivoAjuste`: Avaria · Contagem · Devolução ao fornecedor · Correção; sem texto livre) → `estoque.ajustar`. Erros: `estoque_abaixo_reservado`, `quantidade_invalida`, `premio_indisponivel`.
@@ -2423,7 +2439,7 @@ Estados: `solicitado` → `aprovado` → `separado` → `enviado` (rastreio) →
 
 ## 11. Lacunas abertas e perguntas
 
-O contrato (v1.6) foi **conferido serviço a serviço contra o código** em 28/10 (Dia 6). Mudanças são avisadas por uma **lista de alterações numerada** (CT-01, CT-02…), cada item dizendo o que muda em `tipos.ts`, `porta.ts` ou `mensagens.ts`. A primeira lista (CT-01 a CT-09) está no §0.1. Aplique e cite o número no commit.
+O contrato (v1.6) foi **conferido serviço a serviço contra o código** em 28/10 (Dia 6). Mudanças são avisadas por uma **lista de alterações numerada** (CT-01, CT-02…), cada item dizendo o que muda em `tipos.ts`, `porta.ts` ou `mensagens.ts`. A primeira lista (CT-01 a CT-13) está no §0.1. Aplique e cite o número no commit.
 
 **O que ainda pode mudar (construa de forma que a troca seja pequena):**
 
@@ -2445,8 +2461,7 @@ O contrato (v1.6) foi **conferido serviço a serviço contra o código** em 28/1
 | 14 | Formato dos protocolos | `C-123`, `BALY-2026-000123`, `LGPD-000123` são exemplos do contrato | Regex só em `lib/validacao/protocolo.ts` |
 | 15 | Textos "novo" | Ainda não aprovados (inclusive os do §1.3 marcados assim) | Todos em `lib/mensagens.ts`, marcados "(novo)" |
 | 16 | Painel em subdomínio | Pode ir para `admin.` na produção | Links relativos |
-| 17 | `cep_invalido` (P3) | A S-05 pede `campos.cep: 'cep_invalido'`; o serviço ainda devolve `campos.cep: 'entrada_invalida'` (divergência com a frente U) | Mostre "CEP inválido: são 8 números." para qualquer erro em `campos.cep` |
-| 18 | P-130 e P-148 | PRs da frente A de 28/10: `idem`, `repetido` e `idem_reutilizado` em `estoque.repor` e `premios.criar`; `sessao_encerrada` no registro de acesso | Entram em `tipos.ts` e `mensagens.ts` com o PR, como CT novo |
+| 17 | Páginas públicas na integração | Hoje o `catalogo` e o `regras` pedem as dependências completas do servidor (chave secreta e chaveiro já no build); vai mudar (pendência das frentes A e U) | Só `lib/servicos/index.ts` (com `server-only`) monta os serviços; a página continua estática (§3.3) |
 
 **Perguntas:** registre no PR, com a tela e a linha do contrato. Até a resposta, siga o contrato e marque `// PROPOSTA:`.
 
