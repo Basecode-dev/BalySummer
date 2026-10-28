@@ -48,14 +48,22 @@ export interface RegistroDeFalha {
   readonly detalhe: string
 }
 
+/**
+ * Resultado do registro de acesso (Marco Civil, `log_access_srv`): `true` = gravado; `false` = falhou (a ação é
+ * recusada com `tente_novamente`); `'sessao_encerrada'` = o banco não reconhece mais a sessão (sair, troca de senha),
+ * e a ação é recusada com `sessao_encerrada`, para a tela mandar ao login (P-148). A string é verdadeira num `if`:
+ * quem lê este valor trata `'sessao_encerrada'` antes, ou compara com `true`.
+ */
+export type RegistroDeAcesso = boolean | 'sessao_encerrada'
+
 export interface Dependencias {
   readonly verificarSessao: VerificadorDeSessao
   readonly turnstile: VerificadorTurnstile
   /** `private.papel` no banco: papel ativo, sessão ≤ 8 h, `aal2` e TOTP recente (S-02). */
   readonly conferirPapel: (sessao: SessaoVerificada, papeis: readonly Papel[]) => Promise<Resultado<null>>
   readonly consumirLimite: (pedidos: readonly PedidoDeLimite[]) => Promise<Resultado<null>>
-  /** Marco Civil (`log_access_srv`). Falso = falhou, e a ação é recusada com `tente_novamente`. */
-  readonly registrarAcesso: (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<boolean>
+  /** Marco Civil (`log_access_srv`); ver `RegistroDeAcesso`. */
+  readonly registrarAcesso: (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<RegistroDeAcesso>
   readonly sql: { rpc(funcao: string, args: Readonly<Record<string, unknown>>): Promise<RespostaSql> }
   readonly auth: (ip: IpConfiavel) => AuthSessao
   /** MFA do Auth em nome do dono do token (S-02). Ausente: quem precisa falha fechado. */
@@ -108,7 +116,10 @@ export interface AjudaComSessao {
   verificar(token: string): ReturnType<VerificadorDeSessao>
   /** Encerra no Auth a sessão desta chamada (`local`) ou todas as da conta (`global`). Falso se o Auth recusou. */
   encerrar(escopo: 'local' | 'global'): Promise<boolean>
-  /** Marco Civil, para quem registra no meio da execução (ex.: entrar). Falso = falhou: recuse a ação. */
+  /**
+   * Marco Civil, para quem registra no meio da execução (ex.: entrar, com a sessão que o Auth acabou de criar). Falso
+   * = falhou ou a sessão já não vale: recuse a ação.
+   */
   registrarAcesso(rota: string): Promise<boolean>
   cripto(): Cripto
   sinais(): Sinais
@@ -360,7 +371,7 @@ function ajudaComSessao(
       registrar('execucao', `signOut ${String(error.status ?? '?')} ${error.code ?? 'sem codigo'}`)
       return false
     },
-    registrarAcesso: (rota) => deps.registrarAcesso(sessao, ctx, rota),
+    registrarAcesso: async (rota) => (await deps.registrarAcesso(sessao, ctx, rota)) === true,
     cripto: () => exigir(deps.cripto, 'cripto'),
     sinais: () => exigir(deps.sinais, 'sinais'),
     registrar: (detalhe) => {
@@ -454,8 +465,11 @@ export function servico<Entrada, S, C extends CodigoErro = never>(def: Definicao
       }
 
       etapa = 'acesso'
-      if (def.registrarAcesso !== undefined && !(await deps.registrarAcesso(sessao, ctx, def.registrarAcesso))) {
-        return falha('tente_novamente')
+      if (def.registrarAcesso !== undefined) {
+        const registro = await deps.registrarAcesso(sessao, ctx, def.registrarAcesso)
+        // P-148: token encerrado (sair, troca de senha) vai ao login, como no `PADRAO_COM_SESSAO` da função SQL.
+        if (registro === 'sessao_encerrada') return falha('sessao_encerrada')
+        if (!registro) return falha('tente_novamente')
       }
 
       etapa = 'execucao'

@@ -4,13 +4,14 @@ import type { RespostaSql } from '../db/dbAdmin.ts'
 import { falha, ok } from './erros.ts'
 import type { Resultado } from './erros.ts'
 import type { IpConfiavel } from './ip.ts'
-import type { Contexto, PedidoDeLimite } from './servico.ts'
+import { codigoDoErroSql } from './mapaSql.ts'
+import type { Contexto, PedidoDeLimite, RegistroDeAcesso } from './servico.ts'
 import type { SessaoVerificada } from './sessao.ts'
 
 /**
  * Limite (`rate_hit_srv`) e registro de acesso (`log_access_srv`) de verdade (P-028). Os dois falham fechado: sem a
  * chave dos sinais, com erro do banco ou resposta inesperada, o limite recusa (`erro_interno`) e o registro devolve
- * falso (a ação é recusada com `tente_novamente`).
+ * falso (a ação é recusada com `tente_novamente`); com a sessão encerrada, o registro diz isso (P-148).
  */
 
 interface ChamadorRpc {
@@ -89,12 +90,15 @@ export function criarHashesDoContexto(sinais: () => Sinais): HashesDoContexto {
   }
 }
 
-/** Marco Civil (art. 15): uma linha por usuário, IP e hora, com o IP cifrado (AAD da linha) e em HMAC. */
+/**
+ * Marco Civil (art. 15): uma linha por usuário, IP e hora, com o IP cifrado (AAD da linha) e em HMAC. A função confere
+ * a sessão antes de gravar: `not_authenticated` quer dizer token encerrado (P-148), e não falha do registro.
+ */
 export function criarRegistroDeAcesso(
   sql: ChamadorRpc,
   cripto: () => Cripto,
   sinais: () => Sinais,
-): (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<boolean> {
+): (sessao: SessaoVerificada, ctx: Contexto, rota: string) => Promise<RegistroDeAcesso> {
   const hashes = criarHashesDoContexto(sinais)
   return async (sessao, ctx, rota) => {
     try {
@@ -108,6 +112,7 @@ export function criarRegistroDeAcesso(
         p_device_hash: ctx.aparelho === null ? null : hashes.aparelho(ctx.aparelho),
       }
       const resposta = await sql.rpc('log_access_srv', args)
+      if (resposta.error !== null && codigoDoErroSql(resposta.error) === 'nao_autenticado') return 'sessao_encerrada'
       const dados: unknown = resposta.data
       return (
         resposta.error === null && typeof dados === 'object' && dados !== null && 'ok' in dados && dados.ok === true

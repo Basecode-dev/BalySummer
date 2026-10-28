@@ -206,6 +206,30 @@ describe('servico(): Zod → Turnstile → sessão → papel → limite → aces
     })
     expect(ordem).toEqual(['turnstile', 'sessao', 'papel', 'limite', 'acesso'])
   })
+
+  test('P-148: o registro de acesso diz que a sessão acabou → sessao_encerrada (a tela manda ao login)', async () => {
+    const { deps, ordem } = dubles('aal2')
+    deps.registrarAcesso.mockImplementationOnce(() => {
+      ordem.push('acesso')
+      return Promise.resolve('sessao_encerrada')
+    })
+    expect(await completo(deps, { entrada: ENTRADA, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'sessao_encerrada',
+    })
+    expect(ordem).toEqual(['turnstile', 'sessao', 'papel', 'limite', 'acesso'])
+  })
+
+  test('P-148: na ajuda (entrar, confirmar), sessão encerrada no registro continua sendo recusa (falso)', async () => {
+    const { deps } = dubles('aal1')
+    deps.registrarAcesso.mockResolvedValueOnce('sessao_encerrada')
+    const entrar = servico({
+      nome: 'teste.registro_na_ajuda',
+      entrada: z.strictObject({}),
+      executar: async (_dados, ajuda) => ok(await ajuda.registrarAcesso('conta.entrar')),
+    })
+    expect(await entrar(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: true, dados: false })
+  })
 })
 
 describe('servico(): erros mapeados e nada vaza', () => {

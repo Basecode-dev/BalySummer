@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
+import { criarRegistroDeAcesso } from '../nucleo/contadores.ts'
 import { contexto, ENDERECO, EMAIL, montarResgate, SENHA, TURNSTILE } from './dubles.fixture.ts'
 import { decifrarEndereco, hashDoEndereco } from './endereco.ts'
 import { esquemaEndereco } from './esquemas.ts'
@@ -197,6 +198,22 @@ describe('resgate pedir (P4): Turnstile, senha de novo, endereço cifrado pelo s
     expect(r.ok).toBe(true)
     expect(amb.registros.some((x) => x.detalhe.startsWith('signOut'))).toBe(true)
     expect(JSON.stringify(amb.registros)).not.toContain(EMAIL)
+  })
+
+  test('P-148: token já encerrado (log_access_srv recusa a sessão) → sessao_encerrada, antes da senha', async () => {
+    const amb = montarResgate()
+    amb.deps = {
+      ...amb.deps,
+      registrarAcesso: criarRegistroDeAcesso(
+        amb.deps.sql,
+        () => amb.cripto,
+        () => amb.sinais,
+      ),
+    }
+    amb.lancar('log_access_srv', 'not_authenticated', '28000')
+    expect(await pedir(amb, entrada())).toEqual({ ok: false, erro: 'sessao_encerrada' })
+    expect(amb.signIns).toHaveLength(0)
+    expect(amb.chamadasDe('redeem')).toHaveLength(0)
   })
 
   test('falha do registro de acesso (Marco Civil) → tente_novamente, antes da senha e do redeem', async () => {

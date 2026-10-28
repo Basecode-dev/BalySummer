@@ -152,11 +152,30 @@ describe('registrarAcesso: log_access_srv com IP cifrado e hashes (Marco Civil, 
     expect(sql.rpc.mock.calls[0]?.[1]).toMatchObject({ p_device_hash: null })
   })
 
-  test('qualquer falha (banco, resposta sem ok, chave ausente) devolve falso: a ação é recusada', async () => {
-    const erro = sqlQueResponde({ data: null, error: { code: '28000', message: 'not_authenticated' } })
+  test('P-148: sessão que o banco não reconhece (not_authenticated) → sessao_encerrada, não uma falha qualquer', async () => {
+    const encerrada = sqlQueResponde({ data: null, error: { code: '28000', message: 'not_authenticated' } })
+    expect(
+      await criarRegistroDeAcesso(
+        encerrada,
+        () => cripto,
+        () => sinais,
+      )(SESSAO, CTX, 'cupom.url'),
+    ).toBe('sessao_encerrada')
+  })
+
+  test('qualquer outra falha (banco, resposta sem ok, chave ausente) devolve falso: a ação é recusada', async () => {
+    const erro = sqlQueResponde({ data: null, error: { code: '22023', message: 'invalid_input' } })
     expect(
       await criarRegistroDeAcesso(
         erro,
+        () => cripto,
+        () => sinais,
+      )(SESSAO, CTX, 'conta.entrar'),
+    ).toBe(false)
+    const rede = sqlQueResponde({ data: null, error: { code: '', message: 'TypeError: fetch failed' } })
+    expect(
+      await criarRegistroDeAcesso(
+        rede,
         () => cripto,
         () => sinais,
       )(SESSAO, CTX, 'conta.entrar'),
