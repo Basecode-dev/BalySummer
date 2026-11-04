@@ -31,6 +31,8 @@ insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
   (pg_temp.u(20), 'logistica', 'Lia Logística', 'teste', now()), (pg_temp.u(21), 'auditor', 'Ana Auditora', 'teste', now()),
   (pg_temp.u(22), 'gestao', 'Gil Gestão', 'teste', now()), (pg_temp.u(23), 'leitura', 'Rita Leitura', 'teste', now()),
   (pg_temp.u(24), 'logistica', 'Lino Sem MFA', 'teste', now());
+-- faixas_so_adm: só o administrador (auditor com a marca) ativa faixa.
+update public.admin_roles set adm = true where user_id = pg_temp.u(21);
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
 insert into s select 'p' || n, pg_temp.u(n), tests.sessao(pg_temp.u(n)) from generate_series(1, 9) as n;
 insert into s values
@@ -241,7 +243,7 @@ select throws_ok($$ select pg_temp.conferir('l', current_setting('t.q1')) $$, '4
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.q2')) $$, '42501', 'account_flagged',
   'resgate já aprovado: o avanço também é recusado');
 select is(pg_temp.cancelar('l', current_setting('t.q1')) ->> 'status', 'cancelado', 'só resta cancelar: funciona com a conta sinalizada');
-select set_config('t.w3', public.set_reward_active(pg_temp.uid('g'), pg_temp.sid('g'), pg_temp.w(3), true)::text, true);
+select set_config('t.w3', public.set_reward_active(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.w(3), true)::text, true);
 select is((select count(*)::integer from public.redemptions d where d.user_id = pg_temp.u(8) and d.reward_product_id = pg_temp.w(3)), 0,
   'a conta sinalizada não recebe brinde novo (nem retroativo, ao ativar uma faixa)');
 select is(pg_temp.sinalizar('g', 'C-' || current_setting('t.c_pr')) ->> 'situacao', 'sinalizado', 'sinalizar pelo protocolo de um cupom');

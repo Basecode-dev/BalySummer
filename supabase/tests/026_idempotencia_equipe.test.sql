@@ -24,6 +24,8 @@ insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
   (pg_temp.u(1), 'logistica', 'Lia Logística', 'teste', now()),
   (pg_temp.u(2), 'gestao', 'Gil Gestão', 'teste', now()),
   (pg_temp.u(3), 'auditor', 'Ana Auditora', 'teste', now());
+-- faixas_so_adm: criar prêmio (faixa) só o administrador (auditor com a marca).
+update public.admin_roles set adm = true where user_id = pg_temp.u(3);
 -- `l2` e `a2`: uma segunda sessão da mesma pessoa (a repetição pode chegar por outra sessão, depois de um refresh).
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
 insert into s values
@@ -126,7 +128,12 @@ select is(pg_temp.criar('a', '  Prêmio Idem C ', pg_temp.k(2)) ->> 'repetido', 
   'espaços nas pontas não mudam o pedido (o nome gravado seria o mesmo)');
 select is((select count(*)::integer from public.reward_products w where w.nome in ('Prêmio Idem C', 'Prêmio Idem D') and w.created_at = now()), 1,
   'duas sessões com o mesmo idem: um prêmio só');
-select throws_ok($$ select pg_temp.criar('g', 'Prêmio Idem C', pg_temp.k(1)) $$, '22023', 'idem_reutilizado',
+-- Desde a faixas_so_adm ninguém repõe estoque e cria prêmio ao mesmo tempo (repor: logística e gestão; criar: o
+-- administrador, que é auditor). O idem guardado sobrevive à troca de papel: aqui, uma reposição antiga do
+-- administrador (de quando ele era da gestão), gravada direto no registro, fora do `at = now()` da contagem abaixo.
+insert into private.idempotencia (ator, idem, operacao, parametros, resultado, at)
+values (pg_temp.u(3), pg_temp.k(4), 'restock', '{"premio": 1, "quantidade": 5}', '{"ok": true}', now() - interval '1 day');
+select throws_ok($$ select pg_temp.criar('a', 'Prêmio Idem C', pg_temp.k(4)) $$, '22023', 'idem_reutilizado',
   'o idem de uma reposição não serve para criar prêmio (outra operação)');
 
 -- =====================================================================================================================
