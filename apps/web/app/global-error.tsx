@@ -13,7 +13,7 @@ export default function ErroGlobal({ retry }: { readonly error: unknown; readonl
   return (
     <html lang="pt-BR">
       <body>
-        <title>Vai de Baly</title>
+        <title>Baly Energia Boa Sempre Volta</title>
         <main id="conteudo" className={estilos.paginaSimples}>
           <h1>{mensagem('erro_interno')}</h1>
           <p>

@@ -8,7 +8,7 @@
 /** Nome oficial da campanha (cláusula 1.2). */
 export const CAMPANHA = 'Baly Energia Boa Sempre Volta'
 
-/** Título da aba: `<página> · <campanha>` (o modelo do layout raiz ainda diz "Vai de Baly"). */
+/** Título da aba: `<página> · <campanha>` (o mesmo nome do modelo do layout raiz). */
 export function tituloDaPagina(pagina: string): { readonly absolute: string } {
   return { absolute: `${pagina} · ${CAMPANHA}` }
 }
