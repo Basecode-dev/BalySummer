@@ -83,8 +83,9 @@ set local role anon;
 select set_config('t.regras', public.regras_publicas()::text, true);
 reset role;
 select is((select array_agg(k order by k) from jsonb_object_keys(current_setting('t.regras')::jsonb) as k),
-  array['compras_fim', 'compras_inicio', 'foto_max_bytes', 'idade_minima', 'max_cupons_dia', 'max_fotos_cupom',
-        'max_pontos_cupom', 'prazo_analise_h', 'suporte_url', 'termos'],
+  array['cadastro_fim', 'compras_fim', 'compras_inicio', 'foto_max_bytes', 'idade_minima', 'max_cupons_dia',
+        'max_fotos_cupom', 'max_pontos_cpf', 'max_pontos_cupom', 'modelos_aceitos', 'prazo_analise_h', 'suporte_url',
+        'termos'],
   'regras públicas (anon): só a lista fechada (sem risco, amostra, captcha nem modo de instabilidade)');
 select results_eq(
   $$ select r -> 'max_cupons_dia', r -> 'prazo_analise_h', r -> 'termos' ->> 'regulamento', r -> 'suporte_url'

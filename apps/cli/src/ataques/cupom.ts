@@ -14,6 +14,7 @@ import { fotoSinteticaVariada } from '../comandos/cupomArquivo.ts'
 import { ErroDeUso } from '../saida.ts'
 import { PalcoDeParticipantes } from './palco.ts'
 import type { CenarioNoPalco, FaseComPalco, Participante, RespostaRest } from './palco.ts'
+import { SKU_DE_TESTE } from './personas.ts'
 import type { ResultadoDoCenario } from './tipos.ts'
 
 const ehBloqueioDeRpc = (r: RespostaRest) =>
@@ -39,8 +40,32 @@ export class PalcoDoCupom extends PalcoDeParticipantes {
   }
 
   enviar(p: Participante, chave: string, fotos: readonly string[]) {
-    const entrada = { chave, fotos, itens: [{ sku: 'trad', qtd: 1 }], idem: randomUUID() }
+    const entrada = { chave, fotos, itens: [{ sku: SKU_DE_TESTE, qtd: 1 }], idem: randomUUID() }
     return this.registros.observar(() => enviarCupom(this.deps, { entrada, token: p.token, ctx: p.ctx }))
+  }
+
+  /** `max_cupons_dia` vigente (100 desde 04/11, só contra abuso): a corrida do limite lê o valor, não supõe 5. */
+  async limiteDiario(): Promise<number> {
+    const [linha] = await this.noBanco(
+      (sql) =>
+        sql<{ n: number }[]>`select (valor #>> '{}')::int as n from public.settings where chave = 'max_cupons_dia'`,
+    )
+    if (linha === undefined || !Number.isSafeInteger(linha.n) || linha.n < 1) {
+      throw new ErroDeUso('max_cupons_dia ausente ou inválido no banco')
+    }
+    return linha.n
+  }
+
+  /** `n` cupons de hoje (em análise) gravados direto no banco: só ocupam o limite diário, sem foto nem itens. */
+  async cuponsDoDia(p: Participante, n: number): Promise<void> {
+    if (n <= 0) return
+    const chaves = Array.from({ length: n }, () => gerarChave())
+    await this.noBanco(
+      (sql) => sql`
+        insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, pontos_declarados)
+        select ${p.uid}, k, substr(k, 7, 14), 'SP', substr(k, 3, 4), substr(k, 23, 3), substr(k, 26, 9), 1
+          from unnest(${chaves}::text[]) as k`,
+    )
   }
 }
 
@@ -93,7 +118,7 @@ const RPCS: readonly (readonly [string, string, string, CorpoDaRpc])[] = [
       p_user_id: p.uid,
       p_session_id: p.sid,
       p_access_key: gerarChave(),
-      p_items: [{ sku: 'trad', qtd: 1 }],
+      p_items: [{ sku: SKU_DE_TESTE, qtd: 1 }],
       p_foto_ids: [randomUUID()],
       p_idem: randomUUID(),
     }),
@@ -128,7 +153,7 @@ const RPCS: readonly (readonly [string, string, string, CorpoDaRpc])[] = [
     'S04-A1',
     'submit_receipt',
     'antiga',
-    () => ({ p_access_key: gerarChave(), p_items: [{ sku: 'trad', qtd: 1 }], p_photo_ids: [1] }),
+    () => ({ p_access_key: gerarChave(), p_items: [{ sku: SKU_DE_TESTE, qtd: 1 }], p_photo_ids: [1] }),
   ],
 ]
 
@@ -387,7 +412,7 @@ const reenvioAlheio: CenarioNoPalco<PalcoDoCupom> = {
     const alheio = await reenviar({ protocolo })
     const inexistente = await reenviar({ protocolo: 'C-999999999' })
     const comChave = await reenviar({ protocolo, chave: gerarChave() })
-    const comItens = await reenviar({ protocolo, itens: [{ sku: 'trad', qtd: 9 }] })
+    const comItens = await reenviar({ protocolo, itens: [{ sku: SKU_DE_TESTE, qtd: 9 }] })
     const bloqueado =
       erroDe(alheio) === 'cupom_nao_encontrado' &&
       erroDe(inexistente) === 'cupom_nao_encontrado' &&
@@ -422,21 +447,30 @@ const mesmaChaveEmParalelo: CenarioNoPalco<PalcoDoCupom> = {
 
 const limiteDiario: CenarioNoPalco<PalcoDoCupom> = {
   id: 'S04-A5-corrida-no-limite-diario',
-  ataque: 'Com 4 cupons no dia, mandar 10 envios ao mesmo tempo (o limite é 5 por dia)',
+  ataque:
+    'Com um cupom a menos que o limite diário (max_cupons_dia; os últimos 4 pelo serviço), mandar 10 envios ao mesmo tempo',
   async executar(palco) {
+    // O limite vem do banco (100 desde 04/11). Os cupons além dos 4 últimos entram direto no banco, só para ocupar o
+    // limite; a disputa é a mesma de antes: 10 envios simultâneos por 1 vaga.
+    const limite = await palco.limiteDiario()
+    const peloServico = Math.min(4, limite - 1)
+    await palco.cuponsDoDia(palco.p3, limite - 1 - peloServico)
     const fotos: string[] = []
-    for (let i = 0; i < 14; i++) fotos.push(await palco.fotoPronta(palco.p3))
+    for (let i = 0; i < peloServico + 10; i++) fotos.push(await palco.fotoPronta(palco.p3))
     const antes: string[] = []
-    for (const foto of fotos.slice(0, 4)) {
+    for (const foto of fotos.slice(0, peloServico)) {
       const r = await palco.enviar(palco.p3, gerarChave(), [foto])
       antes.push(r.ok ? 'aceito' : r.erro)
     }
-    const corrida = await Promise.all(fotos.slice(4).map((foto) => palco.enviar(palco.p3, gerarChave(), [foto])))
+    const corrida = await Promise.all(
+      fotos.slice(peloServico).map((foto) => palco.enviar(palco.p3, gerarChave(), [foto])),
+    )
     const aceitos = corrida.filter((r) => r.ok).length
     const erros = [...new Set(corrida.filter((r) => !r.ok).map(erroDe))]
     return resultado(
       antes.every((a) => a === 'aceito') && aceitos === 1 && erros.length === 1 && erros[0] === 'limite_diario',
-      `antes: ${antes.join(', ')}; aceitos na corrida: ${String(aceitos)}; recusas: ${erros.join(', ') || 'nenhuma'}` +
+      `limite ${String(limite)}; antes: ${antes.join(', ')}; aceitos na corrida: ${String(aceitos)}; recusas: ` +
+        (erros.join(', ') || 'nenhuma') +
         palco.inesperados(corrida, ['limite_diario']),
     )
   },

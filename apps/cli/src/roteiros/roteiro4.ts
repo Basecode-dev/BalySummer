@@ -3,14 +3,14 @@
  * CLI, em caixa-preta:
  *
  * 1. participante: `conta criar` → `conta confirmar` → `cupom checar-chave` → `cupom url` (foto 1) → `processar` →
- *    `cupom enviar` (2 Tradicional + 1 Limão: 4 pontos);
+ *    `cupom enviar` (2 Tradicional + 1 Limão Sem Açúcar, 473 ml: 9 pontos);
  * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `motivos` → `decidir --reprovar`
  *    com "Foto ilegível" (o único motivo que permite reenvio);
  * 3. participante: `historico cupons` (reprovado, pode reenviar) → `cupom url` (foto 2) → `processar` →
  *    `cupom reenviar --protocolo` (só foto nova; itens e pontos do 1º envio);
- * 4. auditor: `moderacao abrir` do reenvio → `ver` (`reenvio_de`) → `foto` → `decidir --corrigir --itens trad:1`
- *    (só para menos: 3 pontos);
- * 5. participante: `cartela` com os 3 pontos corrigidos → `conta sair`.
+ * 4. auditor: `moderacao abrir` do reenvio → `ver` (`reenvio_de`) → `foto` → `decidir --corrigir --itens trad_473:1`
+ *    (só para menos: 6 pontos);
+ * 5. participante: `cartela` com os 6 pontos corrigidos → `conta sair`.
  */
 import type { AlvoDaApi } from '../ataques/alvo.ts'
 import type { FonteDeEquipeComPapel } from './equipe.ts'
@@ -57,11 +57,14 @@ export const CONTRATO_DA_CLI_4 = {
     motivos: ['moderacao', 'motivos'],
     decidir: ['moderacao', 'decidir'],
   },
-  /** 2 Tradicional (1 ponto) + 1 Limão (2 pontos) = 4 pontos, sem página obrigatória por pontos. */
-  itens: ['trad=2', 'limao=1'],
-  /** A correção só diminui: 1 Tradicional + 1 Limão = 3 pontos. */
-  correcao: 'trad:1',
-  pontosCorrigidos: 3,
+  /**
+   * 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml (3 pontos cada, Anexo I) = 9 pontos, sem página obrigatória por
+   * pontos.
+   */
+  itens: ['trad_473=2', 'limao_sa_473=1'],
+  /** A correção só diminui: 1 Tradicional + 1 Limão = 6 pontos. */
+  correcao: 'trad_473:1',
+  pontosCorrigidos: 6,
   /** O texto do protótipo do motivo que permite reenvio (`rejection_reasons`). */
   motivoIlegivel: /^Foto ileg[ií]vel/i,
   motivoDoAbrir: 'roteiro de aceite 4',

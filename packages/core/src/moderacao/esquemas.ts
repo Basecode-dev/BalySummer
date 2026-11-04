@@ -142,6 +142,8 @@ export const saidaVer = z.object({
   enviado_em: ts,
   emissao: z.string(),
   chave: z.string(),
+  /** S-09 (frente R1): NFC-e (65) ou NF-e (55), lido da chave; a `pagina.url` do banco já é a do modelo. */
+  modelo: z.enum(['nfce', 'nfe']),
   reenvio_de: z.string().nullable(),
   participante: z.object({
     nome: z.string(),

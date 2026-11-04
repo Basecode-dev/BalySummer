@@ -20,16 +20,18 @@ export const ERROS_DA_CHAVE = [
 ] as const satisfies readonly CodigoChave[]
 
 /**
- * `cupom checar-chave` (K1 a K5): só a chave. O QR é lido no aparelho (`lerQr`), que manda só a chave extraída; o
- * esquema estrito recusa `qr_texto` sem chamar o banco (S03-V2). Sem Turnstile (DECISOES §2). O banco é a autoridade
- * das regras 1 a 8 e grava a tentativa e o limite de 30 por hora; aqui só sai o formato, que nem chega a ele.
- * UF, CNPJ, mês e modelo são lidos da própria chave (a mesma regra do banco); `loja` e `cidade` vêm do banco.
+ * `cupom checar-chave` (K1 a K5): só a chave, de NFC-e (65) ou NF-e (55; S-09). O QR é lido no aparelho (`lerQr`), que
+ * manda só a chave extraída; o esquema estrito recusa `qr_texto` sem chamar o banco (S03-V2). Sem Turnstile
+ * (DECISOES §2). O banco é a autoridade das regras 1 a 8, do fim do cadastro e do teto de 200 pontos (S-09; recusas
+ * devolvidas `cadastro_encerrado` e `limite_campanha`) e grava a tentativa e o limite de 30 por hora; aqui só sai o
+ * formato, que nem chega a ele. UF, CNPJ, mês e modelo são lidos da própria chave (a mesma regra do banco); `loja` e
+ * `cidade` vêm do banco.
  */
 export const checarChave = servico({
   nome: 'cupom.checar_chave',
   entrada: entradaChecarChave,
   saida: saidaChecarChave,
-  erros: [...ERROS_DA_CHAVE, 'chave_ja_usada'],
+  erros: [...ERROS_DA_CHAVE, 'chave_ja_usada', 'cadastro_encerrado', 'limite_campanha'],
   executar: async ({ chave }, { sql }) => {
     const normalizada = normalizarChave(chave)
     if (!REGEX_CHAVE.test(normalizada)) return falha('chave_formato')

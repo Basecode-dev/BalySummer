@@ -14,6 +14,7 @@ import { ErroDeUso } from '../saida.ts'
 import { TOKEN_DE_TESTE_TURNSTILE } from './alvo.ts'
 import { erroDe, PalcoComEquipe, resultado, todasRecusadas } from './equipe.ts'
 import type { CenarioNoPalco, FaseComPalco, Participante } from './palco.ts'
+import { SKU_DE_TESTE } from './personas.ts'
 
 interface Resposta {
   readonly ok: boolean
@@ -86,7 +87,7 @@ const uploadAlheio: CenarioNoPalco<PalcoIdor> = {
     const envio = await palco.chamar(enviarCupom)(palco.b, {
       chave: gerarChave(),
       fotos: [palco.uploadDoA],
-      itens: [{ sku: 'trad', qtd: 1 }],
+      itens: [{ sku: SKU_DE_TESTE, qtd: 1 }],
       idem: randomUUID(),
     })
     const dono = await palco.processar(palco.a, palco.uploadDoA)
@@ -203,7 +204,7 @@ export const faseIdor: FaseComPalco<PalcoIdor> = {
     const enviado = await palco.chamar(enviarCupom)(palco.a, {
       chave: gerarChave(),
       fotos: [await palco.fotoPronta(palco.a)],
-      itens: [{ sku: 'trad', qtd: 1 }],
+      itens: [{ sku: SKU_DE_TESTE, qtd: 1 }],
       idem: randomUUID(),
     })
     if (!enviado.ok) throw new ErroDeUso(`cupom de A recusado no preparo: ${enviado.erro}`)

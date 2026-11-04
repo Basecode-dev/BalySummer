@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { gerarChave, sorteioComSemente } from '../nfce/sintetico.ts'
 import { falha } from '../nucleo/erros.ts'
 import type { CodigoErro } from '../nucleo/erros.ts'
 import { codigoDoErroSql, codigoDoMotivoSql } from '../nucleo/mapaSql.ts'
@@ -288,6 +289,22 @@ describe('moderacao ver (M4, M6, M7, M8)', () => {
       { codigo: 'conta_nova', gravidade: 'info', params: {} },
       { codigo: 'conta_sinalizada', gravidade: 'alerta', params: {} },
     ])
+  })
+
+  test('S-09: modelo do documento pela chave (nfce ou nfe), com a página oficial que o banco mandou', async () => {
+    const nfce = await rodar(ver, { id: 123 }, { [F.ver]: okSql(cupomParaRevisao()) })
+    if (!nfce.r.ok) throw new Error(nfce.r.erro)
+    expect(nfce.r.dados.modelo).toBe('nfce')
+    const nfe = gerarChave({ aamm: '2611', modelo: '55', sorteio: sorteioComSemente(55) })
+    const portal =
+      'https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=7PhJ+gAVw2g='
+    const { r } = await rodar(
+      ver,
+      { id: 123 },
+      { [F.ver]: okSql(cupomParaRevisao({ chave: nfe, pagina: { obrigatoria: true, url: portal } })) },
+    )
+    if (!r.ok) throw new Error(r.erro)
+    expect(r.dados).toMatchObject({ chave: nfe, modelo: 'nfe', pagina: { obrigatoria: true, url: portal } })
   })
 
   test('página sem endereço cadastrado (ou fora de https) → url nula: a tela manda usar o impresso no cupom', async () => {

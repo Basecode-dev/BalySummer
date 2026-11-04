@@ -11,6 +11,7 @@ import { carregarEnv } from '@baly/core/config'
 import { destinoDoBanco } from '../banco/destino.ts'
 import { Ambiente, contar, TRAVA_OCUPADA } from './ambiente.ts'
 import type { Tentativa } from './ambiente.ts'
+import { SKU_DE_TESTE } from './personas.ts'
 import type { Cenario, ResultadoDoCenario } from './tipos.ts'
 
 const resumo = (contagem: Record<string, number>) =>
@@ -235,7 +236,7 @@ async function enviarCupom(
     // Os itens vão como objeto (`tx.json`): um texto JSON num parâmetro `::jsonb` é serializado de novo pelo driver e
     // chega ao banco como string, não como lista (o envio volta `items_invalid`).
     const [linha] = await tx<{ r: RespostaDoEnvio }[]>`
-      select public.submit_receipt(${conta.sub}, ${conta.sid}, ${chave}, ${tx.json([{ sku: 'trad', qtd }])}::jsonb,
+      select public.submit_receipt(${conta.sub}, ${conta.sid}, ${chave}, ${tx.json([{ sku: SKU_DE_TESTE, qtd }])}::jsonb,
                                    ${[foto]}::uuid[], ${randomUUID()}) as r`
     return linha?.r ?? { ok: false, motivo: 'sem_resposta' }
   })
@@ -245,13 +246,22 @@ async function enviarCupom(
 
 const limiteDiario: Cenario = {
   id: 'corrida-limite-diario',
-  ataque: '2 cupons simultâneos de quem já enviou 4 no dia, e 12 simultâneos de quem não enviou nenhum',
+  ataque:
+    '2 cupons simultâneos de quem está a 1 do limite diário (max_cupons_dia), e 12 simultâneos de quem está a 5 dele',
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 15)
     try {
-      const [comQuatro, semNenhum] = await comSessao(amb, await amb.criarParticipantes(2))
-      if (comQuatro === undefined || semNenhum === undefined) throw new Error('contas de teste não foram criadas')
-      for (let i = 0; i < 4; i++) await amb.criarCupom(comQuatro.sub, 1, 'em_analise')
+      // O limite vem do banco (100 desde 04/11, só contra abuso). Os cupons que só ocupam o limite entram direto no
+      // banco; a disputa é a de sempre: 2 envios por 1 vaga e 12 envios por 5 vagas.
+      const [linhaDoLimite] = await amb.sql<{ n: number }[]>`
+        select (valor #>> '{}')::int as n from public.settings where chave = 'max_cupons_dia'`
+      const limite = linhaDoLimite?.n ?? 0
+      if (!Number.isSafeInteger(limite) || limite < 5) throw new Error('max_cupons_dia ausente ou abaixo de 5')
+      const [aUmDoLimite, aCincoDoLimite] = await comSessao(amb, await amb.criarParticipantes(2))
+      if (aUmDoLimite === undefined || aCincoDoLimite === undefined)
+        throw new Error('contas de teste não foram criadas')
+      for (let i = 0; i < limite - 1; i++) await amb.criarCupom(aUmDoLimite.sub, 1, 'em_analise')
+      for (let i = 0; i < limite - 5; i++) await amb.criarCupom(aCincoDoLimite.sub, 1, 'em_analise')
 
       // Chave e foto de cada envio preparadas antes: os envios saem todos juntos e só disputam o limite do dia.
       const preparar = async (conta: ContaComSessao) => {
@@ -259,8 +269,8 @@ const limiteDiario: Cenario = {
         return () => enviarCupom(amb, conta, chave, foto)
       }
       const [dois, doze] = await Promise.all([
-        Promise.all([preparar(comQuatro), preparar(comQuatro)]),
-        Promise.all(Array.from({ length: 12 }, () => preparar(semNenhum))),
+        Promise.all([preparar(aUmDoLimite), preparar(aUmDoLimite)]),
+        Promise.all(Array.from({ length: 12 }, () => preparar(aCincoDoLimite))),
       ])
       const [doisEnvios, dozeEnvios] = await Promise.all([
         Promise.all(dois.map((enviar) => enviar())),
@@ -268,22 +278,22 @@ const limiteDiario: Cenario = {
       ])
       const gravados = await amb.sql<{ user_id: string; n: string }[]>`
         select user_id, count(*) as n from public.receipts
-         where user_id in ${amb.sql([comQuatro.sub, semNenhum.sub])} group by user_id`
+         where user_id in ${amb.sql([aUmDoLimite.sub, aCincoDoLimite.sub])} group by user_id`
       const total = (conta: ContaComSessao) => numero(gravados.find((g) => g.user_id === conta.sub)?.n ?? 0)
 
       const [contagemDois, contagemDoze] = [contar(doisEnvios), contar(dozeEnvios)]
       const bloqueado =
         contagemDois.ok === 1 &&
         contagemDois.daily_limit === 1 &&
-        total(comQuatro) === 5 &&
+        total(aUmDoLimite) === limite &&
         contagemDoze.ok === 5 &&
         contagemDoze.daily_limit === 7 &&
-        total(semNenhum) === 5
+        total(aCincoDoLimite) === limite
       return {
         bloqueado,
         evidencia:
-          `com 4 no dia: ${resumo(contagemDois)} (total ${String(total(comQuatro))}); ` +
-          `do zero: ${resumo(contagemDoze)} (total ${String(total(semNenhum))})`,
+          `limite ${String(limite)}; a 1 do limite: ${resumo(contagemDois)} (total ${String(total(aUmDoLimite))}); ` +
+          `a 5 do limite: ${resumo(contagemDoze)} (total ${String(total(aCincoDoLimite))})`,
       }
     } finally {
       await amb.encerrar()

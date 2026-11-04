@@ -41,6 +41,12 @@ update public.settings
  where chave = 'compras_inicio';
 update public.settings set valor = '"2099-12-31"' where chave = 'compras_fim';
 update public.settings set valor = '0' where chave = 'amostra_pagina_chance';
+-- Os SKUs provisórios ficaram inativos na regulamento_oficial (catálogo do Anexo I); este arquivo continua testando o
+-- envio com eles e com os pontos de 06/10 (trad 1, trad2 3, limao 2, fardo 6, kids 1).
+update public.products set ativo = true where sku in ('trad', 'trad2', 'limao', 'fardo', 'kids');
+-- O limite diário vale 100 desde 04/11 (só contra abuso); a trava é a mesma em qualquer valor, e este arquivo a prova
+-- com 5 (o 6º cupom do dia é recusado).
+update public.settings set valor = '5' where chave = 'max_cupons_dia';
 
 select set_config('t.cnpj_num', pg_temp.cnpj('112223330001'), true);    -- 11.222.333/0001-81
 select set_config('t.cnpj_alfa', pg_temp.cnpj('12ABC34501DE'), true);   -- 12.ABC.345/01DE-35 (exemplo da Receita)
@@ -117,8 +123,9 @@ select is(private.nfce_problem('3526111234567800019065001000050211147620913A', '
 select is(private.nfce_problem('3526111234567800019065001000050211147620913', '2026-10-01', '2027-02-28', '2026-11-15'), 'key_invalid_format',
   'chave com 43 caracteres é recusada');
 select is(private.nfce_problem(null, '2026-10-01', '2027-02-28', '2026-11-15'), 'key_invalid_format', 'chave nula é recusada');
-select is(private.nfce_problem(pg_temp.chave(current_setting('t.cnpj_num'), 50213, '2611', '35', '55'), '2026-10-01', '2027-02-28', '2026-11-15'),
-  'key_invalid_model', 'NF-e modelo 55 é recusada: só NFC-e (65)');
+-- Desde a regulamento_oficial (S-09), a NF-e (55) também vale (027 e 010); o CF-e SAT (59) continua recusado.
+select is(private.nfce_problem(pg_temp.chave(current_setting('t.cnpj_num'), 50213, '2611', '35', '59'), '2026-10-01', '2027-02-28', '2026-11-15'),
+  'key_invalid_model', 'CF-e SAT modelo 59 é recusado: só NFC-e (65) e NF-e (55)');
 select is(private.nfce_problem(pg_temp.chave(current_setting('t.cnpj_num'), 50214, '2605'), '2026-10-01', '2027-02-28', '2026-11-15'),
   'key_out_of_period', 'cupom emitido antes do período é recusado');
 select is(private.nfce_problem('35261112ABC34501DE35650010000502121476288322', '2026-12-01', '2027-02-28', '2026-12-15'), 'key_out_of_period',
@@ -429,7 +436,7 @@ select throws_ok(
 update public.settings set valor = 'false' where chave = 'modo_instabilidade';
 
 -- =====================================================================================================================
--- Limite de 5 cupons por dia (D)
+-- Limite de cupons por dia (D), com max_cupons_dia = 5 neste arquivo
 -- =====================================================================================================================
 create function pg_temp.envio_d(n integer) returns jsonb language sql as $$
   select pg_temp.enviar('dddddddd-0000-4000-8000-0000000000c4', current_setting('t.s_d')::uuid, current_setting('t.kd' || n),

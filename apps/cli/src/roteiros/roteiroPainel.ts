@@ -52,7 +52,8 @@ export const NOME_DO_PARTICIPANTE_PAINEL = 'Persona Roteiro Painel'
 /** O nome de teste abreviado como o serviço o devolve ("[teste] Auditor do roteiro" → "[teste] R."). */
 const AUTOR_DE_TESTE = '[teste] R.'
 
-const ITENS = ['trad=2', 'limao=1'] as const
+/** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml (Anexo I): 9 pontos. */
+const ITENS = ['trad_473=2', 'limao_sa_473=1'] as const
 
 /** O que a auditoria pode mostrar do participante: nada (S08-01, S08-02). */
 function semParticipante(e: EntradasDoRoteiro): Proibido[] {

@@ -8,7 +8,10 @@ import { entradaEnviarCupom, entradaReenviarCupom, saidaEnvio } from './esquemas
 import type { SaidaEnvio } from './esquemas.ts'
 import { FUNCOES_SQL_DO_CUPOM, paraTs, respostaEnvio } from './sql.ts'
 
-/** K13. O participante recebe `conta_restrita` para conta bloqueada (e nunca `conta_sinalizada`, §4.5). */
+/**
+ * K13. O participante recebe `conta_restrita` para conta bloqueada (e nunca `conta_sinalizada`, §4.5). S-09:
+ * `cadastro_encerrado` depois do fim do cadastro (12.6) e `limite_campanha` com 200 pontos aprovados (6.6).
+ */
 export const ERROS_DO_ENVIO = [
   'limite_diario',
   'chave_ja_usada',
@@ -16,6 +19,8 @@ export const ERROS_DO_ENVIO = [
   'itens_invalidos',
   'produto_inativo',
   'conta_restrita',
+  'cadastro_encerrado',
+  'limite_campanha',
   ...ERROS_DA_CHAVE,
 ] as const satisfies readonly CodigoErro[]
 
@@ -46,8 +51,9 @@ function cupomRecebido(resultado: ResultadoSql): Resultado<SaidaEnvio, CodigoErr
 /**
  * `cupom enviar` (K13; S-04): chave, fotos (os `foto_id` processados), itens (SKU e quantidade) e `idem`. Sem
  * Turnstile (ele vai só no `cupom url`): vale a posse das fotos processadas e os limites no banco. A `submit_receipt`
- * confere a sessão, o limite de 5 por dia sob trava, a chave, as fotos do dono, lê os pontos uma vez e calcula sinais,
- * score e página obrigatória. O mesmo `idem` devolve o mesmo cupom (L07).
+ * confere a sessão, o limite diário (`max_cupons_dia`) sob trava, o fim do cadastro e o teto de 200 pontos (S-09), a
+ * chave, as fotos do dono, lê os pontos uma vez e calcula sinais, score e página obrigatória. O mesmo `idem` devolve o
+ * mesmo cupom (L07).
  */
 export const enviarCupom = servico({
   nome: 'cupom.enviar',
@@ -73,7 +79,7 @@ export const enviarCupom = servico({
  * `cupom reenviar` (K6; S-04; DECISOES §4, S5): pelo protocolo (a chave nunca vai na URL), só com foto nova. Chave,
  * itens e pontos são copiados do primeiro envio pelo banco; aqui eles nem existem na entrada. O banco confere o dono
  * (`cupom_nao_encontrado`, igual a inexistente), o motivo com reenvio, o reenvio único, a mesma foto pelo SHA-256 do
- * original e o limite de 5 por dia.
+ * original e o limite diário (`max_cupons_dia`).
  */
 export const reenviarCupom = servico({
   nome: 'cupom.reenviar',

@@ -8,6 +8,7 @@ import {
   dvChave,
   formatarCnpj,
   hojeEmSaoPaulo,
+  modeloDoDocumento,
   normalizarChave,
   validarChave,
   validarEstruturaChave,
@@ -17,6 +18,12 @@ import {
 const ALFANUMERICA = '35261112ABC34501DE35650010000502121476288322' // CNPJ 12.ABC.345/01DE-35, exemplo da Receita
 const ANTIGA = '35261112345678000190650010000502111476209132' // CNPJ 12345678000190: DV do CNPJ inválido (AC-29)
 const PERIODO = { inicio: '2026-10-01', fim: '2027-02-28', hoje: '2026-11-15' }
+
+/** A chave ALFANUMERICA com outro modelo (posições 21–22) e outro tpEmis (posição 35), com o DV refeito. */
+function comModeloETpEmis(modelo: string, tp: string): string {
+  const base = ALFANUMERICA.slice(0, 20) + modelo + ALFANUMERICA.slice(22, 34) + tp + ALFANUMERICA.slice(35, 43)
+  return base + String(dvChave(base))
+}
 
 const VetoresSchema = z.object({
   versao: z.literal(1),
@@ -63,15 +70,23 @@ describe('S03-V1 validarChave: regras da S-03', () => {
     expect(validarChave(ANTIGA, PERIODO)).toBe('chave_cnpj_dv')
   })
 
-  test('tpEmis 1 e 9 passam; os demais são recusados', () => {
-    const comTpEmis = (tp: string): string => {
-      const base = ALFANUMERICA.slice(0, 34) + tp + ALFANUMERICA.slice(35, 43)
-      return base + String(dvChave(base))
-    }
-    expect(validarChave(comTpEmis('1'), PERIODO)).toBeNull()
-    expect(validarChave(comTpEmis('9'), PERIODO)).toBeNull()
-    for (const tp of ['0', '2', '3', '4', '5', '6', '7', '8'])
-      expect(validarChave(comTpEmis(tp), PERIODO)).toBe('chave_tpemis')
+  test('NFC-e: tpEmis 1, 4 (EPEC, a critério da UF) e 9 passam; os demais são recusados', () => {
+    expect(validarChave(comModeloETpEmis('65', '1'), PERIODO)).toBeNull()
+    expect(validarChave(comModeloETpEmis('65', '4'), PERIODO)).toBeNull()
+    expect(validarChave(comModeloETpEmis('65', '9'), PERIODO)).toBeNull()
+    for (const tp of ['0', '2', '3', '5', '6', '7', '8'])
+      expect(validarChave(comModeloETpEmis('65', tp), PERIODO)).toBe('chave_tpemis')
+  })
+
+  test('S-09: NF-e (modelo 55) passa com tpEmis de 1 a 7; 0, 8 e 9 (só da NFC-e) são recusados', () => {
+    for (const tp of ['1', '2', '3', '4', '5', '6', '7'])
+      expect(validarChave(comModeloETpEmis('55', tp), PERIODO)).toBeNull()
+    for (const tp of ['0', '8', '9']) expect(validarChave(comModeloETpEmis('55', tp), PERIODO)).toBe('chave_tpemis')
+  })
+
+  test('S-09: outros modelos continuam recusados (CF-e SAT, CT-e, papel)', () => {
+    for (const modelo of ['59', '57', '01', '56', '00'])
+      expect(validarChave(comModeloETpEmis(modelo, '1'), PERIODO)).toBe('chave_modelo')
   })
 
   test('mês futuro depende de "hoje" (São Paulo); o mês corrente não é futuro', () => {
@@ -167,11 +182,33 @@ describe('decomporChave e formatarCnpj', () => {
       cnpj: '12ABC34501DE35',
       cnpjFormatado: '12.ABC.345/01DE-35',
       modelo: 65,
+      documento: 'nfce',
       serie: 1,
       numero: 50212,
       tpEmis: 1,
       contingencia: false,
     })
+  })
+
+  test('S-09: decompõe a NF-e (modelo 55) e marca a contingência pelo tpEmis', () => {
+    const nfe = comModeloETpEmis('55', '6')
+    expect(decomporChave(nfe)).toMatchObject({ modelo: 55, documento: 'nfe', tpEmis: 6, contingencia: true })
+    expect(decomporChave(comModeloETpEmis('55', '1'))).toMatchObject({ documento: 'nfe', contingencia: false })
+    // Regime especial NFF (tpEmis 3) é emissão própria, não contingência.
+    expect(decomporChave(comModeloETpEmis('55', '3'))).toMatchObject({ tpEmis: 3, contingencia: false })
+    expect(decomporChave(comModeloETpEmis('65', '9'))).toMatchObject({
+      documento: 'nfce',
+      tpEmis: 9,
+      contingencia: true,
+    })
+    expect(decomporChave(comModeloETpEmis('65', '4'))).toMatchObject({ tpEmis: 4, contingencia: true })
+  })
+
+  test('S-09: modeloDoDocumento lê o modelo da chave (55 → nfe, 65 → nfce, outro → null)', () => {
+    expect(modeloDoDocumento(ALFANUMERICA)).toBe('nfce')
+    expect(modeloDoDocumento(comModeloETpEmis('55', '1'))).toBe('nfe')
+    expect(modeloDoDocumento(comModeloETpEmis('59', '1'))).toBeNull()
+    expect(modeloDoDocumento('123')).toBeNull()
   })
 
   test('chave com problema de estrutura não é decomposta', () => {

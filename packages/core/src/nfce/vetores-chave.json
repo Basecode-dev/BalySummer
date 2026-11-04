@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "descricao": "Vetores da chave NFC-e compartilhados entre o TypeScript (packages/core/src/nfce) e o SQL (private.nfce_problem). Cada vetor traz a chave já normalizada, o período (inicio, fim, hoje em São Paulo, AAAA-MM-DD), o código do contrato (esperado) e o código SQL (sql); null = chave válida. Com mais de um problema, vale a primeira regra da ordem: formato, DV, UF, DV do CNPJ, modelo, tpEmis, número, mês 01 a 12 (formato), período, mês futuro.",
+  "descricao": "Vetores da chave de acesso da NFC-e (65) e da NF-e (55) compartilhados entre o TypeScript (packages/core/src/nfce) e o SQL (private.nfce_problem). Cada vetor traz a chave já normalizada, o período (inicio, fim, hoje em São Paulo, AAAA-MM-DD), o código do contrato (esperado) e o código SQL (sql); null = chave válida. Com mais de um problema, vale a primeira regra da ordem: formato, DV, UF, DV do CNPJ, modelo, tpEmis, número, mês 01 a 12 (formato), período, mês futuro.",
   "vetores": [
     {
       "id": "valida-alfanumerica-receita",
@@ -41,6 +41,96 @@
       "esperado": null,
       "sql": null,
       "descricao": "tpEmis 9: contingência offline da NFC-e"
+    },
+    {
+      "id": "valida-nfe-modelo-55",
+      "chave": "35261112ABC34501DE35550010000123451123456789",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e modelo 55, emissão normal (regulamento 3.1)"
+    },
+    {
+      "id": "valida-nfe-tpemis-2",
+      "chave": "35261112ABC34501DE35550010000123452123456787",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e com tpEmis 2 (contingência FS-IA)"
+    },
+    {
+      "id": "valida-nfe-tpemis-3",
+      "chave": "35261112ABC34501DE35550010000123453123456785",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e com tpEmis 3 (regime especial NFF)"
+    },
+    {
+      "id": "valida-nfe-tpemis-4",
+      "chave": "35261112ABC34501DE35550010000123454123456783",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e com tpEmis 4 (contingência EPEC)"
+    },
+    {
+      "id": "valida-nfe-tpemis-5",
+      "chave": "35261112ABC34501DE35550010000123455123456781",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e com tpEmis 5 (contingência FS-DA)"
+    },
+    {
+      "id": "valida-nfe-tpemis-6",
+      "chave": "35261112ABC34501DE35550010000123456123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e com tpEmis 6 (contingência SVC-AN)"
+    },
+    {
+      "id": "valida-nfe-tpemis-7",
+      "chave": "35261112ABC34501DE35550010000123457123456788",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e com tpEmis 7 (contingência SVC-RS)"
+    },
+    {
+      "id": "valida-nfce-tpemis-4",
+      "chave": "35261112ABC34501DE35650010000123454123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NFC-e em contingência EPEC (tpEmis 4, a critério da UF; NT 2015/002)"
+    },
+    {
+      "id": "valida-nfe-numerica-rj",
+      "chave": "33261111222333000181550020006100011123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": null,
+      "sql": null,
+      "descricao": "NF-e do RJ com CNPJ numérico e série 002"
     },
     {
       "id": "valida-numero-1",
@@ -703,16 +793,6 @@
       "descricao": "chave antiga do RJ no 004_cupons.test.sql: CNPJ 23456789000101 com DV inválido (AC-29)"
     },
     {
-      "id": "modelo-55",
-      "chave": "35261112ABC34501DE35550010000123451123456789",
-      "inicio": "2026-10-01",
-      "fim": "2027-02-28",
-      "hoje": "2026-11-15",
-      "esperado": "chave_modelo",
-      "sql": "key_invalid_model",
-      "descricao": "NF-e modelo 55"
-    },
-    {
       "id": "modelo-59",
       "chave": "35261112ABC34501DE35590010000123451123456783",
       "inicio": "2026-10-01",
@@ -733,6 +813,36 @@
       "descricao": "modelo 00"
     },
     {
+      "id": "modelo-57",
+      "chave": "35261112ABC34501DE35570010000123451123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_modelo",
+      "sql": "key_invalid_model",
+      "descricao": "CT-e modelo 57"
+    },
+    {
+      "id": "modelo-01",
+      "chave": "35261112ABC34501DE35010010000123451123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_modelo",
+      "sql": "key_invalid_model",
+      "descricao": "modelo 01 (nota em papel)"
+    },
+    {
+      "id": "modelo-56",
+      "chave": "35261112ABC34501DE35560010000123451123456782",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_modelo",
+      "sql": "key_invalid_model",
+      "descricao": "modelo 56 (não existe)"
+    },
+    {
       "id": "tpemis-0",
       "chave": "35261112ABC34501DE35650010000123450123456783",
       "inicio": "2026-10-01",
@@ -740,7 +850,7 @@
       "hoje": "2026-11-15",
       "esperado": "chave_tpemis",
       "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 0 não vale para NFC-e (só 1 e 9)"
+      "descricao": "tpEmis 0 não vale para NFC-e (só 1, 4 e 9)"
     },
     {
       "id": "tpemis-2",
@@ -750,7 +860,7 @@
       "hoje": "2026-11-15",
       "esperado": "chave_tpemis",
       "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 2 não vale para NFC-e (só 1 e 9)"
+      "descricao": "tpEmis 2 não vale para NFC-e (só 1, 4 e 9)"
     },
     {
       "id": "tpemis-3",
@@ -760,17 +870,7 @@
       "hoje": "2026-11-15",
       "esperado": "chave_tpemis",
       "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 3 não vale para NFC-e (só 1 e 9)"
-    },
-    {
-      "id": "tpemis-4",
-      "chave": "35261112ABC34501DE35650010000123454123456786",
-      "inicio": "2026-10-01",
-      "fim": "2027-02-28",
-      "hoje": "2026-11-15",
-      "esperado": "chave_tpemis",
-      "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 4 não vale para NFC-e (só 1 e 9)"
+      "descricao": "tpEmis 3 não vale para NFC-e (só 1, 4 e 9)"
     },
     {
       "id": "tpemis-5",
@@ -780,7 +880,7 @@
       "hoje": "2026-11-15",
       "esperado": "chave_tpemis",
       "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 5 não vale para NFC-e (só 1 e 9)"
+      "descricao": "tpEmis 5 não vale para NFC-e (só 1, 4 e 9)"
     },
     {
       "id": "tpemis-6",
@@ -790,7 +890,7 @@
       "hoje": "2026-11-15",
       "esperado": "chave_tpemis",
       "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 6 não vale para NFC-e (só 1 e 9)"
+      "descricao": "tpEmis 6 não vale para NFC-e (só 1, 4 e 9)"
     },
     {
       "id": "tpemis-7",
@@ -800,7 +900,7 @@
       "hoje": "2026-11-15",
       "esperado": "chave_tpemis",
       "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 7 não vale para NFC-e (só 1 e 9)"
+      "descricao": "tpEmis 7 não vale para NFC-e (só 1, 4 e 9)"
     },
     {
       "id": "tpemis-8",
@@ -810,7 +910,37 @@
       "hoje": "2026-11-15",
       "esperado": "chave_tpemis",
       "sql": "key_invalid_tpemis",
-      "descricao": "tpEmis 8 não vale para NFC-e (só 1 e 9)"
+      "descricao": "tpEmis 8 não vale para NFC-e (só 1, 4 e 9)"
+    },
+    {
+      "id": "nfe-tpemis-0",
+      "chave": "35261112ABC34501DE35550010000123450123456780",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 0 não vale para NF-e"
+    },
+    {
+      "id": "nfe-tpemis-8",
+      "chave": "35261112ABC34501DE35550010000123458123456786",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 8 não vale para NF-e"
+    },
+    {
+      "id": "nfe-tpemis-9",
+      "chave": "35261112ABC34501DE35550010000123459123456784",
+      "inicio": "2026-10-01",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-15",
+      "esperado": "chave_tpemis",
+      "sql": "key_invalid_tpemis",
+      "descricao": "tpEmis 9 é só da NFC-e (contingência off-line)"
     },
     {
       "id": "numero-zero",
@@ -851,6 +981,56 @@
       "esperado": "chave_fora_periodo",
       "sql": "key_out_of_period",
       "descricao": "mesmo mês, ano anterior"
+    },
+    {
+      "id": "regulamento-novembro",
+      "chave": "35261112ABC34501DE35650010000123451123456781",
+      "inicio": "2026-11-05",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-05",
+      "esperado": null,
+      "sql": null,
+      "descricao": "regulamento (05/11/2026 a 28/02/2027): novembro inteiro passa na chave (o dia é conferido na foto)"
+    },
+    {
+      "id": "regulamento-fevereiro",
+      "chave": "35270212ABC34501DE35550010000123451123456781",
+      "inicio": "2026-11-05",
+      "fim": "2027-02-28",
+      "hoje": "2027-02-28",
+      "esperado": null,
+      "sql": null,
+      "descricao": "regulamento: NF-e de fevereiro de 2027 no último dia"
+    },
+    {
+      "id": "regulamento-outubro",
+      "chave": "35261012ABC34501DE35650010000123451123456788",
+      "inicio": "2026-11-05",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-05",
+      "esperado": "chave_fora_periodo",
+      "sql": "key_out_of_period",
+      "descricao": "regulamento: outubro de 2026 fica fora"
+    },
+    {
+      "id": "regulamento-outubro-nfe",
+      "chave": "35261012ABC34501DE35550010000123451123456785",
+      "inicio": "2026-11-05",
+      "fim": "2027-02-28",
+      "hoje": "2026-11-05",
+      "esperado": "chave_fora_periodo",
+      "sql": "key_out_of_period",
+      "descricao": "regulamento: NF-e de outubro de 2026 fica fora"
+    },
+    {
+      "id": "regulamento-marco",
+      "chave": "35270312ABC34501DE35650010000123451123456788",
+      "inicio": "2026-11-05",
+      "fim": "2027-02-28",
+      "hoje": "2027-03-01",
+      "esperado": "chave_fora_periodo",
+      "sql": "key_out_of_period",
+      "descricao": "regulamento: março de 2027 fica fora"
     },
     {
       "id": "futura-mes-seguinte",
@@ -894,23 +1074,23 @@
     },
     {
       "id": "ordem-cnpj-antes-de-modelo",
-      "chave": "35261112ABC34501DE00550010000123451123456785",
+      "chave": "35261112ABC34501DE00590010000123451123456780",
       "inicio": "2026-10-01",
       "fim": "2027-02-28",
       "hoje": "2026-11-15",
       "esperado": "chave_cnpj_dv",
       "sql": "key_invalid_cnpj",
-      "descricao": "CNPJ inválido e modelo 55: CNPJ primeiro"
+      "descricao": "CNPJ inválido e modelo 59: CNPJ primeiro"
     },
     {
       "id": "ordem-modelo-antes-de-tpemis",
-      "chave": "35261112ABC34501DE35550010000123452123456787",
+      "chave": "35261112ABC34501DE35570010000123458123456783",
       "inicio": "2026-10-01",
       "fim": "2027-02-28",
       "hoje": "2026-11-15",
       "esperado": "chave_modelo",
       "sql": "key_invalid_model",
-      "descricao": "modelo 55 e tpEmis 2: modelo primeiro"
+      "descricao": "modelo 57 e tpEmis 8: modelo primeiro"
     },
     {
       "id": "ordem-tpemis-antes-de-numero",

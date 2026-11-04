@@ -228,6 +228,14 @@ describe('enviarCupom (cupom enviar)', () => {
     }
   })
 
+  test.each([
+    ['cadastro_encerrado', 'cadastro_encerrado'],
+    ['limite_campanha', 'limite_campanha'],
+  ])('S-09: recusa devolvida %s (regulamento 12.6 e 6.6) → %s', async (sql, contrato) => {
+    const { deps } = cenario(recusaSql(sql))
+    expect(await enviarCupom(deps, { entrada: ENVIO, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: contrato })
+  })
+
   test('limite diário devolvido com aguarde_s → limite_diario com aguarde_s', async () => {
     const { deps } = cenario(okSql({ ok: false, motivo: 'daily_limit', aguarde_s: 3600 }))
     expect(await enviarCupom(deps, { entrada: ENVIO, token: TOKEN, ctx: CTX })).toEqual({
@@ -369,6 +377,8 @@ describe('S04-V2: códigos da S-04 no mapa e nas mensagens', () => {
     ['resend_same_photo', 'reenvio_mesma_foto'],
     ['receipt_not_found', 'cupom_nao_encontrado'],
     ['key_already_used', 'chave_ja_usada'],
+    ['cadastro_encerrado', 'cadastro_encerrado'],
+    ['limite_campanha', 'limite_campanha'],
   ])('%s → %s, com texto em mensagens', (sql, contrato) => {
     expect(codigoDoMotivoSql(sql)).toBe(contrato)
     expect(ehCodigoErro(contrato)).toBe(true)

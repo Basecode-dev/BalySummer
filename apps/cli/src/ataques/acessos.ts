@@ -21,7 +21,7 @@ import { TOKEN_DE_TESTE_TURNSTILE } from './alvo.ts'
 import { erroDe, resultado } from './equipe.ts'
 import { PalcoDaModeracao } from './moderacao.ts'
 import type { CenarioNoPalco, FaseComPalco, Limpeza, Participante } from './palco.ts'
-import { ipSintetico } from './personas.ts'
+import { ipSintetico, SKU_DE_TESTE } from './personas.ts'
 import type { ResultadoDoCenario } from './tipos.ts'
 
 const FAIXA = 30
@@ -203,7 +203,7 @@ const envio: CenarioNoPalco<PalcoDosAcessos> = {
     const dono = palco.participante('p')
     const foto = await palco.fotoPronta(dono)
     const p = palco.comIpNovo(dono)
-    const entrada = { chave: gerarChave(), fotos: [foto], itens: [{ sku: 'trad', qtd: 1 }], idem: randomUUID() }
+    const entrada = { chave: gerarChave(), fotos: [foto], itens: [{ sku: SKU_DE_TESTE, qtd: 1 }], idem: randomUUID() }
     return palco.conferir(p, 'cupom.enviar', async () => [await palco.chamar(enviarCupom)(p, entrada)])
   },
 }
@@ -243,7 +243,7 @@ export const faseAcessos: FaseComPalco<PalcoDosAcessos> = {
   criar: (ctx) => new PalcoDosAcessos(ctx),
   async preparar(palco) {
     await palco.preparar(['p', 'dono'])
-    palco.cupons.set('dono', await palco.enviar(palco.participante('dono'), [{ sku: 'trad', qtd: 1 }]))
+    palco.cupons.set('dono', await palco.enviar(palco.participante('dono'), [{ sku: SKU_DE_TESTE, qtd: 1 }]))
     await palco.creditar([palco.participante('p')], FAIXA)
     await palco.adicionarMembro('aud', 'auditor')
   },

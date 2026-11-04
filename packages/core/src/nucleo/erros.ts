@@ -134,6 +134,13 @@ export type CodigoGestao =
   | 'parametro_desconhecido'
   | 'parametro_so_migracao'
 
+/** S-09, frente R1: recusas do regulamento oficial no envio do cupom (chave, URL de foto e envio). */
+export type CodigoRegulamentoR1 =
+  /** depois de `cadastro_fim` (28/02/2027 23:59:59, São Paulo), nenhum documento novo (regulamento 12.6) */
+  | 'cadastro_encerrado'
+  /** o participante já tem 200 pontos aprovados (regulamento 6.6) */
+  | 'limite_campanha'
+
 export type CodigoErro =
   | CodigoComum
   | CodigoCampoCadastro
@@ -146,6 +153,7 @@ export type CodigoErro =
   | CodigoModeracao
   | CodigoLogisticaCatalogo
   | CodigoGestao
+  | CodigoRegulamentoR1
 
 /** O compilador exige uma chave por código comum (nem a mais, nem a menos). */
 const COMUNS: Readonly<Record<CodigoComum, true>> = {

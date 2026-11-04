@@ -73,7 +73,10 @@ export const entradaVerCupom = z.strictObject({ id: protocolo })
 
 const ts = z.iso.datetime()
 
-/** K3. `loja`: razão social sem a sequência de CPF do MEI; sem nome conhecido, `null` e a tela mostra o CNPJ. */
+/**
+ * K3. `loja`: razão social sem a sequência de CPF do MEI; sem nome conhecido, `null` e a tela mostra o CNPJ.
+ * `modelo`: 65 (NFC-e) ou 55 (NF-e, S-09).
+ */
 export const saidaChecarChave = z.object({
   chave: z.string().regex(REGEX_CHAVE),
   uf: z.string().regex(/^[A-Z]{2}$/),
@@ -81,7 +84,7 @@ export const saidaChecarChave = z.object({
   loja: z.string().nullable(),
   cidade: z.string().nullable(),
   emissao: z.string().regex(/^(0[1-9]|1[0-2])\/20[0-9]{2}$/),
-  modelo: z.literal(65),
+  modelo: z.union([z.literal(65), z.literal(55)]),
 })
 
 /** K7. A `url_upload` é de uso único e só serve ao PUT do arquivo: a CLI não a imprime. */

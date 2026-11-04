@@ -17,6 +17,7 @@ import { ErroDeUso } from '../saida.ts'
 import { erroDe, PalcoComEquipe, resultado, todasRecusadas } from './equipe.ts'
 import type { CenarioNoPalco, FaseComPalco, Participante } from './palco.ts'
 import { cpfHashDeTeste } from './palco.ts'
+import { SKU_DE_TESTE } from './personas.ts'
 
 const MOTIVO = 'Conferência do ataque de moderação (teste)'
 
@@ -205,9 +206,9 @@ export const faseModeracao: FaseComPalco<PalcoDaModeracao> = {
     await palco.preparar(['p1', 'p3', 'p4'])
     const p2 = await palco.adicionarParticipante('p2')
     for (const [rotulo, itens] of [
-      ['p1', [{ sku: 'trad', qtd: 1 }]],
-      ['p2', [{ sku: 'trad', qtd: 1 }]],
-      ['p3', [{ sku: 'fardo', qtd: 7 }]],
+      ['p1', [{ sku: SKU_DE_TESTE, qtd: 1 }]],
+      ['p2', [{ sku: SKU_DE_TESTE, qtd: 1 }]],
+      ['p3', [{ sku: SKU_DE_TESTE, qtd: 14 }]], // 42 pontos: página obrigatória por pontos altos (≥ 40)
     ] as const) {
       palco.cupons.set(rotulo, await palco.enviar(palco.participante(rotulo), itens))
     }
