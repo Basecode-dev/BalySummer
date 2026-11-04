@@ -21,3 +21,8 @@ allowBuilds: {}
 
 # Versões exatas no package.json (sem ^ ou ~).
 savePrefix: ''
+
+# O `sharp` é dependência opcional do `next` (otimização de imagem, binário nativo que decodifica imagem). O Baly não
+# decodifica imagem no servidor (DECISOES-DIA-0 S1): fica fora, com `images.unoptimized` no next.config.
+ignoredOptionalDependencies:
+  - sharp

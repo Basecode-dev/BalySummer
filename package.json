@@ -12,11 +12,11 @@
     "cli": "node apps/cli/src/main.ts",
     "aceite": "node apps/aceite/src/servidor.ts",
     "supabase": "node scripts/supabase.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && pnpm --filter @baly/web typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run && pnpm --filter @baly/web test"
   },
   "devDependencies": {
     "@types/node": "24.19.1",
