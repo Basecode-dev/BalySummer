@@ -893,3 +893,7 @@
   border-radius: var(--raio-cartao);
   background: linear-gradient(90deg, #efede3, #f7f5ec, #efede3);
 }
+
+.bloco {
+  display: block;
+}

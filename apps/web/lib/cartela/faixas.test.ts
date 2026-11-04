@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import {
   acumuladoNaCartela,
+  brindesAguardandoEndereco,
   estadoDoSelo,
   FAIXAS_DO_REGULAMENTO,
   montarFaixas,
+  pontosDasFaixas,
   progressoAteOTeto,
   proximaFaixa,
   seloDeFaixa,
@@ -51,7 +53,12 @@ describe('faixas do regulamento (8.2) e teto de 200 (6.6)', () => {
         nome: 'Brinde A',
         faixa_pontos: 30,
         atingida: true,
-        brinde: { protocolo: 'BALY-2026-000001', status: 'solicitado', prazo_postagem_ate: '2026-12-10T03:00:00.000Z' },
+        brinde: {
+          protocolo: 'BALY-2026-000001',
+          status: 'aguardando_endereco',
+          rotulo: 'Cadastre o endereço de entrega no seu perfil',
+          prazo_postagem_ate: '2026-12-10T03:00:00.000Z',
+        },
       },
     ]
     const faixas = montarFaixas(40, doServidor)
@@ -60,6 +67,13 @@ describe('faixas do regulamento (8.2) e teto de 200 (6.6)', () => {
       [45, 'Brinde B', false, 5],
     ])
     expect(faixas[0]?.brinde?.protocolo).toBe('BALY-2026-000001')
+    expect(brindesAguardandoEndereco(faixas)).toBe(1)
+  })
+
+  test('as faixas marcadas na cartela: as do servidor, ou as do regulamento sem nenhuma ativa', () => {
+    expect(pontosDasFaixas([{ faixa_pontos: 30 }, { faixa_pontos: 60 }])).toEqual([30, 60])
+    expect(pontosDasFaixas([])).toEqual(FAIXAS_DO_REGULAMENTO)
+    expect(pontosDasFaixas(null)).toEqual(FAIXAS_DO_REGULAMENTO)
   })
 
   test('lista do servidor vazia → as faixas do regulamento', () => {
@@ -82,6 +96,7 @@ describe('selos da cartela', () => {
 
   test('o acumulado acima do teto não transborda', () => {
     expect(estadoDoSelo(200, 500, 0)).toBe('ok')
+    expect(estadoDoSelo(150, 500, 0, 100)).toBe('vazio')
   })
 
   test('selos das faixas', () => {

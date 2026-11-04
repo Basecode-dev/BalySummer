@@ -7,11 +7,11 @@ import { Icone } from './Icone.tsx'
 import estilos from './app.module.css'
 
 export interface ItemDaAtividade {
-  readonly tipo: 'cupom' | 'resgate'
+  readonly tipo: 'cupom' | 'brinde'
   readonly status: string
   /** Rótulo do status (do core). */
   readonly situacao: string
-  /** Loja (sem CPF), CNPJ formatado ou modelo do prêmio. */
+  /** Loja (sem CPF), CNPJ formatado ou nome do brinde. */
   readonly rotulo: string
   readonly em: string
   readonly pontos: number
@@ -21,7 +21,7 @@ function pontosComSinal(n: number): string {
   return n > 0 ? `+${String(n)}` : String(n)
 }
 
-/** Atividade recente (A7): até 5 itens, ou o convite para a primeira nota. */
+/** Atividade recente (A7): notas e brindes (sem pontos: não há débito), até 5, ou o convite para a primeira nota. */
 export function Atividade({ itens }: { readonly itens: readonly ItemDaAtividade[] }) {
   return (
     <section className={estilos.cartao} aria-labelledby="atividade-titulo">
@@ -41,16 +41,17 @@ export function Atividade({ itens }: { readonly itens: readonly ItemDaAtividade[
         <ul className={estilos.lista}>
           {itens.map((a) => {
             const reprovado = a.status === 'reprovado' || a.status === 'estornado' || a.status === 'cancelado'
+            const brinde = a.tipo === 'brinde'
             return (
               <li key={`${a.tipo}-${a.em}-${a.rotulo}`} className={estilos.item}>
                 <span
                   className={classes(
                     estilos.itemIcone,
                     reprovado && estilos.itemIconeAlerta,
-                    a.tipo === 'resgate' && !reprovado && estilos.itemIconeBrinde,
+                    brinde && !reprovado && estilos.itemIconeBrinde,
                   )}
                 >
-                  <Icone nome={a.tipo === 'resgate' ? 'brinde' : reprovado ? 'alerta' : 'nota'} />
+                  <Icone nome={brinde ? 'brinde' : reprovado ? 'alerta' : 'nota'} />
                 </span>
                 <div>
                   <b>{a.situacao}</b>
@@ -58,11 +59,15 @@ export function Atividade({ itens }: { readonly itens: readonly ItemDaAtividade[
                     {a.rotulo} · <time dateTime={a.em}>{formatarData(a.em)}</time>
                   </p>
                 </div>
-                <span
-                  className={classes(estilos.pontos, a.pontos > 0 && a.status === 'aprovado' && estilos.pontosMais)}
-                >
-                  {pontosComSinal(a.pontos)}
-                </span>
+                {brinde ? (
+                  <span />
+                ) : (
+                  <span
+                    className={classes(estilos.pontos, a.pontos > 0 && a.status === 'aprovado' && estilos.pontosMais)}
+                  >
+                    {pontosComSinal(a.pontos)}
+                  </span>
+                )}
               </li>
             )
           })}

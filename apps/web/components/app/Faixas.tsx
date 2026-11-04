@@ -1,20 +1,27 @@
+import Link from 'next/link'
 import { classes } from '@/components/ui/classes'
 import { montarFaixas, proximaFaixa } from '@/lib/cartela/faixas'
 import type { FaixaDoServidor } from '@/lib/cartela/faixas'
+import { formatarData } from '@/lib/cupom/formatos'
 import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
 import estilos from './app.module.css'
 
+/** Status em que a postagem ainda está por vir (o prazo do regulamento 9.2 faz sentido mostrar). */
+const ANTES_DA_POSTAGEM = new Set(['aguardando_endereco', 'solicitado', 'aprovado', 'separado'])
+
 /**
  * As faixas de brindes (regulamento 8.2): cada faixa com "Faixa atingida" ou "Faltam N", pelo acumulado (até o teto).
- * Fase 1: as 8 faixas do regulamento, sem nome. Fase 2 (S-09, R2 item 4): recebe `faixas` da `cartela` nova (nome do
- * brinde e o estado da concessão), sem mudar o componente de quem usa.
+ * Com a `cartela` da S-09, cada faixa traz o nome do brinde e, quando concedido, o estado do envio e o prazo de
+ * postagem. Sem nenhuma faixa ativa no banco, mostra as 8 faixas do regulamento, só com os pontos.
  */
 export function Faixas({
   acumulado,
   faixas,
+  comLinkParaBrindes = false,
 }: {
   readonly acumulado: number
   readonly faixas?: readonly FaixaDoServidor[] | null
+  readonly comLinkParaBrindes?: boolean
 }) {
   const lista = montarFaixas(acumulado, faixas)
   const proxima = proximaFaixa(lista)
@@ -39,6 +46,17 @@ export function Faixas({
                   · {preencher(r.faixa_pontos, { n: f.pontos })}
                 </span>
               )}
+              {f.brinde === null ? null : (
+                <span className={classes(estilos.bloco, estilos.mini)}>
+                  {f.brinde.rotulo}
+                  {f.brinde.prazo_postagem_ate !== null && ANTES_DA_POSTAGEM.has(f.brinde.status) ? (
+                    <span className={estilos.suave}>
+                      {' '}
+                      · {preencher(r.brinde_prazo, { data: formatarData(f.brinde.prazo_postagem_ate) })}
+                    </span>
+                  ) : null}
+                </span>
+              )}
             </span>
             {f.atingida ? (
               <span className={classes(estilos.status, estilos.statusOk)}>{r.faixa_atingida}</span>
@@ -48,6 +66,11 @@ export function Faixas({
           </li>
         ))}
       </ol>
+      {comLinkParaBrindes ? (
+        <Link className={estilos.peq} href="/app/brindes">
+          {r.ver_brindes}
+        </Link>
+      ) : null}
     </section>
   )
 }

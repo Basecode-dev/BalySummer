@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { BotaoSair } from '@/components/app/BotaoSair'
+import { EnderecoEntrega } from '@/components/app/EnderecoEntrega'
 import { Marketing } from '@/components/app/Marketing'
 import { PedidosLgpd } from '@/components/app/PedidosLgpd'
 import estilos from '@/components/app/app.module.css'
@@ -8,19 +9,20 @@ import { Alerta } from '@/components/ui/Alerta'
 import { classes } from '@/components/ui/classes'
 import { formatarDia } from '@/lib/cupom/formatos'
 import { linkDoSuporte } from '@/lib/cupom/suporte'
-import { lerPerfil, lerRegras } from '@/lib/dados/participante'
+import { lerEndereco, lerPerfil, lerRegras } from '@/lib/dados/participante'
 import { rotulosDoParticipante as r } from '@/lib/mensagens'
+import { lerNonce } from '@/lib/servicos'
 
 export const metadata: Metadata = { title: 'Perfil' }
 
 /**
- * Perfil (F1 a F4, F6, E4): os dados chegam **mascarados** do servidor (CPF e celular); marketing opcional; pedidos
- * LGPD só registrados, com o prazo. O endereço de entrega entra na fase 2 (S-09, R2 item 3: `conta.endereco` e
- * `conta.definirEndereco` com senha e Turnstile), no lugar marcado abaixo.
+ * Perfil (F1 a F4, F6, E4; S-09): os dados chegam **mascarados** do servidor (CPF e celular); endereço de entrega dos
+ * brindes (resumo mascarado; trocar com senha e Turnstile); marketing opcional; pedidos LGPD só registrados, com o
+ * prazo. `conta.perfil` ∥ `conta.endereco` ∥ `regras` ∥ nonce.
  */
 export default async function Perfil() {
   await connection()
-  const [perfil, regras] = await Promise.all([lerPerfil(), lerRegras()])
+  const [perfil, endereco, regras, nonce] = await Promise.all([lerPerfil(), lerEndereco(), lerRegras(), lerNonce()])
   if (!perfil.ok) return <Alerta tipo="erro">{perfil.mensagem}</Alerta>
   const p = perfil.dados
   const suporte = linkDoSuporte(regras.ok ? regras.dados.suporte_url : null)
@@ -56,7 +58,16 @@ export default async function Perfil() {
             <p className={classes(estilos.mini, estilos.suave)}>{r.dados_mascarados}</p>
           </section>
 
-          {/* Fase 2 (S-09, R2 item 3): endereço de entrega dos brindes (resumo mascarado + trocar com senha e Turnstile). */}
+          {endereco.ok ? (
+            <EnderecoEntrega
+              cadastrado={endereco.dados.cadastrado}
+              resumo={endereco.dados.resumo}
+              atualizadoEm={endereco.dados.atualizado_em}
+              nonce={nonce}
+            />
+          ) : (
+            <Alerta tipo="erro">{endereco.mensagem}</Alerta>
+          )}
 
           <section className={classes(estilos.cartao, estilos.linha, estilos.entre)} aria-labelledby="novidades-titulo">
             <div>

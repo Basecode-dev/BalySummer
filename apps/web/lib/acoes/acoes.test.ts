@@ -10,13 +10,14 @@ import type * as ModuloLimpar from '@/lib/servicos/limpar'
  * revalidação só acontece quando o serviço aceita.
  */
 
-const { chamar, apagarSessao, revalidatePath, redirect, participante, PEDIR_UPLOAD, PROCESSAR_FOTO } = vi.hoisted(
-  () => {
+const { chamar, apagarSessao, revalidatePath, redirect, participante, PEDIR_UPLOAD, PROCESSAR_FOTO, CONSULTAR_CEP } =
+  vi.hoisted(() => {
     const chamar = vi.fn()
     return {
       chamar,
       PEDIR_UPLOAD: vi.fn(),
       PROCESSAR_FOTO: vi.fn(),
+      CONSULTAR_CEP: vi.fn(),
       apagarSessao: vi.fn(() => Promise.resolve()),
       revalidatePath: vi.fn(),
       redirect: vi.fn(() => {
@@ -24,8 +25,7 @@ const { chamar, apagarSessao, revalidatePath, redirect, participante, PEDIR_UPLO
       }),
       participante: vi.fn(() => Promise.resolve({ chamar })),
     }
-  },
-)
+  })
 
 vi.mock('@/lib/servicos', async () => {
   const { limpar } = await vi.importActual<typeof ModuloLimpar>('@/lib/servicos/limpar')
@@ -35,7 +35,7 @@ vi.mock('@/lib/servicos', async () => {
     apagarSessao,
     exigirSessao: (r: unknown) => r,
     publico: () => ({ chamar, leituras: {} }),
-    nucleo: () => ({ cupom: { pedirUpload: PEDIR_UPLOAD, processarFoto: PROCESSAR_FOTO } }),
+    nucleo: () => ({ cupom: { pedirUpload: PEDIR_UPLOAD, processarFoto: PROCESSAR_FOTO }, cep: CONSULTAR_CEP }),
   }
 })
 vi.mock('next/cache', () => ({ revalidatePath }))
@@ -243,5 +243,77 @@ describe('perfil', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
     await perfil.aceitarTermosAcao(new FormData())
     expect(ultimaChamada()[1]).toEqual({ aceite_termos: false })
+  })
+})
+
+describe('endereço de entrega (S-09)', () => {
+  function formulario(extra: Record<string, string> = {}): FormData {
+    const form = new FormData()
+    const campos: Record<string, string> = {
+      cep: '88703-105',
+      logradouro: 'Rua Sintética',
+      numero: '10',
+      complemento: '',
+      bairro: 'Centro',
+      cidade: 'Tubarão',
+      uf: 'SC',
+      senha: 'senha-de-teste',
+      'cf-turnstile-response': 'token-endereco',
+      ...extra,
+    }
+    for (const [nome, valor] of Object.entries(campos)) form.set(nome, valor)
+    return form
+  }
+
+  test('o endereço vai campo a campo, com a senha e o Turnstile; complemento vazio não vai', async () => {
+    await perfil.definirEnderecoAcao(formulario({ user_id: 'outra-pessoa', brindes_liberados: '9' }))
+    expect(ultimaChamada()).toEqual([
+      conta.definirEndereco,
+      {
+        endereco: {
+          cep: '88703-105',
+          logradouro: 'Rua Sintética',
+          numero: '10',
+          bairro: 'Centro',
+          cidade: 'Tubarão',
+          uf: 'SC',
+        },
+        senha: 'senha-de-teste',
+        turnstile: 'token-endereco',
+      },
+    ])
+  })
+
+  test('complemento preenchido vai aparado', async () => {
+    await perfil.definirEnderecoAcao(formulario({ complemento: '  apto 2  ' }))
+    const entrada = ultimaChamada()[1] as { endereco: Record<string, string> }
+    expect(entrada.endereco.complemento).toBe('apto 2')
+  })
+
+  test('aceito revalida a moldura e devolve só o resumo mascarado (sem a senha)', async () => {
+    chamar.mockResolvedValueOnce({
+      ok: true,
+      dados: {
+        resumo: 'Rua S*********, 1* · Centro · Tubarão/SC · CEP 88703-***',
+        atualizado_em: 'x',
+        brindes_liberados: 1,
+      },
+    })
+    const r = await perfil.definirEnderecoAcao(formulario())
+    expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
+    expect(JSON.stringify(r)).not.toContain('senha-de-teste')
+  })
+
+  test('senha errada não revalida', async () => {
+    chamar.mockResolvedValueOnce({ ok: false, erro: 'senha_incorreta', mensagem: 'Senha incorreta.' })
+    expect(await perfil.definirEnderecoAcao(formulario())).toMatchObject({ ok: false, erro: 'senha_incorreta' })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  test('busca do CEP: só o CEP (texto)', async () => {
+    await perfil.buscarCepAcao('88703-105')
+    expect(ultimaChamada()).toEqual([CONSULTAR_CEP, { cep: '88703-105' }])
+    await perfil.buscarCepAcao({ cep: '1' })
+    expect(ultimaChamada()[1]).toEqual({ cep: '' })
   })
 })

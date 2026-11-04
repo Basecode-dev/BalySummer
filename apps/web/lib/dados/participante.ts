@@ -2,8 +2,17 @@ import 'server-only'
 import { cache } from 'react'
 import { conta } from '@baly/core/conta'
 import { verCupom } from '@baly/core/cupom'
-import { cartela, historicoCupons, rotuloDaAtividade, rotuloDoCupom } from '@baly/core/leituras'
-import type { ItemHistoricoCupom } from '@baly/core/leituras/esquemas'
+import {
+  cartela,
+  historicoCupons,
+  historicoResgates,
+  rotuloDaAtividade,
+  rotuloDaEtapa,
+  rotuloDoCupom,
+  rotuloDoResgate,
+} from '@baly/core/leituras'
+import type { FaixaDoParticipante, ItemHistoricoCupom, ItemHistoricoResgate } from '@baly/core/leituras/esquemas'
+import { etapasRestantes } from '@/lib/cartela/linhaDoTempo'
 import { exigirSessao, participante, publico } from '@/lib/servicos'
 import type { Resposta } from '@/lib/servicos'
 
@@ -16,16 +25,56 @@ export const lerResumo = cache(async () =>
   exigirSessao(await (await participante()).chamar(conta.resumo, {}), 'participante'),
 )
 
+/** A faixa com o rótulo do status do brinde já pronto (o texto mora no core; o cliente não importa o serviço). */
+function faixaComRotulo(f: FaixaDoParticipante) {
+  return {
+    id: f.id,
+    nome: f.nome,
+    faixa_pontos: f.faixa_pontos,
+    atingida: f.atingida,
+    brinde: f.brinde === null ? null : { ...f.brinde, rotulo: rotuloDoResgate(f.brinde.status) },
+  }
+}
+
 /**
- * A4 a A7, com o rótulo do status de cada atividade já pronto (o texto mora no core). Fase 2 (S-09, R2): a mesma
- * chamada passa a trazer `faixas` e `proxima_faixa`.
+ * A4 a A7 (S-09, R2): acumulado até o teto, pontos perdidos, em análise, as faixas com o brinde de cada uma, a próxima
+ * faixa e a atividade, com os rótulos de status já prontos.
  */
 export const lerCartela = cache(async () => {
   const r = exigirSessao(await (await participante()).chamar(cartela, {}), 'participante')
   if (!r.ok) return r
   const atividade = r.dados.atividade.map((a) => ({ ...a, situacao: rotuloDaAtividade(a.tipo, a.status) }))
-  return { ok: true as const, dados: { ...r.dados, atividade } }
+  return { ok: true as const, dados: { ...r.dados, faixas: r.dados.faixas.map(faixaComRotulo), atividade } }
 })
+
+/** Um brinde concedido (H4, S-09) com o rótulo do status e de cada etapa da linha do tempo. */
+export function brindeComRotulos(item: ItemHistoricoResgate) {
+  return {
+    ...item,
+    rotulo: rotuloDoResgate(item.status),
+    eventos: item.eventos.map((e) => ({ ...e, rotulo: rotuloDaEtapa(e.status) })),
+    restantes: etapasRestantes(item.status).map((status) => ({ status, rotulo: rotuloDaEtapa(status) })),
+  }
+}
+
+export type BrindeConcedido = ReturnType<typeof brindeComRotulos>
+
+/** Brindes concedidos por faixa (S-09): a linha do tempo, o rastreio e o prazo de postagem. */
+export const lerBrindes = cache(
+  async (): Promise<
+    Resposta<{ readonly itens: readonly BrindeConcedido[]; readonly proximo_cursor: string | null }>
+  > => {
+    const r = exigirSessao(await (await participante()).chamar(historicoResgates, { limite: 50 }), 'participante')
+    return r.ok
+      ? { ok: true, dados: { itens: r.dados.itens.map(brindeComRotulos), proximo_cursor: r.dados.proximo_cursor } }
+      : r
+  },
+)
+
+/** Endereço de entrega no perfil (S-09): só `{ cadastrado, resumo mascarado, atualizado_em }`. */
+export const lerEndereco = cache(async () =>
+  exigirSessao(await (await participante()).chamar(conta.endereco, {}), 'participante'),
+)
 
 /** F1. */
 export const lerPerfil = cache(async () =>

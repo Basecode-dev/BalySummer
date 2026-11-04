@@ -84,7 +84,7 @@ export const rotulosDoParticipante = {
   tipo_nfce_dica: 'Compra em loja física, com QR code impresso no cupom.',
   tipo_nfe: 'NF-e: compra on-line',
   tipo_nfe_dica: 'Nota fiscal (DANFE) com a chave de acesso e o código de barras.',
-  chave_titulo_nfce: 'Leia o QR code do cupom',
+  chave_titulo_nfce: 'Leia o QR code ou digite a chave do cupom',
   chave_titulo_nfe: 'Informe a chave da nota fiscal',
   ler_camera_qr: 'Ler o QR com a câmera',
   ler_camera_barras: 'Ler o código de barras com a câmera',
@@ -231,9 +231,50 @@ export const rotulosDoParticipante = {
   termos_aceitar: 'Aceitar e continuar',
   termos_ok: 'Aceite registrado. Obrigado!',
 
-  // Brindes (fase 1: só as faixas)
+  // Brindes por faixa (S-09: concessão automática, sem débito; regulamento 8.7, 9.2, 9.5 e 9.9)
   brindes_rotulo: 'Brindes',
-  brindes_titulo: 'Faixas e brindes',
+  brindes_titulo: 'Meus brindes',
+  brindes_dica:
+    'Os brindes são concedidos automaticamente a cada faixa atingida e postados em até 30 dias corridos da confirmação da faixa, com frete por conta da Promotora.',
+  brindes_vazio: 'Nenhum brinde ainda. Quando você atingir a primeira faixa, o brinde aparece aqui.',
+  brinde_faixa: 'Faixa de {n} pontos',
+  brinde_concedido: 'Concedido em {data}',
+  brinde_prazo: 'Postagem até {data}',
+  brinde_rastreio: 'Rastreio',
+  brinde_andamento: 'Andamento do brinde',
+  brinde_problema:
+    'Problema com a entrega (extravio, avaria ou não recebimento)? Fale com o suporte informando o protocolo.',
+  ver_brindes: 'Ver meus brindes',
+  pontos_perdidos: '{n} pontos passaram do limite de {teto} e não contam, conforme o regulamento.',
+  aviso_endereco: 'Você tem brinde esperando o endereço de entrega. Cadastre o endereço no seu perfil para recebê-lo.',
+  aviso_endereco_link: 'Cadastrar endereço',
+
+  // Endereço de entrega no perfil (S-09, R2 item 3; regulamento 9.6)
+  endereco_titulo: 'Endereço de entrega',
+  endereco_dica: 'Usado só para enviar os brindes. Mantenha-o atualizado.',
+  endereco_nao_cadastrado: 'Nenhum endereço cadastrado.',
+  endereco_atualizado: 'Atualizado em {data}',
+  endereco_cadastrar: 'Cadastrar endereço',
+  endereco_trocar: 'Trocar endereço',
+  endereco_aviso_troca: 'Trocar o endereço não muda os brindes que a logística já conferiu.',
+  endereco_cep: 'CEP',
+  endereco_buscar_cep: 'Buscar CEP',
+  endereco_buscando: 'Buscando o CEP…',
+  endereco_logradouro: 'Rua, avenida ou travessa',
+  endereco_numero: 'Número',
+  endereco_numero_dica: 'Sem número? Digite S/N.',
+  endereco_complemento: 'Complemento',
+  endereco_bairro: 'Bairro',
+  endereco_cidade: 'Cidade',
+  endereco_uf: 'UF',
+  endereco_uf_escolha: 'Escolha',
+  endereco_senha: 'Confirme sua senha',
+  endereco_salvar: 'Salvar endereço',
+  endereco_salvando: 'Salvando…',
+  endereco_ok: 'Endereço salvo.',
+  endereco_ok_brinde: 'Endereço salvo. 1 brinde liberado para envio.',
+  endereco_ok_brindes: 'Endereço salvo. {n} brindes liberados para envio.',
+  endereco_aguarde_robo: 'Aguarde a verificação anti-robô.',
 } as const
 
 /** Rótulo por tipo de aviso do sino (A2); tipo desconhecido usa o de `conta`. */

@@ -311,7 +311,7 @@ export function AssistenteCupom({
             {r.revisao_titulo}
           </h2>
           <dl className={estilos.dados}>
-            <dt>{r.dado_loja}</dt>
+            <dt>{nota.loja === null ? r.dado_cnpj : r.dado_loja}</dt>
             <dd>{nota.loja ?? nota.cnpj}</dd>
             <dt>{r.dado_uf}</dt>
             <dd>{nota.cidade === null ? nota.uf : `${nota.cidade}/${nota.uf}`}</dd>

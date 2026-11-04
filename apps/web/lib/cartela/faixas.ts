@@ -2,8 +2,8 @@
  * Faixas de brindes e selos da cartela (regulamento oficial 6.6, 8.2 e Anexo II; S-09). Puro: serve ao servidor, ao
  * cliente e aos testes.
  *
- * Fase 1: as 8 faixas do regulamento, com o progresso pelo acumulado. Fase 2 (S-09, R2 item 4): a `cartela` nova
- * devolve `faixas` (com nome e o brinde concedido) e `montarFaixas` passa a usar a lista do servidor, sem mudar a tela.
+ * A `cartela` (S-09, R2) devolve `faixas` (as ativas, com nome, atingida e o brinde concedido); `montarFaixas` usa
+ * essa lista. Enquanto nenhuma faixa estiver ativa no banco, a tela mostra as 8 faixas do regulamento, só com os pontos.
  */
 
 /** Regulamento 8.2: 30, 45, 60, 75, 90, 120, 150 e 200 pontos. */
@@ -12,29 +12,34 @@ export const FAIXAS_DO_REGULAMENTO = [30, 45, 60, 75, 90, 120, 150, 200] as cons
 /** Regulamento 6.6 e 6.9: teto de 200 pontos por CPF; o excedente se perde. */
 export const TETO_DE_PONTOS = 200
 
-/** A faixa como a `cartela` nova vai devolver (S-09, R2 item 4); só os campos que a tela usa. */
+/** O brinde concedido numa faixa, com o rótulo do status já pronto (o texto mora no core). */
+export interface BrindeDaFaixa {
+  readonly protocolo: string
+  readonly status: string
+  readonly rotulo: string
+  /** Postagem até esta data (regulamento 9.2). */
+  readonly prazo_postagem_ate: string | null
+}
+
+/** A faixa como a `cartela` devolve (S-09, R2 item 4); só os campos que a tela usa. */
 export interface FaixaDoServidor {
   readonly id: number
   readonly nome: string
   readonly faixa_pontos: number
   readonly atingida: boolean
-  readonly brinde: {
-    readonly protocolo: string
-    readonly status: string
-    readonly prazo_postagem_ate: string | null
-  } | null
+  readonly brinde: BrindeDaFaixa | null
 }
 
 export interface FaixaNaTela {
   /** Chave estável para a lista. */
   readonly chave: string
   readonly pontos: number
-  /** Nome do brinde (só com a lista do servidor; na fase 1, `null`). */
+  /** Nome do brinde (só com a lista do servidor; sem faixa ativa, `null`). */
   readonly nome: string | null
   readonly atingida: boolean
   /** Pontos que faltam para a faixa (0 se atingida). */
   readonly faltam: number
-  readonly brinde: FaixaDoServidor['brinde']
+  readonly brinde: BrindeDaFaixa | null
 }
 
 /** Acumulado mostrado: nunca negativo nem acima do teto (o excedente não conta, regulamento 6.9). */
@@ -84,11 +89,28 @@ export function progressoAteOTeto(acumulado: number, teto: number = TETO_DE_PONT
 export type EstadoDoSelo = 'ok' | 'analise' | 'vazio'
 
 /** Selo `i` (de 1 ao teto): validado até o acumulado; em análise até acumulado + em análise; senão, a conquistar. */
-export function estadoDoSelo(i: number, acumulado: number, emAnalise: number): EstadoDoSelo {
-  const validados = acumuladoNaCartela(acumulado)
+export function estadoDoSelo(
+  i: number,
+  acumulado: number,
+  emAnalise: number,
+  teto: number = TETO_DE_PONTOS,
+): EstadoDoSelo {
+  const validados = acumuladoNaCartela(acumulado, teto)
   if (i <= validados) return 'ok'
   if (i <= validados + Math.max(0, Math.floor(emAnalise))) return 'analise'
   return 'vazio'
+}
+
+/** Os pontos das faixas a marcar na cartela: as do servidor ou, sem nenhuma ativa, as do regulamento. */
+export function pontosDasFaixas(doServidor?: readonly { readonly faixa_pontos: number }[] | null): readonly number[] {
+  return doServidor === undefined || doServidor === null || doServidor.length === 0
+    ? FAIXAS_DO_REGULAMENTO
+    : doServidor.map((f) => f.faixa_pontos)
+}
+
+/** Brindes concedidos que esperam o endereço de entrega (o aviso leva ao perfil). */
+export function brindesAguardandoEndereco(faixas: readonly FaixaNaTela[]): number {
+  return faixas.filter((f) => f.brinde?.status === 'aguardando_endereco').length
 }
 
 /** O selo marca uma faixa (borda de destaque). */

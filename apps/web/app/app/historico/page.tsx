@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Minhas notas' }
 
 /**
  * Minhas notas (H1 a H3): o total vem do `conta.resumo` (o mesmo do layout) e a primeira página do `historico cupons`;
- * as seguintes, pelo "Carregar mais". Os brindes (antes H4, "Resgates") vão para `/app/brindes` na fase 2 (S-09).
+ * as seguintes, pelo "Carregar mais". Os brindes (antes H4, "Resgates") ficam em `/app/brindes` (S-09).
  */
 export default async function MinhasNotas() {
   await connection()

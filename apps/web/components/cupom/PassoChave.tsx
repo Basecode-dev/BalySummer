@@ -134,8 +134,12 @@ export function PassoChave({
         <div className={estilos.resultadoCorpo}>
           <b>{r.nota_encontrada}</b>
           <dl className={estilos.dados}>
-            <dt>{r.dado_loja}</dt>
-            <dd>{encontrada.loja ?? encontrada.cnpj}</dd>
+            {encontrada.loja === null ? null : (
+              <>
+                <dt>{r.dado_loja}</dt>
+                <dd>{encontrada.loja}</dd>
+              </>
+            )}
             <dt>{r.dado_cnpj}</dt>
             <dd className={estilos.mono}>{encontrada.cnpj}</dd>
             <dt>{r.dado_uf}</dt>
