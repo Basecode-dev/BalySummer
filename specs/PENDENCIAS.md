@@ -91,6 +91,12 @@ Decisões do responsável em 04/11 (chat): alinhar o backend ao regulamento ofic
 - [ ] **P-188** Os avisos que a logística gera ainda dizem "Seu resgate foi…"; trocar para "brinde" — A — 06/11
 - [ ] **P-189** A exportação LGPD (quando existir) precisa decifrar o endereço do perfil com a AAD `redemptions.endereco_enc:<uid>` — A — junto com o W1
 - [ ] **P-190** Avisar o colega do front das mudanças de contrato da S-09 (faixas automáticas, endereço no perfil, NF-e, CPFs impedidos, regulamento sem alteração) e de que o front dele foi reescrito em Next.js sobre os serviços — C — 06/11
+- [ ] **P-191** **Política de privacidade**: o aceite do cadastro cita a política de privacidade, que ainda não existe (o regulamento só tem a cláusula 11). Sem ela, o consentimento fica sem documento (LGPD). Pedir à Baly o texto da política (controlador, encarregado, finalidades, retenção, direitos) e publicar antes da abertura — R e Baly — 05/11
+- [ ] **P-192** Artes do colega com o nome antigo ("Campanha Vai e Volta · Compre e troque", "Troque pontos por prêmios"): não foram usadas; pedir versões com o nome oficial "Baly Energia Boa Sempre Volta" — Colega e R — 06/11
+- [ ] **P-193** Layout raiz do `apps/web`: título padrão "Vai de Baly" e descrição "trocar pontos por prêmios"; trocar pelo nome oficial e pela mecânica de faixas — C — 05/11
+- [ ] **P-194** Validade do cookie do cadastro: o `conta.criar` devolve só o `expira_em` do código (10 min); o site usa as 24 h do token do cadastro. O serviço devolver a validade do cadastro, ou registrar no LEIA-ME — A — 08/11
+- [ ] **P-195** Orçamento de JS das páginas públicas: 183 a 192 KB gzip contra os 120 KB do guia (React + Next já somam ~165 KB). Rever o orçamento ou reduzir antes da mídia — C — antes da mídia
+- [ ] **P-196** `conta redefinir-senha --codigo-dev` na CLI (só dev), para o fluxo real da recuperação de senha poder ser testado sem e-mail — A — 08/11
 
 ## 5. Antes da produção (30/10)
 
