@@ -21,6 +21,8 @@ coverage/
 .next/
 .vercel/
 *.tsbuildinfo
+# Gerado pelo Next (`next typegen`, `dev`, `build`): muda entre o dev e o build; o `typecheck` do web o recria
+apps/web/next-env.d.ts
 
 # Supabase CLI (estado local)
 supabase/.temp/
