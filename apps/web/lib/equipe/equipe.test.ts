@@ -8,8 +8,9 @@ import { itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
 
 describe('telas do menu (Q6: só o que o servidor mandou)', () => {
   it('na ordem do servidor, só as telas que existem aqui', () => {
-    const itens = itensDoMenu(['moderacao', 'estoque', 'catalogo', 'tela_que_nao_existe'])
-    expect(itens.map((i) => i.tela)).toEqual(['moderacao', 'estoque', 'catalogo'])
+    const itens = itensDoMenu(['moderacao', 'estoque', 'catalogo', 'impedidos', 'tela_que_nao_existe'])
+    expect(itens.map((i) => i.tela)).toEqual(['moderacao', 'estoque', 'catalogo', 'impedidos'])
+    expect(itens[3]?.rota).toBe('/admin/impedidos')
     expect(itens[0]?.rota).toBe('/admin/moderacao')
   })
 
@@ -135,6 +136,7 @@ describe('filtros da logística (L1)', () => {
     expect(filtroDaLogistica({}, false)).toEqual({})
     expect(filtroDaLogistica({ status: 'todos' }, true)).toEqual({})
     expect(filtroDaLogistica({ status: 'enviado' }, false)).toEqual({ status: 'enviado' })
+    expect(filtroDaLogistica({ status: 'aguardando_endereco' }, true)).toEqual({ status: 'aguardando_endereco' })
   })
 
   it('protocolo e cursor fora do formato são ignorados', () => {
@@ -155,11 +157,9 @@ describe('filtros da logística (L1)', () => {
     expect(proximoPasso('separado')).toBe('enviado')
     expect(proximoPasso('enviado')).toBe('entregue')
     expect(proximoPasso('entregue')).toBeNull()
-    expect(['solicitado', 'aprovado', 'separado', 'enviado'].map((s) => cancelavel(s as 'enviado'))).toEqual([
-      true,
-      true,
-      true,
-      false,
-    ])
+    expect(proximoPasso('aguardando_endereco')).toBeNull()
+    expect(
+      (['aguardando_endereco', 'solicitado', 'aprovado', 'separado', 'enviado', 'entregue'] as const).map(cancelavel),
+    ).toEqual([true, true, true, true, false, false])
   })
 })

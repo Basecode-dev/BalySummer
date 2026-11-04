@@ -16,6 +16,7 @@ const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
   auditoria: '/admin/auditoria',
   usuarios: '/admin/usuarios',
   lgpd: '/admin/lgpd',
+  impedidos: '/admin/impedidos',
 }
 
 export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
@@ -27,10 +28,11 @@ export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
   auditoria: 'Auditoria e alertas',
   usuarios: 'Equipe',
   lgpd: 'Pedidos LGPD',
+  impedidos: 'CPFs impedidos',
 }
 
 /** As telas que este site já tem página. As outras ficam fora do menu até existirem. */
-const COM_PAGINA: ReadonlySet<string> = new Set<Tela>(['moderacao', 'resgates', 'estoque', 'catalogo'])
+const COM_PAGINA: ReadonlySet<string> = new Set<Tela>(['moderacao', 'resgates', 'estoque', 'catalogo', 'impedidos'])
 
 export interface ItemDoMenu {
   readonly tela: Tela

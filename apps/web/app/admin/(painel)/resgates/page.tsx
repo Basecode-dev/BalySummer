@@ -8,7 +8,7 @@ import { classes } from '@/components/ui/classes'
 import { STATUS_DO_RESGATE } from '@baly/core/resgate/esquemas'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 import { lerEu, lerLogistica } from '@/lib/dados/equipe'
-import { dataHora } from '@/lib/equipe/datas'
+import { data, dataHora } from '@/lib/equipe/datas'
 import { ehLogistica } from '@/lib/equipe/papeis'
 import { rotulosDaLogistica, rotulosDoPainel } from '@/lib/mensagens'
 import { filtroDaLogistica, urlDaLogistica } from '@/lib/equipe/logistica'
@@ -16,7 +16,8 @@ import { filtroDaLogistica, urlDaLogistica } from '@/lib/equipe/logistica'
 export const metadata: Metadata = { title: 'Resgates' }
 
 /**
- * L1: a lista da logística (logística e gestão), por cursor, com filtro de status e de protocolo. **Sem endereço.** A
+ * L1: a lista da logística (logística e gestão), por cursor, com filtro de status (inclusive os brindes que esperam
+ * o endereço) e de protocolo, a origem, o prazo de postagem e o atraso (S-09). **Sem endereço.** A
  * logística abre o detalhe (leitura auditada, `prefetch={false}`) e, em `solicitado`, o botão é "Conferir"; para a
  * gestão a lista é só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal).
  */
@@ -86,7 +87,9 @@ export default async function Resgates({
                     <th scope="col">{rotulosDaLogistica.protocolo}</th>
                     <th scope="col">{rotulosDaLogistica.participante}</th>
                     <th scope="col">{rotulosDaLogistica.premio}</th>
+                    <th scope="col">{rotulosDaLogistica.origem}</th>
                     <th scope="col">{rotulosDaLogistica.data}</th>
+                    <th scope="col">{rotulosDaLogistica.postagem_ate}</th>
                     <th scope="col">{rotulosDaLogistica.status}</th>
                     {logistica ? <th scope="col">{rotulosDoPainel.acoes}</th> : null}
                   </tr>
@@ -105,7 +108,19 @@ export default async function Resgates({
                       </td>
                       <td>{r.participante}</td>
                       <td className={estilos.quebra}>{r.premio.modelo}</td>
+                      <td>{rotulosDaLogistica.origens[r.origem]}</td>
                       <td>{dataHora(r.em)}</td>
+                      <td>
+                        {r.prazo_postagem_ate === null ? '—' : data(r.prazo_postagem_ate)}
+                        {r.atrasado ? (
+                          <>
+                            {' '}
+                            <span className={classes(estilos.status, estilos.statusErro)}>
+                              {rotulosDaLogistica.atrasado}
+                            </span>
+                          </>
+                        ) : null}
+                      </td>
                       <td>
                         <span className={classes(estilos.status, CLASSE_DO_STATUS[r.status])}>
                           {rotulosDaLogistica.estados[r.status]}

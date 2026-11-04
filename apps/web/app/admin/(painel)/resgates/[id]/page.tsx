@@ -8,7 +8,7 @@ import { Alerta } from '@/components/ui/Alerta'
 import { LinkBotao } from '@/components/ui/Botao'
 import { classes } from '@/components/ui/classes'
 import { lerResgate } from '@/lib/dados/equipe'
-import { dataHora, numero } from '@/lib/equipe/datas'
+import { data, dataHora, numero } from '@/lib/equipe/datas'
 import { preencher, rotulosDaLogistica } from '@/lib/mensagens'
 
 export const metadata: Metadata = { title: 'Resgate' }
@@ -62,6 +62,11 @@ export default async function DetalheDoResgate({
         </span>
       </div>
 
+      {d.atrasado && d.prazo_postagem_ate !== null ? (
+        <Alerta tipo="erro">{preencher(rotulosDaLogistica.prazo_vencido, { data: data(d.prazo_postagem_ate) })}</Alerta>
+      ) : null}
+      {d.status === 'aguardando_endereco' ? <Alerta>{rotulosDaLogistica.aguardando_endereco_dica}</Alerta> : null}
+
       {d.enderecos_outras_contas > 0 ? (
         <Alerta tipo="atencao">
           {preencher(rotulosDaLogistica.endereco_outras_contas, { n: d.enderecos_outras_contas })}
@@ -75,12 +80,24 @@ export default async function DetalheDoResgate({
           <dd>
             {d.premio.nome} · {d.premio.modelo} · {numero(d.pontos)} pts
           </dd>
+          <dt>{rotulosDaLogistica.origem}</dt>
+          <dd>{rotulosDaLogistica.origens[d.origem]}</dd>
+          {d.prazo_postagem_ate === null ? null : (
+            <>
+              <dt>{rotulosDaLogistica.postagem_ate}</dt>
+              <dd>{data(d.prazo_postagem_ate)}</dd>
+            </>
+          )}
           <dt>{rotulosDaLogistica.destinatario}</dt>
           <dd>{d.destinatario}</dd>
           <dt>{rotulosDaLogistica.endereco}</dt>
           <dd>
             {e === null ? (
-              rotulosDaLogistica.endereco_indisponivel
+              d.status === 'aguardando_endereco' ? (
+                rotulosDaLogistica.estados.aguardando_endereco
+              ) : (
+                rotulosDaLogistica.endereco_indisponivel
+              )
             ) : (
               <>
                 {e.logradouro}, {e.numero}
@@ -99,7 +116,13 @@ export default async function DetalheDoResgate({
         </dl>
       </section>
 
-      <AcoesDoResgate id={d.id} protocolo={d.protocolo} status={d.status} temRastreio={d.rastreio !== null} />
+      <AcoesDoResgate
+        id={d.id}
+        protocolo={d.protocolo}
+        status={d.status}
+        origem={d.origem}
+        temRastreio={d.rastreio !== null}
+      />
 
       <section className={estilos.cartao} aria-labelledby="titulo-eventos">
         <h2 id="titulo-eventos">{rotulosDaLogistica.andamento}</h2>

@@ -47,7 +47,7 @@ export function urlDaLogistica(filtro: FiltroDaLista, cursor: string): `/admin/r
   return `/admin/resgates?${busca.toString()}`
 }
 
-/** O próximo passo da logística a partir do status (L3, L4). `null` nos finais. */
+/** O próximo passo da logística a partir do status (L3, L4). `null` nos finais e no brinde que espera o endereço. */
 export function proximoPasso(status: StatusDoResgate): 'conferir' | 'separado' | 'enviado' | 'entregue' | null {
   switch (status) {
     case 'solicitado':
@@ -63,7 +63,7 @@ export function proximoPasso(status: StatusDoResgate): 'conferir' | 'separado' |
   }
 }
 
-/** L5: cancelável de `solicitado`, `aprovado` ou `separado`. */
+/** L5: cancelável de `aguardando_endereco` (S-09), `solicitado`, `aprovado` ou `separado`. */
 export function cancelavel(status: StatusDoResgate): boolean {
-  return status === 'solicitado' || status === 'aprovado' || status === 'separado'
+  return status === 'aguardando_endereco' || status === 'solicitado' || status === 'aprovado' || status === 'separado'
 }

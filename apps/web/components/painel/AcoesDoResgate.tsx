@@ -18,19 +18,22 @@ import type { FalhaDaAcao } from './useAcao'
 
 /**
  * Passos da logística no detalhe do resgate (L3 a L5): "Conferir" só em `solicitado` (depois de ver os cupons), o
- * próximo status (Enviado pede o rastreio) e "Cancelar" com motivo de 10 a 200 e confirmação. Conta sinalizada ou
+ * próximo status (Enviado pede o rastreio) e "Cancelar" com motivo de 10 a 200 e confirmação (também com o brinde
+ * aguardando o endereço; brinde da faixa cancelado não devolve pontos, porque não houve débito). Conta sinalizada ou
  * bloqueada: o servidor recusa os passos e só resta cancelar (a tela destaca o "Cancelar").
  */
 export interface PropsAcoesDoResgate {
   readonly id: number
   readonly protocolo: string
   readonly status: StatusDoResgate
+  /** S-09: brinde da faixa (sem débito: cancelar não devolve pontos) ou resgate antigo (devolve). */
+  readonly origem: 'faixa' | 'pedido'
   readonly temRastreio: boolean
 }
 
 type Folhas = 'enviar' | 'cancelar' | null
 
-export function AcoesDoResgate({ id, protocolo, status, temRastreio }: PropsAcoesDoResgate) {
+export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: PropsAcoesDoResgate) {
   const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
@@ -85,6 +88,9 @@ export function AcoesDoResgate({ id, protocolo, status, temRastreio }: PropsAcoe
   }
 
   const erroMotivo = erroDoCampo(falha, 'motivo')
+  const rotuloCancelar = origem === 'faixa' ? rotulosDaLogistica.cancelar_brinde : rotulosDaLogistica.cancelar
+  // Entregue ou cancelado: não há passo nenhum.
+  if (passo === null && !cancelavel(status)) return null
 
   return (
     <section className={estilos.cartao} aria-labelledby="titulo-passos">
@@ -131,7 +137,7 @@ export function AcoesDoResgate({ id, protocolo, status, temRastreio }: PropsAcoe
               setFolha('cancelar')
             }}
           >
-            {rotulosDaLogistica.cancelar}
+            {rotuloCancelar}
           </Botao>
         ) : null}
       </div>
@@ -170,13 +176,16 @@ export function AcoesDoResgate({ id, protocolo, status, temRastreio }: PropsAcoe
 
       <Folha
         aberta={folha === 'cancelar'}
-        titulo={`${rotulosDaLogistica.cancelar} ${protocolo}`}
+        titulo={`${rotuloCancelar} ${protocolo}`}
         aoFechar={() => {
           setFolha(null)
         }}
       >
         <form className={estilos.pilha} onSubmit={(e) => void confirmarCancelamento(e)} noValidate>
           <p>{rotulosDaLogistica.cancelar_aviso}</p>
+          <p className={estilos.peq}>
+            {origem === 'faixa' ? rotulosDaLogistica.cancelar_aviso_faixa : rotulosDaLogistica.cancelar_aviso_pedido}
+          </p>
           {falha === null || falha.campos !== undefined ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
           <div className={estilos.campo}>
             <label htmlFor="campo-motivo-cancelamento">{rotulosDaLogistica.motivo}</label>
@@ -209,7 +218,9 @@ export function AcoesDoResgate({ id, protocolo, status, temRastreio }: PropsAcoe
             )}
           </div>
           <Botao type="submit" variante="destaque" carregando={enviando}>
-            {rotulosDaLogistica.confirmar_cancelamento}
+            {origem === 'faixa'
+              ? rotulosDaLogistica.confirmar_cancelamento_brinde
+              : rotulosDaLogistica.confirmar_cancelamento}
           </Botao>
         </form>
       </Folha>
