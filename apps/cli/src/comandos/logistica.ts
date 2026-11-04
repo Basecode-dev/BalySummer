@@ -6,7 +6,8 @@
  *
  * Contrato com o Roteiro 3 da frente M (todos com `--sessao <rótulo da equipe> --json`):
  * - `logistica listar [--status s] [--protocolo BALY-2026-000123] [--cursor c] [--limite n]` →
- *   `{itens[{id, protocolo, participante, premio{modelo}, em, status, rastreio}], proximo_cursor}`;
+ *   `{itens[{id, protocolo, participante, premio{modelo}, em, status, rastreio, origem, prazo_postagem_ate,
+ *   atrasado}], proximo_cursor}` (S-09: `--status aguardando_endereco` lista os brindes sem endereço);
  * - `logistica ver --id n [--cursor c] [--limite n]` → L2 com `endereco` mascarado (`endereco_decifrado: bool`);
  * - `logistica conferir --id n` → `{id, status:'aprovado'}`;
  * - `logistica avancar --id n [--rastreio r]` → `{id, status, rastreio}`;
@@ -74,6 +75,8 @@ const listar: Comando = {
         ...d.itens.map(
           (g) =>
             `${g.protocolo} · id ${String(g.id)} · ${g.participante} · ${g.premio.modelo} · ${g.status} · ${g.em}` +
+            (g.prazo_postagem_ate === null ? '' : ` · postar até ${g.prazo_postagem_ate}`) +
+            (g.atrasado ? ' · ATRASADO' : '') +
             (g.rastreio === null ? '' : ` · rastreio ${g.rastreio}`),
         ),
         d.itens.length === 0 ? 'Nenhum resgate.' : '',
@@ -108,9 +111,14 @@ const ver: Comando = {
         `${d.protocolo} · ${d.status} · ${d.premio.nome} (${d.premio.modelo}) · ${String(d.pontos)} pontos`,
         `Destinatário: ${d.destinatario}`,
         e === null
-          ? 'Endereço: não foi possível decifrar'
+          ? d.status === 'aguardando_endereco'
+            ? 'Endereço: aguardando o participante cadastrar no perfil'
+            : 'Endereço: não foi possível decifrar'
           : `Endereço: ${e.logradouro}, ${e.numero} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep}`,
         `Mesmo endereço em outras contas: ${String(d.enderecos_outras_contas)}`,
+        ...(d.prazo_postagem_ate === null
+          ? []
+          : [`Postagem até ${d.prazo_postagem_ate}${d.atrasado ? ' (ATRASADO)' : ''}`]),
         `Eventos: ${d.eventos.map((ev) => `${ev.status} ${ev.em}${ev.por === null ? '' : ` (${ev.por})`}`).join(' → ')}`,
         ...(d.rastreio === null ? [] : [`Rastreio: ${d.rastreio}`]),
         `Cupons aprovados (${String(d.cupons_aprovados.itens.length)} nesta página):`,

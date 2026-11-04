@@ -308,19 +308,33 @@ describe('prêmios (G5 a G7 e apagar)', () => {
     })
   })
 
-  test('ativar e desativar', async () => {
+  test('ativar e desativar; S-09: ativar devolve a concessão retroativa (concedidos e restantes do lote)', async () => {
     const amb = montarResgate()
     amb.responder('set_reward_active', (args) => ({
-      data: { ok: true, id: args.p_id, ativo: args.p_ativo },
+      data: {
+        ok: true,
+        id: args.p_id,
+        ativo: args.p_ativo,
+        retroativos: args.p_ativo === true ? { concedidos: 500, restantes: 12 } : { concedidos: 0, restantes: 0 },
+      },
       error: null,
     }))
     expect(await chamar(premios.ativar, amb, amb.auditor.token, { id: 9 })).toEqual({
       ok: true,
-      dados: { id: 9, ativo: true },
+      dados: { id: 9, ativo: true, retroativos: { concedidos: 500, restantes: 12 } },
     })
     expect(await chamar(premios.desativar, amb, amb.auditor.token, { id: 9 })).toEqual({
       ok: true,
-      dados: { id: 9, ativo: false },
+      dados: { id: 9, ativo: false, retroativos: { concedidos: 0, restantes: 0 } },
+    })
+  })
+
+  test('S-09: faixa ativa não muda de pontos (reward_active → faixa_ativa)', async () => {
+    const amb = montarResgate()
+    amb.lancar('update_reward', 'reward_active')
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, faixa_pontos: 40 })).toEqual({
+      ok: false,
+      erro: 'faixa_ativa',
     })
   })
 

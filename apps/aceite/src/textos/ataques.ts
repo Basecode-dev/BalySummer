@@ -44,9 +44,9 @@ export const FASES: readonly FaseDeAtaque[] = [
   fase(
     'fase1',
     'Corridas contra o banco',
-    'Abre muitas sessões ao mesmo tempo tentando gastar o mesmo estoque e o mesmo saldo e passar do limite diário.',
-    'Cada cenário dispara chamadas simultâneas de verdade contra o banco e confere o que ficou gravado: estoque ' +
-      'nunca negativo, saldo nunca gasto duas vezes, no máximo 5 cupons por dia, um crédito por cupom.',
+    'Abre muitas sessões ao mesmo tempo tentando pedir resgate, passar do teto de 200 pontos e do limite diário.',
+    'Cada cenário dispara chamadas simultâneas de verdade contra o banco e confere o que ficou gravado: nenhum ' +
+      'resgate pedido, teto de 200 pontos com uma concessão por faixa, no máximo 5 cupons por dia, um crédito por cupom.',
     'cerca de 1 minuto',
   ),
   fase(
@@ -102,16 +102,16 @@ export const FASES: readonly FaseDeAtaque[] = [
   fase(
     'corridas',
     'Corridas pelos serviços',
-    'Dispara 24 pedidos de resgate simultâneos por um prêmio, repete o mesmo pedido em paralelo e cadastra o mesmo CPF duas vezes.',
-    'É o caminho do site (anti-robô, senha de novo, limite de resgates por hora, endereço cifrado), não o banco direto. ' +
-      'Esperado: o estoque nunca passa do que existe, o pedido repetido resgata uma vez só e o CPF fica com um só.',
+    'Dispara 24 pedidos de resgate simultâneos, grava o mesmo endereço em paralelo e cadastra o mesmo CPF duas vezes.',
+    'É o caminho do site (anti-robô, senha de novo, endereço cifrado), não o banco direto. Esperado: nenhum resgate ' +
+      'pedido é gravado, o brinde que esperava o endereço é liberado uma vez só e o CPF fica com um só.',
     '2 a 4 minutos',
     true,
   ),
   fase(
     'acessos',
     'Registro de acessos (Marco Civil)',
-    'Confere que login, envio de cupom, resgate e decisão gravam o registro de acesso, sem dado pessoal em claro.',
+    'Confere que login, envio de cupom, endereço de entrega e decisão gravam o registro de acesso, sem dado pessoal em claro.',
     'Cada ação roda com um IP sintético novo e precisa gerar exatamente uma linha em private.access_logs, com o IP ' +
       'só cifrado e em HMAC (nunca em claro), a rota do serviço e nenhum dado pessoal legível.',
     '1 a 2 minutos',

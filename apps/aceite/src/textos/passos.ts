@@ -166,7 +166,7 @@ export function cartela(conferir: string): ExplicacaoDoPasso {
     comando: 'cartela',
     titulo: 'Ver a cartela de pontos',
     quem: 'participante',
-    site: 'A tela "Minha cartela" mostra os pontos disponíveis, em análise e usados, e o próximo prêmio.',
+    site: 'A tela "Minha cartela" mostra os pontos acumulados (até 200), os em análise, as faixas e o próximo brinde.',
     dentro:
       'O serviço "cartela" (packages/core/src/leituras) lê, com a sessão do participante, uma função do banco que ' +
       'soma o livro-razão points_ledger.',

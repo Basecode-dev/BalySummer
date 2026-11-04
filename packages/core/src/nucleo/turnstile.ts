@@ -18,6 +18,8 @@ export const ACOES_TURNSTILE = [
   'admin_entrar',
   'cupom_url',
   'resgate',
+  /** R2 (S-09): endereço de entrega no perfil (`conta endereco definir`). */
+  'endereco',
 ] as const
 export type AcaoTurnstile = (typeof ACOES_TURNSTILE)[number]
 

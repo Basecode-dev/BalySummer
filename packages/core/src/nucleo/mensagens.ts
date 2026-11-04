@@ -129,6 +129,13 @@ export const mensagens = {
   alerta_proprio: 'Este alerta precisa ser visto por outra pessoa da gestão.',
   parametro_desconhecido: 'Parâmetro desconhecido.',
   parametro_so_migracao: 'Este parâmetro só muda por migração durante a semana.',
+
+  // ── Frente R2 (S-09): brindes por faixa, endereço no perfil e CPFs impedidos ──────────────────────────────────
+  resgate_desativado:
+    'Não é preciso pedir: os brindes são concedidos automaticamente a cada faixa de pontos atingida. Confira a cartela.',
+  faixa_ativa: 'Desative a faixa antes de mudar a pontuação.',
+  cpf_ja_impedido: 'Este CPF já está na lista de impedidos.',
+  impedido_nao_encontrado: 'Este registro não está mais na lista de impedidos.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

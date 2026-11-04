@@ -198,6 +198,26 @@ export class Ambiente {
     return linha.id
   }
 
+  /**
+   * Cupom em análise com item, foto e upload processado, gravados direto (como na 013 do pgTAP): o auditor precisa ver
+   * a foto antes de decidir (S-06, regra 6). Sem o limite de 5 envios por dia, para as corridas de aprovação (S-09).
+   * Devolve o id do cupom e o `foto_id` (id do upload) da moderação.
+   */
+  async criarCupomComFoto(userId: string, pontos: number): Promise<{ id: string; foto: string }> {
+    const id = await this.criarCupom(userId, pontos, 'em_analise')
+    const foto = randomUUID()
+    const caminho = `${userId}/${foto}.jpg`
+    const [linha] = await this.sql<{ id: string }[]>`
+      insert into private.receipt_photos (receipt_id, user_id, path, ordem, bytes, largura, altura, sha256)
+      values (${id}, ${userId}, ${caminho}, 1, 1000, 100, 100, ${randomBytes(32).toString('hex')})
+      returning id`
+    if (linha === undefined) throw new Error('foto de teste não foi gravada')
+    await this.sql`
+      insert into private.uploads_emitidos (id, user_id, path, status, photo_id, ip_hash, expira_em, processado_em)
+      values (${foto}, ${userId}, ${caminho}, 'processado', ${linha.id}, ${randomBytes(32).toString('hex')}, now(), now())`
+    return { id, foto }
+  }
+
   /** Saldo inicial: um cupom aprovado e o crédito correspondente no livro-razão. */
   async creditar(ids: readonly string[], pontos: number): Promise<void> {
     for (const id of ids) {

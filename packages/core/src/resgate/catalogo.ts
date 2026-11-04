@@ -221,12 +221,15 @@ export const premiosCriar = servico({
   },
 })
 
-/** G6: nulo = não muda; a faixa só muda se o prêmio nunca teve resgate (`premio_com_resgate`). */
+/**
+ * G6: nulo = não muda; a faixa só muda com o prêmio desativado (`faixa_ativa`, S-09: desativar, editar e ativar de
+ * novo, para a concessão retroativa valer) e se nunca teve resgate (`premio_com_resgate`).
+ */
 export const premiosEditar = servico({
   nome: 'premios.editar',
   entrada: entradaEditarPremio,
   saida: saidaPremioId,
-  erros: ['premio_com_resgate', 'premio_indisponivel'],
+  erros: ['premio_com_resgate', 'premio_indisponivel', 'faixa_ativa'],
   papeis: EDITORES,
   registrarAcesso: 'premios.editar',
   executar: async (dados, { sql }) => {
@@ -244,8 +247,18 @@ export const premiosEditar = servico({
   },
 })
 
-const PREMIO_ATIVO = z.object({ ok: z.literal(true), id: z.int().positive(), ativo: z.boolean() })
+const PREMIO_ATIVO = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  ativo: z.boolean(),
+  retroativos: z.object({ concedidos: z.int().min(0), restantes: z.int().min(0) }),
+})
 
+/**
+ * G7 (S-09): ativar concede a faixa, retroativamente e em lote (`faixas_lote`), a quem já tem o acumulado; com
+ * `restantes` > 0, chamar `premios ativar` de novo conclui (a faixa já ativa só continua o lote). Desativar não tira
+ * brinde concedido.
+ */
 function ativacaoDoPremio(ativo: boolean) {
   return servico({
     nome: ativo ? 'premios.ativar' : 'premios.desativar',
@@ -258,7 +271,9 @@ function ativacaoDoPremio(ativo: boolean) {
       const r = await sql.chamar('set_reward_active', { p_id: dados.id, p_ativo: ativo })
       if (!r.ok) return r
       const lido = PREMIO_ATIVO.safeParse(r.dados)
-      return lido.success ? ok({ id: lido.data.id, ativo: lido.data.ativo }) : falha('erro_interno')
+      if (!lido.success) return falha('erro_interno')
+      const { id, ativo: ativoAgora, retroativos } = lido.data
+      return ok({ id, ativo: ativoAgora, retroativos: { ...retroativos } })
     },
   })
 }

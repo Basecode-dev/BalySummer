@@ -133,6 +133,12 @@ export const MAPA_SQL = {
   reward_in_use: 'premio_com_resgate',
   // P-130 (frente B, Dia 6): `restock` e `create_reward` com `p_idem`; o mesmo idem com outros parâmetros.
   idem_reutilizado: 'idem_reutilizado',
+
+  // ── R2 (S-09, migração brindes_por_faixa): resgate desligado, faixa ativa e CPFs impedidos ─────────────────────
+  resgate_desativado: 'resgate_desativado',
+  reward_active: 'faixa_ativa',
+  cpf_already_impeded: 'cpf_ja_impedido',
+  impeded_not_found: 'impedido_nao_encontrado',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

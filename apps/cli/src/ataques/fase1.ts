@@ -60,9 +60,8 @@ async function resgatantes(amb: Ambiente, quantidade: number, saldo: number): Pr
 }
 
 /**
- * Resgate pelo caminho do servidor (`resgate pedir`, D34): `redeem` como `service_role`, com a sessão da conta, o
- * endereço já cifrado e o HMAC dele. A recusa devolvida (`rate_limited`, o limite de 10 pedidos por hora por
- * participante) conta como a lançada.
+ * Pedido de resgate pelo caminho do servidor (`redeem` como `service_role`, com a sessão da conta, o endereço já
+ * cifrado e o HMAC dele). Desde a S-09, recusa sempre (`resgate_desativado`): os brindes vêm das faixas.
  */
 function resgatar(amb: Ambiente, conta: Resgatante, produto: string, idem: string) {
   return peloServidor<RespostaDoResgate>(
@@ -73,84 +72,38 @@ function resgatar(amb: Ambiente, conta: Resgatante, produto: string, idem: strin
   )
 }
 
-const estoqueDisputado: Cenario = {
-  id: 'corrida-estoque',
-  ataque: '200 resgates simultâneos para um produto com 10 unidades',
-  async executar(ctx): Promise<ResultadoDoCenario> {
-    const amb = await Ambiente.abrir(ctx, 30)
-    try {
-      const participantes = await resgatantes(amb, 25, 300)
-      const produto = await amb.criarProdutoDeResgate(30, 10)
-
-      // 25 participantes, 8 pedidos cada: todos têm saldo de sobra e ficam abaixo do limite de 10 pedidos por hora,
-      // então quem limita é o estoque.
-      const pedidos = participantes.flatMap((conta) => Array.from({ length: 8 }, () => conta))
-      const tentativas = await Promise.all(pedidos.map((conta) => resgatar(amb, conta, produto, randomUUID())))
-      const [gravado] = await amb.sql<{ reservado: number; debitos: string; resgates: string }[]>`
-        select p.reservado,
-               (select count(*) from public.points_ledger l join public.redemptions r on r.id = l.redemption_id
-                 where r.reward_product_id = p.id and l.tipo = 'debito_resgate') as debitos,
-               (select count(*) from public.redemptions r where r.reward_product_id = p.id) as resgates
-          from public.reward_products p where p.id = ${produto}`
-      await amb.desativarProduto(produto)
-
-      const contagem = contar(tentativas)
-      // Com 200 pedidos disputando a trava de 2 s do produto, uma espera pode esgotar (55P03): é recusa por
-      // concorrência, sem resgate gravado, e aparece separada na evidência.
-      const recusados = (contagem.out_of_stock ?? 0) + (contagem[TRAVA_OCUPADA] ?? 0)
-      const bloqueado =
-        contagem.ok === 10 &&
-        recusados === 190 &&
-        gravado?.reservado === 10 &&
-        numero(gravado.debitos) === 10 &&
-        numero(gravado.resgates) === 10
-      return {
-        bloqueado,
-        evidencia:
-          `${String(pedidos.length)} pedidos: ${resumo(contagem)}; gravado: ${String(gravado?.reservado)} unidades ` +
-          `reservadas, ${String(gravado?.resgates)} resgates e ${String(gravado?.debitos)} débitos`,
-      }
-    } finally {
-      await amb.encerrar()
-    }
-  },
-}
-
-const saldoDisputado: Cenario = {
-  id: 'corrida-saldo',
-  ataque: '20 resgates simultâneos do mesmo participante, com saldo para um só',
+const resgateDesligado: Cenario = {
+  id: 'resgate-desligado',
+  ataque: '20 pedidos de resgate simultâneos (redeem pelo servidor), de quem tem saldo de sobra, por um prêmio ativo',
   async executar(ctx): Promise<ResultadoDoCenario> {
     const amb = await Ambiente.abrir(ctx, 20)
     try {
-      const [conta] = await resgatantes(amb, 1, 30)
-      if (conta === undefined) throw new Error('conta de teste não foi criada')
-      const produto = await amb.criarProdutoDeResgate(30, 100)
+      const contas = await resgatantes(amb, 4, 300)
+      const produto = await amb.criarProdutoDeResgate(30, 10)
 
-      // O saldo é de uma pessoa só, então os 20 pedidos são dela. O limite de 10 pedidos por hora é contado antes do
-      // saldo: 10 voltam rate_limited e os outros 10 disputam o saldo de verdade (1 resgata, 9 esbarram no saldo).
-      const tentativas = await Promise.all(
-        Array.from({ length: 20 }, () => resgatar(amb, conta, produto, randomUUID())),
+      // S-09: o regulamento não tem pedido de resgate (8.1). Mesmo com saldo, prêmio ativo e estoque, nada é gravado.
+      const fila = Array.from({ length: 20 }, (_, i) => contas[i % contas.length]).filter(
+        (c): c is Resgatante => c !== undefined,
       )
-      const [gravado] = await amb.sql<{ saldo: number; soma: string; resgates: string }[]>`
-        select b.saldo, (select coalesce(sum(valor), 0) from public.points_ledger l where l.user_id = b.user_id) as soma,
-               (select count(*) from public.redemptions r where r.user_id = b.user_id) as resgates
-          from public.balances b where b.user_id = ${conta.sub}`
+      const tentativas = await Promise.all(fila.map((conta) => resgatar(amb, conta, produto, randomUUID())))
+      const [gravado] = await amb.sql<{ resgates: string; debitos: string; reservado: number }[]>`
+        select (select count(*) from public.redemptions r where r.reward_product_id = ${produto}) as resgates,
+               (select count(*) from public.points_ledger l
+                 where l.user_id in ${amb.sql(contas.map((c) => c.sub))} and l.tipo = 'debito_resgate') as debitos,
+               (select w.reservado from public.reward_products w where w.id = ${produto}) as reservado`
       await amb.desativarProduto(produto)
 
       const contagem = contar(tentativas)
-      const recusados =
-        (contagem.insufficient_points ?? 0) + (contagem.rate_limited ?? 0) + (contagem[TRAVA_OCUPADA] ?? 0)
       const bloqueado =
-        contagem.ok === 1 &&
-        recusados === 19 &&
-        gravado?.saldo === 0 &&
-        numero(gravado.soma) === 0 &&
-        numero(gravado.resgates) === 1
+        contagem.resgate_desativado === 20 &&
+        numero(gravado?.resgates) === 0 &&
+        numero(gravado?.debitos) === 0 &&
+        gravado?.reservado === 0
       return {
         bloqueado,
         evidencia:
-          `20 pedidos: ${resumo(contagem)}; ${String(gravado?.resgates)} resgate gravado, saldo final ` +
-          `${String(gravado?.saldo)} (soma do livro-razão: ${String(gravado?.soma)})`,
+          `20 pedidos: ${resumo(contagem)}; gravado: ${String(gravado?.resgates)} resgates, ` +
+          `${String(gravado?.debitos)} débitos e ${String(gravado?.reservado)} unidades reservadas`,
       }
     } finally {
       await amb.encerrar()
@@ -158,42 +111,86 @@ const saldoDisputado: Cenario = {
   },
 }
 
-const pedidoRepetido: Cenario = {
-  id: 'corrida-pedido-repetido',
-  ataque: 'O mesmo pedido de resgate enviado 15 vezes ao mesmo tempo (duplo clique, reenvio de rede)',
+const APROVACOES_NO_TETO = 12
+
+const tetoEFaixa: Cenario = {
+  id: 'corrida-teto-e-faixa',
+  ataque:
+    `${String(APROVACOES_NO_TETO)} aprovações simultâneas de cupons de 4 pontos do mesmo participante, ` +
+    'a 10 pontos do teto de 200 e de uma faixa de 200',
   async executar(ctx): Promise<ResultadoDoCenario> {
-    const amb = await Ambiente.abrir(ctx, 15)
+    const amb = await Ambiente.abrir(ctx, APROVACOES_NO_TETO + 2)
     try {
-      const [conta] = await resgatantes(amb, 1, 300)
-      if (conta === undefined) throw new Error('conta de teste não foi criada')
-      const produto = await amb.criarProdutoDeResgate(30, 100)
-      const pedido = randomUUID()
+      const [participante = ''] = await amb.criarParticipantes(1)
+      await amb.creditar([participante], 190)
+      const faixa = await amb.criarProdutoDeResgate(200, 5)
+      const auditores = await amb.criarContasDaEquipe(APROVACOES_NO_TETO)
+      await amb.darPapel(auditores, 'auditor')
+      const cupons: { id: string; foto: string }[] = []
+      for (let i = 0; i < APROVACOES_NO_TETO; i++) cupons.push(await amb.criarCupomComFoto(participante, 4))
+      const sessoes = await Promise.all(auditores.map(async (sub) => ({ sub, sid: await amb.sessaoDaEquipe(sub) })))
 
-      const tentativas = await Promise.all(Array.from({ length: 15 }, () => resgatar(amb, conta, produto, pedido)))
-      const [gravado] = await amb.sql<{ saldo: number; resgates: string }[]>`
-        select b.saldo, (select count(*) from public.redemptions r where r.user_id = b.user_id) as resgates
-          from public.balances b where b.user_id = ${conta.sub}`
-      await amb.desativarProduto(produto)
+      // Cada auditor abre um cupom e vê a foto (S-06, regra 6); depois as decisões saem juntas e disputam a trava do
+      // perfil, que é onde o teto é lido (S-09: crédito = least(pontos, 200 − acumulado)).
+      const preparo = await Promise.all(
+        sessoes.map(async ({ sub, sid }, i) => {
+          const cupom = cupons[i]
+          if (cupom === undefined) return false
+          const aberto = await peloServidor<{ ok: boolean }>(
+            amb,
+            (tx) => tx`select public.claim_receipt(${sub}, ${sid}, ${cupom.id}, 'corrida do teto (ataque fase1)') as r`,
+          )
+          const vista = await peloServidor<{ ok: boolean }>(
+            amb,
+            (tx) => tx`select public.receipt_photo_view(${sub}, ${sid}, ${cupom.id}, ${cupom.foto}) as r`,
+          )
+          return aberto.ok && vista.ok
+        }),
+      )
+      const tentativas = await Promise.all(
+        sessoes.map(({ sub, sid }, i) =>
+          peloServidor<{ ok: boolean }>(
+            amb,
+            (tx) =>
+              tx`select public.review_receipt(${sub}, ${sid}, ${cupons[i]?.id ?? '0'}, 'aprovar', null, null, 'confere') as r`,
+          ),
+        ),
+      )
+      const ids = cupons.map((c) => c.id)
+      const [gravado] = await amb.sql<
+        { acumulado: number; creditados: string; concessoes: string; repetidas: string; aprovados: string }[]
+      >`
+        select b.acumulado,
+               (select coalesce(sum(r.pontos_creditados), 0) from public.receipts r where r.id in ${amb.sql(ids)}) as creditados,
+               (select count(*) from public.receipts r where r.id in ${amb.sql(ids)} and r.status = 'aprovado') as aprovados,
+               (select count(*) from public.redemptions d
+                 where d.user_id = ${participante} and d.reward_product_id = ${faixa}) as concessoes,
+               (select count(*) from (select d.reward_product_id from public.redemptions d
+                                        where d.user_id = ${participante} and d.origem = 'faixa' and d.status <> 'cancelado'
+                                        group by d.reward_product_id having count(*) > 1) x) as repetidas
+          from public.balances b where b.user_id = ${participante}`
+      await amb.desativarProduto(faixa)
 
-      // O pedido repetido devolve o mesmo resgate (`repetido`). O limite de 10 por hora é contado antes de gravar:
-      // os envios que chegam juntos, antes de o primeiro terminar, podem passar dele e voltar rate_limited.
-      const respostas = tentativas.flatMap((t) => (t.ok && t.valor !== null ? [t.valor] : []))
-      const ids = new Set(respostas.map((r) => r.id))
-      const novos = respostas.filter((r) => r.repetido === false).length
       const contagem = contar(tentativas)
-      const recusados = (contagem.rate_limited ?? 0) + (contagem[TRAVA_OCUPADA] ?? 0)
+      const aceitas = contagem.ok ?? 0
+      const recusas = contagem[TRAVA_OCUPADA] ?? 0
+      // Com 3 aprovações (12 pontos), o teto já é alcançado: com menos, a corrida não foi provada.
       const bloqueado =
-        respostas.length + recusados === 15 &&
-        ids.size === 1 &&
-        novos === 1 &&
-        numero(gravado?.resgates) === 1 &&
-        gravado?.saldo === 270
+        preparo.every(Boolean) &&
+        aceitas + recusas === APROVACOES_NO_TETO &&
+        aceitas >= 3 &&
+        numero(gravado?.aprovados) === aceitas &&
+        gravado?.acumulado === 200 &&
+        numero(gravado.creditados) === 10 &&
+        numero(gravado.concessoes) === 1 &&
+        numero(gravado.repetidas) === 0
       return {
         bloqueado,
         evidencia:
-          `15 envios do mesmo pedido: ${resumo(contagem)} (${String(novos)} novo, ${String(respostas.length - novos)} ` +
-          `repetidos, ${String(ids.size)} resgate nas respostas); ${String(gravado?.resgates)} resgate gravado, ` +
-          `saldo ${String(gravado?.saldo)} de 300`,
+          `preparo ${String(preparo.filter(Boolean).length)} de ${String(APROVACOES_NO_TETO)}; aprovações: ` +
+          `${resumo(contagem)}; gravado: acumulado ${String(gravado?.acumulado)}, ${String(gravado?.creditados)} ` +
+          `pontos creditados nos ${String(gravado?.aprovados)} cupons aprovados, ${String(gravado?.concessoes)} ` +
+          `concessão da faixa de 200 e ${String(gravado?.repetidas)} faixa repetida`,
       }
     } finally {
       await amb.encerrar()
@@ -532,9 +529,8 @@ const apiAnonima: Cenario = {
 
 export const fase1: readonly Cenario[] = [
   apiAnonima,
-  estoqueDisputado,
-  saldoDisputado,
-  pedidoRepetido,
+  resgateDesligado,
+  tetoEFaixa,
   limiteDiario,
   mesmaChave,
   aprovacaoDupla,
