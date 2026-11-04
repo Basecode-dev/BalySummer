@@ -109,6 +109,9 @@ Decisões do responsável em 04/11 (chat): alinhar o backend ao regulamento ofic
 - [ ] **P-206** Revisão de segurança de 04/11 (achados médios e baixos): (1) faixas editáveis por qualquer auditor — **decidido: só o administrador** cria, ativa, edita e apaga faixa, e faixa com brinde concedido não muda de nome nem de modelo (branch `sprint/faixas-adm`); (2) leituras auditadas de endereço repetidas na logística, (3) host da URL de upload não fixado, (7) `scripts/dev.ts` com lista de exclusão (branch `front/correcoes`); (6) lote da concessão retroativa de 500 para 100 e (8) brinde em dobro para resgate antigo, só no dev (branch `sprint/faixas-adm`) — C — 05/11
 - [ ] **P-207** Renovação de sessão sem limite próprio: cookie de refresh com lixo faz uma chamada ao Auth por GET em `/app`/`/admin`. Contador por IP na borda ou checagem do formato do token antes de chamar o Auth (soma à P-181, firewall da Vercel) — base (web) e A — antes da mídia
 - [ ] **P-208** O administrador consegue descobrir se um CPF tem conta incluindo e removendo impedidos (`ja_cadastrado`), com alerta mas sem limite; pôr limite por hora no serviço — A — 10/11
+- [ ] **P-209** Testar a tela de logística do painel web no navegador com uma conta de equipe (conferir, separar, enviar, entregar e cancelar um brinde): a frente de correções não conseguiu entrar sem o TOTP do cofre — C — 05/11
+- [ ] **P-210** `apps/cli/src/comandos/admin.test.ts` falha às vezes porque um UUID aleatório com 11 dígitos seguidos casa com a regex de CPF (provável causa da P-170) — M — 06/11
+- [ ] **P-211** O pgTAP `027_brindes_por_faixa` leva de 45 a 53 s no dev; ver se dá para encurtar — B — 10/11
 
 ## 5. Antes da produção (30/10)
 
