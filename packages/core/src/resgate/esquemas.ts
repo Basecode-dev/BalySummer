@@ -11,7 +11,16 @@ import { UFS } from '../endereco/esquemas.ts'
 /** As 27 UFs vêm do endereço (frente U, `@baly/core/endereco/esquemas`): uma lista só para o CEP e o resgate (P-092). */
 export { UFS }
 
-export const STATUS_DO_RESGATE = ['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
+/** S-09: o brinde da faixa nasce `aguardando_endereco` quando o perfil ainda não tem endereço de entrega. */
+export const STATUS_DO_RESGATE = [
+  'aguardando_endereco',
+  'solicitado',
+  'aprovado',
+  'separado',
+  'enviado',
+  'entregue',
+  'cancelado',
+] as const
 export type StatusDoResgate = (typeof STATUS_DO_RESGATE)[number]
 
 /** Motivos do ajuste de estoque (G8): lista fechada, nada de texto livre na auditoria. */
@@ -62,32 +71,41 @@ export type Endereco = z.output<typeof esquemaEndereco>
 
 const esquemaLimite = z.int().min(1).max(200)
 
-// ── Resgate do participante (P4) ────────────────────────────────────────────────────────────────────────────────
+// ── Resgate do participante (P4, desligado na S-09) e endereço de entrega no perfil ─────────────────────────────
 
-/** P4 (Turnstile `resgate`, separado pelo pipeline). A senha é conferida de novo pelo Auth e nunca sai. */
-export const entradaPedirResgate = z.strictObject({
-  premio_id: id,
-  idem: z.uuid(),
+/** P4 desligado (S-09): o serviço só responde `resgate_desativado`; o prêmio fica para o registro. */
+export const entradaPedirResgate = z.strictObject({ premio_id: id })
+
+/** `conta endereco definir` (S-09; Turnstile `endereco`, separado pelo pipeline). A senha é conferida pelo Auth. */
+export const entradaDefinirEndereco = z.strictObject({
   endereco: esquemaEndereco,
   senha: z.string().min(1).max(72),
 })
 
-const evento = z.object({ status: z.enum(STATUS_DO_RESGATE), em: ts })
-
-export const saidaPedirResgate = z.object({
-  id,
-  protocolo: z.string(),
-  status: z.enum(STATUS_DO_RESGATE),
-  eventos: z.array(evento),
-  saldo_apos: z.int(),
-  /** Mascarado: "a***@teste.local". */
-  email: z.string(),
+export const saidaDefinirEndereco = z.object({
+  /** Mascarado: sem o número completo, o CEP completo nem o complemento. */
+  resumo: z.string(),
+  atualizado_em: ts,
+  /** Brindes que esperavam o endereço e passaram a `solicitado`. */
+  brindes_liberados: z.int().min(0),
+  /** Brindes ainda não conferidos pela logística que receberam o endereço novo. */
+  brindes_atualizados: z.int().min(0),
 })
-export type SaidaPedirResgate = z.output<typeof saidaPedirResgate>
+export type SaidaDefinirEndereco = z.output<typeof saidaDefinirEndereco>
+
+/** `conta endereco` (ler): `resumo` mascarado; nulo sem endereço cadastrado. */
+export const saidaEnderecoDoPerfil = z.object({
+  cadastrado: z.boolean(),
+  resumo: z.string().nullable(),
+  atualizado_em: ts.nullable(),
+})
+export type SaidaEnderecoDoPerfil = z.output<typeof saidaEnderecoDoPerfil>
 
 // ── Logística (L1 a L5) e sinalização (U4) ──────────────────────────────────────────────────────────────────────
 
 export const esquemaProtocoloResgate = z.string().regex(/^BALY-2026-\d{6,12}$/)
+
+export const ORIGENS_DO_RESGATE = ['faixa', 'pedido'] as const
 
 export const entradaLogisticaListar = z.strictObject({
   status: z.enum(STATUS_DO_RESGATE).optional(),
@@ -107,6 +125,12 @@ export const saidaLogisticaListar = z.object({
       em: ts,
       status: z.enum(STATUS_DO_RESGATE),
       rastreio: z.string().nullable(),
+      /** S-09: `faixa` (brinde automático) ou `pedido` (resgate antigo). */
+      origem: z.enum(ORIGENS_DO_RESGATE),
+      /** S-09: postagem até esta data (regulamento 9.2); nulo no resgate antigo. */
+      prazo_postagem_ate: ts.nullable(),
+      /** Prazo vencido em estado que depende da logística (solicitado, aprovado ou separado). */
+      atrasado: z.boolean(),
     }),
   ),
   proximo_cursor: z.string().nullable(),
@@ -137,12 +161,15 @@ export const saidaLogisticaVer = z.object({
   premio: z.object({ nome: z.string(), modelo: z.string() }),
   /** **L**: nome completo, só para a logística. */
   destinatario: z.string(),
-  /** **L**: decifrado só aqui; nulo se a cifra não abre (resgate antigo, de antes da `resgate_v2`). */
+  /** **L**: decifrado só aqui; nulo se a cifra não abre (resgate antigo) ou o brinde ainda espera o endereço. */
   endereco: enderecoDecifrado.nullable(),
   /** Quantas outras contas já pediram resgate para o mesmo endereço (CEP, número e complemento). */
   enderecos_outras_contas: z.int().min(0),
   eventos: z.array(z.object({ status: z.enum(STATUS_DO_RESGATE), em: ts, por: z.string().nullable() })),
   rastreio: z.string().nullable(),
+  origem: z.enum(ORIGENS_DO_RESGATE),
+  prazo_postagem_ate: ts.nullable(),
+  atrasado: z.boolean(),
   cupons_aprovados: z.object({
     itens: z.array(
       z.object({
@@ -338,5 +365,10 @@ export const entradaEditarPremio = z
 export const saidaPremioId = z.object({ id })
 /** G5: o prêmio nasce inativo; `repetido` = o mesmo `idem` já tinha criado este prêmio (P-130). */
 export const saidaPremioCriado = z.object({ id, ativo: z.literal(false), repetido: z.boolean() })
-export const saidaPremioAtivo = z.object({ id, ativo: z.boolean() })
+/** S-09: ativar concede a faixa, em lote, a quem já tem o acumulado; `restantes` > 0 pede outra chamada. */
+export const saidaPremioAtivo = z.object({
+  id,
+  ativo: z.boolean(),
+  retroativos: z.object({ concedidos: z.int().min(0), restantes: z.int().min(0) }),
+})
 export const saidaPremioApagado = z.object({ id, apagado: z.literal(true) })

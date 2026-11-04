@@ -20,16 +20,17 @@ export function rotuloDoCupom(status: StatusCupom, corrigido: boolean): string {
 
 /**
  * Para o participante (DECISOES §4, S8; contrato L22): `solicitado` aparece como "Solicitado ✓ · Aprovado em
- * andamento" (a conferência da logística é a passagem para `aprovado`), e `cancelado` diz que os pontos voltaram, sem
- * o motivo interno. A equipe vê os rótulos do protótipo.
+ * andamento" (a conferência da logística é a passagem para `aprovado`). S-09: o brinde da faixa que espera o
+ * endereço pede o cadastro, e `cancelado` não fala de pontos (o brinde não debita), nem do motivo interno.
  */
 export const ROTULOS_DO_RESGATE: Readonly<Record<StatusResgate, string>> = {
+  aguardando_endereco: 'Cadastre o endereço de entrega no seu perfil',
   solicitado: 'Solicitado ✓ · Aprovado em andamento',
   aprovado: 'Aprovado',
   separado: 'Separado',
   enviado: 'Enviado',
   entregue: 'Entregue',
-  cancelado: 'Cancelado · pontos devolvidos',
+  cancelado: 'Cancelado',
 }
 
 export function rotuloDoResgate(status: StatusResgate): string {
@@ -38,6 +39,7 @@ export function rotuloDoResgate(status: StatusResgate): string {
 
 /** Cada etapa da linha do tempo do resgate, com os nomes do protótipo (`STATUS_R`, l. 772) e `cancelado`. */
 export const ETAPAS_DO_RESGATE: Readonly<Record<StatusResgate, string>> = {
+  aguardando_endereco: 'Aguardando endereço',
   solicitado: 'Solicitado',
   aprovado: 'Aprovado',
   separado: 'Separado',
@@ -50,11 +52,10 @@ export function rotuloDaEtapa(status: StatusResgate): string {
   return ETAPAS_DO_RESGATE[status]
 }
 
-/** Rótulo do status de um item da atividade da cartela (A7): o do cupom ou o do resgate, pelo tipo. */
-export function rotuloDaAtividade(tipo: 'cupom' | 'resgate', status: StatusCupom | StatusResgate): string {
+/** Rótulo do status de um item da atividade da cartela (A7): o do cupom ou o do brinde, pelo tipo. */
+export function rotuloDaAtividade(tipo: 'cupom' | 'brinde', status: StatusCupom | StatusResgate): string {
   if (tipo === 'cupom' && Object.hasOwn(ROTULOS_DO_CUPOM, status)) return ROTULOS_DO_CUPOM[status as StatusCupom]
-  if (tipo === 'resgate' && Object.hasOwn(ROTULOS_DO_RESGATE, status))
-    return ROTULOS_DO_RESGATE[status as StatusResgate]
+  if (tipo === 'brinde' && Object.hasOwn(ROTULOS_DO_RESGATE, status)) return ROTULOS_DO_RESGATE[status as StatusResgate]
   return status
 }
 

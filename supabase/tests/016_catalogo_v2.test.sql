@@ -4,7 +4,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(54);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('76000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -97,13 +97,16 @@ select is(pg_temp.alertas('premio_ativado', current_setting('t.w')), 1, 'ativar 
 -- Um resgate (cancelado) basta para o prêmio ser "usado".
 insert into public.redemptions (user_id, reward_product_id, pontos, status, entrega, idempotency_key, cancelado_motivo)
 values (pg_temp.u(5), current_setting('t.w')::bigint, 60, 'cancelado', 'retirada', gen_random_uuid(), 'motivo de teste');
+-- S-09: faixa ativa não muda de pontos (desativar, editar e ativar de novo, para a concessão retroativa valer).
 select throws_ok($$ select public.update_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint, null, 70, null, null, null) $$,
-  'P0001', 'reward_in_use', 'a faixa de prêmio que já teve resgate não muda');
+  'P0001', 'reward_active', 'a faixa de prêmio ativo não muda');
 select throws_ok($$ select public.delete_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint) $$,
   'P0001', 'reward_in_use', 'prêmio com resgate (mesmo cancelado) não é apagado');
 select is(public.set_reward_active(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint, false) ->> 'ativo', 'false',
   'prêmio usado se desativa');
 select is(pg_temp.alertas('premio_desativado', current_setting('t.w')), 1, 'desativar gera alerta');
+select throws_ok($$ select public.update_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint, null, 70, null, null, null) $$,
+  'P0001', 'reward_in_use', 'a faixa de prêmio que já teve resgate não muda (nem desativado)');
 select set_config('t.w2', (pg_temp.criar('g', 'Prêmio Sem Uso') ->> 'id'), true);
 select is(public.delete_reward(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.w2')::bigint) - 'id', '{"ok": true, "apagado": true}'::jsonb,
   'prêmio nunca usado é apagado');

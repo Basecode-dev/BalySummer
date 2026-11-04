@@ -219,6 +219,8 @@ export function montarEquipe() {
       return resp({
         nome: linha.nome,
         papel: linha.papel,
+        // S-09 (brindes_por_faixa): o administrador é auditor com admin_roles.adm; o dublê não tem nenhum.
+        adm: false,
         ativado_em: linha.ativado_em,
         papel_valido: valido,
         mfa: {

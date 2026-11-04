@@ -31,6 +31,9 @@ function detalhe(amb: Amb, extra: Record<string, unknown> = {}) {
     participante: { id: DONO, nome: 'Juliana Pereira Souza' },
     endereco_enc: cifrarEndereco(amb.cripto, DONO, esquemaEndereco.parse(ENDERECO)),
     enderecos_outras_contas: 2,
+    origem: 'faixa',
+    prazo_postagem_ate: '2026-11-25T12:00:00.000Z',
+    atrasado: false,
     eventos: [{ status: 'solicitado', em: '2026-10-26T12:00:00.000Z', por: null }],
     cupons_aprovados: {
       itens: [
@@ -63,6 +66,9 @@ describe('logistica listar (L1): logística e gestão; nome abreviado; cursor op
             em: '2026-10-26T12:00:00.000Z',
             status: 'solicitado',
             rastreio: null,
+            origem: 'faixa',
+            prazo_postagem_ate: '2026-11-25T12:00:00.000Z',
+            atrasado: true,
           },
         ],
         proximo: 5,
@@ -82,6 +88,9 @@ describe('logistica listar (L1): logística e gestão; nome abreviado; cursor op
             em: '2026-10-26T12:00:00.000Z',
             status: 'solicitado',
             rastreio: null,
+            origem: 'faixa',
+            prazo_postagem_ate: '2026-11-25T12:00:00.000Z',
+            atrasado: true,
           },
         ],
         proximo_cursor: cursorDoId(5),
@@ -127,6 +136,8 @@ describe('logistica ver (L2): só logística; endereço decifrado só aqui; teto
     expect(r.dados.destinatario).toBe('Juliana Pereira Souza')
     expect(r.dados.endereco).toEqual({ ...esquemaEndereco.parse(ENDERECO), complemento: 'Apto 12' })
     expect(r.dados.enderecos_outras_contas).toBe(2)
+    // S-09: a origem do brinde, o prazo de postagem e o atraso, para a logística.
+    expect(r.dados).toMatchObject({ origem: 'faixa', prazo_postagem_ate: '2026-11-25T12:00:00.000Z', atrasado: false })
     expect(r.dados.cupons_aprovados.proximo_cursor).toBe(cursorDoId(77))
     expect(r.dados.cupons_aprovados.itens[0]).toEqual({
       protocolo: 'C-77',
@@ -139,6 +150,17 @@ describe('logistica ver (L2): só logística; endereço decifrado só aqui; teto
     expect(JSON.stringify(r)).not.toContain('endereco_enc')
     expect(JSON.stringify(r)).not.toContain(DONO)
     expect(amb.acessos).toEqual(['logistica.ver'])
+  })
+
+  test('S-09: brinde que espera o endereço (sem cifra) → endereco nulo, sem registro de falha', async () => {
+    const amb = montarResgate()
+    amb.responder('redemption_detail_logistics', () => ({
+      data: detalhe(amb, { status: 'aguardando_endereco', endereco_enc: null }),
+      error: null,
+    }))
+    const r = await chamar(logistica.ver, amb, amb.logistica.token, { id: 123 })
+    expect(r.ok && r.dados).toMatchObject({ status: 'aguardando_endereco', endereco: null })
+    expect(amb.registros).toEqual([])
   })
 
   test('cifra que não abre (resgate antigo) → endereco nulo, sem derrubar o detalhe', async () => {

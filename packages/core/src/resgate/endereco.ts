@@ -7,7 +7,10 @@ import type { Endereco } from './esquemas.ts'
  * Endereço do resgate (S-07; skill lgpd-dados-pessoais §2): cifrado pelo serviço com AES-256-GCM e AAD do dono
  * (`redemptions.endereco_enc:<user_id>`: a cifra copiada para outra conta não abre) e ligado entre contas só pelo
  * HMAC de CEP + número + complemento normalizados (`SIGNALS_HMAC_KEY`, prefixo `end:v1:`). Só no servidor; o
- * endereço nunca chega cifrado do cliente nem volta ao participante.
+ * endereço nunca chega cifrado do cliente e só volta ao participante como resumo mascarado.
+ *
+ * S-09: o endereço passa a morar no perfil (`profiles.endereco_enc`), cifrado com a mesma AAD do dono, para que o
+ * banco copie a cifra para cada brinde concedido sem decifrar.
  */
 
 /** AAD da cifra: a linha do resgate ainda não existe na hora de cifrar, então o dono é a âncora. */
@@ -45,6 +48,25 @@ export function decifrarEndereco(cripto: Cripto, userId: string, cifra: string):
   } catch {
     return null
   }
+}
+
+/** "Avenida Paulista" → "Avenida P***": o tipo e a inicial do nome bastam para reconhecer. */
+function logradouroMascarado(logradouro: string): string {
+  const [primeira = '', ...resto] = logradouro.split(' ')
+  const nome = resto.join(' ')
+  return nome === '' ? primeira : `${primeira} ${nome.charAt(0)}***`
+}
+
+/**
+ * Resumo mascarado do endereço do perfil, para o próprio participante (`conta endereco`, S-09): o tipo e a inicial
+ * do logradouro, só o primeiro caractere do número, bairro, cidade/UF e só os 5 primeiros dígitos do CEP; o
+ * complemento não sai. Ex.: "Avenida P***, 1*** · Bela Vista · São Paulo/SP · CEP 01310-***".
+ */
+export function resumoDoEndereco(endereco: EnderecoDecifrado): string {
+  const numero = endereco.numero === 'S/N' ? 'S/N' : endereco.numero.charAt(0) + '*'.repeat(endereco.numero.length - 1)
+  const cep = endereco.cep.replace(/\D/g, '').slice(0, 5)
+  const { bairro, cidade, uf } = endereco
+  return `${logradouroMascarado(endereco.logradouro)}, ${numero} · ${bairro} · ${cidade}/${uf} · CEP ${cep}-***`
 }
 
 /** Minúsculas, sem acento nem pontuação, espaços únicos: "Rua X, 10" e "rua x 10" dão o mesmo texto. */

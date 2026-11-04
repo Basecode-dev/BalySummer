@@ -148,7 +148,7 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
       },
     }),
 
-    /** `premios listar` sem login (S2): estado do estoque, nunca a quantidade. */
+    /** `premios listar` sem login (S2, S-09): as faixas ativas, sem estoque (só controle interno, D9). */
     premios: servicoPublico({
       nome: 'leituras.premios',
       entrada: entradaVazia,
@@ -159,14 +159,7 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
         return ok(
           lida.dados
             .filter((p) => p.ativo)
-            .map(({ id, nome, modelo, faixa_pontos, estado }) => ({
-              id,
-              nome,
-              modelo,
-              faixa_pontos,
-              imagem_url: null,
-              estado,
-            })),
+            .map(({ id, nome, modelo, faixa_pontos }) => ({ id, nome, modelo, faixa_pontos, imagem_url: null })),
         )
       },
     }),

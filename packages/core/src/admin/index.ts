@@ -7,6 +7,7 @@
  */
 import { ativar, entrar, entrarTotp } from './acesso.ts'
 import { convidar, definirPapel, eu, lgpdListar, usuarios } from './gestao.ts'
+import { impedidoAdicionar, impedidoRemover, impedidosListar } from './impedidos.ts'
 import { cadastrarTotp } from './mfa.ts'
 
 export const equipe = {
@@ -19,9 +20,25 @@ export const equipe = {
   definirPapel,
 } as const
 
-export const admin = { lgpdListar, usuarios } as const
+export const admin = {
+  lgpdListar,
+  usuarios,
+  /** S-09: CPFs impedidos, só o administrador (auditor com `admin_roles.adm`). */
+  impedidosListar,
+  impedidoAdicionar,
+  impedidoRemover,
+} as const
 
 export * from './esquemas.ts'
 export { entradaLgpdListar, entradaUsuarios } from './gestao.ts'
+export {
+  entradaImpedidoAdicionar,
+  entradaImpedidoRemover,
+  entradaImpedidosListar,
+  saidaImpedidoAdicionar,
+  saidaImpedidoRemover,
+  saidaImpedidosListar,
+} from './impedidos.ts'
+export type { SaidaImpedidosListar } from './impedidos.ts'
 export { DURACAO_DA_SESSAO_DA_EQUIPE_MS, sessaoEquipeDe, sessaoEquipeVencida } from './sessaoEquipe.ts'
 export type { SessaoEquipe } from './sessaoEquipe.ts'

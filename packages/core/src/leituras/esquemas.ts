@@ -14,8 +14,16 @@ import { decodificarCursor } from './cursor.ts'
 export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornado'] as const
 export type StatusCupom = (typeof STATUS_DO_CUPOM)[number]
 
-/** Estados atuais do banco (DECISOES §4, S8): sem estado de conferência. */
-export const STATUS_DO_RESGATE = ['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
+/** Estados atuais do banco (DECISOES §4, S8): sem estado de conferência; S-09: o brinde que espera o endereço. */
+export const STATUS_DO_RESGATE = [
+  'aguardando_endereco',
+  'solicitado',
+  'aprovado',
+  'separado',
+  'enviado',
+  'entregue',
+  'cancelado',
+] as const
 export type StatusResgate = (typeof STATUS_DO_RESGATE)[number]
 
 export const ESTADOS_DO_PREMIO = ['disponivel', 'ultimas_unidades', 'esgotado'] as const
@@ -53,7 +61,6 @@ const ts = z.iso.datetime()
 const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const texto = (maximo: number) => z.string().min(1).max(maximo)
 const imagemUrl = z.string().nullable()
-const estado = z.enum(ESTADOS_DO_PREMIO)
 const statusDoCupom = z.enum(STATUS_DO_CUPOM)
 const statusDoResgate = z.enum(STATUS_DO_RESGATE)
 
@@ -97,48 +104,63 @@ export const saidaRegras = z.object({
   termos: z.object({ regulamento: texto(40), privacidade: texto(40) }),
 })
 
-/** S2 (`premios listar` sem login): o estado, nunca a quantidade. */
+/**
+ * S2 (`premios listar` sem login): as faixas, sem estoque (S-09, D9: o estoque é só controle interno; o brinde
+ * devido nunca é recusado nem aparece como "Esgotado").
+ */
 export const premioPublico = z.object({
   id: z.int().positive(),
   nome: texto(80),
   modelo: texto(80),
   faixa_pontos: z.int().positive(),
   imagem_url: imagemUrl,
-  estado,
 })
 export const saidaPremiosPublico = z.array(premioPublico)
 
-/** P1 (`premios listar` logado): S2 + `disponivel` em unidades exatas. */
-export const saidaPremiosLogado = z.array(premioPublico.extend({ disponivel: z.int().nonnegative() }))
+/** O brinde concedido ao participante numa faixa (S-09): o último, mesmo cancelado. */
+export const brindeDaFaixa = z.object({
+  protocolo: texto(40),
+  status: statusDoResgate,
+  /** Postagem até esta data (regulamento 9.2). */
+  prazo_postagem_ate: ts.nullable(),
+})
 
-/** A4 a A7 (`cartela`). Saldo pode ficar negativo depois de um estorno (S05-P2). */
+/** Uma faixa para quem está logado (S-09): atingida pelo acumulado e o brinde dela, se já concedido. */
+export const faixaDoParticipante = premioPublico.extend({
+  atingida: z.boolean(),
+  brinde: brindeDaFaixa.nullable(),
+})
+
+/** P1 (`premios listar` logado, S-09): as faixas, com atingida e o brinde; nunca o estoque. */
+export const saidaPremiosLogado = z.array(faixaDoParticipante)
+
+/**
+ * A4 a A7 (`cartela`, S-09): acumulado até o teto (os pontos só identificam as faixas; não há débito), os pontos
+ * perdidos pelo teto, em análise, as faixas com o brinde de cada uma, a próxima faixa e a atividade recente.
+ */
 export const saidaCartela = z.object({
-  disponivel: z.int(),
   acumulado: z.int().nonnegative(),
+  teto: z.int().positive(),
+  pontos_perdidos: z.int().nonnegative(),
   em_analise: z.int().nonnegative(),
-  usados: z.int().nonnegative(),
-  proximo_premio: z
+  faixas: z.array(faixaDoParticipante),
+  proxima_faixa: z
     .object({
       id: z.int().positive(),
       nome: texto(80),
       faixa_pontos: z.int().positive(),
       faltam: z.int().positive(),
-      imagem_url: imagemUrl,
     })
     .nullable(),
-  premios_liberados: z.object({
-    quantidade: z.int().nonnegative(),
-    maior: z.object({ id: z.int().positive(), nome: texto(80) }).nullable(),
-  }),
   atividade: z
     .array(
       z.object({
-        tipo: z.enum(['cupom', 'resgate']),
+        tipo: z.enum(['cupom', 'brinde']),
         status: z.union([statusDoCupom, statusDoResgate]),
-        /** Loja (sem CPF), CNPJ formatado ou modelo do prêmio. */
+        /** Loja (sem CPF), CNPJ formatado ou nome do brinde. */
         rotulo: texto(200),
         em: ts,
-        /** Com sinal: +N do cupom, 0, −N do resgate. */
+        /** Cupom: o crédito de fato (+N), 0 se reprovado; brinde: 0 (sem débito). */
         pontos: z.int(),
       }),
     )
@@ -177,17 +199,20 @@ export const saidaHistoricoCupons = z.object({
   proximo_cursor: z.string().nullable(),
 })
 
-/** H4 (`historico resgates`): `pontos` é o custo; `cancelado` sem o motivo interno. */
+/** H4 (`historico resgates`, S-09): os brindes, com a faixa (não é custo) e o prazo; `cancelado` sem o motivo interno. */
 export const itemHistoricoResgate = z.object({
   id: z.int().positive(),
   protocolo: texto(40),
+  /** `faixa`: brinde automático; `pedido`: resgate antigo (de antes da S-09). */
+  origem: z.enum(['faixa', 'pedido']),
   premio: z.object({ nome: texto(80), modelo: texto(80), imagem_url: imagemUrl }),
-  pontos: z.int().positive(),
+  faixa_pontos: z.int().positive(),
   em: ts,
   status: statusDoResgate,
   eventos: z.array(z.object({ status: statusDoResgate, em: ts })),
   rastreio: texto(60).nullable(),
   cancelado: z.boolean(),
+  prazo_postagem_ate: ts.nullable(),
 })
 export const saidaHistoricoResgates = z.object({
   itens: z.array(itemHistoricoResgate),
@@ -200,6 +225,7 @@ export type SaidaRegras = z.output<typeof saidaRegras>
 export type PremioPublico = z.output<typeof premioPublico>
 export type SaidaPremiosLogado = z.output<typeof saidaPremiosLogado>
 export type SaidaCartela = z.output<typeof saidaCartela>
+export type FaixaDoParticipante = z.output<typeof faixaDoParticipante>
 export type ItemHistoricoCupom = z.output<typeof itemHistoricoCupom>
 export type SaidaHistoricoCupons = z.output<typeof saidaHistoricoCupons>
 export type ItemHistoricoResgate = z.output<typeof itemHistoricoResgate>

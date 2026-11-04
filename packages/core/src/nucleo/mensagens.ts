@@ -134,6 +134,12 @@ export const mensagens = {
   // ── R1 (S-09): regulamento oficial no envio do cupom ───────────────────────────────────────────────────────────
   cadastro_encerrado: 'Cadastros encerrados em 28/02/2027. Não é mais possível cadastrar notas fiscais.',
   limite_campanha: 'Você atingiu o limite de 200 pontos da campanha. Novas notas fiscais não somam pontos.',
+  // ── Frente R2 (S-09): brindes por faixa, endereço no perfil e CPFs impedidos ──────────────────────────────────
+  resgate_desativado:
+    'Não é preciso pedir: os brindes são concedidos automaticamente a cada faixa de pontos atingida. Confira a cartela.',
+  faixa_ativa: 'Desative a faixa antes de mudar a pontuação.',
+  cpf_ja_impedido: 'Este CPF já está na lista de impedidos.',
+  impedido_nao_encontrado: 'Este registro não está mais na lista de impedidos.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

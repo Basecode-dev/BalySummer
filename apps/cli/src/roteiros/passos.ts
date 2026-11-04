@@ -72,8 +72,8 @@ export interface DefinicaoDoPasso {
   /** Fixa, ou montada com o que os passos anteriores guardaram. */
   readonly chamada: ChamadaDaCli | ((memoria: Memoria) => ChamadaDaCli)
   verificar(resposta: RespostaLida, memoria: Memoria): Verificacao
-  /** Depois de um passo certo: o que ele deixa para os seguintes. */
-  guardar?(dados: Objeto): Memoria
+  /** Depois de um passo certo: o que ele deixa para os seguintes (com a memória até aqui, para achar um item). */
+  guardar?(dados: Objeto, memoria: Memoria): Memoria
   /** Trechos proibidos só neste passo (ex.: a chave inteira na saída do auditor). */
   readonly proibidos?: readonly Proibido[]
 }
@@ -198,7 +198,7 @@ export async function executarPassosComMemoria(
     const verificacao: Verificacao =
       vazou.length > 0 ? { ok: false, evidencia: `a saída trouxe ${vazou.join(', ')}` } : passo.verificar(lida, memoria)
     if (verificacao.ok && passo.guardar !== undefined && lida.dados !== null) {
-      memoria = { ...memoria, ...passo.guardar(lida.dados) }
+      memoria = { ...memoria, ...passo.guardar(lida.dados, memoria) }
     }
     executados.push({
       ...base,

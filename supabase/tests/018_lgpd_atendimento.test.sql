@@ -264,9 +264,9 @@ select ok(not exists (select 1 from public.audit_log a where a.at = now() and a.
 
 -- Conta bloqueada para resgate e para as funções do participante; a sessão antiga não vale mais.
 insert into s values ('p2b', pg_temp.u(2), tests.sessao(pg_temp.u(2)));
-select throws_ok($$ select public.redeem(pg_temp.uid('p2b'), pg_temp.sid('p2b'), (select id from public.reward_products where nome = 'LGPD W1'),
-                                         gen_random_uuid(), 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
-  '42501', 'profile_not_found', 'conta anonimizada não faz resgate novo');
+-- S-09: o resgate pedido foi desligado (brinde por faixa); o que a conta anonimizada não faz é gravar endereço novo.
+select throws_ok($$ select public.set_profile_address(pg_temp.uid('p2b'), pg_temp.sid('p2b'), 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
+  '42501', 'profile_not_found', 'conta anonimizada não grava endereço de entrega');
 select throws_ok($$ select public.lgpd_request_create(pg_temp.uid('p2b'), pg_temp.sid('p2b'), 'acesso') $$, '42501', 'profile_not_found',
   'conta anonimizada não abre pedido novo');
 select throws_ok($$ select public.notifications_list(pg_temp.uid('p2'), pg_temp.sid('p2'), null, 20) $$, '28000', 'not_authenticated',

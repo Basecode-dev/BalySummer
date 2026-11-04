@@ -38,7 +38,9 @@ insert into cand values
   ('logistica',    3, pg_temp.u(5),  pg_temp.u(6),  'logistica', true),
   ('gestao',       4, pg_temp.u(7),  pg_temp.u(8),  'gestao',    true),
   ('leitura',      5, pg_temp.u(9),  pg_temp.u(10), 'leitura',   true),
-  ('convidado',    6, pg_temp.u(11), pg_temp.u(12), 'auditor',   false);
+  ('convidado',    6, pg_temp.u(11), pg_temp.u(12), 'auditor',   false),
+  -- S-09: o administrador (auditor com admin_roles.adm) é quem passa nas funções dos CPFs impedidos.
+  ('administrador', 7, pg_temp.u(13), pg_temp.u(14), 'auditor',   true);
 
 insert into auth.users (id, email, email_confirmed_at, invited_at, created_at, updated_at)
 select x.id, 'sessao-' || x.id::text || '@teste.local', now(), case when not c.ativo then now() end, now(), now()
@@ -54,6 +56,7 @@ select x.id, c.papel, 'Equipe Sintética', pg_temp.h(x.id::text), 'teste',
        case when not c.ativo then now() + interval '1 day' end, case when c.ativo then now() end
   from cand c cross join lateral (values (c.uid), (c.gemeo)) as x (id)
  where c.papel is not null;
+update public.admin_roles set adm = true where user_id in (pg_temp.u(13), pg_temp.u(14));
 
 -- Sessões de cada conta: a de agora, a de 7 h (dentro do limite da equipe), a de 9 h (fora dele, com o TOTP renovado
 -- agora, para a recusa vir só da idade), a apagada e a do gêmeo. Participante em aal1; equipe em aal2 com TOTP.

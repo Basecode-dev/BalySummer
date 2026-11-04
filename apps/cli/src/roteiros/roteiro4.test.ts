@@ -100,7 +100,7 @@ function padrao(): Record<string, Resposta> {
         ],
         proximo_cursor: null,
       }),
-    cartela: () => okJson({ disponivel: 6, acumulado: 6, em_analise: 0, usados: 0, atividade: [] }),
+    cartela: () => okJson({ acumulado: 6, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
     'conta sair': () => okJson({}),
   }
 }
@@ -276,8 +276,8 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
           : erroJson('correcao_invalida'),
     })
     expect(invalida.resultado.passos[indice('moderacao decidir', 2)]?.codigo_erro).toBe('correcao_invalida')
-    const cartela = await rodar({ cartela: () => okJson({ disponivel: 9, em_analise: 0 }) })
-    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('disponivel 9 e em_analise 0; esperado 6 e 0')
+    const cartela = await rodar({ cartela: () => okJson({ acumulado: 9, em_analise: 0 }) })
+    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('acumulado 9 e em_analise 0; esperado 6 e 0')
   })
 
   test('a saída do auditor não pode ter a chave inteira nem o e-mail do participante', async () => {
