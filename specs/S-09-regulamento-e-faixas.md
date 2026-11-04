@@ -12,8 +12,12 @@ Spec do coordenador, com as decisões do responsável de 04/11/2026 (respostas n
    declarados. A chave continua obrigatória e única (cada documento uma vez, 7.2).
 4. **CPFs impedidos**: tela no painel para adicionar/remover CPFs impedidos de se cadastrar, **só para administrador** =
    conta de auditor com `admin_roles.adm = true` (coluna nova, ligada só no banco, sem tela para conceder).
-5. Mantido: 5 cupons por dia (D7, pedir à Baly que entre no regulamento); o sistema não sorteia nada (a cor do ioiô é da
-   Promotora, D8).
+5. Mantido: 5 cupons por dia (D7, decisão pendente do responsável: o limite não está no regulamento); o sistema não
+   sorteia nada (a cor do ioiô é da Promotora, D8).
+6. **O regulamento não é alterado nem questionado por nós** (responsável, 04/11: "deixe ele exatamente como era o
+   original; não temos nenhuma responsabilidade quanto a isso"). O site publica o **PDF oficial sem nenhuma alteração**
+   (`/regulamento` serve o arquivo original); textos do site sobre a mecânica só repetem o que o PDF diz, sem acrescentar
+   regra. Nenhum pedido de cláusula ou errata à Baly. O regulamento transcrito pelo colega não vai ao ar.
 
 ## Frente R1 · catálogo, período, NF-e, recusa no teto (B + U)
 Posse: migração `regulamento_oficial` + pgTAP; `packages/core/src/{nfce,cupom}` e `leituras` **só** o serviço `regras`;
@@ -73,7 +77,8 @@ resgate,admin}` e `leituras/logadas.ts`; textos num bloco "R2" de `mensagens.ts`
 ## Front (apps/web) que depende disto
 - Participante: cartela com as 8 faixas (30, 45, 60, 75, 90, 120, 150, 200), progresso até 200, brindes com status e
   prazo; perfil com endereço de entrega (senha + Turnstile); cupom com "NFC-e (QR)" ou "NF-e (digitar a chave ou ler o
-  código de barras)"; textos do regulamento (`regulamento-x-backend.md` §5).
+  código de barras)"; textos tirados do regulamento sem acrescentar regra (`regulamento-x-backend.md` §5); a página `/regulamento` publica o
+  PDF oficial sem alteração.
 - Painel: logística com prazo/atraso; prêmios = faixas (criar/ativar); tela **CPFs impedidos** só quando `eu.adm`.
 
 ## Verificação (cada frente)
