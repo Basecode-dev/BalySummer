@@ -5,9 +5,11 @@ Hotsite nacional de pontos da Baly: comprou → cadastrou o cupom (QR + **foto**
 (D30). Campanha de ~4 meses, meta de **100 mil participantes** (D33), picos de mídia de até ~1.000 req/s. Dados
 pessoais (CPF, e-mail, celular, endereço, fotos de cupom): LGPD se aplica.
 
-**Agora:** sprint de **7 dias só de backend**, na **versão simplificada** (plano de 7 dias §14 e `specs/DECISOES-DIA-0.md`
-§4), testado pela CLI e por testes automáticos. **Prazo: 05/11/2026, entrega à Baly pronta para a abertura sem mídia.**
-O front é de um colega do responsável (branch `front/*`); a integração começa em 31/10.
+**Agora (04/11):** backend pronto e **integração do front** em `apps/web` (Next.js 16), a partir do front estático do
+colega (base visual, reescrita sobre os serviços; plano em `specs/ARQUITETURA-WEB.md`). **Regulamento oficial** da Baly
+alinhado na S-09 (`specs/S-09-regulamento-e-faixas.md`): catálogo do Anexo I, teto de 200 pontos por CPF, faixas de
+brinde automáticas sem débito, NFC-e e NF-e. **O regulamento é publicado sem alteração e não é questionado por nós**
+(decisão do responsável). **Prazo: 05/11/2026, entrega à Baly pronta para a abertura sem mídia.**
 
 **Documentos (ler antes de mudar regra de negócio):**
 - `PLANO-DESENVOLVIMENTO-v3-7-dias.md` (v3.0): **fonte da verdade da semana**: escopo (§3), regras que não mudam (§4),
@@ -29,7 +31,8 @@ em **Node 24** na Vercel (`gru1`, Skew Protection, Observability Plus) · **pnpm
 `apps/cli`, depois `apps/web`) · Supabase (`sa-east-1`, **Postgres 17**, chaves `sb_publishable_`/`sb_secret_`,
 GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígitos, CAPTCHA, TOTP na equipe), Storage,
 `pg_cron` · **Dev:** `BalySummer` (Free) · **Produção:** projeto novo na org da Baly (Pro), só pelo CI (D37) ·
-**E-mail:** Resend como SMTP do Auth para os códigos (muda a D31; na semana, sem e-mail real) · Turnstile · Web Push · Sentry · Zod · Tailwind · `barcode-detector` (QR no navegador)
+**E-mail:** Resend como SMTP do Auth para os códigos (muda a D31; na semana, sem e-mail real) · Turnstile · Web Push · Sentry · Zod · CSS puro com tokens (sem Tailwind; fontes OFL do colega: Montserrat e Fira
+Sans) · `BarcodeDetector` nativo (QR no navegador)
 · foto tratada em TypeScript puro, **sem decodificar imagem no servidor** (S1) · Vitest, pgTAP, Playwright, k6.
 
 ---
@@ -39,8 +42,9 @@ GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígito
 1. **Início:** a spec da tarefa (spec de 1 página em `specs/`) está aprovada e o Dia 0 (§2) entregou o que ela pede?
    Se faltar algo, **peça e não comece** a parte que depende disso. O aceite da spec é a lista de testes, vistos falhar
    antes do código; regra fora da spec: pergunte (regra 16).
-2. **Só backend, sem telas.** Toda regra de negócio fica em `packages/core` e é exercitada pela **CLI**
-   (`pnpm cli <área> <ação> --opções`) e por testes automáticos. **`apps/web` é do colega** (branch `front/*`): nossas frentes não tocam nele até a integração (31/10).
+2. **Regra de negócio só no core.** Toda regra de negócio fica em `packages/core` e é exercitada pela **CLI**
+   (`pnpm cli <área> <ação> --opções`) e por testes automáticos. O `apps/web` é só adaptador: Server Actions montam a
+   entrada campo a campo e chamam `@/lib/servicos` (server-only), que chama o core; nenhuma regra mora na tela.
 3. **CLI:** entra com a **sessão real do usuário** (conta de teste); **o serviço confere a sessão, e só ele usa a
    chave secreta**. Comando de equipe exige papel, TOTP e sessão de no máximo 8 h. Saída legível e `--json`; nunca
    imprime segredo, código de e-mail, segredo TOTP, CPF completo, URL assinada ou caminho de foto. Sessões em
@@ -110,6 +114,7 @@ GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígito
     Apêndice A.2 do v2.0. Na semana, o protótipo define o contrato das telas (serviços de leitura e campos).
 15. **Nada de sorte nas regras de premiação.** Nenhum sorteio, item surpresa ou aleatoriedade no prêmio (o
     enquadramento na SPA depende do parecer J1). A amostragem da auditoria é controle de qualidade e não muda prêmio.
+    O sistema não sorteia nada: a cor do ioiô de cada faixa é definida pela Promotora (regulamento 8.3–8.6; D8, 04/11).
 16. **Conflito com segurança, LGPD ou regulamento → pare e pergunte.** Não decida sozinho uma regra de negócio.
 17. **O auditor humano decide (D30).** Sem SEFAZ. Nenhum sinal automático aprova ou reprova; a única exceção possível
     é a A2, desligada e só por decisão registrada da gestão. O endereço da página oficial vem de `consulta_uf` (ou do
@@ -123,7 +128,8 @@ GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígito
 
 ## Armadilhas já mapeadas (v2.0 §3 e §4; plano de 7 dias §1 e §6)
 
-- **NFC-e:** chave **alfanumérica** (posições 7–18, DV com ASCII − 48); QR **v1, v2 e v3**; só modelo 65; validar
+- **NFC-e e NF-e:** chave **alfanumérica** (posições 7–18, DV com ASCII − 48); QR **v1, v2 e v3** só da NFC-e; modelos
+  65 (tpEmis 1, 4, 9) e 55 (tpEmis 1 a 7, decisão de 04/11: o auditor confere a foto do DANFE); validar
   também DV do CNPJ, `tpEmis`, mês (no período, não futuro) e número > 0. As chaves de teste antigas têm CNPJ
   inválido (AC-29).
 - **Supabase Auth:** com a chave secreta, o Auth **pula o próprio CAPTCHA** (o serviço valida o Turnstile; o CAPTCHA
@@ -240,12 +246,16 @@ nem *parameter properties* (`erasableSyntaxOnly`).
 **Fluxos críticos e onde moram** (cada domínio converte as próprias funções para a D34):
 - **Cupom** (U, `cupom_v2`): `cupom checar-chave` (`check_receipt_key`) → `cupom url` (caminho do servidor em
   `uploads_emitidos`) → `cupom processar` (tratamento sem decodificar; `register_receipt_photo`, que passa a confiar só no GRANT)
-  → `cupom enviar` (`submit_receipt`: pontos lidos uma vez, 5 por dia sob trava, sinais e score).
+  → `cupom enviar` (`submit_receipt`: pontos lidos uma vez, limite diário de 100 só antiabuso sob trava, cadastro até
+  `cadastro_fim`, recusa com 200 pontos, sinais e score).
 - **Moderação** (M, `moderacao_v2`): `claim_next_receipt` (sorteio entre os 10 primeiros da fila única, por risco e
   idade, com filtro por sinal) / `claim_receipt` (por protocolo, com motivo) / `release_receipt` / `review_receipt`
   (teto de 90 por hora, foto vista, correção só para menos, página `confere` quando obrigatória).
-- **Resgate** (A, `resgate_v2`): `redeem` (endereço cifrado pelo servidor, pré-checagem sem trava, `lock_timeout`,
-  conferência pela logística em `solicitado` → `aprovado`; conta sinalizada não resgata) / `advance_redemption` / `cancel_redemption` / `restock`.
+- **Brindes por faixa** (S-09, `brindes_por_faixa`): a aprovação credita até o teto de 200 e concede, sob trava, cada
+  faixa ativa atingida (uma por CPF, sem débito; `aguardando_endereco` até o endereço do perfil, cifrado e definido com
+  senha); ativar faixa concede retroativamente; o `redeem` antigo responde `resgate_desativado`; logística confere e
+  envia em até 30 dias (`advance_redemption` / `cancel_redemption`); CPFs impedidos só pelo administrador
+  (`admin_roles.adm`).
 - **Conta** (A, `d34_infra`): `create_profile` (na confirmação, quando o CPF é reservado), `log_access_srv`,
   `rate_hit_srv`.
 
