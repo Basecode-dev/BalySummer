@@ -26,8 +26,10 @@ textos novos num bloco "R1" de `nucleo/mensagens.ts` e `MAPA_SQL`; CLI e roteiro
 1. **Catálogo** (D5, R-10..R-14): inserir as 81 apresentações do Anexo I com SKU estável e legível
    (ex.: `trad-473`, `trad-sa-1l`, `pro-trop-250`), `nome`, `embalagem`, `pontos` (3/2/1 pela regra 6.2 e Anexo I §6.2–6.4) e
    `ordem` que agrupe por linha (Tradicionais, Sem Açúcar, Pro, Free, Kids) e sabor; **desativar** os 9 provisórios (não
-   apagar: há cupons de teste com eles); `acelerador = false` em todos; sem `fardo`. Kids: inserir **inativo** o que o
-   Anexo I listar e registrar a pendência da lista à Baly.
+   apagar: há cupons de teste com eles); `acelerador = false` em todos; sem `fardo`. **Respostas da Promotora (04/11)**:
+   Baly Limão com açúcar existe só em 2 L e vale 3 pontos (como o Limão Sem Açúcar) → incluir "Baly Limão 2 L" ativo;
+   Baly Kids: demais sabores 2 pontos, Kids Limão 3 pontos → duas entradas ativas ("Baly Kids (demais sabores)" e "Baly
+   Kids Limão"), o auditor confere o sabor na foto; funcionários podem participar (lista de impedidos vazia).
 2. **Período** (D3): `compras_inicio = 2026-11-05`, `compras_fim = 2027-02-28`, nova `cadastro_fim =
    2027-02-28T23:59:59-03:00` (só por migração). `check_receipt_key`, `issue_upload` e `submit_receipt` recusam depois de
    `cadastro_fim` com o código novo `cadastro_encerrado` (devolvido, não lançado). Reenvio por foto ilegível de cupom
