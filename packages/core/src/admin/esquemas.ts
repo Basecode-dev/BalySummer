@@ -27,6 +27,8 @@ export const TELAS = [
   'auditoria',
   'usuarios',
   'lgpd',
+  /** S-09: CPFs impedidos, só para o administrador (`adm`). */
+  'impedidos',
 ] as const
 export type Tela = (typeof TELAS)[number]
 
@@ -102,6 +104,8 @@ export const saidaMfa = z.union([saidaMfaIniciar, saidaMfaConfirmar])
 export const saidaEu = z.object({
   nome: z.string(),
   papeis: z.array(esquemaPapel),
+  /** S-09: administrador (auditor com `admin_roles.adm`): vê a tela `impedidos` com o papel valendo. */
+  adm: z.boolean(),
   mfa_ativo: z.boolean(),
   sessao_expira_em: z.string(),
   telas: z.array(z.enum(TELAS)),

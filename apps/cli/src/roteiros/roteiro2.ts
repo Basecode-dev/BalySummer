@@ -370,12 +370,13 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
     {
       comando: 'cartela',
       chamada: { args: json(c.cartela), env: envP },
+      // S-09: a cartela mostra o acumulado (não há mais "disponível": o brinde não debita).
       verificar: (r, m) =>
         exigirSucesso(r, (d) =>
-          d.disponivel === m.pontos && d.em_analise === 0
-            ? { ok: true, evidencia: `disponível ${String(m.pontos)}, em análise 0` }
+          d.acumulado === m.pontos && d.em_analise === 0
+            ? { ok: true, evidencia: `acumulado ${String(m.pontos)}, em análise 0` }
             : falhou(
-                `disponivel ${JSON.stringify(d.disponivel ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
+                `acumulado ${JSON.stringify(d.acumulado ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
                   `esperado ${String(m.pontos)} e 0`,
               ),
         ),

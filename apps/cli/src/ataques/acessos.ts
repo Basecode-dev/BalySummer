@@ -1,5 +1,6 @@
 /**
- * Marco Civil, art. 15 (plano v3 §6, item 11; P-149): login, envio de cupom, resgate e decisão **pelos serviços**
+ * Marco Civil, art. 15 (plano v3 §6, item 11; P-149): login, envio de cupom, endereço de entrega (S-09: o resgate
+ * pedido foi desligado; o endereço do perfil é a ação do participante sobre o brinde) e decisão **pelos serviços**
  * gravam uma linha em `private.access_logs`. O pgTAP `021_marco_civil` prova a função; aqui é o caminho do serviço, de
  * ponta a ponta, no dev e na pilha local. `pnpm cli ataque acessos`.
  *
@@ -208,14 +209,12 @@ const envio: CenarioNoPalco<PalcoDosAcessos> = {
   },
 }
 
-const resgate: CenarioNoPalco<PalcoDosAcessos> = {
-  id: 'MARCO-CIVIL-resgate',
-  ataque: 'Pedir um resgate pelo serviço (`resgate pedir`) sem deixar a linha do Marco Civil',
+const endereco: CenarioNoPalco<PalcoDosAcessos> = {
+  id: 'MARCO-CIVIL-endereco',
+  ataque: 'Gravar o endereço de entrega pelo serviço (`conta endereco definir`) sem deixar a linha do Marco Civil',
   async executar(palco) {
-    const premio = await palco.criarPremio(FAIXA, 1)
-    palco.premios.push(premio)
     const p = palco.comIpNovo(palco.participante('p'))
-    return palco.conferir(p, 'resgate.pedir', async () => [await palco.pedirResgate(p, premio, randomUUID())])
+    return palco.conferir(p, 'conta.definirEndereco', async () => [await palco.definirEndereco(p)])
   },
 }
 
@@ -247,6 +246,6 @@ export const faseAcessos: FaseComPalco<PalcoDosAcessos> = {
     await palco.creditar([palco.participante('p')], FAIXA)
     await palco.adicionarMembro('aud', 'auditor')
   },
-  cenarios: [login, envio, resgate, decisao],
+  cenarios: [login, envio, endereco, decisao],
   desmontar: (palco) => palco.desmontar(),
 }

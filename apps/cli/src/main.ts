@@ -2,11 +2,13 @@ import { resolve } from 'node:path'
 import { arquivoDeAmbiente, EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
 import { comandosDaEquipe } from './comandos/admin.ts'
+import { comandosDosImpedidos } from './comandos/adminImpedidos.ts'
 import { limparPendentesComando } from './comandos/adminJob.ts'
 import { ataque, ataqueMatriz } from './comandos/ataque.ts'
 import { banco } from './comandos/banco.ts'
 import { comandosDaConta } from './comandos/conta.ts'
 import { comandosDosAvisos } from './comandos/contaAvisos.ts'
+import { comandosDoEnderecoDaConta } from './comandos/contaEndereco.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
 import { comandosDoEndereco } from './comandos/endereco.ts'
 import { limparFotosComando } from './comandos/jobFotos.ts'
@@ -110,6 +112,9 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'premios ativar': comandosDosPremios.ativar,
   'premios desativar': comandosDosPremios.desativar,
   'premios apagar': comandosDosPremios.apagar,
+  // Frente R2 (S-09): endereço de entrega no perfil e CPFs impedidos (administrador)
+  'conta endereco': comandosDoEnderecoDaConta.endereco,
+  'admin impedidos': comandosDosImpedidos.impedidos,
 }
 
 function ajuda(): string {

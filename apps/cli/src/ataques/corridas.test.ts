@@ -1,82 +1,42 @@
 import { describe, expect, test } from 'vitest'
 import { ErroDeUso } from '../saida.ts'
-import { avaliarCorridaDeEstoque, tamanhoDaCorrida } from './corridas.ts'
-import type { ContaDepois } from './corridas.ts'
+import { avaliarEnderecoEmParalelo, avaliarResgateDesligado, tamanhoDaCorrida } from './corridas.ts'
+import type { RespostaDoEndereco } from './corridas.ts'
 
-const aceito = { ok: true }
-const esgotado = { ok: false, erro: 'esgotado' }
-const ganhou: ContaDepois = { saldo: 0, soma: 0, resgates: 1 }
-const perdeu: ContaDepois = { saldo: 30, soma: 30, resgates: 0 }
+const desativado = { ok: false, erro: 'resgate_desativado' }
+const vezes = <T>(n: number, item: T): T[] => Array.from({ length: n }, () => item)
 
-/** 12 personas, 24 pedidos: 10 aceitos, 14 esgotados, 10 ganhadores. */
-function protegido() {
-  return {
-    respostas: [...Array.from({ length: 10 }, () => aceito), ...Array.from({ length: 14 }, () => esgotado)],
-    gravado: { reservado: 10, resgates: 10 },
-    contas: [...Array.from({ length: 10 }, () => ganhou), perdeu, perdeu],
-  }
-}
-
-describe('ataque corridas (plano v3 §6, item 12; P-106): resgates simultâneos pelos serviços', () => {
-  test('protegido: 10 resgates, estoque fechado, saldo de cada um igual ao livro-razão', () => {
-    const { respostas, gravado, contas } = protegido()
-    expect(avaliarCorridaDeEstoque(respostas, gravado, contas)).toBe(true)
+describe('ataque corridas (plano v3 §6, item 12; S-09): o pedido de resgate desligado', () => {
+  test('protegido: todos os pedidos voltam resgate_desativado e nada é gravado', () => {
+    expect(avaliarResgateDesligado(vezes(24, desativado), { resgates: 0, debitos: 0 })).toBe(true)
   })
 
-  test('dublê sem a trava do estoque: 11 aceitos e 11 gravados', () => {
-    const { respostas, contas } = protegido()
-    const vendido = [...respostas.slice(0, 10), aceito, ...respostas.slice(11)]
-    expect(avaliarCorridaDeEstoque(vendido, { reservado: 11, resgates: 11 }, [...contas, ganhou])).toBe(false)
+  test('dublê com o pedido ainda ligado: um aceito, um resgate e um débito gravados', () => {
+    const respostas = [{ ok: true }, ...vezes(23, desativado)]
+    expect(avaliarResgateDesligado(respostas, { resgates: 1, debitos: 1 })).toBe(false)
   })
 
-  test('dublê sem a trava do saldo: uma persona com 2 resgates e saldo negativo', () => {
-    const { respostas, gravado, contas } = protegido()
-    const duas: ContaDepois = { saldo: -30, soma: -30, resgates: 2 }
-    expect(avaliarCorridaDeEstoque(respostas, gravado, [duas, ...contas.slice(1)])).toBe(false)
+  test('nenhum aceito, mas um resgate ou um débito gravado por fora reprova', () => {
+    expect(avaliarResgateDesligado(vezes(24, desativado), { resgates: 1, debitos: 0 })).toBe(false)
+    expect(avaliarResgateDesligado(vezes(24, desativado), { resgates: 0, debitos: 1 })).toBe(false)
   })
 
-  test('saldo guardado diferente da soma do livro-razão reprova', () => {
-    const { respostas, gravado, contas } = protegido()
-    expect(avaliarCorridaDeEstoque(respostas, gravado, [{ saldo: 30, soma: 0, resgates: 1 }, ...contas.slice(1)])).toBe(
-      false,
-    )
+  test('sob carga: lock_timeout e banco sobrecarregado são recusas legítimas, mas só eles não provam nada', () => {
+    const mistura = [...vezes(20, desativado), ...vezes(3, { ok: false, erro: 'servico_pausado' })]
+    expect(
+      avaliarResgateDesligado([...mistura, { ok: false, erro: 'tente_novamente' }], { resgates: 0, debitos: 0 }),
+    ).toBe(true)
+    expect(
+      avaliarResgateDesligado(vezes(24, { ok: false, erro: 'servico_pausado' }), { resgates: 0, debitos: 0 }),
+    ).toBe(false)
   })
 
-  test('recusa com código inesperado (erro interno) reprova', () => {
-    const { respostas, gravado, contas } = protegido()
-    const comErro = [...respostas.slice(0, 23), { ok: false, erro: 'erro_interno' }]
-    expect(avaliarCorridaDeEstoque(comErro, gravado, contas)).toBe(false)
-  })
-
-  test('sob carga (CI, execução 40296906400): Auth local sobrecarregado e lock_timeout são recusas legítimas', () => {
-    const vezes = <T>(n: number, item: T): T[] => Array.from({ length: n }, () => item)
-    const respostas = [
-      ...vezes(10, aceito),
-      ...vezes(110, esgotado),
-      ...vezes(74, { ok: false, erro: 'servico_pausado' }),
-      ...vezes(4, { ok: false, erro: 'saldo_insuficiente' }),
-      ...vezes(2, { ok: false, erro: 'tente_novamente' }),
-    ]
-    const contas = [...vezes(10, ganhou), ...vezes(40, perdeu)]
-    expect(avaliarCorridaDeEstoque(respostas, { reservado: 10, resgates: 10 }, contas)).toBe(true)
-    const comLimite = [...respostas.slice(0, 199), { ok: false, erro: 'limite_excedido' }]
-    expect(avaliarCorridaDeEstoque(comLimite, { reservado: 10, resgates: 10 }, contas)).toBe(true)
-  })
-
-  test('menos de 10 aceitos (a sobrecarga não deixou chegar ao estoque) reprova: o teste não provou nada', () => {
-    const { contas } = protegido()
-    const nove = [
-      ...Array.from({ length: 9 }, () => aceito),
-      ...Array.from({ length: 15 }, () => ({ ok: false, erro: 'servico_pausado' })),
-    ]
-    const contasNove = [...contas.slice(0, 9), perdeu, perdeu, perdeu]
-    expect(avaliarCorridaDeEstoque(nove, { reservado: 9, resgates: 9 }, contasNove)).toBe(false)
-  })
-
-  test('código de recusa fora da lista (ex.: sem_permissao) reprova', () => {
-    const { respostas, gravado, contas } = protegido()
-    const estranho = [...respostas.slice(0, 23), { ok: false, erro: 'sem_permissao' }]
-    expect(avaliarCorridaDeEstoque(estranho, gravado, contas)).toBe(false)
+  test('código de recusa fora da lista (ex.: erro_interno, saldo_insuficiente) reprova', () => {
+    for (const erro of ['erro_interno', 'saldo_insuficiente', 'esgotado']) {
+      expect(
+        avaliarResgateDesligado([...vezes(23, desativado), { ok: false, erro }], { resgates: 0, debitos: 0 }),
+      ).toBe(false)
+    }
   })
 
   test('tamanho: 24 no dev (2 por persona), 200 no modo local (4 por persona), ou o da variável', () => {
@@ -86,5 +46,34 @@ describe('ataque corridas (plano v3 §6, item 12; P-106): resgates simultâneos 
     for (const ruim of ['10', '401', '2.5', 'muitos']) {
       expect(() => tamanhoDaCorrida({ BALY_CORRIDA_PEDIDOS: ruim })).toThrow(ErroDeUso)
     }
+  })
+})
+
+describe('ataque corridas (S-09): o endereço gravado em paralelo libera o brinde uma vez só', () => {
+  const liberou = (n: number): RespostaDoEndereco => ({ ok: true, dados: { brindes_liberados: n } })
+  const recusou = (erro: string): RespostaDoEndereco => ({ ok: false, erro })
+  const gravado = { status: 'solicitado', solicitados: 1, com_endereco: true }
+
+  test('protegido: uma gravação libera, as outras só atualizam (ou esperam a trava)', () => {
+    const respostas = [liberou(1), ...vezes(5, liberou(0)), ...vezes(2, recusou('tente_novamente'))]
+    expect(avaliarEnderecoEmParalelo(respostas, gravado)).toBe(true)
+  })
+
+  test('dublê sem a trava do perfil: duas gravações liberam o mesmo brinde (dois "solicitado")', () => {
+    const respostas = [liberou(1), liberou(1), ...vezes(6, liberou(0))]
+    expect(avaliarEnderecoEmParalelo(respostas, { ...gravado, solicitados: 2 })).toBe(false)
+  })
+
+  test('brinde que não saiu de aguardando_endereco, ou sem a cifra, reprova', () => {
+    const respostas = [liberou(1), ...vezes(7, liberou(0))]
+    expect(avaliarEnderecoEmParalelo(respostas, { ...gravado, status: 'aguardando_endereco', solicitados: 0 })).toBe(
+      false,
+    )
+    expect(avaliarEnderecoEmParalelo(respostas, { ...gravado, com_endereco: false })).toBe(false)
+  })
+
+  test('nenhuma gravação aceita, ou recusa fora da lista (senha_incorreta), reprova', () => {
+    expect(avaliarEnderecoEmParalelo(vezes(8, recusou('tente_novamente')), gravado)).toBe(false)
+    expect(avaliarEnderecoEmParalelo([liberou(1), recusou('senha_incorreta')], gravado)).toBe(false)
   })
 })
