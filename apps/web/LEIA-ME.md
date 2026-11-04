@@ -5,10 +5,12 @@ coordenador); regras: `CLAUDE.md` da raiz, `specs/GUIA-FRONT-PARA-IA.md` e `spec
 
 ## Subir no desenvolvimento
 
-O Next não lê o `.env.local` da raiz, e nada de segredo é copiado para cá: o `scripts/dev.ts` carrega o arquivo de
-`BALY_ENV_FILE` (ou o `.env.local` da raiz) no processo do Next, nunca imprime valor, tira do processo os segredos
-que o site não usa (senha do banco, token de gestão) e **recusa qualquer projeto que não seja o de desenvolvimento**
-(ou a pilha local do CI, `BALY_MODO=local`). Sem `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, usa a chave pública de teste da
+O Next não lê o `.env.local` da raiz, e nada de segredo é copiado para cá: o `scripts/dev.ts` lê o arquivo de
+`BALY_ENV_FILE` (ou o `.env.local` da raiz) e passa ao processo do Next **só o que está na lista de permissão** de
+`scripts/ambiente.ts` (as variáveis que o servidor do site lê, mais o mínimo do sistema: `PATH`, `SystemRoot`, pasta
+temporária…); senha do banco, token de gestão, tokens de outras ferramentas e `NEXT_PUBLIC_*` desconhecidas ficam de
+fora. Nunca imprime valor e **recusa qualquer projeto que não seja o de desenvolvimento** (ou a pilha local do CI,
+`BALY_MODO=local`). Variável nova que o servidor do site precise ler entra em `VARIAVEIS_DO_SITE`. Sem `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, usa a chave pública de teste da
 Cloudflare (`1x00000000000000000000AA`). O servidor ouve só `127.0.0.1` (passe `--hostname` para mudar).
 
 ```powershell
@@ -88,9 +90,15 @@ Exemplos:
 
 ```ts
 // lib/acoes/conta.ts ('use server'): entrar
-const r = await (await anonimo()).chamar(conta.entrar, { email: texto(form, 'email'), senha: texto(form, 'senha'), turnstile: texto(form, 'cf-turnstile-response') })
+const r = await (
+  await anonimo()
+).chamar(conta.entrar, {
+  email: texto(form, 'email'),
+  senha: texto(form, 'senha'),
+  turnstile: texto(form, 'cf-turnstile-response'),
+})
 if (r.ok) await gravarSessao('participante', r.dados.sessao)
-return limpar(r)                       // a sessão nunca volta ao cliente
+return limpar(r) // a sessão nunca volta ao cliente
 
 // lib/acoes/cupom.ts: serviços com Storage vêm do núcleo
 const r = await (await participante()).chamar(nucleo().cupom.pedirUpload, { turnstile })
@@ -102,13 +110,13 @@ const [catalogo, regras] = await Promise.all([chamar(leituras.catalogo, {}), cha
 
 ### Cookies (§2 do plano)
 
-| Cookie (na Vercel) | Fora da Vercel | Conteúdo | Opções |
-|---|---|---|---|
-| `__Host-baly_s` / `__Host-baly_r` | `baly_s` / `baly_r` | access / refresh do participante | HttpOnly, Lax, 30 dias |
-| `__Host-baly_eq_s` / `__Host-baly_eq_r` | `baly_eq_s` / `baly_eq_r` | access / refresh da equipe | HttpOnly, **Strict**, 8 h (o banco confere as 8 h) |
-| `__Host-baly_cad` | `baly_cad` | token do cadastro | HttpOnly, Lax, até o `expira_em` |
-| `__Host-baly_ap` | `baly_ap` | aparelho (UUID) | HttpOnly, Lax, 180 dias |
-| `__Host-baly_m` | `baly_m` | `1` (marcador sem dado) | **legível por JS**, Lax, 30 dias |
+| Cookie (na Vercel)                      | Fora da Vercel            | Conteúdo                         | Opções                                             |
+| --------------------------------------- | ------------------------- | -------------------------------- | -------------------------------------------------- |
+| `__Host-baly_s` / `__Host-baly_r`       | `baly_s` / `baly_r`       | access / refresh do participante | HttpOnly, Lax, 30 dias                             |
+| `__Host-baly_eq_s` / `__Host-baly_eq_r` | `baly_eq_s` / `baly_eq_r` | access / refresh da equipe       | HttpOnly, **Strict**, 8 h (o banco confere as 8 h) |
+| `__Host-baly_cad`                       | `baly_cad`                | token do cadastro                | HttpOnly, Lax, até o `expira_em`                   |
+| `__Host-baly_ap`                        | `baly_ap`                 | aparelho (UUID)                  | HttpOnly, Lax, 180 dias                            |
+| `__Host-baly_m`                         | `baly_m`                  | `1` (marcador sem dado)          | **legível por JS**, Lax, 30 dias                   |
 
 Na Vercel, Secure e prefixo `__Host-`; em `http://localhost`, sem os dois (o navegador recusaria).
 
