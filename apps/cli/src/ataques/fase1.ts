@@ -446,6 +446,8 @@ const COLUNAS_INTERNAS = [
   'reward_products?select=estoque_total,reservado',
   'reward_products?select=valor_mercado',
   'reward_products?select=disponivel',
+  // S-09: o estado do estoque também é só interno (o brinde devido nunca aparece como "Esgotado").
+  'reward_products?select=estado',
 ] as const
 const FUNCOES = [
   'submit_receipt',
