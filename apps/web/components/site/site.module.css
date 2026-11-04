@@ -352,6 +352,8 @@
 .secaoConteudo,
 .secaoConteudoEstreito {
   display: grid;
+  /* minmax(0, 1fr): a tabela larga rola dentro da própria caixa, sem empurrar a página para os lados */
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(20px, 3vw, 36px);
   width: min(100%, 1180px);
   margin-inline: auto;
@@ -667,6 +669,7 @@
 /* ── Tabela de pontos ───────────────────────────────────────────────────────────────────────────────────────────── */
 .tabelaDePontos {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
 }
 

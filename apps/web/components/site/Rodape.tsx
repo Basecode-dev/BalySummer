@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { CAMPANHA, PERIODO, POLITICA_DE_PRIVACIDADE_URL, PROMOTORA, REGULAMENTO_PDF } from './conteudo.ts'
-import { lerSuporteUrl } from './dadosPublicos.ts'
+import { lerRegrasDoSite } from './dadosPublicos.ts'
 import { LinksLegais } from './LinksLegais.tsx'
 import estilos from './site.module.css'
 
@@ -10,7 +10,7 @@ import estilos from './site.module.css'
  * leitura falhar, o rodapé sai sem o link de atendimento, que é opcional; o resto é fixo.
  */
 export async function Rodape() {
-  const suporteUrl = await lerSuporteUrl()
+  const { suporteUrl } = await lerRegrasDoSite()
 
   return (
     <footer className={estilos.rodape}>

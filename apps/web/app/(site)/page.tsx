@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { CAMPANHA, PASSOS, PERIODO } from '@/components/site/conteudo'
-import { lerCatalogo, lerSuporteUrl } from '@/components/site/dadosPublicos'
+import { lerCatalogo, lerRegrasDoSite } from '@/components/site/dadosPublicos'
 import { Duvidas } from '@/components/site/Duvidas'
 import { Faixas } from '@/components/site/Faixas'
 import { Fileira } from '@/components/site/Fileira'
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 }
 
 export default async function Inicio() {
-  const [catalogo, suporteUrl] = await Promise.all([lerCatalogo(), lerSuporteUrl()])
+  const [catalogo, regras] = await Promise.all([lerCatalogo(), lerRegrasDoSite()])
   if (!catalogo.ok) throw new Error('dados_publicos_indisponiveis')
   const grupos = montarTabelaDePontos(catalogo.dados)
 
@@ -175,7 +175,7 @@ export default async function Inicio() {
           <h2 id="titulo-duvidas" className={estilos.letreiro}>
             Dúvidas frequentes
           </h2>
-          <Duvidas suporteUrl={suporteUrl} />
+          <Duvidas suporteUrl={regras.suporteUrl} modelosAceitos={regras.modelosAceitos} />
           <p className={estilos.acoes}>
             <Link className={estilos.botaoGrandeClaro} href="/regulamento">
               Ler o regulamento

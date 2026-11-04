@@ -224,6 +224,31 @@ export const DUVIDAS: readonly Pergunta[] = [
   },
 ]
 
+/**
+ * Quais documentos fiscais valem: o regulamento aceita "documento fiscal válido" de loja física ou virtual (3.1, 7.3);
+ * o sistema aceita os modelos de `regras.modelos_aceitos` (NFC-e e NF-e desde a R1). Sem a leitura, a pergunta some.
+ */
+export function perguntaDosDocumentos(modelos: readonly string[]): Pergunta | null {
+  const partes = [
+    modelos.includes('nfce') ? 'a NFC-e (o cupom fiscal eletrônico do caixa)' : null,
+    modelos.includes('nfe') ? 'a NF-e (a nota fiscal eletrônica, comum nas compras on-line)' : null,
+  ].filter((parte) => parte !== null)
+  if (partes.length === 0) return null
+  return {
+    pergunta: 'Quais documentos fiscais valem?',
+    resposta: `Documento fiscal válido de compra feita no Brasil, em loja física ou virtual: ${partes.join(' ou ')}. Cada documento pode ser cadastrado uma única vez.`,
+    clausula: '3.1, 7.2 e 7.3',
+  }
+}
+
+/** As dúvidas da página, com a dos documentos logo depois de "Onde posso comprar?". */
+export function montarDuvidas(modelos: readonly string[]): readonly Pergunta[] {
+  const documentos = perguntaDosDocumentos(modelos)
+  if (documentos === null) return DUVIDAS
+  const depois = DUVIDAS.findIndex((d) => d.pergunta === 'Onde posso comprar?') + 1
+  return [...DUVIDAS.slice(0, depois), documentos, ...DUVIDAS.slice(depois)]
+}
+
 /** Pontos por unidade (cláusula 6.2), em palavras do regulamento. */
 export const CRITERIOS_DE_PONTOS: readonly { readonly pontos: 1 | 2 | 3; readonly texto: string }[] = [
   {

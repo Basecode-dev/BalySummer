@@ -1,21 +1,34 @@
 import { urlHttps } from '@/lib/validacao/url'
-import { DUVIDAS } from './conteudo.ts'
+import { montarDuvidas } from './conteudo.ts'
 import estilos from './site.module.css'
 
 /**
  * Dúvidas frequentes (S4) em `<details>` nativo (abre por teclado e sem JavaScript). Só o que o regulamento diz, com a
- * cláusula. A pergunta do atendimento só aparece quando houver o canal (`suporte_url`, P-172).
+ * cláusula. A pergunta dos documentos vem do `regras.modelos_aceitos`; a do atendimento só aparece quando houver o
+ * canal (`suporte_url`, P-172).
  */
-export function Duvidas({ suporteUrl }: { readonly suporteUrl: string | null }) {
+export interface PropsDuvidas {
+  readonly suporteUrl: string | null
+  readonly modelosAceitos: readonly string[]
+}
+
+function Numero({ n }: { readonly n: number }) {
+  return (
+    <span className={estilos.duvidaNumero} aria-hidden="true">
+      {String(n).padStart(2, '0')}
+    </span>
+  )
+}
+
+export function Duvidas({ suporteUrl, modelosAceitos }: PropsDuvidas) {
   const suporte = urlHttps(suporteUrl)
+  const duvidas = montarDuvidas(modelosAceitos)
   return (
     <div className={estilos.duvidas}>
-      {DUVIDAS.map((d, i) => (
+      {duvidas.map((d, i) => (
         <details key={d.pergunta} className={estilos.duvida}>
           <summary>
-            <span className={estilos.duvidaNumero} aria-hidden="true">
-              {String(i + 1).padStart(2, '0')}
-            </span>
+            <Numero n={i + 1} />
             <span className={estilos.duvidaPergunta}>{d.pergunta}</span>
             <span className={estilos.duvidaIcone} aria-hidden="true" />
           </summary>
@@ -27,9 +40,7 @@ export function Duvidas({ suporteUrl }: { readonly suporteUrl: string | null }) 
       {suporte === null ? null : (
         <details className={estilos.duvida}>
           <summary>
-            <span className={estilos.duvidaNumero} aria-hidden="true">
-              {String(DUVIDAS.length + 1).padStart(2, '0')}
-            </span>
+            <Numero n={duvidas.length + 1} />
             <span className={estilos.duvidaPergunta}>Como falo com a Promotora?</span>
             <span className={estilos.duvidaIcone} aria-hidden="true" />
           </summary>

@@ -108,6 +108,17 @@ describe('textos do regulamento oficial', () => {
     }
   })
 
+  test('documentos aceitos vêm do regras: NFC-e e NF-e; sem a leitura, a pergunta some', () => {
+    const ambos = conteudo.perguntaDosDocumentos(['nfce', 'nfe'])
+    expect(ambos?.resposta).toContain('NFC-e')
+    expect(ambos?.resposta).toContain('NF-e (a nota fiscal eletrônica')
+    expect(conteudo.perguntaDosDocumentos(['nfce'])?.resposta).not.toContain('NF-e (')
+    expect(conteudo.perguntaDosDocumentos([])).toBeNull()
+    const perguntas = conteudo.montarDuvidas(['nfce', 'nfe']).map((d) => d.pergunta)
+    expect(perguntas.indexOf('Quais documentos fiscais valem?')).toBe(perguntas.indexOf('Onde posso comprar?') + 1)
+    expect(conteudo.montarDuvidas([])).toBe(conteudo.DUVIDAS)
+  })
+
   test('privacidade ainda sem documento: nenhum link inventado (P-172)', () => {
     expect(conteudo.POLITICA_DE_PRIVACIDADE_URL).toBeNull()
   })

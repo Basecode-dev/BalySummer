@@ -17,8 +17,17 @@ export const lerCatalogo = cache(async () => {
   return chamar(leituras.catalogo, {})
 })
 
-/** O canal de atendimento, se houver (opcional: falha da leitura = sem link). */
-export async function lerSuporteUrl(): Promise<string | null> {
+export interface RegrasDoSite {
+  /** Canal de atendimento (nulo enquanto a Baly não informar: P-172). */
+  readonly suporteUrl: string | null
+  /** Documentos fiscais aceitos (`['nfce', 'nfe']` desde a R1); vazio se a leitura falhar. */
+  readonly modelosAceitos: readonly string[]
+}
+
+/** O que o site usa do `regras`. Tudo opcional: falha da leitura = sem o link e sem a pergunta dos documentos. */
+export async function lerRegrasDoSite(): Promise<RegrasDoSite> {
   const regras = await lerRegras()
-  return regras.ok ? regras.dados.suporte_url : null
+  return regras.ok
+    ? { suporteUrl: regras.dados.suporte_url, modelosAceitos: regras.dados.modelos_aceitos }
+    : { suporteUrl: null, modelosAceitos: [] }
 }
