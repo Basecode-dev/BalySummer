@@ -12,8 +12,9 @@ Spec do coordenador, com as decisões do responsável de 04/11/2026 (respostas n
    declarados. A chave continua obrigatória e única (cada documento uma vez, 7.2).
 4. **CPFs impedidos**: tela no painel para adicionar/remover CPFs impedidos de se cadastrar, **só para administrador** =
    conta de auditor com `admin_roles.adm = true` (coluna nova, ligada só no banco, sem tela para conceder).
-5. Mantido: 5 cupons por dia (D7, decisão pendente do responsável: o limite não está no regulamento); o sistema não
-   sorteia nada (a cor do ioiô é da Promotora, D8).
+5. **Limite diário de cupons: 100 por participante** (responsável, 04/11), só como proteção contra abuso de requisições;
+   não é regra da campanha (o regulamento não tem limite por dia) e não aparece como regra nos textos do site. Na migração
+   da R1 (`max_cupons_dia = 100`). O sistema não sorteia nada (a cor do ioiô é da Promotora, D8).
 6. **O regulamento não é alterado nem questionado por nós** (responsável, 04/11: "deixe ele exatamente como era o
    original; não temos nenhuma responsabilidade quanto a isso"). O site publica o **PDF oficial sem nenhuma alteração**
    (`/regulamento` serve o arquivo original); textos do site sobre a mecânica só repetem o que o PDF diz, sem acrescentar
