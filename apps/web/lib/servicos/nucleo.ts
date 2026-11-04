@@ -10,6 +10,7 @@ import { criarAssinadorDeFotos, criarServicosDaModeracao } from '@baly/core/mode
 import type { ServicosDaModeracao } from '@baly/core/moderacao'
 import { dependenciasPadrao, hashesDoContextoPadrao } from '@baly/core/nucleo'
 import type { Dependencias, RegistroDeFalha } from '@baly/core/nucleo'
+import { origemSupabasePermitida } from '../cabecalhos.ts'
 
 /**
  * As dependências reais dos serviços, montadas **uma vez por instância** do servidor (arquitetura do apps/web §1).
@@ -56,4 +57,22 @@ export function nucleo(): Nucleo {
     publicas: criarLeiturasPublicas(criarLeitorPublico(env)),
   }
   return instancia
+}
+
+/**
+ * A origem do Supabase do projeto (`https://<ref>.supabase.co`; loopback só na pilha local), a **mesma fonte** da CSP
+ * da borda e do envio da foto: a página do cupom a passa ao cliente, que só faz o PUT nela. Não é segredo (já está na
+ * CSP). Ambiente inválido → `null` (a CSP fica só com o site e a foto não sai).
+ */
+export function origemDoSupabase(): string | null {
+  try {
+    const { env } = nucleo()
+    return origemSupabasePermitida({
+      url: env.SUPABASE_URL,
+      local: env.modo === 'local',
+      naVercel: process.env.VERCEL === '1',
+    })
+  } catch {
+    return null
+  }
 }

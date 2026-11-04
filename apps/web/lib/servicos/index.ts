@@ -7,7 +7,7 @@ import 'server-only'
 export { participante, equipe, anonimo } from './sessao.ts'
 export { publico } from './publico.ts'
 export type { Publico } from './publico.ts'
-export { nucleo } from './nucleo.ts'
+export { nucleo, origemDoSupabase } from './nucleo.ts'
 export type { Nucleo } from './nucleo.ts'
 export {
   gravarSessao,

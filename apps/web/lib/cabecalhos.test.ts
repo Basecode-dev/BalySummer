@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { CABECALHOS_GLOBAIS, cspComNonce, cspPublica, origemSupabaseDaCsp } from './cabecalhos.ts'
+import {
+  CABECALHOS_GLOBAIS,
+  cspComNonce,
+  cspPublica,
+  origemSupabaseDaCsp,
+  origemSupabasePermitida,
+} from './cabecalhos.ts'
 
 const PRODUCAO = { desenvolvimento: false, naVercel: true }
 const SUPABASE = 'https://abcdefghij0123456789.supabase.co'
@@ -69,6 +75,28 @@ describe('origem do Supabase na CSP', () => {
   ])('%s → %s', (url, esperado) => {
     expect(origemSupabaseDaCsp(url)).toBe(esperado)
   })
+})
+
+describe('origem do Supabase do projeto (CSP e envio da foto)', () => {
+  const LOOPBACK = 'http://127.0.0.1:54321'
+
+  test('HTTPS do projeto vale em qualquer ambiente', () => {
+    expect(origemSupabasePermitida({ url: SUPABASE, local: false, naVercel: true })).toBe(SUPABASE)
+    expect(origemSupabasePermitida({ url: SUPABASE, local: false, naVercel: false })).toBe(SUPABASE)
+  })
+
+  test('loopback só na pilha local, fora da Vercel', () => {
+    expect(origemSupabasePermitida({ url: LOOPBACK, local: true, naVercel: false })).toBe(LOOPBACK)
+    expect(origemSupabasePermitida({ url: LOOPBACK, local: false, naVercel: false })).toBeNull()
+    expect(origemSupabasePermitida({ url: LOOPBACK, local: true, naVercel: true })).toBeNull()
+  })
+
+  test.each([undefined, '', 'https://atacante.example', 'http://abcdefghij0123456789.supabase.co'])(
+    '%s → null (falha fechado)',
+    (url) => {
+      expect(origemSupabasePermitida({ url, local: true, naVercel: false })).toBeNull()
+    },
+  )
 })
 
 test('cabeçalhos globais: HSTS, nosniff, DENY, COOP, Referrer-Policy e Permissions-Policy', () => {

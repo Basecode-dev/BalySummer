@@ -5,11 +5,13 @@ coordenador); regras: `CLAUDE.md` da raiz, `specs/GUIA-FRONT-PARA-IA.md` e `spec
 
 ## Subir no desenvolvimento
 
-O Next não lê o `.env.local` da raiz, e nada de segredo é copiado para cá: o `scripts/dev.ts` carrega o arquivo de
-`BALY_ENV_FILE` (ou o `.env.local` da raiz) no processo do Next, nunca imprime valor, tira do processo os segredos
-que o site não usa (senha do banco, token de gestão) e **recusa qualquer projeto que não seja o de desenvolvimento**
-(ou a pilha local do CI, `BALY_MODO=local`). Sem `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, usa a chave pública de teste da
-Cloudflare (`1x00000000000000000000AA`). O servidor ouve só `127.0.0.1` (passe `--hostname` para mudar).
+O Next não lê o `.env.local` da raiz, e nada de segredo é copiado para cá: o `scripts/dev.ts` lê o arquivo de
+`BALY_ENV_FILE` (ou o `.env.local` da raiz) e passa ao processo do Next **só o que está na lista de permissão** de
+`scripts/ambiente.ts` (as variáveis que o servidor do site lê, mais o mínimo do sistema: `PATH`, `SystemRoot`, pasta
+temporária…); senha do banco, token de gestão, tokens de outras ferramentas e `NEXT_PUBLIC_*` desconhecidas ficam de
+fora. Nunca imprime valor e **recusa qualquer projeto que não seja o de desenvolvimento** (ou a pilha local do CI,
+`BALY_MODO=local`). Variável nova que o servidor do site precise ler entra em `VARIAVEIS_DO_SITE`. Sem
+`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, usa a chave pública de teste da Cloudflare (`1x00000000000000000000AA`). O servidor ouve só `127.0.0.1` (passe `--hostname` para mudar).
 
 ```powershell
 $env:BALY_ENV_FILE = 'C:\caminho\absoluto\.env.local'

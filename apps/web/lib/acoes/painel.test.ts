@@ -164,7 +164,13 @@ describe('logística', () => {
       { area: 'equipe', servico: logistica.avancar, entrada: { id: 5 } },
       { area: 'equipe', servico: logistica.cancelar, entrada: { id: 5, motivo: 'Endereço inexistente' } },
     ])
-    expect(d.revalidatePath).toHaveBeenCalledWith('/admin/resgates', 'layout')
+    // Um `revalidatePath` por passo, só da lista: com `'layout'`, o detalhe (leitura auditada) seria relido também.
+    expect(d.revalidatePath.mock.calls).toEqual([
+      ['/admin/resgates'],
+      ['/admin/resgates'],
+      ['/admin/resgates'],
+      ['/admin/resgates'],
+    ])
   })
 
   test('falha: não relê', async () => {
@@ -273,5 +279,16 @@ describe('faixas (S-09): ativar devolve os retroativos', () => {
     const r = await gestaoAcoes.ativarPremio(3, true)
     expect(ultima()?.servico).toBe(premios.ativar)
     expect(r).toEqual({ ok: true, dados: { id: 3, ativo: true, retroativos: { concedidos: 12, restantes: 3 } } })
+  })
+
+  test.each([
+    ['apagar', () => gestaoAcoes.apagarPremio(3)],
+    ['desativar', () => gestaoAcoes.ativarPremio(3, false)],
+    ['editar', () => gestaoAcoes.editarPremio(3, formulario({ faixa_pontos: '200' }))],
+  ])('faixa_com_brindes ao %s: o texto do serviço volta como veio, e nada é revalidado', async (_, acao) => {
+    const recusa = { ok: false, erro: 'faixa_com_brindes', mensagem: 'Texto do serviço sobre a faixa com brindes.' }
+    d.estado.resposta = recusa
+    expect(await acao()).toEqual(recusa)
+    expect(d.revalidatePath).not.toHaveBeenCalled()
   })
 })

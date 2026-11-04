@@ -13,8 +13,11 @@ export const podeRepor = (papeis: Papeis) => tem(papeis, 'logistica', 'gestao')
 /** G8: ajustar o estoque total (auditor e gestão). */
 export const podeAjustar = (papeis: Papeis) => tem(papeis, 'auditor', 'gestao')
 
-/** G5 a G9: prêmios (todo auditor e a gestão). */
-export const podeEditarPremios = (papeis: Papeis) => tem(papeis, 'auditor', 'gestao')
+/**
+ * G5 a G9: criar, ativar, desativar, editar e apagar faixas (prêmios): **só o administrador** (`adm` de `equipe.eu`,
+ * auditor com `admin_roles.adm`; decisão do responsável). Sem a leitura do `eu`, nada aparece.
+ */
+export const podeEditarFaixas = (eu: { readonly adm: boolean } | null) => eu?.adm === true
 
 /** L2 a L5: detalhe e passos do resgate (só logística; a gestão só vê a lista). */
 export const ehLogistica = (papeis: Papeis) => tem(papeis, 'logistica')

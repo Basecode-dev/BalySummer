@@ -8,7 +8,7 @@ import { LinkBotao } from '@/components/ui/Botao'
 import { lerCupom, lerRegras } from '@/lib/dados/participante'
 import { comPontoFinal } from '@/lib/cupom/formatos'
 import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
-import { lerNonce } from '@/lib/servicos'
+import { lerNonce, origemDoSupabase } from '@/lib/servicos'
 
 export const metadata: Metadata = { title: 'Reenvio da foto' }
 
@@ -17,8 +17,9 @@ const PROTOCOLO = /^C-[1-9][0-9]{0,14}$/
 
 /**
  * `/app/cupom/reenviar/[protocolo]` (K6): `cupom ver` (só de cupom do próprio participante; de outra pessoa, a mesma
- * resposta de inexistente) ∥ `regras` ∥ nonce. Sem `pode_reenviar`, o texto de `reenvio_nao_permitido` e nada de foto
- * (ou, se a nota já voltou para análise, o aviso de que a foto nova foi recebida).
+ * resposta de inexistente) ∥ `regras` ∥ nonce, e a origem do Supabase do projeto (a única para onde a foto vai). Sem
+ * `pode_reenviar`, o texto de `reenvio_nao_permitido` e nada de foto (ou, se a nota já voltou para análise, o aviso de
+ * que a foto nova foi recebida).
  */
 export default async function ReenviarFoto({ params }: { readonly params: Promise<{ readonly protocolo: string }> }) {
   await connection()
@@ -73,6 +74,7 @@ export default async function ReenviarFoto({ params }: { readonly params: Promis
             maxBytes={regras.ok ? regras.dados.foto_max_bytes : null}
             maxCuponsDia={regras.ok ? regras.dados.max_cupons_dia : null}
             nonce={nonce}
+            origemDoUpload={origemDoSupabase()}
           />
         </>
       )}

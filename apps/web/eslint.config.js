@@ -39,6 +39,13 @@ const RUNTIME_EDGE = {
   message: 'Server Actions e serviços rodam só no runtime Node.',
 }
 const SINTAXE = ['error', FORJAR_IP, FORJAR_SESSAO, GENERATE_LINK, HTML_CRU, RUNTIME_EDGE]
+// Detalhe do resgate: cada render chama `logistica ver` (auditado, `endereco_visto`, teto de 120 por hora). A Server
+// Action já devolve a página relida; um `router.refresh()` depois dela seria um segundo render (e uma leitura a mais).
+const REFRESH_NO_DETALHE = {
+  selector: "CallExpression[callee.type='MemberExpression'][callee.property.name='refresh']",
+  message:
+    'Detalhe do resgate (leitura auditada de endereço): nada de refresh(); a Server Action já devolve a página relida.',
+}
 
 const SUPABASE = {
   group: ['@supabase/*', '@supabase/**'],
@@ -128,6 +135,11 @@ export default defineConfig(
     // Script do desenvolvimento (Node, fora do Next): lê o ambiente pelo @baly/core/config.
     files: ['scripts/**/*.ts'],
     rules: { '@typescript-eslint/no-restricted-imports': importsRestritos(SUPABASE, CORE_POR_CAMINHO, SINTETICO) },
+  },
+  {
+    // Leitura auditada: o detalhe do resgate e os passos da logística não pedem outro render ao servidor.
+    files: ['components/painel/AcoesDoResgate.tsx', 'app/admin/(painel)/resgates/\\[id\\]/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': [...SINTAXE, REFRESH_NO_DETALHE] },
   },
   {
     // Guia do front §6.2 (S6): única leitura de document.cookie, só para o marcador sem dado (`lib/marcador.ts`).

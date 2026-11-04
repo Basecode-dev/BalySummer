@@ -5,11 +5,11 @@ import type { NextRequest } from 'next/server'
 import { conta } from '@baly/core/conta'
 import type { SessaoDoAuth } from '@baly/core/conta'
 import type { CodigoErro, Contexto, Resultado } from '@baly/core/nucleo'
-import { CABECALHOS_DO_PAINEL, CABECALHOS_PRIVADOS, cspComNonce, origemSupabaseDaCsp } from '../cabecalhos.ts'
+import { CABECALHOS_DO_PAINEL, CABECALHOS_PRIVADOS, cspComNonce } from '../cabecalhos.ts'
 import { montarContexto } from './contexto.ts'
 import { aparelhoValido, cookieDoAparelho, cookiesDaSessao, cookiesParaApagar, nomesDosCookies } from './cookies.ts'
 import type { Area, CookieParaGravar } from './cookies.ts'
-import { nucleo } from './nucleo.ts'
+import { nucleo, origemDoSupabase } from './nucleo.ts'
 import { LOGIN } from './tratar.ts'
 
 /**
@@ -178,13 +178,8 @@ export function dependenciasReais(): DependenciasDaBorda {
   return {
     naVercel: process.env.VERCEL === '1',
     desenvolvimento: process.env.NODE_ENV === 'development',
-    origemSupabase: () => {
-      try {
-        return origemSupabaseDaCsp(nucleo().env.SUPABASE_URL)
-      } catch {
-        return null
-      }
-    },
+    // A mesma origem que a página do cupom passa ao cliente para o PUT da foto.
+    origemSupabase: origemDoSupabase,
     agoraMs: Date.now,
     nonce: () => randomBytes(18).toString('base64'),
     aparelho: randomUUID,

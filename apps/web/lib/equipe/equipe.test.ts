@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { dataHora, haQuanto, hora, relogio, segundosAte } from './datas.ts'
 import { comoDecimal, comoInteiro, comoTexto, inteiro, opcional, texto } from './formulario.ts'
 import { cancelavel, filtroDaLogistica, proximoPasso, urlDaLogistica } from './logistica.ts'
-import { ehLogistica, podeAjustar, podeEditarPremios, podeRepor } from './papeis.ts'
+import { ehLogistica, podeAjustar, podeEditarFaixas, podeRepor } from './papeis.ts'
+import { releDepoisDaFalha } from './premios.ts'
 import { srcQrTotp } from './qrTotp.ts'
 import { itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
 
@@ -122,11 +123,21 @@ describe('datas no fuso de São Paulo', () => {
 })
 
 describe('papéis (só para esconder botões; quem barra é o serviço)', () => {
-  it('repor: logística e gestão; ajustar e prêmios: auditor e gestão; detalhe do resgate: logística', () => {
+  it('repor: logística e gestão; ajustar: auditor e gestão; detalhe do resgate: logística', () => {
     expect([podeRepor(['logistica']), podeRepor(['gestao']), podeRepor(['auditor'])]).toEqual([true, true, false])
     expect([podeAjustar(['auditor']), podeAjustar(['gestao']), podeAjustar(['logistica'])]).toEqual([true, true, false])
-    expect([podeEditarPremios(['auditor']), podeEditarPremios(['leitura'])]).toEqual([true, false])
     expect([ehLogistica(['logistica']), ehLogistica(['gestao'])]).toEqual([true, false])
+  })
+
+  it('faixas: só o administrador (eu.adm); auditor e gestão sem a marca, não', () => {
+    expect(podeEditarFaixas({ adm: true })).toBe(true)
+    expect(podeEditarFaixas({ adm: false })).toBe(false)
+    expect(podeEditarFaixas(null)).toBe(false)
+  })
+
+  it('recusas que releem a lista dos prêmios: idem usado e faixa com brindes', () => {
+    expect([releDepoisDaFalha('faixa_com_brindes'), releDepoisDaFalha('idem_reutilizado')]).toEqual([true, true])
+    expect([releDepoisDaFalha('sem_permissao'), releDepoisDaFalha('erro_interno')]).toEqual([false, false])
   })
 })
 

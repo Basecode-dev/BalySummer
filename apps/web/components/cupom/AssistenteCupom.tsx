@@ -45,10 +45,13 @@ export function AssistenteCupom({
   catalogo,
   regras,
   nonce,
+  origemDoUpload,
 }: {
   readonly catalogo: readonly Produto[]
   readonly regras: RegrasDoAssistente
   readonly nonce: string | undefined
+  /** A origem do Supabase do projeto (do servidor): a foto só vai para ela. */
+  readonly origemDoUpload: string | null
 }) {
   const router = useRouter()
   const [idem, setIdem] = useState(novoIdem)
@@ -244,6 +247,7 @@ export function AssistenteCupom({
           </h2>
           <PassoFoto
             nonce={nonce}
+            origemDoUpload={origemDoUpload}
             maxBytes={regras.foto_max_bytes}
             foto={foto}
             erroInicial={erros.foto ?? null}

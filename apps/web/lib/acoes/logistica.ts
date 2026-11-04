@@ -7,11 +7,16 @@ import { comoInteiro, opcional, texto } from '@/lib/equipe/formulario'
 
 /**
  * Ações da logística (L3 a L5): conferir, avançar e cancelar. Entrada campo a campo (id, rastreio, motivo); o status
- * de destino é decidido pelo banco, nunca pela tela. Depois de cada passo, a lista e o detalhe são lidos de novo.
+ * de destino é decidido pelo banco, nunca pela tela.
+ *
+ * Depois de um passo que deu certo, **só a lista** é revalidada (`/admin/resgates`, tipo página; nunca `'layout'`, que
+ * pegaria também `/admin/resgates/[id]`). O Next 16 devolve, na resposta da própria ação, a página de onde ela veio
+ * (o detalhe) relida uma vez, sempre que há revalidação: é o único render do detalhe por passo, e cada um chama
+ * `logistica ver` (auditado, `endereco_visto`, teto de 120 por hora). Por isso a tela não chama `router.refresh()`.
  */
 
 function releitura(): void {
-  revalidatePath('/admin/resgates', 'layout')
+  revalidatePath('/admin/resgates')
 }
 
 /** L3: `solicitado` → `aprovado`, depois de ver os cupons aprovados (L2). */

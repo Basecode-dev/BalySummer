@@ -10,6 +10,7 @@ import { classes } from '@/components/ui/classes'
 import type { SaidaEstoqueListar } from '@baly/core/resgate/esquemas'
 import { apagarPremio, ativarPremio, criarPremio, editarPremio } from '@/lib/acoes/gestao'
 import { numero, reais } from '@/lib/equipe/datas'
+import { releDepoisDaFalha } from '@/lib/equipe/premios'
 import { preencher, rotulosDoPainel, rotulosDosPremios } from '@/lib/mensagens'
 import { useAvisos } from './Avisos'
 import { Folha } from './Folha'
@@ -18,11 +19,14 @@ import { erroDoCampo, useAcao } from './useAcao'
 import type { FalhaDaAcao } from './useAcao'
 
 /**
- * Prêmios da campanha = as faixas do regulamento (G4 a G7, G9). Todo auditor e a gestão editam, com auditoria e
- * alerta à gestão no banco. O prêmio nasce inativo (criar e ativar são dois passos). S-09: ativar concede o brinde,
- * na hora e em lote, a quem já tem o acumulado (a tela avisa antes; com `restantes`, oferece continuar); a pontuação
- * só muda com a faixa desativada (`faixa_ativa`) e sem resgate; apagar só o nunca usado. O formulário de criar gera um
- * `idem` ao abrir (P-130). Na edição, só os campos que mudaram vão para o servidor.
+ * Prêmios da campanha = as faixas do regulamento (G4 a G7, G9). **Só o administrador** (`eu.adm`, decisão do
+ * responsável) cria, ativa, desativa, edita e apaga, com auditoria e alerta à gestão no banco; para os demais a lista
+ * é só leitura, com a frase de quem altera (o serviço também recusa: esconder não é controle de acesso). O prêmio
+ * nasce inativo (criar e ativar são dois passos). S-09: ativar concede o brinde, na hora e em lote, a quem já tem o
+ * acumulado (a tela avisa antes; com `restantes`, oferece continuar); a pontuação só muda com a faixa desativada
+ * (`faixa_ativa`) e sem resgate; apagar só o nunca usado. Faixa que já concedeu brindes (`faixa_com_brindes`): o texto
+ * do serviço e a lista relida. O formulário de criar gera um `idem` ao abrir (P-130). Na edição, só os campos que
+ * mudaram vão para o servidor.
  */
 type Item = SaidaEstoqueListar[number]
 type Aberta =
@@ -56,6 +60,12 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
     return saida
   }
 
+  /** O texto que o serviço devolveu; se a lista ficou velha (idem já usado, faixa com brindes), relê a lista. */
+  function falhou(r: FalhaDaAcao) {
+    setFalha(r)
+    if (releDepoisDaFalha(r.erro)) router.refresh()
+  }
+
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
     if (aberta === null) return
@@ -77,8 +87,7 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
       return
     }
     if (!r.ok) {
-      setFalha(r)
-      if (r.erro === 'idem_reutilizado') router.refresh()
+      falhou(r)
       return
     }
     avisar(aberta.tipo === 'criar' ? rotulosDosPremios.ok_criado : rotulosDosPremios.ok_editado)
@@ -101,7 +110,7 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
         : await executar(() => ativarPremio(item.premio_id, false))
     setEnviando(false)
     if (!r.ok) {
-      setFalha(r)
+      falhou(r)
       return
     }
     avisar(rotulosDosPremios[`ok_${tipo}`])
@@ -116,7 +125,7 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
     const r = await executar(() => ativarPremio(item.premio_id, true))
     setEnviando(false)
     if (!r.ok) {
-      setFalha(r)
+      falhou(r)
       return
     }
     avisar(preencher(rotulosDosPremios.ok_ativar, { n: r.dados.retroativos.concedidos }))
@@ -141,9 +150,11 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
             {rotulosDosPremios.novo}
           </Botao>
         </div>
-      ) : null}
+      ) : (
+        <p className={estilos.suave}>{rotulosDosPremios.so_administrador}</p>
+      )}
 
-      {pendente === null ? null : (
+      {pendente === null || !podeEditar ? null : (
         <Alerta tipo="atencao">
           {preencher(rotulosDosPremios.retroativos_restantes, { n: pendente.restantes })}{' '}
           <Botao pequeno carregando={enviando} onClick={() => void ativar(pendente.item)}>
@@ -247,108 +258,112 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
         )}
       </section>
 
-      <Folha
-        aberta={aberta !== null}
-        titulo={
-          aberta?.tipo === 'editar' ? `${rotulosDosPremios.editar} · ${aberta.item.nome}` : rotulosDosPremios.novo
-        }
-        aoFechar={() => {
-          setAberta(null)
-        }}
-      >
-        <form className={estilos.pilha} onSubmit={(e) => void enviar(e)} noValidate>
-          {falha === null || falha.campos !== undefined ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
-          <Campo
-            rotulo={rotulosDosPremios.nome}
-            nome="nome"
-            autoComplete="off"
-            maxLength={80}
-            required={editando === null}
-            defaultValue={editando?.nome ?? ''}
-            erro={erroDoCampo(falha, 'nome')}
-          />
-          <Campo
-            rotulo={rotulosDosPremios.modelo}
-            nome="modelo"
-            autoComplete="off"
-            maxLength={80}
-            required={editando === null}
-            defaultValue={editando?.modelo ?? ''}
-            erro={erroDoCampo(falha, 'modelo')}
-          />
-          <Campo
-            rotulo={rotulosDosPremios.faixa_de_pontos}
-            nome="faixa_pontos"
-            tipo="number"
-            inputMode="numeric"
-            min={1}
-            autoComplete="off"
-            required={editando === null}
-            disabled={editando !== null && (editando.ativo || editando.teve_resgate)}
-            defaultValue={editando === null ? '' : String(editando.faixa_pontos)}
-            {...(editando === null
-              ? {}
-              : editando.ativo
-                ? { dica: rotulosDosPremios.faixa_ativa }
-                : editando.teve_resgate
-                  ? { dica: rotulosDosPremios.faixa_travada }
-                  : {})}
-            erro={erroDoCampo(falha, 'faixa_pontos')}
-          />
-          <Campo
-            rotulo={rotulosDosPremios.valor_de_mercado}
-            nome="valor_mercado"
-            inputMode="decimal"
-            autoComplete="off"
-            required={editando === null}
-            defaultValue={valorAtual === null ? '' : String(valorAtual).replace('.', ',')}
-            dica={rotulosDosPremios.dica_valor}
-            erro={erroDoCampo(falha, 'valor_mercado')}
-          />
-          {editando === null ? (
-            <Campo
-              rotulo={rotulosDosPremios.estoque_inicial}
-              nome="estoque_inicial"
-              tipo="number"
-              inputMode="numeric"
-              min={0}
-              autoComplete="off"
-              required
-              erro={erroDoCampo(falha, 'estoque_inicial')}
-            />
-          ) : null}
-          {editando === null ? <p className={estilos.peq}>{rotulosDosPremios.nasce_inativo}</p> : null}
-          <Botao type="submit" carregando={enviando}>
-            {editando === null ? rotulosDosPremios.criar : rotulosDosPremios.salvar}
-          </Botao>
-        </form>
-      </Folha>
+      {podeEditar ? (
+        <>
+          <Folha
+            aberta={aberta !== null}
+            titulo={
+              aberta?.tipo === 'editar' ? `${rotulosDosPremios.editar} · ${aberta.item.nome}` : rotulosDosPremios.novo
+            }
+            aoFechar={() => {
+              setAberta(null)
+            }}
+          >
+            <form className={estilos.pilha} onSubmit={(e) => void enviar(e)} noValidate>
+              {falha === null || falha.campos !== undefined ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
+              <Campo
+                rotulo={rotulosDosPremios.nome}
+                nome="nome"
+                autoComplete="off"
+                maxLength={80}
+                required={editando === null}
+                defaultValue={editando?.nome ?? ''}
+                erro={erroDoCampo(falha, 'nome')}
+              />
+              <Campo
+                rotulo={rotulosDosPremios.modelo}
+                nome="modelo"
+                autoComplete="off"
+                maxLength={80}
+                required={editando === null}
+                defaultValue={editando?.modelo ?? ''}
+                erro={erroDoCampo(falha, 'modelo')}
+              />
+              <Campo
+                rotulo={rotulosDosPremios.faixa_de_pontos}
+                nome="faixa_pontos"
+                tipo="number"
+                inputMode="numeric"
+                min={1}
+                autoComplete="off"
+                required={editando === null}
+                disabled={editando !== null && (editando.ativo || editando.teve_resgate)}
+                defaultValue={editando === null ? '' : String(editando.faixa_pontos)}
+                {...(editando === null
+                  ? {}
+                  : editando.ativo
+                    ? { dica: rotulosDosPremios.faixa_ativa }
+                    : editando.teve_resgate
+                      ? { dica: rotulosDosPremios.faixa_travada }
+                      : {})}
+                erro={erroDoCampo(falha, 'faixa_pontos')}
+              />
+              <Campo
+                rotulo={rotulosDosPremios.valor_de_mercado}
+                nome="valor_mercado"
+                inputMode="decimal"
+                autoComplete="off"
+                required={editando === null}
+                defaultValue={valorAtual === null ? '' : String(valorAtual).replace('.', ',')}
+                dica={rotulosDosPremios.dica_valor}
+                erro={erroDoCampo(falha, 'valor_mercado')}
+              />
+              {editando === null ? (
+                <Campo
+                  rotulo={rotulosDosPremios.estoque_inicial}
+                  nome="estoque_inicial"
+                  tipo="number"
+                  inputMode="numeric"
+                  min={0}
+                  autoComplete="off"
+                  required
+                  erro={erroDoCampo(falha, 'estoque_inicial')}
+                />
+              ) : null}
+              {editando === null ? <p className={estilos.peq}>{rotulosDosPremios.nasce_inativo}</p> : null}
+              <Botao type="submit" carregando={enviando}>
+                {editando === null ? rotulosDosPremios.criar : rotulosDosPremios.salvar}
+              </Botao>
+            </form>
+          </Folha>
 
-      <Folha
-        aberta={confirmar !== null}
-        titulo={confirmar === null ? '' : `${rotulosDosPremios[confirmar.tipo]} · ${confirmar.item.nome}`}
-        aoFechar={() => {
-          setConfirmar(null)
-        }}
-      >
-        {confirmar === null ? null : (
-          <div className={estilos.pilha}>
-            <p>
-              {preencher(rotulosDosPremios[`confirmar_${confirmar.tipo}`], {
-                faixa: numero(confirmar.item.faixa_pontos),
-              })}
-            </p>
-            {falha === null ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
-            <Botao
-              variante={confirmar.tipo === 'apagar' ? 'destaque' : 'primaria'}
-              carregando={enviando}
-              onClick={() => void executarConfirmacao()}
-            >
-              {rotulosDosPremios[confirmar.tipo]}
-            </Botao>
-          </div>
-        )}
-      </Folha>
+          <Folha
+            aberta={confirmar !== null}
+            titulo={confirmar === null ? '' : `${rotulosDosPremios[confirmar.tipo]} · ${confirmar.item.nome}`}
+            aoFechar={() => {
+              setConfirmar(null)
+            }}
+          >
+            {confirmar === null ? null : (
+              <div className={estilos.pilha}>
+                <p>
+                  {preencher(rotulosDosPremios[`confirmar_${confirmar.tipo}`], {
+                    faixa: numero(confirmar.item.faixa_pontos),
+                  })}
+                </p>
+                {falha === null ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
+                <Botao
+                  variante={confirmar.tipo === 'apagar' ? 'destaque' : 'primaria'}
+                  carregando={enviando}
+                  onClick={() => void executarConfirmacao()}
+                >
+                  {rotulosDosPremios[confirmar.tipo]}
+                </Botao>
+              </div>
+            )}
+          </Folha>
+        </>
+      ) : null}
     </>
   )
 }

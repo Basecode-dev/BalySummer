@@ -99,6 +99,25 @@ export function origemSupabaseDaCsp(url: string | undefined): string | null {
   return null
 }
 
+export interface AmbienteDoSupabase {
+  /** `SUPABASE_URL` do núcleo (no modo local, a `BALY_API_URL`). */
+  readonly url: string | undefined
+  /** `BALY_MODO=local`: a pilha local do CI, o único lugar em que o Supabase fica em loopback. */
+  readonly local: boolean
+  readonly naVercel: boolean
+}
+
+/**
+ * **A** origem do Supabase do projeto, a mesma para a CSP (`connect-src`, `img-src`) e para o envio da foto (a página
+ * do cupom a passa ao cliente, que só faz o PUT nessa origem). HTTPS sempre; loopback (`http://127.0.0.1:…`) só na
+ * pilha local e nunca na Vercel. Fora disso, `null`: a CSP fica só com o próprio site e a foto não sai (falha fechado).
+ */
+export function origemSupabasePermitida(amb: AmbienteDoSupabase): string | null {
+  const origem = origemSupabaseDaCsp(amb.url)
+  if (origem === null || origem.startsWith('https://')) return origem
+  return amb.local && !amb.naVercel ? origem : null
+}
+
 export interface Cabecalho {
   readonly key: string
   readonly value: string
