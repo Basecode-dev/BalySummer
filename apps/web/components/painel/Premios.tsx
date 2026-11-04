@@ -10,7 +10,7 @@ import { classes } from '@/components/ui/classes'
 import type { SaidaEstoqueListar } from '@baly/core/resgate/esquemas'
 import { apagarPremio, ativarPremio, criarPremio, editarPremio } from '@/lib/acoes/gestao'
 import { numero, reais } from '@/lib/equipe/datas'
-import { rotulosDoPainel, rotulosDosPremios } from '@/lib/mensagens'
+import { preencher, rotulosDoPainel, rotulosDosPremios } from '@/lib/mensagens'
 import { useAvisos } from './Avisos'
 import { Folha } from './Folha'
 import estilos from './painel.module.css'
@@ -19,9 +19,10 @@ import type { FalhaDaAcao } from './useAcao'
 
 /**
  * Prêmios da campanha = as faixas do regulamento (G4 a G7, G9). Todo auditor e a gestão editam, com auditoria e
- * alerta à gestão no banco. O prêmio nasce inativo (criar e ativar são dois passos); `faixa_pontos` só muda sem
- * resgate; apagar só o nunca usado. O formulário de criar gera um `idem` ao abrir (P-130). Na edição, só os campos
- * que mudaram vão para o servidor.
+ * alerta à gestão no banco. O prêmio nasce inativo (criar e ativar são dois passos). S-09: ativar concede o brinde,
+ * na hora e em lote, a quem já tem o acumulado (a tela avisa antes; com `restantes`, oferece continuar); a pontuação
+ * só muda com a faixa desativada (`faixa_ativa`) e sem resgate; apagar só o nunca usado. O formulário de criar gera um
+ * `idem` ao abrir (P-130). Na edição, só os campos que mudaram vão para o servidor.
  */
 type Item = SaidaEstoqueListar[number]
 type Aberta =
@@ -36,7 +37,9 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
   const [confirmar, setConfirmar] = useState<Confirmacao>(null)
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
-  const ordenados = [...itens].sort((a, b) => a.faixa_pontos - b.faixa_pontos)
+  const [pendente, setPendente] = useState<{ readonly item: Item; readonly restantes: number } | null>(null)
+  // As faixas ativas primeiro, cada grupo da menor para a maior.
+  const ordenados = [...itens].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.faixa_pontos - b.faixa_pontos)
 
   function soOQueMudou(form: FormData, item: Item): FormData {
     const original: Record<string, string> = {
@@ -88,16 +91,36 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
     setEnviando(true)
     setFalha(null)
     const { tipo, item } = confirmar
+    if (tipo === 'ativar') {
+      await ativar(item)
+      return
+    }
     const r =
       tipo === 'apagar'
         ? await executar(() => apagarPremio(item.premio_id))
-        : await executar(() => ativarPremio(item.premio_id, tipo === 'ativar'))
+        : await executar(() => ativarPremio(item.premio_id, false))
     setEnviando(false)
     if (!r.ok) {
       setFalha(r)
       return
     }
     avisar(rotulosDosPremios[`ok_${tipo}`])
+    setConfirmar(null)
+    router.refresh()
+  }
+
+  /** Ativar (ou continuar a concessão retroativa, chamando de novo com a faixa já ativa). */
+  async function ativar(item: Item) {
+    setEnviando(true)
+    setFalha(null)
+    const r = await executar(() => ativarPremio(item.premio_id, true))
+    setEnviando(false)
+    if (!r.ok) {
+      setFalha(r)
+      return
+    }
+    avisar(preencher(rotulosDosPremios.ok_ativar, { n: r.dados.retroativos.concedidos }))
+    setPendente(r.dados.retroativos.restantes > 0 ? { item, restantes: r.dados.retroativos.restantes } : null)
     setConfirmar(null)
     router.refresh()
   }
@@ -119,6 +142,16 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
           </Botao>
         </div>
       ) : null}
+
+      {pendente === null ? null : (
+        <Alerta tipo="atencao">
+          {preencher(rotulosDosPremios.retroativos_restantes, { n: pendente.restantes })}{' '}
+          <Botao pequeno carregando={enviando} onClick={() => void ativar(pendente.item)}>
+            {rotulosDosPremios.continuar_concessao}
+          </Botao>
+        </Alerta>
+      )}
+      {falha !== null && confirmar === null && aberta === null ? <Alerta tipo="erro">{falha.mensagem}</Alerta> : null}
 
       <section className={estilos.cartao}>
         {ordenados.length === 0 ? (
@@ -251,9 +284,15 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
             min={1}
             autoComplete="off"
             required={editando === null}
-            disabled={editando?.teve_resgate === true}
+            disabled={editando !== null && (editando.ativo || editando.teve_resgate)}
             defaultValue={editando === null ? '' : String(editando.faixa_pontos)}
-            {...(editando?.teve_resgate === true ? { dica: rotulosDosPremios.faixa_travada } : {})}
+            {...(editando === null
+              ? {}
+              : editando.ativo
+                ? { dica: rotulosDosPremios.faixa_ativa }
+                : editando.teve_resgate
+                  ? { dica: rotulosDosPremios.faixa_travada }
+                  : {})}
             erro={erroDoCampo(falha, 'faixa_pontos')}
           />
           <Campo
@@ -294,7 +333,11 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
       >
         {confirmar === null ? null : (
           <div className={estilos.pilha}>
-            <p>{rotulosDosPremios[`confirmar_${confirmar.tipo}`]}</p>
+            <p>
+              {preencher(rotulosDosPremios[`confirmar_${confirmar.tipo}`], {
+                faixa: numero(confirmar.item.faixa_pontos),
+              })}
+            </p>
             {falha === null ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
             <Botao
               variante={confirmar.tipo === 'apagar' ? 'destaque' : 'primaria'}

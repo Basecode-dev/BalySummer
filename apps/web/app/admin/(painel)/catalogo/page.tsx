@@ -20,6 +20,7 @@ export default async function PaginaDosPremios() {
           <h1>{rotulosDosPremios.titulo}</h1>
         </div>
       </div>
+      <p className={estilos.suave}>{rotulosDosPremios.explicacao}</p>
       <Alerta>{rotulosDosPremios.aviso_auditoria}</Alerta>
       {estoque.ok ? (
         <Premios itens={estoque.dados} podeEditar={podeEditarPremios(papeis)} />
