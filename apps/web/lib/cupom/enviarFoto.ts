@@ -7,21 +7,28 @@
 
 const CAMINHO_DO_UPLOAD = '/storage/v1/object/upload/sign/'
 const TEMPO_DO_PUT_MS = 30_000
+const LOOPBACK = new Set(['127.0.0.1', 'localhost'])
 
 /**
- * A URL só serve se for do Storage (caminho de upload assinado) em HTTPS, ou em loopback na pilha local do CI. Outra
- * coisa não recebe a foto (a CSP também só deixa conectar ao Supabase do projeto).
+ * A URL só serve se for da **origem do Supabase do projeto** (`origemDoProjeto`, que o servidor passa à página: a
+ * mesma da CSP), no caminho de upload assinado do Storage, sem credencial na URL. HTTPS sempre; HTTP só em loopback,
+ * e o servidor só entrega uma origem de loopback na pilha local do CI. Sem origem conhecida, nada sai (falha fechado).
  */
-export function urlDeUploadValida(url: string): boolean {
+export function urlDeUploadValida(url: string, origemDoProjeto: string | null): boolean {
+  if (origemDoProjeto === null) return false
   let alvo: URL
+  let projeto: URL
   try {
     alvo = new URL(url)
+    projeto = new URL(origemDoProjeto)
   } catch {
     return false
   }
+  // A origem do projeto vem pura (`esquema://host[:porta]`); com caminho ou credencial, não é a que o servidor manda.
+  if (projeto.origin !== origemDoProjeto || alvo.origin !== projeto.origin) return false
   if (alvo.username !== '' || alvo.password !== '' || !alvo.pathname.startsWith(CAMINHO_DO_UPLOAD)) return false
   if (alvo.protocol === 'https:') return true
-  return alvo.protocol === 'http:' && (alvo.hostname === '127.0.0.1' || alvo.hostname === 'localhost')
+  return alvo.protocol === 'http:' && LOOPBACK.has(alvo.hostname)
 }
 
 export interface EnvioDaFoto {
@@ -30,8 +37,8 @@ export interface EnvioDaFoto {
   readonly status: number | null
 }
 
-export async function enviarFoto(urlUpload: string, foto: Blob): Promise<EnvioDaFoto> {
-  if (!urlDeUploadValida(urlUpload)) return { ok: false, status: null }
+export async function enviarFoto(urlUpload: string, foto: Blob, origemDoProjeto: string | null): Promise<EnvioDaFoto> {
+  if (!urlDeUploadValida(urlUpload, origemDoProjeto)) return { ok: false, status: null }
   try {
     const resposta = await fetch(urlUpload, {
       method: 'PUT',

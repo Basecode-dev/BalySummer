@@ -35,11 +35,14 @@ export function ReenvioCupom({
   maxBytes,
   maxCuponsDia,
   nonce,
+  origemDoUpload,
 }: {
   readonly cupom: CupomParaReenvio
   readonly maxBytes: number | null
   readonly maxCuponsDia: number | null
   readonly nonce: string | undefined
+  /** A origem do Supabase do projeto (do servidor): a foto só vai para ela. */
+  readonly origemDoUpload: string | null
 }) {
   const router = useRouter()
   const { mostrar } = useToast()
@@ -129,6 +132,7 @@ export function ReenvioCupom({
         <h2 id="reenvio-foto">{r.foto_titulo}</h2>
         <PassoFoto
           nonce={nonce}
+          origemDoUpload={origemDoUpload}
           maxBytes={maxBytes}
           foto={foto}
           erroInicial={erroDaFoto}

@@ -19,8 +19,9 @@ import estilos from './cupom.module.css'
 /**
  * Passo da foto (K7 a K10; também no reenvio K6). Sequência: comprimir no aparelho (JPEG, lado ≤ 2.000 px, ≤
  * `max_bytes`) → `cupom url` com o Turnstile (o único do cupom; reiniciado a cada uso) → **PUT direto** do navegador
- * na URL assinada (sem a chave do Supabase) → `cupom processar` só com o `foto_id`, disparado sem esperar. A URL de
- * upload não é guardada; a prévia é local (`blob:`), e a foto nunca volta do servidor.
+ * na URL assinada (sem a chave do Supabase), só se ela for da origem do Supabase do projeto (`origemDoUpload`, que a
+ * página recebe do servidor) → `cupom processar` só com o `foto_id`, disparado sem esperar. A URL de upload não é
+ * guardada; a prévia é local (`blob:`), e a foto nunca volta do servidor.
  */
 
 export type ResultadoDoProcessar = Awaited<ReturnType<typeof processarFotoAcao>>
@@ -35,6 +36,8 @@ export interface FotoEnviada {
 
 export interface PropsPassoFoto {
   readonly nonce: string | undefined
+  /** Origem do Supabase do projeto (`origemDoSupabase()` do servidor); `null` → a foto não sai. */
+  readonly origemDoUpload: string | null
   readonly maxBytes: number | null
   readonly foto: FotoEnviada | null
   readonly erroInicial: string | null
@@ -47,6 +50,7 @@ type Etapa = 'parado' | 'preparando' | 'enviando'
 
 export function PassoFoto({
   nonce,
+  origemDoUpload,
   maxBytes,
   foto,
   erroInicial,
@@ -124,7 +128,7 @@ export function PassoFoto({
           return
         }
       }
-      const envio = await enviarFoto(url.dados.url_upload, preparada.blob)
+      const envio = await enviarFoto(url.dados.url_upload, preparada.blob, origemDoUpload)
       if (!envio.ok) {
         setErro(r.foto_falha_envio)
         return
