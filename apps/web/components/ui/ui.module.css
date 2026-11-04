@@ -1,0 +1,207 @@
+/* Componentes base (botão, campo, alerta, carregando), só com os tokens de app/tokens.css. */
+
+/* ── Botão ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-2);
+  min-height: var(--alvo-toque);
+  padding: 0 var(--espaco-5);
+  border: 1.5px solid var(--cor-azul);
+  border-radius: var(--raio-controle);
+  background: var(--cor-azul);
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.botao:hover {
+  background: var(--cor-azul-escuro);
+  border-color: var(--cor-azul-escuro);
+}
+
+/* Laranja de ação (AA com branco), nunca o #ec6807 da campanha */
+.destaque {
+  background: var(--cor-laranja-acao);
+  border-color: var(--cor-laranja-acao);
+}
+
+.destaque:hover {
+  background: var(--cor-laranja-acao-escuro);
+  border-color: var(--cor-laranja-acao-escuro);
+}
+
+.contorno {
+  background: var(--cor-cartao);
+  color: var(--cor-azul);
+}
+
+.contorno:hover {
+  background: var(--cor-azul-fundo);
+  color: var(--cor-azul);
+}
+
+.texto {
+  min-height: var(--alvo-toque);
+  padding: 0 var(--espaco-1);
+  border-color: transparent;
+  background: none;
+  color: var(--cor-azul);
+}
+
+.texto:hover {
+  border-color: transparent;
+  background: none;
+  text-decoration: underline;
+}
+
+.pequeno {
+  padding: 0 var(--espaco-3);
+  font-size: var(--texto-peq);
+}
+
+.bloco {
+  width: 100%;
+}
+
+.botao:disabled,
+.botao[aria-disabled='true'] {
+  border-color: var(--cor-desabilitado-fundo);
+  background: var(--cor-desabilitado-fundo);
+  color: var(--cor-desabilitado-texto);
+  cursor: not-allowed;
+}
+
+/* ── Campo ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.campo {
+  display: grid;
+  gap: 6px;
+}
+
+.rotulo {
+  font-size: var(--texto-peq);
+  font-weight: 600;
+}
+
+.opcional {
+  font-weight: 400;
+  color: var(--cor-suave);
+}
+
+.entrada {
+  width: 100%;
+  min-height: var(--alvo-toque);
+  padding: 10px 14px;
+  border: 1.5px solid var(--cor-borda-campo);
+  border-radius: var(--raio-controle);
+  background: var(--cor-cartao);
+  font-size: 16px; /* 16 px: o iPhone não dá zoom ao focar */
+}
+
+.entrada:focus-visible {
+  border-color: var(--cor-azul);
+  outline: var(--foco);
+  outline-offset: 1px;
+}
+
+.entrada[aria-invalid='true'] {
+  border-color: var(--cor-erro);
+}
+
+.dica {
+  font-size: var(--texto-mini);
+  color: var(--cor-suave);
+}
+
+.erroDoCampo {
+  font-size: var(--texto-peq);
+  font-weight: 600;
+  color: var(--cor-erro);
+}
+
+/* ── Alerta ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.alerta {
+  display: grid;
+  gap: var(--espaco-1);
+  padding: 14px var(--espaco-4);
+  border-radius: var(--raio-cartao);
+  background: var(--cor-info-fundo);
+  color: var(--cor-info-texto);
+  font-size: 15px;
+}
+
+.alerta a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.alertaTitulo {
+  font-weight: 600;
+}
+
+.ok {
+  background: var(--cor-ok-fundo);
+  color: var(--cor-ok-texto);
+}
+
+.erro {
+  background: var(--cor-erro-fundo);
+  color: var(--cor-erro-texto);
+}
+
+.atencao {
+  background: var(--cor-analise-fundo);
+  color: var(--cor-analise-texto);
+}
+
+/* ── Carregando ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+.carregando {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-2);
+}
+
+.roda {
+  width: 1.1em;
+  height: 1.1em;
+  border: 2.5px solid currentcolor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: girar 0.8s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roda {
+    animation: none;
+    border-right-color: currentcolor;
+    opacity: 0.6;
+  }
+}
+
+/* ── Turnstile ──────────────────────────────────────────────────────────────────────────────────────────────────── */
+.turnstile {
+  min-height: 65px;
+}
+
+/* ── Página simples (404, erro, placeholders) ──────────────────────────────────────────────────────────────────── */
+.paginaSimples {
+  display: grid;
+  gap: var(--espaco-4);
+  max-width: 560px;
+  margin: 64px auto;
+  padding: 0 var(--espaco-4);
+}
