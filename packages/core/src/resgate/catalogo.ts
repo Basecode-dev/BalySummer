@@ -28,12 +28,16 @@ import {
 
 /**
  * Estoque (T1, T2, G8), produtos da equipe (G1 a G3) e prêmios (G5 a G7 e apagar), S-07. Papéis (DECISOES §2, R2):
- * repor = logística e gestão; ajustar = auditor e gestão; produtos e prêmios = auditor e gestão; listar o estoque =
- * logística, auditor e gestão. O banco confere tudo de novo (`private.papel`) e grava auditoria e alertas à gestão; o
- * serviço só valida a forma e devolve os campos do contrato.
+ * repor = logística e gestão; ajustar = auditor e gestão; produtos = auditor e gestão; listar o estoque = logística,
+ * auditor e gestão. Prêmios (as faixas, S-09): só o **administrador** (decisão do responsável de 04/11), o auditor com
+ * `admin_roles.adm`; o pipeline exige o papel auditor (aal2, TOTP, sessão ≤ 8 h) e a função SQL confere a marca em
+ * `private.eh_adm` (auditor sem ela: `sem_permissao`). O banco confere tudo de novo (`private.papel`) e grava auditoria
+ * e alertas à gestão; o serviço só valida a forma e devolve os campos do contrato.
  */
 
 const EDITORES: readonly [Papel, ...Papel[]] = ['auditor', 'gestao']
+/** Faixas (prêmios): o administrador é auditor; a gestão nem chega ao banco. */
+const ADMINISTRADOR: readonly [Papel, ...Papel[]] = ['auditor']
 
 /** A lista do banco, só com os campos do contrato (o que não está no esquema não sai). */
 function lista<T>(r: ResultadoSql, esquema: z.ZodType<T>): Resultado<T, CodigoErro> {
@@ -202,7 +206,7 @@ export const premiosCriar = servico({
   entrada: entradaCriarPremio,
   saida: saidaPremioCriado,
   erros: ['idem_reutilizado'],
-  papeis: EDITORES,
+  papeis: ADMINISTRADOR,
   registrarAcesso: 'premios.criar',
   executar: async (dados, { sql }) => {
     const r = await sql.chamar('create_reward', {
@@ -223,14 +227,15 @@ export const premiosCriar = servico({
 
 /**
  * G6: nulo = não muda; a faixa só muda com o prêmio desativado (`faixa_ativa`, S-09: desativar, editar e ativar de
- * novo, para a concessão retroativa valer) e se nunca teve resgate (`premio_com_resgate`).
+ * novo, para a concessão retroativa valer) e se nunca teve resgate (`premio_com_resgate`). Nome e modelo não mudam
+ * depois do primeiro brinde não cancelado (`faixa_com_brindes`, recusa devolvida pelo banco); valor e ordem, sim.
  */
 export const premiosEditar = servico({
   nome: 'premios.editar',
   entrada: entradaEditarPremio,
   saida: saidaPremioId,
-  erros: ['premio_com_resgate', 'premio_indisponivel', 'faixa_ativa'],
-  papeis: EDITORES,
+  erros: ['premio_com_resgate', 'premio_indisponivel', 'faixa_ativa', 'faixa_com_brindes'],
+  papeis: ADMINISTRADOR,
   registrarAcesso: 'premios.editar',
   executar: async (dados, { sql }) => {
     const r = await sql.chamar('update_reward', {
@@ -265,7 +270,7 @@ function ativacaoDoPremio(ativo: boolean) {
     entrada: entradaId,
     saida: saidaPremioAtivo,
     erros: ['premio_indisponivel'],
-    papeis: EDITORES,
+    papeis: ADMINISTRADOR,
     registrarAcesso: ativo ? 'premios.ativar' : 'premios.desativar',
     executar: async (dados, { sql }) => {
       const r = await sql.chamar('set_reward_active', { p_id: dados.id, p_ativo: ativo })
@@ -288,7 +293,7 @@ export const premiosApagar = servico({
   entrada: entradaId,
   saida: saidaPremioApagado,
   erros: ['premio_com_resgate', 'premio_indisponivel'],
-  papeis: EDITORES,
+  papeis: ADMINISTRADOR,
   registrarAcesso: 'premios.apagar',
   executar: async (dados, { sql }) => {
     const r = await sql.chamar('delete_reward', { p_id: dados.id })

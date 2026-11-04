@@ -143,6 +143,8 @@ export const MAPA_SQL = {
   reward_active: 'faixa_ativa',
   cpf_already_impeded: 'cpf_ja_impedido',
   impeded_not_found: 'impedido_nao_encontrado',
+  // ── faixas-adm (S-09, migração faixas_so_adm): nome e modelo da faixa com brinde concedido, recusa devolvida ────
+  faixa_com_brindes: 'faixa_com_brindes',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

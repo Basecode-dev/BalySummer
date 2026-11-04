@@ -130,6 +130,8 @@ export type CodigoLogisticaCatalogo =
   | 'idem_reutilizado'
   /** R2 (S-09): `premios editar` muda a faixa só com o prêmio desativado */
   | 'faixa_ativa'
+  /** faixas-adm (S-09, 04/11): `premios editar` não muda nome nem modelo da faixa que já tem brinde concedido */
+  | 'faixa_com_brindes'
 
 export type CodigoGestao =
   | 'alerta_nao_encontrado'
