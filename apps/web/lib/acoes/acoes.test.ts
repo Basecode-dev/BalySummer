@@ -1,0 +1,247 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { avisos, conta } from '@baly/core/conta'
+import { checarChave, enviarCupom, reenviarCupom } from '@baly/core/cupom'
+import { historicoCupons } from '@baly/core/leituras'
+import type * as ModuloLimpar from '@/lib/servicos/limpar'
+
+/**
+ * As Server Actions da área do participante com `@/lib/servicos` dublado: a entrada de cada serviço é montada campo a
+ * campo (o que o cliente manda a mais some), a saída passa pelo `limpar` (sessão e tokens nunca voltam) e a
+ * revalidação só acontece quando o serviço aceita.
+ */
+
+const { chamar, apagarSessao, revalidatePath, redirect, participante, PEDIR_UPLOAD, PROCESSAR_FOTO } = vi.hoisted(
+  () => {
+    const chamar = vi.fn()
+    return {
+      chamar,
+      PEDIR_UPLOAD: vi.fn(),
+      PROCESSAR_FOTO: vi.fn(),
+      apagarSessao: vi.fn(() => Promise.resolve()),
+      revalidatePath: vi.fn(),
+      redirect: vi.fn(() => {
+        throw new Error('NEXT_REDIRECT')
+      }),
+      participante: vi.fn(() => Promise.resolve({ chamar })),
+    }
+  },
+)
+
+vi.mock('@/lib/servicos', async () => {
+  const { limpar } = await vi.importActual<typeof ModuloLimpar>('@/lib/servicos/limpar')
+  return {
+    participante,
+    limpar,
+    apagarSessao,
+    exigirSessao: (r: unknown) => r,
+    publico: () => ({ chamar, leituras: {} }),
+    nucleo: () => ({ cupom: { pedirUpload: PEDIR_UPLOAD, processarFoto: PROCESSAR_FOTO } }),
+  }
+})
+vi.mock('next/cache', () => ({ revalidatePath }))
+vi.mock('next/navigation', () => ({ redirect }))
+
+const cupom = await import('./cupom.ts')
+const sessao = await import('./sessao.ts')
+const sino = await import('./avisos.ts')
+const perfil = await import('./perfil.ts')
+
+const OK = { ok: true, dados: {} }
+const RECUSA = { ok: false, erro: 'chave_ja_usada', mensagem: 'Cupom já utilizado.' }
+const UUID_1 = '0b6f1f8e-7a2e-4f0b-9a49-0f6c9d3d2a11'
+const UUID_2 = '7d1c1c39-3f5e-4d8b-8e0f-3a8a8b8d9e12'
+
+function ultimaChamada(): [unknown, unknown] {
+  const ultima = chamar.mock.calls.at(-1)
+  if (ultima === undefined) throw new Error('nenhuma chamada')
+  return [ultima[0], ultima[1]]
+}
+
+beforeEach(() => {
+  chamar.mockReset()
+  chamar.mockResolvedValue(OK)
+  participante.mockClear()
+  apagarSessao.mockClear()
+  revalidatePath.mockClear()
+  redirect.mockClear()
+})
+
+describe('cupom: a entrada vai campo a campo', () => {
+  test('checar a chave manda só a chave (até 100 caracteres)', async () => {
+    await cupom.checarChaveAcao('3526 11AB')
+    expect(ultimaChamada()).toEqual([checarChave, { chave: '3526 11AB' }])
+    await cupom.checarChaveAcao('9'.repeat(500))
+    expect(ultimaChamada()[1]).toEqual({ chave: '9'.repeat(100) })
+  })
+
+  test('chave que não é texto (objeto do cliente) vira vazio: nada do objeto passa', async () => {
+    await cupom.checarChaveAcao({ chave: 'x', qr_texto: 'https://…?p=…' })
+    expect(ultimaChamada()[1]).toEqual({ chave: '' })
+  })
+
+  test('URL de upload: só o token do Turnstile; processar: só o foto_id', async () => {
+    await cupom.pedirUploadAcao('token-do-widget')
+    expect(ultimaChamada()).toEqual([PEDIR_UPLOAD, { turnstile: 'token-do-widget' }])
+    await cupom.processarFotoAcao(UUID_1)
+    expect(ultimaChamada()).toEqual([PROCESSAR_FOTO, { foto_id: UUID_1 }])
+  })
+
+  test('enviar: chave, fotos, itens (sku e qtd) e idem; pontos, user_id, status e URL do cliente somem', async () => {
+    await cupom.enviarCupomAcao({
+      chave: 'CHAVE',
+      fotos: [UUID_1, 42],
+      itens: [{ sku: 'trad_473', qtd: 2, pontos: 999 }, { sku: 'trop_2l', qtd: '3' }, 'lixo'],
+      idem: UUID_2,
+      pontos: 5000,
+      user_id: 'outra-pessoa',
+      status: 'aprovado',
+      url_upload: 'https://exemplo.test',
+    })
+    const [servico, entrada] = ultimaChamada()
+    expect(servico).toBe(enviarCupom)
+    expect(entrada).toEqual({
+      chave: 'CHAVE',
+      fotos: [UUID_1, ''],
+      itens: [
+        { sku: 'trad_473', qtd: 2 },
+        { sku: 'trop_2l', qtd: 0 },
+        { sku: '', qtd: 0 },
+      ],
+      idem: UUID_2,
+    })
+  })
+
+  test('enviar: listas cortadas no teto (3 fotos, 50 itens)', async () => {
+    await cupom.enviarCupomAcao({
+      chave: 'C',
+      fotos: Array.from({ length: 10 }, () => UUID_1),
+      itens: Array.from({ length: 80 }, (_, i) => ({ sku: `s${String(i)}`, qtd: 1 })),
+      idem: UUID_2,
+    })
+    const entrada = ultimaChamada()[1] as { fotos: unknown[]; itens: unknown[] }
+    expect(entrada.fotos).toHaveLength(3)
+    expect(entrada.itens).toHaveLength(50)
+  })
+
+  test('enviar aceito revalida a moldura; recusado não', async () => {
+    chamar.mockResolvedValueOnce({ ok: true, dados: { id: 1, protocolo: 'C-1', pontos: 6, status: 'em_analise' } })
+    await cupom.enviarCupomAcao({ chave: 'C', fotos: [UUID_1], itens: [], idem: UUID_2 })
+    expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
+    revalidatePath.mockClear()
+    chamar.mockResolvedValueOnce(RECUSA)
+    expect(await cupom.enviarCupomAcao({ chave: 'C', fotos: [UUID_1], itens: [], idem: UUID_2 })).toEqual(RECUSA)
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  test('reenviar: só protocolo, fotos e idem (chave e itens do cliente somem)', async () => {
+    await cupom.reenviarCupomAcao({
+      protocolo: 'C-12',
+      fotos: [UUID_1],
+      idem: UUID_2,
+      chave: 'X',
+      itens: [{ sku: 'a' }],
+    })
+    expect(ultimaChamada()).toEqual([reenviarCupom, { protocolo: 'C-12', fotos: [UUID_1], idem: UUID_2 }])
+  })
+
+  test('a saída passa pelo limpar: sessão e tokens nunca voltam ao cliente', async () => {
+    chamar.mockResolvedValueOnce({
+      ok: true,
+      dados: {
+        protocolo: 'C-9',
+        sessao: { access_token: 'a' },
+        access_token: 'eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.assinatura',
+      },
+    })
+    expect(await cupom.checarChaveAcao('C')).toEqual({ ok: true, dados: { protocolo: 'C-9' } })
+  })
+
+  test('a URL assinada de upload passa (o navegador precisa dela para o PUT)', async () => {
+    const url =
+      'https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/upload/sign/x.jpg?token=eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.a'
+    chamar.mockResolvedValueOnce({ ok: true, dados: { foto_id: UUID_1, url_upload: url } })
+    expect(await cupom.pedirUploadAcao('t')).toEqual({ ok: true, dados: { foto_id: UUID_1, url_upload: url } })
+  })
+
+  test('"Carregar mais" do histórico: com cursor, rótulo do status pronto; sem cursor, nem chama', async () => {
+    chamar.mockResolvedValueOnce({
+      ok: true,
+      dados: { itens: [{ id: 1, status: 'aprovado', corrigido: true }], proximo_cursor: null },
+    })
+    const r = await cupom.maisCuponsAcao('cursor-opaco')
+    expect(ultimaChamada()).toEqual([historicoCupons, { cursor: 'cursor-opaco' }])
+    expect(r).toMatchObject({ ok: true, dados: { itens: [{ id: 1, rotulo: 'Aprovado com correção' }] } })
+    chamar.mockClear()
+    expect(await cupom.maisCuponsAcao(undefined)).toMatchObject({ ok: false, erro: 'erro_interno' })
+    expect(chamar).not.toHaveBeenCalled()
+  })
+})
+
+describe('sair', () => {
+  test('encerra no Auth, apaga os cookies do participante e vai para /', async () => {
+    await expect(sessao.sairAcao()).rejects.toThrow('NEXT_REDIRECT')
+    expect(ultimaChamada()).toEqual([conta.sair, {}])
+    expect(apagarSessao).toHaveBeenCalledWith('participante')
+    expect(redirect).toHaveBeenCalledWith('/')
+  })
+
+  test('mesmo com o serviço recusando ou lançando, os cookies saem e a pessoa vai para /', async () => {
+    chamar.mockResolvedValueOnce({ ok: false, erro: 'nao_autenticado', mensagem: '…' })
+    await expect(sessao.sairAcao()).rejects.toThrow('NEXT_REDIRECT')
+    expect(apagarSessao).toHaveBeenCalledTimes(1)
+    participante.mockRejectedValueOnce(new Error('ambiente'))
+    await expect(sessao.sairAcao()).rejects.toThrow('NEXT_REDIRECT')
+    expect(apagarSessao).toHaveBeenCalledTimes(2)
+    expect(apagarSessao).not.toHaveBeenCalledWith('equipe')
+  })
+})
+
+describe('sino', () => {
+  test('lista: com cursor (texto) ou sem; outro tipo de cursor é ignorado', async () => {
+    await sino.listarAvisosAcao()
+    expect(ultimaChamada()).toEqual([avisos.listar, { limite: 20 }])
+    await sino.listarAvisosAcao('abc')
+    expect(ultimaChamada()[1]).toEqual({ cursor: 'abc', limite: 20 })
+    await sino.listarAvisosAcao({ cursor: 'abc' })
+    expect(ultimaChamada()[1]).toEqual({ limite: 20 })
+  })
+
+  test('marcar lidas só até o id mostrado; sem id válido, nada é marcado (nunca "todos")', async () => {
+    chamar.mockResolvedValueOnce({ ok: true, dados: { marcadas: 3 } })
+    expect(await sino.marcarLidasAcao(17)).toEqual({ ok: true, dados: { marcadas: 3 } })
+    expect(ultimaChamada()).toEqual([avisos.marcarLidas, { ate_id: 17 }])
+    expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
+    chamar.mockClear()
+    for (const invalido of [undefined, '17', 0, -1, 1.5]) {
+      expect(await sino.marcarLidasAcao(invalido)).toEqual({ ok: true, dados: { marcadas: 0 } })
+    }
+    expect(chamar).not.toHaveBeenCalled()
+  })
+})
+
+describe('perfil', () => {
+  test('marketing: só o booleano true liga', async () => {
+    await perfil.alterarMarketingAcao(true)
+    expect(ultimaChamada()).toEqual([conta.alterarMarketing, { marketing: true }])
+    await perfil.alterarMarketingAcao('true')
+    expect(ultimaChamada()[1]).toEqual({ marketing: false })
+  })
+
+  test('pedido LGPD: só "acesso" ou "exclusao"', async () => {
+    await perfil.pedirLgpdAcao('exclusao')
+    expect(ultimaChamada()).toEqual([conta.pedirLgpd, { tipo: 'exclusao' }])
+    await perfil.pedirLgpdAcao({ tipo: 'exclusao' })
+    expect(ultimaChamada()[1]).toEqual({ tipo: 'acesso' })
+  })
+
+  test('termos: o aceite vem da caixa marcada no formulário', async () => {
+    const marcado = new FormData()
+    marcado.set('aceite_termos', 'sim')
+    marcado.set('user_id', 'outra-pessoa')
+    await perfil.aceitarTermosAcao(marcado)
+    expect(ultimaChamada()).toEqual([conta.aceitarTermos, { aceite_termos: true }])
+    expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
+    await perfil.aceitarTermosAcao(new FormData())
+    expect(ultimaChamada()[1]).toEqual({ aceite_termos: false })
+  })
+})
