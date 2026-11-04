@@ -1,0 +1,279 @@
+/*
+ * Telas de acesso (cadastro, verificar, entrar, recuperar): a "ficha de inscrição" do colega (canhoto azul + ficha),
+ * reescrita com os tokens. Os campos usam o ui.module.css da base; aqui só a moldura e o que é próprio do acesso.
+ */
+
+.pagina {
+  padding: clamp(24px, 5vw, 64px) 16px clamp(40px, 6vw, 88px);
+  background: var(--cor-creme);
+}
+
+.cartao {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  width: min(100%, 1040px);
+  margin-inline: auto;
+  border-radius: var(--raio-site);
+  background: #fff;
+  box-shadow: 9px 10px 0 rgb(0 25 55 / 30%);
+}
+
+.lateral {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: clamp(24px, 4vw, 44px) clamp(20px, 3vw, 36px);
+  border-radius: var(--raio-site) 0 0 var(--raio-site);
+  background: var(--cor-azul);
+  color: var(--cor-creme);
+}
+
+.chamada {
+  font-family: var(--fonte-letreiro);
+  font-size: clamp(30px, 3vw, 42px);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+  color: var(--cor-amarelo);
+  text-shadow: 0.04em 0.045em 0 var(--cor-laranja-acao);
+}
+
+.passosLaterais {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 0 0;
+  border-top: 5px double rgb(255 253 238 / 40%);
+  list-style: none;
+  counter-reset: passo;
+}
+
+.passosLaterais li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  counter-increment: passo;
+}
+
+.passosLaterais li::before {
+  content: counter(passo);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cor-amarelo);
+  color: var(--cor-tinta);
+  font-family: var(--fonte-letreiro);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.principal {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: clamp(24px, 4vw, 48px) clamp(18px, 4.5vw, 52px);
+  border-left: 3px dashed rgb(0 93 169 / 35%);
+}
+
+.rotulo {
+  font-family: var(--fonte-interface);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cor-laranja-acao);
+}
+
+.titulo {
+  font-family: var(--fonte-letreiro);
+  font-size: clamp(36px, 4.4vw, 58px);
+  font-weight: 900;
+  line-height: 0.92;
+  text-transform: uppercase;
+  color: var(--cor-azul);
+}
+
+.subtitulo {
+  font-size: 16px;
+  color: var(--cor-suave);
+}
+
+@media (max-width: 860px) {
+  .cartao {
+    grid-template-columns: 1fr;
+  }
+
+  .lateral {
+    border-radius: var(--raio-site) var(--raio-site) 0 0;
+  }
+
+  .passosLaterais {
+    display: none;
+  }
+
+  .principal {
+    border-top: 3px dashed rgb(0 93 169 / 35%);
+    border-left: 0;
+  }
+}
+
+/* ── Formulário ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+.formulario {
+  display: grid;
+  gap: 18px;
+}
+
+.dupla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 560px) {
+  .dupla {
+    grid-template-columns: 1fr;
+  }
+}
+
+.marcar {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: var(--alvo-toque);
+  padding: 10px 0;
+  font-size: 15px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.marcar input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--cor-azul);
+}
+
+.marcar a {
+  font-weight: 600;
+}
+
+.erroDoAceite {
+  margin-top: -10px;
+  font-size: var(--texto-peq);
+  font-weight: 600;
+  color: var(--cor-erro);
+}
+
+.aceites {
+  display: grid;
+  gap: 4px;
+}
+
+.senha {
+  position: relative;
+}
+
+.senha input {
+  padding-right: 96px;
+}
+
+.mostrar {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  min-width: var(--alvo-toque);
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--raio-controle);
+  background: none;
+  color: var(--cor-azul);
+  font-family: var(--fonte-interface);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  translate: 0 -50%;
+}
+
+.mostrar:hover {
+  background: var(--cor-azul-fundo);
+}
+
+.medidor {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.medidor span {
+  height: 6px;
+  border-radius: 2px;
+  background: var(--cor-linha);
+}
+
+.nivel1 span:nth-child(-n + 1) {
+  background: var(--cor-erro);
+}
+
+.nivel2 span:nth-child(-n + 2) {
+  background: var(--cor-laranja-acao);
+}
+
+.nivel3 span:nth-child(-n + 3) {
+  background: var(--cor-azul);
+}
+
+.nivel4 span {
+  background: var(--cor-verde);
+}
+
+.codigo {
+  font-family: var(--fonte-letreiro);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.25em;
+  text-align: center;
+  color: var(--cor-azul);
+}
+
+.rodapeDoFormulario {
+  font-size: 15px;
+  text-align: center;
+}
+
+.rodapeDoFormulario a,
+.linkDireita {
+  font-weight: 600;
+}
+
+.linkDireita {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--alvo-toque);
+}
+
+.reenviar {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 2px dashed var(--cor-linha);
+}
+
+.aviso {
+  font-size: var(--texto-peq);
+  color: var(--cor-suave);
+}
+
+.acoesEmLinha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
