@@ -102,6 +102,10 @@ Decisões do responsável em 04/11 (chat): alinhar o backend ao regulamento ofic
 - [ ] **P-199** Testar o cadastro do TOTP pela tela `/admin/mfa` com um celular de verdade (o QR é mostrado uma vez); no dev, o fluxo foi testado só com o cofre da CLI — R — 05/11
 - [ ] **P-200** Cadastrar as 8 faixas reais (30 Ioiô Baly, 45 FD Baly Limão + Energito, 60 Ioiô Baly, 75 FD Baly + Cooler, 90, 120 e 150 Ioiô Baly, 200 Kit Caixa Baly Verão) na produção antes do primeiro cupom aprovado, pelo painel, com um auditor; conferir as telas com elas no dev — R e C — 05/11
 - [ ] **P-201** "Ver os próximos" da logística troca de página em vez de acumular; cada página do detalhe é uma leitura auditada que conta no teto de 120 por hora. Decidir se basta — C — 10/11
+- [ ] **P-202** Leitura do QR e do código de barras: hoje só o `BarcodeDetector` nativo (Chrome no Android; não há no Safari do iPhone nem no Chromium do Windows), com "digitar a chave" sempre disponível. Decidir se entra o `barcode-detector` (WebAssembly, 3.2.3) como reserva — C — 06/11
+- [ ] **P-203** No dev, ativar a faixa de teste #1566 (7 pontos) concedeu brindes retroativos a cerca de 525 contas de teste (já desativada). Os brindes de teste ficam na fila da logística do dev; decidir se limpa (comando destrutivo, só com o ok do responsável) — C e R — 06/11
+- [ ] **P-204** `conta criar` da CLI com a senha passada por pipe do PowerShell gerou conta que só entrava pela CLI (pelo bash funcionou); suspeita de BOM na entrada padrão. Conferir `linhasDaEntrada` — A — 08/11
+- [ ] **P-205** Busca de produtos no envio da nota casa pedaço de palavra ("2 l" também acha "250 ml"); melhoria pequena — participante (web) — 08/11
 
 ## 5. Antes da produção (30/10)
 
