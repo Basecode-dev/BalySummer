@@ -73,9 +73,9 @@ export const PASSOS_DO_EXPLORAR: readonly PassoDoExplorar[] = [
   {
     id: 'explorar-cartela',
     titulo: 'Ver a cartela de pontos',
-    site: '"Minha cartela": disponível, acumulado, em análise, usados, próximo prêmio e atividade recente.',
+    site: '"Minha cartela": acumulado (até 200), em análise, as faixas com os brindes, a próxima faixa e a atividade.',
     dentro: 'O serviço "cartela" lê uma função indexada do banco que soma o livro-razão points_ledger.',
-    protecao: 'Cada pessoa só vê a própria cartela; pontos em análise não podem ser resgatados.',
+    protecao: 'Cada pessoa só vê a própria cartela; pontos em análise ainda não contam para as faixas.',
     conferir: 'Tudo zerado e a atividade vazia (a conta ainda não enviou cupom).',
     esperado: 'sucesso',
   },

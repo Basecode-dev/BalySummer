@@ -1,6 +1,6 @@
--- resgate_conta_impedida (Dia 5, revisão do banco; S-02, regra 2): o resgate pedido antes de a conta ficar impedida
--- (CPF que entrou na lista de funcionários da Baly ou que é de alguém da equipe) não é conferido nem avançado pela
--- logística; cancelar continua permitido.
+-- resgate_conta_impedida (Dia 5, revisão do banco; S-02, regra 2): o brinde concedido antes de a conta ficar impedida
+-- (CPF que entrou na lista de impedidos ou que é de alguém da equipe) não é conferido nem avançado pela logística;
+-- cancelar continua permitido. Desde a brindes_por_faixa (S-09), o brinde nasce da faixa, não de um pedido.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -15,12 +15,12 @@ $$;
 
 -- P e Q participantes com 100 pontos; L logística; X, da equipe e revogado, tem o mesmo CPF que Q vai ter.
 insert into auth.users (id, email)
-select pg_temp.u(n), 'rimp-' || n || '@teste.local' from unnest(array[1, 2, 10, 11]) as n;
+select pg_temp.u(n), 'rimp-' || n || '@teste.local' from unnest(array[1, 2, 10, 11, 12]) as n;
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, origem) values
   (pg_temp.u(1), 'Paula Sintética', pg_temp.h('cpf-p'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste'),
   (pg_temp.u(2), 'Quinto Sintético', pg_temp.h('cpf-q'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste');
 insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
-  (pg_temp.u(10), 'logistica', 'Lia Sintética', 'teste', now());
+  (pg_temp.u(10), 'logistica', 'Lia Sintética', 'teste', now()), (pg_temp.u(12), 'gestao', 'Gil Sintético', 'teste', now());
 insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, status, pontos_declarados,
                              pontos_aprovados, reviewed_at)
 select pg_temp.u(n), repeat('8', 40) || lpad(n::text, 4, '0'), '12345678000190', 'SP', '2610', '001', lpad(n::text, 9, '0'),
@@ -29,17 +29,27 @@ select pg_temp.u(n), repeat('8', 40) || lpad(n::text, 4, '0'), '12345678000190',
 insert into public.points_ledger (user_id, tipo, valor, receipt_id)
 select r.user_id, 'credito_cupom', 100, r.id from public.receipts r where r.user_id in (pg_temp.u(1), pg_temp.u(2));
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, reservado, ativo) values
-  ('Rimp W1', 10, 'Modelo Rimp', 5.00, 20, 0, true);
+  ('Rimp W1', 10, 'Modelo Rimp', 5.00, 20, 0, true), ('Rimp W2', 20, 'Modelo Rimp', 5.00, 20, 0, true),
+  ('Rimp W3', 50, 'Modelo Rimp', 5.00, 20, 0, false);
 
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
 insert into s values
   ('p', pg_temp.u(1), tests.sessao(pg_temp.u(1))),
   ('q', pg_temp.u(2), tests.sessao(pg_temp.u(2))),
-  ('l', pg_temp.u(10), tests.sessao(pg_temp.u(10), 'aal2', interval '0', true));
-create function pg_temp.resgatar(p text, n integer) returns bigint language sql as $$
-  select (public.redeem(s.uid, s.sid, (select id from public.reward_products where nome = 'Rimp W1'), gen_random_uuid(),
-                        'v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.h('end-' || p)) ->> 'id')::bigint
-    from s where s.nome = p;
+  ('l', pg_temp.u(10), tests.sessao(pg_temp.u(10), 'aal2', interval '0', true)),
+  ('g', pg_temp.u(12), tests.sessao(pg_temp.u(12), 'aal2', interval '0', true));
+-- Brinde da faixa como a aprovação o concede (com o endereço do perfil: nasce solicitado), reservando a unidade.
+create function pg_temp.conceder(p text, p_w text) returns bigint language plpgsql as $$
+declare
+  v_w  public.reward_products;
+  v_id bigint;
+begin
+  select * into v_w from public.reward_products w where w.nome = p_w;
+  v_id := private.conceder_brinde((select s.uid from s where s.nome = p), v_w.id, v_w.nome, v_w.faixa_pontos,
+                                  'v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.h('end-' || p), (select s.uid from s where s.nome = 'l'));
+  update public.reward_products w set reservado = w.reservado + 1 where w.id = v_w.id;
+  return v_id;
+end
 $$;
 create function pg_temp.logistica(p_acao text, p_id bigint) returns text language plpgsql as $$
 declare
@@ -54,10 +64,10 @@ begin
 end
 $$;
 
--- Dois resgates de P e um de Q, pedidos com a conta liberada. Um de P já conferido (controle: a conta estava ok).
-select set_config('t.p1', pg_temp.resgatar('p', 1)::text, true);
-select set_config('t.p2', pg_temp.resgatar('p', 2)::text, true);
-select set_config('t.q1', pg_temp.resgatar('q', 1)::text, true);
+-- Dois brindes de P e um de Q, concedidos com a conta liberada. Um de P já conferido (controle: a conta estava ok).
+select set_config('t.p1', pg_temp.conceder('p', 'Rimp W1')::text, true);
+select set_config('t.p2', pg_temp.conceder('p', 'Rimp W2')::text, true);
+select set_config('t.q1', pg_temp.conceder('q', 'Rimp W1')::text, true);
 select is(pg_temp.logistica('conferir', current_setting('t.p2')::bigint), 'aprovado',
   'controle: com a conta liberada, a logística confere');
 
@@ -80,8 +90,12 @@ select results_eq(
   $$ select d.status from public.redemptions d where d.user_id in (pg_temp.u(1), pg_temp.u(2)) order by d.id $$,
   $$ values ('cancelado'), ('cancelado'), ('solicitado') $$,
   'nenhum resgate de conta impedida avançou');
-select throws_ok(
-  $$ select pg_temp.resgatar('p', 3) $$, '42501', 'account_blocked', 'e a conta impedida não pede resgate novo (como antes)');
+select set_config('t.ativou', public.set_reward_active(pg_temp.u(12), (select sid from s where nome = 'g'),
+                                                       (select id from public.reward_products where nome = 'Rimp W3'), true)::text, true);
+select is(
+  (select count(*)::integer from public.redemptions d
+    where d.user_id in (pg_temp.u(1), pg_temp.u(2)) and d.reward_product_id = (select id from public.reward_products where nome = 'Rimp W3')),
+  0, 'e a conta impedida não recebe brinde novo (nem retroativo, ao ativar uma faixa de 50 com 100 acumulados)');
 
 select * from finish();
 rollback;

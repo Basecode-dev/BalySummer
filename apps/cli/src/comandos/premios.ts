@@ -4,7 +4,7 @@
  *
  * Contrato (`--sessao <rótulo> --json`): `premios criar --nome n --faixa f --modelo m --valor 19.90 --estoque e
  * [--ordem o] [--idem <uuid>]` → `{id, ativo:false, repetido}` (nasce inativo; P-130); `premios editar --id n [--nome]
- * [--faixa] [--modelo] [--valor] [--ordem]` → `{id}`; `premios ativar|desativar --id n` → `{id, ativo}`;
+ * [--faixa] [--modelo] [--valor] [--ordem]` → `{id}`; `premios ativar|desativar --id n` → `{id, ativo, retroativos}`;
  * `premios apagar --id n` → `{id, apagado:true}`.
  */
 import { randomUUID } from 'node:crypto'
@@ -90,8 +90,8 @@ function ativacao(ativo: boolean): Comando {
   return {
     uso: `premios ${acao} --id <n>`,
     resumo: ativo
-      ? 'Ativa o prêmio (G7; auditor e gestão): aparece no site'
-      : 'Desativa o prêmio (G7): sai do site; prêmio com resgate nunca é apagado',
+      ? 'Ativa a faixa (G7): aparece no site e concede o brinde, em lote, a quem já tem os pontos (S-09)'
+      : 'Desativa a faixa (G7): sai do site; brinde já concedido continua; com resgate, nunca é apagada',
     async executar({ args }) {
       const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, id: { type: 'string' } } })
       const amb = ambienteDaEquipe()
@@ -101,7 +101,12 @@ function ativacao(ativo: boolean): Comando {
       return imprimirResultado(
         r,
         values.json,
-        (d) => `Prêmio #${String(d.id)} ${d.ativo ? 'ativo (no site)' : 'inativo (fora do site)'}.`,
+        (d) =>
+          `Prêmio #${String(d.id)} ${d.ativo ? 'ativo (no site)' : 'inativo (fora do site)'}.` +
+          (d.retroativos.concedidos === 0 ? '' : ` ${String(d.retroativos.concedidos)} brinde(s) concedido(s) agora.`) +
+          (d.retroativos.restantes === 0
+            ? ''
+            : ` Faltam ${String(d.retroativos.restantes)}: rode premios ativar --id ${String(d.id)} de novo.`),
       )
     },
   }

@@ -1,13 +1,14 @@
--- Resgate: saldo e estoque conferidos na mesma transação, pedido repetido não debita duas vezes, logística confere e
--- avança um passo por vez e o cancelamento devolve pontos e estoque.
+-- Resgate na forma de brinde por faixa (S-09, brindes_por_faixa): sem pedido nem débito (o `redeem` recusa sempre), a
+-- concessão reserva a unidade sem nunca recusar por estoque, a logística confere e avança um passo por vez e o
+-- cancelamento devolve a unidade (sem pontos a devolver).
 -- Desde a resgate_v2 (D34), as funções são só do servidor (service_role), com a sessão e o papel conferidos no banco;
 -- só "Receber em casa", com o endereço cifrado pelo servidor; a conferência (solicitado → aprovado) é da logística.
--- As regras novas da S-07 estão em 015_resgate_v2 e 016_catalogo_v2.
+-- A concessão pela aprovação, o teto e a retroativa estão em 027_brindes_por_faixa; a S-07, em 015 e 016.
 -- Os testes rodam no banco do projeto, que já tem dados (D28): cada conferência olha só o que este arquivo criou.
 -- `at = now()` isola as linhas desta transação, porque `now()` é o instante em que ela começou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(58);
 
 -- P1 (100 pontos), P2 (30 pontos), BLK bloqueado (100 pontos); LOG logística, AUD auditor, GES gestão.
 insert into auth.users (id, email) values
@@ -47,17 +48,26 @@ insert into public.points_ledger (user_id, tipo, valor, receipt_id)
 select r.user_id, 'credito_cupom', r.pontos_aprovados, r.id
   from public.receipts r where r.user_id in ('aaaaaaaa-0000-4000-8000-0000000000e1', 'bbbbbbbb-0000-4000-8000-0000000000e2', 'cccccccc-0000-4000-8000-0000000000e3');
 
--- Produtos de resgate: W1 (30 pontos, 2 unidades), W2 (45 pontos, 1 unidade), W3 inativo.
+-- Faixas: W1 (30 pontos, 2 unidades), W2 (45 pontos, 1 unidade), W3 inativa.
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, ativo) values
   ('Ioiô de teste', 30, 'Modelo A', 19.90, 2, true),
   ('Cooler de teste', 45, 'Modelo B', 89.90, 1, true),
   ('Prêmio desativado', 30, 'Modelo C', 9.90, 10, false);
 select set_config('t.w' || row_number() over (order by id), id::text, true)
   from public.reward_products where created_at = now();
--- Pedido de resgate pelo servidor: o endereço chega cifrado e com o HMAC (feitos pelo serviço).
-create function pg_temp.resgatar(p text, p_w text, p_idem uuid default null) returns jsonb language sql as $$
-  select public.redeem(pg_temp.uid(p), pg_temp.sid(p), current_setting(p_w)::bigint, coalesce(p_idem, gen_random_uuid()),
-                       'v1:aXY=:ZW5kZXJlY28=:dGFn', repeat('a', 64));
+-- Brinde da faixa como a aprovação o concede (private.conceder_brinde), com o endereço do perfil já cifrado pelo
+-- servidor (nasce solicitado), reservando a unidade.
+create function pg_temp.conceder(p text, p_w text) returns bigint language plpgsql as $$
+declare
+  v_w  public.reward_products;
+  v_id bigint;
+begin
+  select * into v_w from public.reward_products w where w.id = current_setting(p_w)::bigint;
+  v_id := private.conceder_brinde(pg_temp.uid(p), v_w.id, v_w.nome, v_w.faixa_pontos, 'v1:aXY=:ZW5kZXJlY28=:dGFn', repeat('a', 64),
+                                  pg_temp.uid('aud'));
+  update public.reward_products w set reservado = w.reservado + 1 where w.id = v_w.id;
+  return v_id;
+end
 $$;
 
 select results_eq(
@@ -66,7 +76,7 @@ select results_eq(
   'os saldos iniciais saem do livro-razão');
 
 -- =====================================================================================================================
--- Quem não pode
+-- Quem não pode: o pedido de resgate está desligado (regulamento 8.1)
 -- =====================================================================================================================
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 set local role anon;
@@ -75,48 +85,31 @@ select throws_ok(
   '42501', null, 'anon não resgata');
 reset role;
 
-select throws_ok($$ select pg_temp.resgatar('blk', 't.w1') $$, '42501', 'account_blocked', 'conta bloqueada não resgata, mesmo com saldo');
+select throws_ok(
+  $$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), current_setting('t.w1')::bigint, gen_random_uuid(), 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
+  'P0001', 'resgate_desativado', 'P1, com saldo de sobra, não pede resgate: o brinde vem da faixa');
+select throws_ok(
+  $$ select public.redeem(pg_temp.uid('blk'), pg_temp.sid('blk'), current_setting('t.w1')::bigint, gen_random_uuid(), null, null) $$,
+  'P0001', 'resgate_desativado', 'o pedido está desligado para todos');
 
 -- =====================================================================================================================
--- P1 resgata
+-- A concessão de P1
 -- =====================================================================================================================
-select throws_ok(
-  $$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), current_setting('t.w1')::bigint, null, 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
-  '22023', 'idempotency_required', 'pedido sem chave de idempotência é recusado');
-select throws_ok(
-  $$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), current_setting('t.w1')::bigint, gen_random_uuid(), 'Rua X, 10', repeat('a', 64)) $$,
-  '22023', 'invalid_input', 'endereço fora da cifra do servidor é recusado (só "Receber em casa", S-07)');
-select throws_ok(
-  $$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), current_setting('t.w1')::bigint, gen_random_uuid(), null, null) $$,
-  '22023', 'address_required', 'entrega em casa sem endereço é recusada');
-select throws_ok($$ select pg_temp.resgatar('p1', 't.w3') $$, 'P0002', 'reward_not_found', 'produto desativado não é resgatado');
-select throws_ok(
-  $$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), 999999999, gen_random_uuid(), 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
-  'P0002', 'reward_not_found', 'produto inexistente é recusado');
-
-select is(
-  pg_temp.resgatar('p1', 't.w1', '11111111-1111-4111-8111-111111111111') - 'id' - 'protocolo' - 'eventos',
-  '{"ok": true, "status": "solicitado", "pontos": 30, "repetido": false, "saldo_apos": 70}'::jsonb,
-  'P1 resgata o produto de 30 pontos, com entrega em casa');
-select is(
-  pg_temp.resgatar('p1', 't.w1', '11111111-1111-4111-8111-111111111111') ->> 'repetido',
-  'true', 'o mesmo pedido repetido (duplo clique) devolve o resgate que já existe');
-
+select set_config('t.red1', pg_temp.conceder('p1', 't.w1')::text, true);
 select set_config('request.jwt.claims',
   '{"sub":"aaaaaaaa-0000-4000-8000-0000000000e1","role":"authenticated","aal":"aal1"}', true);
 set local role authenticated;
 select results_eq(
   $$ select saldo, acumulado, resgatado from public.balances $$,
-  $$ values (70, 100, 30) $$, 'o saldo de P1 caiu 30 pontos, uma vez só');
+  $$ values (100, 100, 0) $$, 'sem débito: o saldo de P1 continua o acumulado');
 select results_eq(
   $$ select protocolo ~ '^BALY-2026-[0-9]{6}$', status, pontos, entrega from public.redemptions $$,
-  $$ values (true, 'solicitado', 30, 'casa') $$, 'P1 vê o próprio resgate, com protocolo');
+  $$ values (true, 'solicitado', 30, 'casa') $$, 'P1 vê o próprio brinde, com protocolo (pontos = a faixa)');
 select results_eq(
   $$ select tipo, valor from public.points_ledger order by id $$,
-  $$ values ('credito_cupom', 100), ('debito_resgate', -30) $$, 'o extrato de P1 mostra o crédito e um único débito');
+  $$ values ('credito_cupom', 100) $$, 'o extrato de P1 só tem o crédito do cupom');
 select results_eq($$ select status from public.redemption_events $$, $$ values ('solicitado') $$, 'a linha do tempo começa em "solicitado"');
-select is((select disponivel from public.reward_products where id = current_setting('t.w1')::bigint), 1,
-  'sobrou 1 unidade do produto');
+select throws_ok($$ select disponivel from public.reward_products $$, '42501', null, 'P1 não vê o estoque (S-09: só interno)');
 select throws_ok($$ select endereco_enc from public.redemptions $$, '42501', null, 'P1 não lê o endereço cifrado pela API');
 select throws_ok($$ select idempotency_key from public.redemptions $$, '42501', null, 'P1 não lê a chave de idempotência');
 select throws_ok(
@@ -134,38 +127,26 @@ select throws_ok($$ select public.restock('aaaaaaaa-0000-4000-8000-0000000000e1'
   '42501', null, 'participante não repõe estoque');
 reset role;
 
-select set_config('t.red1', (select id::text from public.redemptions where user_id = 'aaaaaaaa-0000-4000-8000-0000000000e1'), true);
-select is((select count(*) from public.audit_log where acao = 'resgate_criado' and at = now()), 1::bigint,
-  'o resgate vai para a auditoria uma vez');
+select results_eq(
+  $$ select reservado, disponivel from public.reward_products where id = current_setting('t.w1')::bigint $$,
+  $$ values (1, 1) $$, 'a concessão reserva uma unidade');
+select is((select count(*) from public.audit_log where acao = 'brinde_concedido' and at = now()), 1::bigint,
+  'a concessão vai para a auditoria uma vez');
 
 -- =====================================================================================================================
--- P2: saldo insuficiente, última unidade e produto esgotado
+-- P2: a última unidade, e a falta de estoque nunca recusa (8.2.1)
 -- =====================================================================================================================
-select throws_ok($$ select pg_temp.resgatar('p2', 't.w2') $$, 'P0001', 'insufficient_points', 'P2 (30 pontos) não resgata o produto de 45');
-select throws_ok($$ select pg_temp.resgatar('p2', 't.w1', '11111111-1111-4111-8111-111111111111') $$,
-  '42501', 'idempotency_conflict', 'a chave de idempotência de outra pessoa não devolve o resgate dela');
-select is(pg_temp.resgatar('p2', 't.w1', '22222222-2222-4222-8222-222222222222') ->> 'status',
-  'solicitado', 'P2 resgata a última unidade do produto de 30');
+select set_config('t.red2', pg_temp.conceder('p2', 't.w1')::text, true);
 select set_config('request.jwt.claims',
   '{"sub":"bbbbbbbb-0000-4000-8000-0000000000e2","role":"authenticated","aal":"aal1"}', true);
 set local role authenticated;
 select is_empty($$ select 1 from public.redemptions where user_id <> 'bbbbbbbb-0000-4000-8000-0000000000e2' $$,
   'P2 não vê o resgate de P1');
 reset role;
-select set_config('t.red2', (select id::text from public.redemptions where user_id = 'bbbbbbbb-0000-4000-8000-0000000000e2'), true);
-
-select set_config('request.jwt.claims',
-  '{"sub":"aaaaaaaa-0000-4000-8000-0000000000e1","role":"authenticated","aal":"aal1"}', true);
-set local role authenticated;
-select is((select estado from public.reward_products where id = current_setting('t.w1')::bigint), 'esgotado',
-  'o produto aparece como esgotado');
-reset role;
-select throws_ok($$ select pg_temp.resgatar('p1', 't.w1') $$, 'P0001', 'out_of_stock', 'P1 tem saldo, mas o produto acabou de esgotar');
-
--- Pausa (modo instabilidade).
-update public.settings set valor = 'true' where chave = 'modo_instabilidade';
-select throws_ok($$ select pg_temp.resgatar('p1', 't.w2') $$, 'P0001', 'service_paused', 'com o modo instabilidade ligado, o resgate fica pausado');
-update public.settings set valor = 'false' where chave = 'modo_instabilidade';
+select set_config('t.red3', pg_temp.conceder('blk', 't.w1')::text, true);
+select results_eq(
+  $$ select reservado, disponivel, estado from public.reward_products where id = current_setting('t.w1')::bigint $$,
+  $$ values (3, -1, 'esgotado') $$, 'sem unidade, a concessão sai mesmo assim: o disponível fica negativo (a logística vê a falta)');
 
 -- =====================================================================================================================
 -- Logística
@@ -186,14 +167,16 @@ select is(pg_temp.avancar('log') ->> 'status', 'entregue', 'enviado → entregue
 select throws_ok($$ select pg_temp.avancar('log') $$, 'P0001', 'redemption_final', 'resgate entregue não avança mais');
 select throws_ok($$ select public.advance_redemption(pg_temp.uid('log'), pg_temp.sid('log'), 999999999, null) $$, 'P0002', 'redemption_not_found',
   'resgate inexistente é recusado');
+select throws_ok($$ select public.release_redemption(pg_temp.uid('log'), pg_temp.sid('log'), current_setting('t.red3')::bigint) $$,
+  '42501', 'account_blocked', 'brinde de conta bloqueada não é conferido');
 
--- Cancelamento do resgate de P2 (ainda "solicitado").
+-- Cancelamento do brinde de P2 (ainda "solicitado"): nada a devolver no livro-razão.
 create function pg_temp.cancelar(p_motivo text) returns jsonb language sql as $$
   select public.cancel_redemption(pg_temp.uid('log'), pg_temp.sid('log'), current_setting('t.red2')::bigint, p_motivo);
 $$;
 select throws_ok($$ select pg_temp.cancelar(' ') $$, '22023', 'reason_required', 'cancelar sem motivo é recusado');
 select is(pg_temp.cancelar('Endereço fora da área de entrega') - 'id',
-  '{"ok": true, "status": "cancelado", "pontos_devolvidos": 30}'::jsonb, 'a logística cancela o resgate de P2');
+  '{"ok": true, "status": "cancelado", "pontos_devolvidos": 0}'::jsonb, 'a logística cancela o brinde de P2 (sem pontos a devolver)');
 select throws_ok($$ select pg_temp.cancelar('de novo, outra vez') $$, 'P0001', 'redemption_not_cancellable', 'cancelar duas vezes é recusado');
 select throws_ok($$ select public.advance_redemption(pg_temp.uid('log'), pg_temp.sid('log'), current_setting('t.red2')::bigint, null) $$,
   'P0001', 'redemption_final', 'resgate cancelado não avança');
@@ -217,22 +200,19 @@ select is((pg_temp.repor('ges', 't.w2', 1) ->> 'estoque_total')::integer, 7, 'a 
 select results_eq(
   $$ select status from public.redemption_events where redemption_id = current_setting('t.red1')::bigint order by id $$,
   $$ values ('solicitado'), ('aprovado'), ('separado'), ('enviado'), ('entregue') $$,
-  'a linha do tempo do resgate de P1 tem os 5 passos, na ordem');
+  'a linha do tempo do brinde de P1 tem os 5 passos, na ordem');
 select results_eq(
-  $$ select estoque_total, reservado, entregue, estado from public.reward_products where id = current_setting('t.w1')::bigint $$,
-  $$ values (2, 1, 1, 'disponivel') $$,
-  'estoque do produto de 30: 1 entregue (P1) e a unidade de P2 devolvida');
-select results_eq(
-  $$ select saldo, acumulado, resgatado from public.balances where user_id = 'bbbbbbbb-0000-4000-8000-0000000000e2' $$,
-  $$ values (30, 30, 0) $$, 'P2 recebeu os 30 pontos de volta');
+  $$ select estoque_total, reservado, entregue from public.reward_products where id = current_setting('t.w1')::bigint $$,
+  $$ values (2, 2, 1) $$,
+  'estoque do produto de 30: 1 entregue (P1), a unidade de P2 devolvida e a de BLK reservada');
 select results_eq(
   $$ select tipo, valor from public.points_ledger where user_id = 'bbbbbbbb-0000-4000-8000-0000000000e2' order by id $$,
-  $$ values ('credito_cupom', 30), ('debito_resgate', -30), ('devolucao_resgate', 30) $$,
-  'o extrato de P2 mostra crédito, débito e devolução');
+  $$ values ('credito_cupom', 30) $$,
+  'o extrato de P2 continua só com o crédito: brinde não debita nem devolve');
 select results_eq(
   $$ select tipo from public.notifications where user_id = 'aaaaaaaa-0000-4000-8000-0000000000e1' order by id $$,
-  $$ values ('resgate_solicitado'), ('resgate_aprovado'), ('resgate_separado'), ('resgate_enviado'), ('resgate_entregue') $$,
-  'P1 foi avisado a cada mudança de status');
+  $$ values ('brinde_concedido'), ('resgate_aprovado'), ('resgate_separado'), ('resgate_enviado'), ('resgate_entregue') $$,
+  'P1 foi avisado da concessão e de cada mudança de status');
 select is(
   (select texto from public.notifications where user_id = 'aaaaaaaa-0000-4000-8000-0000000000e1' and tipo = 'resgate_enviado'),
   (select protocolo || ' · AB123456789BR' from public.redemptions where id = current_setting('t.red1')::bigint),
@@ -246,13 +226,11 @@ select is(
 select set_config('request.jwt.claims',
   '{"sub":"aaaaaaaa-0000-4000-8000-0000000000e1","role":"authenticated","aal":"aal1"}', true);
 set local role authenticated;
-select is((select count(*) from public.redemption_events), 5::bigint, 'P1 vê os 5 eventos do próprio resgate');
+select is((select count(*) from public.redemption_events), 5::bigint, 'P1 vê os 5 eventos do próprio brinde');
 select throws_ok($$ select por from public.redemption_events $$, '42501', null, 'P1 não vê quem da equipe mexeu no resgate');
 reset role;
--- Com a unidade devolvida por P2, P1 consegue resgatar de novo.
-select is(pg_temp.resgatar('p1', 't.w1', '33333333-3333-4333-8333-333333333333') ->> 'status',
-  'solicitado', 'com o estoque devolvido, P1 resgata de novo');
-select is((select saldo from public.balances where user_id = 'aaaaaaaa-0000-4000-8000-0000000000e1'), 40, 'saldo de P1: 100 − 30 − 30 = 40');
+select throws_ok($$ select pg_temp.conceder('p1', 't.w1') $$, '23505', null,
+  'a mesma faixa não é concedida duas vezes (índice único, mesmo depois de entregue)');
 
 select set_config('request.jwt.claims',
   '{"sub":"bbbbbbbb-0000-4000-8000-0000000000e2","role":"authenticated","aal":"aal1"}', true);
@@ -261,31 +239,34 @@ select is((select count(*) from public.redemption_events where redemption_id = c
   'P2 não vê a linha do tempo do resgate de P1');
 reset role;
 
--- =====================================================================================================================
--- Saldo negativo depois de um estorno: o resgate fica bloqueado
--- =====================================================================================================================
+-- Estorno: sem débito, o saldo acompanha o acumulado.
 insert into public.points_ledger (user_id, tipo, valor, receipt_id)
 select user_id, 'estorno_cupom', -100, id from public.receipts where user_id = 'aaaaaaaa-0000-4000-8000-0000000000e1';
 select results_eq(
   $$ select saldo, acumulado, resgatado from public.balances where user_id = 'aaaaaaaa-0000-4000-8000-0000000000e1' $$,
-  $$ values (-60, 0, 60) $$, 'depois do estorno, o saldo de P1 fica negativo');
-select throws_ok($$ select pg_temp.resgatar('p1', 't.w2') $$, 'P0001', 'insufficient_points', 'com saldo negativo, P1 não resgata');
+  $$ values (0, 0, 0) $$, 'depois do estorno, saldo e acumulado de P1 voltam a 0 (o brinde já concedido não debita)');
 
 -- =====================================================================================================================
 -- Regras gravadas no banco, mesmo para o dono
 -- =====================================================================================================================
 select throws_ok(
   $$ insert into public.points_ledger (user_id, tipo, valor, redemption_id)
-     values ('aaaaaaaa-0000-4000-8000-0000000000e1', 'debito_resgate', -30, current_setting('t.red1')::bigint) $$,
-  '23505', null, 'o banco recusa um segundo débito para o mesmo resgate');
+     values ('aaaaaaaa-0000-4000-8000-0000000000e1', 'devolucao_resgate', 30, current_setting('t.red2')::bigint),
+            ('aaaaaaaa-0000-4000-8000-0000000000e1', 'devolucao_resgate', 30, current_setting('t.red2')::bigint) $$,
+  '23505', null, 'o banco recusa uma segunda devolução para o mesmo resgate');
 select throws_ok(
   $$ insert into public.redemptions (user_id, reward_product_id, pontos, entrega, idempotency_key)
-     values ('bbbbbbbb-0000-4000-8000-0000000000e2', current_setting('t.w2')::bigint, 45, 'retirada', '11111111-1111-4111-8111-111111111111') $$,
+     values ('bbbbbbbb-0000-4000-8000-0000000000e2', current_setting('t.w2')::bigint, 45, 'retirada',
+             (select idempotency_key from public.redemptions where id = current_setting('t.red1')::bigint)) $$,
   '23505', null, 'a chave de idempotência é única');
 select throws_ok(
   $$ insert into public.redemptions (user_id, reward_product_id, pontos, entrega, idempotency_key)
      values ('bbbbbbbb-0000-4000-8000-0000000000e2', current_setting('t.w2')::bigint, 45, 'casa', gen_random_uuid()) $$,
-  '23514', null, 'entrega em casa sem endereço é recusada pela tabela');
+  '23514', null, 'entrega em casa sem endereço é recusada pela tabela (fora de "aguardando endereço")');
+select throws_ok(
+  $$ insert into public.redemptions (user_id, reward_product_id, pontos, status, entrega, idempotency_key, origem)
+     values ('bbbbbbbb-0000-4000-8000-0000000000e2', current_setting('t.w2')::bigint, 45, 'aguardando_endereco', 'casa', gen_random_uuid(), 'faixa') $$,
+  '23514', null, 'brinde de faixa sem prazo de postagem é recusado pela tabela');
 select throws_ok($$ update public.redemption_events set status = 'entregue' $$, '42501', null, 'a linha do tempo recusa UPDATE');
 select throws_ok($$ delete from public.redemption_events $$, '42501', null, 'a linha do tempo recusa DELETE direto');
 select is(

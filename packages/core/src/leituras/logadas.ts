@@ -16,6 +16,7 @@ import {
   saidaPremiosLogado,
 } from './esquemas.ts'
 import type {
+  FaixaDoParticipante,
   ItemHistoricoCupom,
   ItemHistoricoResgate,
   SaidaCartela,
@@ -31,7 +32,7 @@ import {
   respostaHistoricoResgates,
   respostaPremiosLogado,
 } from './sql.ts'
-import type { respostaCupom, respostaResgate } from './sql.ts'
+import type { respostaCupom, respostaFaixa, respostaResgate } from './sql.ts'
 
 /**
  * Leituras logadas do participante (S-05; DECISOES-DIA-0 §2): cada uma chama uma função `service_role` com
@@ -54,6 +55,35 @@ function proximoCursor(itens: readonly { readonly em: string; readonly id: numbe
   return itens.length === limite && ultimo !== undefined ? codificarCursor(ultimo) : null
 }
 
+// ── faixas (S-09) ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Uma faixa do banco → item do contrato; `null` se o prazo do brinde não for data. Nada de estoque sai daqui. */
+function faixaDoBanco(f: z.output<typeof respostaFaixa>): FaixaDoParticipante | null {
+  const { id, nome, modelo, faixa_pontos, atingida, brinde } = f
+  if (brinde === null) return { id, nome, modelo, faixa_pontos, imagem_url: null, atingida, brinde: null }
+  const prazo = brinde.prazo_postagem_ate === null ? null : paraTs(brinde.prazo_postagem_ate)
+  if (brinde.prazo_postagem_ate !== null && prazo === null) return null
+  return {
+    id,
+    nome,
+    modelo,
+    faixa_pontos,
+    imagem_url: null,
+    atingida,
+    brinde: { protocolo: brinde.protocolo, status: brinde.status, prazo_postagem_ate: prazo },
+  }
+}
+
+function faixasDoBanco(faixas: readonly z.output<typeof respostaFaixa>[]): Montado<FaixaDoParticipante[]> {
+  const montadas: FaixaDoParticipante[] = []
+  for (const f of faixas) {
+    const faixa = faixaDoBanco(f)
+    if (faixa === null) return falha('erro_interno')
+    montadas.push(faixa)
+  }
+  return ok(montadas)
+}
+
 // ── cartela (A4 a A7) ──────────────────────────────────────────────────────────────────────────────────────────
 
 function montarCartela(dados: z.output<typeof respostaCartela>): Montado<SaidaCartela> {
@@ -65,35 +95,36 @@ function montarCartela(dados: z.output<typeof respostaCartela>): Montado<SaidaCa
         ? a.cnpj === null || a.cnpj === undefined
           ? null
           : rotuloDaLoja(a.loja ?? null, a.cnpj)
-        : (a.modelo ?? null)
+        : (a.nome ?? null)
     if (em === null || rotulo === null) return falha('erro_interno')
     atividade.push({ tipo: a.tipo, status: a.status, rotulo, em, pontos: a.pontos })
   }
-  const proximo = dados.proximo_premio
+  const faixas = faixasDoBanco(dados.faixas)
+  if (!faixas.ok) return faixas
+  const proxima = dados.proxima_faixa
   return ok({
-    disponivel: dados.disponivel,
     acumulado: dados.acumulado,
+    teto: dados.teto,
+    pontos_perdidos: dados.pontos_perdidos,
     em_analise: dados.em_analise,
-    usados: dados.usados,
-    proximo_premio:
-      proximo === null
+    faixas: faixas.dados,
+    proxima_faixa:
+      proxima === null
         ? null
         : {
-            id: proximo.id,
-            nome: proximo.nome,
-            faixa_pontos: proximo.faixa_pontos,
-            faltam: proximo.faixa_pontos - dados.disponivel,
-            imagem_url: null,
+            id: proxima.id,
+            nome: proxima.nome,
+            faixa_pontos: proxima.faixa_pontos,
+            faltam: proxima.faixa_pontos - dados.acumulado,
           },
-    premios_liberados: {
-      quantidade: dados.premios_liberados.quantidade,
-      maior: dados.premios_liberados.maior === null ? null : { ...dados.premios_liberados.maior },
-    },
     atividade,
   })
 }
 
-/** `cartela` (A4 a A7): disponível, "+N em análise", acumulados, usados, próximo prêmio, liberados e atividade. */
+/**
+ * `cartela` (A4 a A7, S-09): acumulado até o teto, pontos perdidos, "+N em análise", as faixas com o brinde de cada
+ * uma, a próxima faixa e a atividade. Sem disponível, usados nem estoque (não há débito).
+ */
 export const cartela = servico({
   nome: 'leituras.cartela',
   entrada: entradaVazia,
@@ -186,20 +217,24 @@ function itemDoResgate(r: z.output<typeof respostaResgate>): ItemHistoricoResgat
     eventos.push({ status: evento.status, em: quando })
   }
   if (em === null) return null
+  const prazo = r.prazo_postagem_ate === null ? null : paraTs(r.prazo_postagem_ate)
+  if (r.prazo_postagem_ate !== null && prazo === null) return null
   return {
     id: r.id,
     protocolo: r.protocolo,
+    origem: r.origem,
     premio: { nome: r.premio.nome, modelo: r.premio.modelo, imagem_url: null },
-    pontos: r.pontos,
+    faixa_pontos: r.faixa_pontos,
     em,
     status: r.status,
     eventos,
     rastreio: r.rastreio === '' ? null : r.rastreio,
     cancelado: r.status === 'cancelado',
+    prazo_postagem_ate: prazo,
   }
 }
 
-/** `historico resgates` (H4): linha do tempo e rastreio; `cancelado` sem o motivo interno. */
+/** `historico resgates` (H4, S-09): os brindes, com a faixa, o prazo de postagem e a linha do tempo. */
 export const historicoResgates = servico({
   nome: 'leituras.historico_resgates',
   entrada: entradaLista,
@@ -227,24 +262,13 @@ export const historicoResgates = servico({
 
 // ── premios listar logado (P1) ─────────────────────────────────────────────────────────────────────────────────
 
-/** `premios listar` logado (P1): S2 + `disponivel` em unidades. "Resgatar" e "Faltam N" são da tela, com o saldo. */
+/** `premios listar` logado (P1, S-09): as faixas, atingidas pelo acumulado, com o brinde de cada uma; sem estoque. */
 export const premiosLogado = servico({
   nome: 'leituras.premios_logado',
   entrada: entradaVazia,
   saida: saidaPremiosLogado,
   executar: async (_dados, { sql }): Promise<Montado<SaidaPremiosLogado>> => {
     const lida = lerResposta(await sql.chamar(FUNCOES_SQL_DAS_LEITURAS.premios), respostaPremiosLogado)
-    if (!lida.ok) return lida
-    return ok(
-      lida.dados.map(({ id, nome, modelo, faixa_pontos, estado, disponivel }) => ({
-        id,
-        nome,
-        modelo,
-        faixa_pontos,
-        imagem_url: null,
-        estado,
-        disponivel,
-      })),
-    )
+    return lida.ok ? faixasDoBanco(lida.dados) : lida
   },
 })

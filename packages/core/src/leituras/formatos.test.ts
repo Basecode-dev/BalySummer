@@ -38,14 +38,16 @@ describe('S05-V5 formatação', () => {
     expect(rotuloDoResgate('separado')).toBe('Separado')
     expect(rotuloDoResgate('enviado')).toBe('Enviado')
     expect(rotuloDoResgate('entregue')).toBe('Entregue')
-    // L22: texto próprio, pontos devolvidos, sem o motivo interno.
-    expect(rotuloDoResgate('cancelado')).toBe('Cancelado · pontos devolvidos')
+    // S-09: o brinde não debita, então o cancelado não fala de pontos; nunca o motivo interno.
+    expect(rotuloDoResgate('cancelado')).toBe('Cancelado')
+    expect(rotuloDoResgate('aguardando_endereco')).toBe('Cadastre o endereço de entrega no seu perfil')
   })
 
   test('rótulo da atividade da cartela pelo tipo; etapas da linha do tempo com os nomes do protótipo', () => {
     expect(rotuloDaAtividade('cupom', 'aprovado')).toBe('Aprovado')
-    expect(rotuloDaAtividade('resgate', 'solicitado')).toBe('Solicitado ✓ · Aprovado em andamento')
-    expect(rotuloDaAtividade('resgate', 'aprovado')).toBe('Aprovado')
+    expect(rotuloDaAtividade('brinde', 'solicitado')).toBe('Solicitado ✓ · Aprovado em andamento')
+    expect(rotuloDaAtividade('brinde', 'aprovado')).toBe('Aprovado')
+    expect(rotuloDaEtapa('aguardando_endereco')).toBe('Aguardando endereço')
     expect(rotuloDaEtapa('solicitado')).toBe('Solicitado')
     expect(rotuloDaEtapa('cancelado')).toBe('Cancelado')
   })
