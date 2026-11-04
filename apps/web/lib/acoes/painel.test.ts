@@ -164,7 +164,13 @@ describe('logística', () => {
       { area: 'equipe', servico: logistica.avancar, entrada: { id: 5 } },
       { area: 'equipe', servico: logistica.cancelar, entrada: { id: 5, motivo: 'Endereço inexistente' } },
     ])
-    expect(d.revalidatePath).toHaveBeenCalledWith('/admin/resgates', 'layout')
+    // Um `revalidatePath` por passo, só da lista: com `'layout'`, o detalhe (leitura auditada) seria relido também.
+    expect(d.revalidatePath.mock.calls).toEqual([
+      ['/admin/resgates'],
+      ['/admin/resgates'],
+      ['/admin/resgates'],
+      ['/admin/resgates'],
+    ])
   })
 
   test('falha: não relê', async () => {

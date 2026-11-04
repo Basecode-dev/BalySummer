@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Alerta } from '@/components/ui/Alerta'
@@ -21,6 +20,10 @@ import type { FalhaDaAcao } from './useAcao'
  * próximo status (Enviado pede o rastreio) e "Cancelar" com motivo de 10 a 200 e confirmação (também com o brinde
  * aguardando o endereço; brinde da faixa cancelado não devolve pontos, porque não houve débito). Conta sinalizada ou
  * bloqueada: o servidor recusa os passos e só resta cancelar (a tela destaca o "Cancelar").
+ *
+ * **Sem `router.refresh()`:** cada render do detalhe chama `logistica ver`, que grava `endereco_visto` e conta no teto
+ * de 120 leituras por hora. A Server Action (que revalida a lista) já volta com a página relida na mesma resposta, e é
+ * dela que vêm o status novo, o rastreio e o andamento: um passo = um render do detalhe (o lint barra o `refresh()`).
  */
 export interface PropsAcoesDoResgate {
   readonly id: number
@@ -34,7 +37,6 @@ export interface PropsAcoesDoResgate {
 type Folhas = 'enviar' | 'cancelar' | null
 
 export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: PropsAcoesDoResgate) {
-  const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
   const [folha, setFolha] = useState<Folhas>(null)
@@ -54,7 +56,6 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
       return
     }
     avisar(preencher(rotulosDaLogistica.ok_avancou, { protocolo, status: rotulosDaLogistica.estados.aprovado }))
-    router.refresh()
   }
 
   async function avancarCom(form: FormData) {
@@ -68,7 +69,6 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
     }
     setFolha(null)
     avisar(preencher(rotulosDaLogistica.ok_avancou, { protocolo, status: rotulosDaLogistica.estados[r.dados.status] }))
-    router.refresh()
   }
 
   async function confirmarCancelamento(evento: SubmitEvent<HTMLFormElement>) {
@@ -84,7 +84,6 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
     }
     setFolha(null)
     avisar(preencher(rotulosDaLogistica.ok_cancelado, { protocolo }))
-    router.refresh()
   }
 
   const erroMotivo = erroDoCampo(falha, 'motivo')

@@ -136,3 +136,24 @@ describe('XSS, armazenamento do navegador e travas copiadas da raiz', () => {
     ])
   })
 })
+
+describe('detalhe do resgate (leitura auditada de endereço): um passo, um render', () => {
+  const refresh = "declare const router: { refresh: () => void }\nrouter.refresh()\nexport {}\n"
+
+  test.each(['components/painel/AcoesDoResgate.tsx', 'app/admin/(painel)/resgates/[id]/page.tsx'])(
+    '%s não chama refresh()',
+    async (arquivo) => {
+      expect(await erros(arquivo, refresh)).toEqual([expect.stringMatching(/leitura auditada de endereço/)])
+    },
+  )
+
+  test('o AcoesDoResgate de verdade passa (nenhum refresh() depois das ações)', async () => {
+    const resultados = await eslint.lintFiles([resolve(WEB, 'components/painel/AcoesDoResgate.tsx')])
+    expect(resultados.flatMap((r) => r.messages.map((m) => m.message))).toEqual([])
+  })
+
+  test('(controle) as outras telas do painel podem reler', async () => {
+    expect(await erros('components/painel/Premios.tsx', refresh)).toEqual([])
+    expect(await erros('app/admin/(painel)/resgates/page.tsx', refresh)).toEqual([])
+  })
+})
