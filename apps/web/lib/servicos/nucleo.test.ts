@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
  * `origemDoSupabase()`: a origem que a CSP da borda e a página do cupom usam (a foto só vai para ela). O ambiente do
  * núcleo é dublado (nenhuma variável de verdade); cada teste importa o módulo de novo (o núcleo é um por instância).
  */
-const d = vi.hoisted(() => ({ env: {} as Record<string, unknown>, lancar: false }))
+const d = vi.hoisted(() => {
+  const estado: { env: Record<string, unknown>; lancar: boolean } = { env: {}, lancar: false }
+  return estado
+})
 
 vi.mock('@baly/core/config', () => ({
   carregarEnvApi: () => {
