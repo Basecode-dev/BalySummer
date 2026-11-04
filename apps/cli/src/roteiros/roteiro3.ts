@@ -3,9 +3,10 @@
  * pela própria CLI, em caixa-preta:
  *
  * 1. participante: `conta criar` → `conta confirmar` → cupom em passos → `cupom enviar` (9 pontos);
- * 2. auditor de teste: `admin entrar` (TOTP) → `premios criar` (faixa = os pontos do cupom, 1 unidade) → `premios
- *    ativar` (o prêmio nasce inativo; ativar concede, em lote, a quem já tem os pontos) → `moderacao abrir` → `ver` →
- *    `foto` → `decidir --aprovar` (a aprovação credita e concede o brinde da faixa, sem débito);
+ * 2. auditor de teste, administrador (`admin_roles.adm`, faixas-adm): `admin entrar` (TOTP) → `premios criar` (faixa =
+ *    os pontos do cupom, 1 unidade) → `premios ativar` (o prêmio nasce inativo; ativar concede, em lote, a quem já
+ *    tem os pontos) → `moderacao abrir` → `ver` → `foto` → `decidir --aprovar` (a aprovação credita e concede o brinde
+ *    da faixa, sem débito);
  * 3. participante: `cartela` (acumulado 9) → `premios listar --logado` (faixa atingida, brinde esperando o endereço)
  *    → `conta endereco` (nenhum) → `conta endereco definir` (senha de novo pela entrada padrão, Turnstile de teste,
  *    endereço sintético: o brinde é liberado) → `historico resgates` (solicitado);
@@ -328,8 +329,9 @@ async function desfazer(e: EntradasDoRoteiro, memoria: Memoria, executor: Execut
 export const ROTEIRO_3: DefinicaoDoRoteiro = {
   numero: 3,
   titulo: 'Brinde por faixa',
+  // faixas-adm: o auditor de teste cria e ativa a faixa, então é administrador (só a conta desta execução).
   equipe: [
-    { rotulo: 'auditor', papel: 'auditor' },
+    { rotulo: 'auditor', papel: 'auditor', adm: true },
     { rotulo: 'logistica', papel: 'logistica' },
   ],
   fotos: 1,

@@ -1,10 +1,13 @@
 /**
  * Ataques ao painel da gestão (S-08 S08-04; P-109): papéis errados contra os serviços (`admin painel`, `auditoria
  * listar`, `alerta visto`, `admin config listar` e `definir`) e as funções SQL chamadas direto na API com o JWT `aal2`
- * da própria gestão. Os pedidos que alterariam algo usam um alvo que não existe (alerta 999999999, parâmetro
- * inexistente): mesmo que uma proteção falhasse, nada mudaria no banco compartilhado. `pnpm cli ataque painel`.
+ * da própria gestão; e as faixas (faixas-adm, S-09): só o administrador (auditor com `admin_roles.adm`) ativa,
+ * desativa, edita e apaga. Os pedidos que alterariam algo usam um alvo que não existe (alerta 999999999, parâmetro
+ * inexistente, faixa 999999999): mesmo que uma proteção falhasse, nada mudaria no banco compartilhado.
+ * `pnpm cli ataque painel`.
  */
 import { alertaVisto, auditoriaListar, configDefinir, configListar, painel } from '@baly/core/painel'
+import { premios } from '@baly/core/resgate'
 import { erroDe, PalcoComEquipe, resultado, todasRecusadas } from './equipe.ts'
 import type { CenarioNoPalco, FaseComPalco, Participante, RespostaRest } from './palco.ts'
 
@@ -66,11 +69,47 @@ const chamadaDireta: CenarioNoPalco<PalcoComEquipe> = {
   },
 }
 
+/** Faixa que não existe: se a conferência do administrador falhasse, a resposta seria `premio_indisponivel`. */
+const FAIXA_INEXISTENTE = 999_999_999
+
+/** Os quatro serviços de faixa que recebem o id, na ordem: ativar, desativar, editar (nome), apagar. */
+function chamarFaixas(palco: PalcoComEquipe, p: Participante) {
+  const id = FAIXA_INEXISTENTE
+  return Promise.all([
+    palco.chamar(premios.ativar)(p, { id }),
+    palco.chamar(premios.desativar)(p, { id }),
+    palco.chamar(premios.editar)(p, { id, nome: 'Faixa do ataque' }),
+    palco.chamar(premios.apagar)(p, { id }),
+  ])
+}
+
+const faixaSoAdministrador: CenarioNoPalco<PalcoComEquipe> = {
+  id: 'PAINEL-faixa-so-administrador',
+  ataque: 'O auditor sem a marca de administrador e a gestão (aal2) ativam, desativam, editam e apagam uma faixa',
+  async executar(palco) {
+    const [auditor, gestao, adm] = await Promise.all([
+      chamarFaixas(palco, palco.membro('auditor')),
+      chamarFaixas(palco, palco.membro('gestao')),
+      chamarFaixas(palco, palco.membro('adm')),
+    ])
+    const lista = (r: readonly { readonly ok: boolean; readonly erro?: string }[]) => r.map(erroDe).join(', ')
+    // Controle: o administrador passa da conferência e chega à faixa (que não existe), então a recusa dos outros é
+    // mesmo a da marca, não a do alvo.
+    return resultado(
+      todasRecusadas(auditor, ['sem_permissao']) &&
+        todasRecusadas(gestao, ['sem_permissao']) &&
+        todasRecusadas(adm, ['premio_indisponivel']),
+      `auditor sem a marca → ${lista(auditor)}; gestão → ${lista(gestao)}; administrador (controle) → ${lista(adm)}`,
+    )
+  },
+}
+
 export const fasePainel: FaseComPalco<PalcoComEquipe> = {
   criar: (ctx) => new PalcoComEquipe(ctx),
   async preparar(palco) {
     await palco.preparar(['p'])
     await palco.adicionarMembro('auditor', 'auditor')
+    await palco.adicionarMembro('adm', 'auditor', { adm: true })
     await palco.adicionarMembro('logistica', 'logistica')
     await palco.adicionarMembro('leitura', 'leitura')
     await palco.adicionarMembro('gestao', 'gestao')
@@ -83,6 +122,7 @@ export const fasePainel: FaseComPalco<PalcoComEquipe> = {
     papelErrado('gestao-aal1', 'A gestão sem TOTP (aal1)', 'mfa_obrigatorio'),
     leituraSoLe,
     chamadaDireta,
+    faixaSoAdministrador,
   ],
   desmontar: (palco) => palco.desmontar(),
 }

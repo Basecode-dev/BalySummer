@@ -1,6 +1,7 @@
 /**
  * `pnpm cli premios <criar|editar|ativar|desativar|apagar>` (frente A; S-07, CONTRATO-TELAS G5 a G7 e apagar), com a
- * sessão da equipe (auditor e gestão). O `premios listar` do participante é da frente U (leituras).
+ * sessão do administrador (auditor com `admin_roles.adm`; faixas-adm). O `premios listar` do participante é da frente
+ * U (leituras).
  *
  * Contrato (`--sessao <rótulo> --json`): `premios criar --nome n --faixa f --modelo m --valor 19.90 --estoque e
  * [--ordem o] [--idem <uuid>]` → `{id, ativo:false, repetido}` (nasce inativo; P-130); `premios editar --id n [--nome]
@@ -43,7 +44,7 @@ function camposDoPremio(values: { [K in keyof typeof OPCOES_DO_PREMIO]?: string 
 
 const criar: Comando = {
   uso: 'premios criar --nome <n> --faixa <pts> --modelo <m> --valor <R$> --estoque <n> [--ordem <n>] [--idem <uuid>]',
-  resumo: 'Cria um prêmio (G5; auditor e gestão): nasce inativo; o mesmo --idem devolve o mesmo prêmio',
+  resumo: 'Cria um prêmio (G5; só o administrador): nasce inativo; o mesmo --idem devolve o mesmo prêmio',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
@@ -71,7 +72,7 @@ const criar: Comando = {
 
 const editar: Comando = {
   uso: 'premios editar --id <n> [--nome] [--faixa] [--modelo] [--valor] [--ordem]',
-  resumo: 'Edita um prêmio (G6; auditor e gestão): a faixa só muda se nunca houve resgate',
+  resumo: 'Edita um prêmio (G6; só o administrador): pontos só sem resgate; nome e modelo só sem brinde',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
@@ -114,7 +115,7 @@ function ativacao(ativo: boolean): Comando {
 
 const apagar: Comando = {
   uso: 'premios apagar --id <n>',
-  resumo: 'Apaga o prêmio nunca usado (auditor e gestão); com resgate, só desativar',
+  resumo: 'Apaga o prêmio nunca usado (só o administrador); com resgate, só desativar',
   async executar({ args }) {
     const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, id: { type: 'string' } } })
     const amb = ambienteDaEquipe()

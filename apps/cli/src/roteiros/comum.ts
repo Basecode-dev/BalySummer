@@ -343,6 +343,8 @@ export interface MembroDoRoteiro {
   /** Rótulo da persona e da pasta de sessões (ex.: `auditor`, `gestao-a`): minúsculas, números e hífen. */
   readonly rotulo: string
   readonly papel: PapelDeTeste
+  /** Auditor administrador (`admin_roles.adm`; faixas-adm): cria, edita, ativa e apaga faixas. Padrão: não. */
+  readonly adm?: boolean
 }
 
 export interface EntradasDoRoteiro {
@@ -453,7 +455,8 @@ export async function rodarRoteiro(def: DefinicaoDoRoteiro, deps: DependenciasDo
     try {
       for (const m of membros) {
         const { email, senha } = m.ator.persona
-        criados.push({ id: await deps.equipe.criarMembro(email, senha, execucao, m.papel), email })
+        const id = await deps.equipe.criarMembro(email, senha, execucao, m.papel, { adm: m.adm ?? false })
+        criados.push({ id, email })
       }
       for (let i = 1; i <= def.fotos; i++) {
         const nome = `${rotulo}-${execucao}-${String(i)}.jpg`
