@@ -97,6 +97,11 @@ Decisões do responsável em 04/11 (chat): alinhar o backend ao regulamento ofic
 - [ ] **P-194** Validade do cookie do cadastro: o `conta.criar` devolve só o `expira_em` do código (10 min); o site usa as 24 h do token do cadastro. O serviço devolver a validade do cadastro, ou registrar no LEIA-ME — A — 08/11
 - [ ] **P-195** Orçamento de JS das páginas públicas: 183 a 192 KB gzip contra os 120 KB do guia (React + Next já somam ~165 KB). Rever o orçamento ou reduzir antes da mídia — C — antes da mídia
 - [ ] **P-196** `conta redefinir-senha --codigo-dev` na CLI (só dev), para o fluxo real da recuperação de senha poder ser testado sem e-mail — A — 08/11
+- [ ] **P-197** Telas da gestão que ficaram de fora no painel web (podiam cair): dashboard, auditoria e alertas, usuários e convites, LGPD; o papel leitura ainda cai em "Ainda não há telas para o seu acesso". Até lá, a gestão usa a CLI — painel (web) — 08/11
+- [ ] **P-198** Atalhos de teclado da moderação (com interruptor para desligar) e ajuda visual do QR na foto do cupom, que ficaram de fora — painel (web) — 10/11
+- [ ] **P-199** Testar o cadastro do TOTP pela tela `/admin/mfa` com um celular de verdade (o QR é mostrado uma vez); no dev, o fluxo foi testado só com o cofre da CLI — R — 05/11
+- [ ] **P-200** Cadastrar as 8 faixas reais (30 Ioiô Baly, 45 FD Baly Limão + Energito, 60 Ioiô Baly, 75 FD Baly + Cooler, 90, 120 e 150 Ioiô Baly, 200 Kit Caixa Baly Verão) na produção antes do primeiro cupom aprovado, pelo painel, com um auditor; conferir as telas com elas no dev — R e C — 05/11
+- [ ] **P-201** "Ver os próximos" da logística troca de página em vez de acumular; cada página do detalhe é uma leitura auditada que conta no teto de 120 por hora. Decidir se basta — C — 10/11
 
 ## 5. Antes da produção (30/10)
 
