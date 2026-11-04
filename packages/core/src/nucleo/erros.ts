@@ -80,6 +80,8 @@ export type CodigoResgate =
   /** código de campo: CEP sem 8 números */
   | 'cep_invalido'
   | 'senha_incorreta'
+  /** R2 (S-09): o pedido de resgate foi desligado; os brindes vêm das faixas, sem débito */
+  | 'resgate_desativado'
 
 export type CodigoEquipe =
   | 'totp_incorreto'
@@ -126,6 +128,10 @@ export type CodigoLogisticaCatalogo =
   | 'premio_com_resgate'
   /** P-130: o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
   | 'idem_reutilizado'
+  /** R2 (S-09): `premios editar` muda a faixa só com o prêmio desativado */
+  | 'faixa_ativa'
+  /** faixas-adm (S-09, 04/11): `premios editar` não muda nome nem modelo da faixa que já tem brinde concedido */
+  | 'faixa_com_brindes'
 
 export type CodigoGestao =
   | 'alerta_nao_encontrado'
@@ -133,6 +139,16 @@ export type CodigoGestao =
   /** `admin config`: sem tela neste contrato */
   | 'parametro_desconhecido'
   | 'parametro_so_migracao'
+  /** R2 (S-09): CPFs impedidos, só o administrador */
+  | 'cpf_ja_impedido'
+  | 'impedido_nao_encontrado'
+
+/** S-09, frente R1: recusas do regulamento oficial no envio do cupom (chave, URL de foto e envio). */
+export type CodigoRegulamentoR1 =
+  /** depois de `cadastro_fim` (28/02/2027 23:59:59, São Paulo), nenhum documento novo (regulamento 12.6) */
+  | 'cadastro_encerrado'
+  /** o participante já tem 200 pontos aprovados (regulamento 6.6) */
+  | 'limite_campanha'
 
 export type CodigoErro =
   | CodigoComum
@@ -146,6 +162,7 @@ export type CodigoErro =
   | CodigoModeracao
   | CodigoLogisticaCatalogo
   | CodigoGestao
+  | CodigoRegulamentoR1
 
 /** O compilador exige uma chave por código comum (nem a mais, nem a menos). */
 const COMUNS: Readonly<Record<CodigoComum, true>> = {

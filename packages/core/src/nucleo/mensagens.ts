@@ -91,7 +91,8 @@ export const mensagens = {
   chave_cnpj_dv: CHAVE_INVALIDA,
   chave_numero: CHAVE_INVALIDA,
   chave_tpemis: CHAVE_INVALIDA,
-  chave_modelo: 'Só valem cupons fiscais eletrônicos (NFC-e).',
+  /** S-09 (R1): a NF-e (modelo 55) também vale; o texto fala em "nota fiscal" */
+  chave_modelo: 'Só valem notas fiscais eletrônicas: NFC-e (cupom fiscal) ou NF-e.',
   chave_fora_periodo: FORA_PERIODO,
   chave_futura: FORA_PERIODO,
   chave_ja_usada:
@@ -129,6 +130,18 @@ export const mensagens = {
   alerta_proprio: 'Este alerta precisa ser visto por outra pessoa da gestão.',
   parametro_desconhecido: 'Parâmetro desconhecido.',
   parametro_so_migracao: 'Este parâmetro só muda por migração durante a semana.',
+
+  // ── R1 (S-09): regulamento oficial no envio do cupom ───────────────────────────────────────────────────────────
+  cadastro_encerrado: 'Cadastros encerrados em 28/02/2027. Não é mais possível cadastrar notas fiscais.',
+  limite_campanha: 'Você atingiu o limite de 200 pontos da campanha. Novas notas fiscais não somam pontos.',
+  // ── Frente R2 (S-09): brindes por faixa, endereço no perfil e CPFs impedidos ──────────────────────────────────
+  resgate_desativado:
+    'Não é preciso pedir: os brindes são concedidos automaticamente a cada faixa de pontos atingida. Confira a cartela.',
+  faixa_ativa: 'Desative a faixa antes de mudar a pontuação.',
+  cpf_ja_impedido: 'Este CPF já está na lista de impedidos.',
+  impedido_nao_encontrado: 'Este registro não está mais na lista de impedidos.',
+  // ── faixas-adm (S-09, 04/11): faixas só pelo administrador ───────────────────────────────────────────────────
+  faixa_com_brindes: 'Esta faixa já tem brindes concedidos: o nome e o modelo não mudam mais.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

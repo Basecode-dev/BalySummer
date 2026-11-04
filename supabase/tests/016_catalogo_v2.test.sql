@@ -4,7 +4,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(54);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('76000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -13,6 +13,8 @@ insert into auth.users (id, email) select pg_temp.u(n), 'cat-' || n || '@teste.l
 insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
   (pg_temp.u(1), 'auditor', 'Ana Auditora', 'teste', now()), (pg_temp.u(2), 'gestao', 'Gil Gestão', 'teste', now()),
   (pg_temp.u(3), 'logistica', 'Lia Logística', 'teste', now()), (pg_temp.u(4), 'leitura', 'Rita Leitura', 'teste', now());
+-- faixas_so_adm: os prêmios (faixas) só o administrador (auditor com a marca) cria, edita, ativa e apaga.
+update public.admin_roles set adm = true where user_id = pg_temp.u(1);
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, origem) values
   (pg_temp.u(5), 'Paula Prêmio', encode(extensions.digest('cat-p', 'sha256'), 'hex'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste');
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
@@ -92,26 +94,29 @@ select is(public.update_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setti
 select is((select dados from public.audit_log where acao = 'premio_editado' and entidade_id = current_setting('t.w') and alerta),
   '{"antes": {"nome": "Prêmio Cat", "faixa_pontos": 50}, "depois": {"nome": "Prêmio Novo", "faixa_pontos": 60}}'::jsonb,
   'editar gera alerta com antes e depois só do que mudou');
-select is(public.set_reward_active(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.w')::bigint, true) ->> 'ativo', 'true', 'ativar é outro passo');
+select is(public.set_reward_active(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint, true) ->> 'ativo', 'true', 'ativar é outro passo');
 select is(pg_temp.alertas('premio_ativado', current_setting('t.w')), 1, 'ativar gera alerta');
 -- Um resgate (cancelado) basta para o prêmio ser "usado".
 insert into public.redemptions (user_id, reward_product_id, pontos, status, entrega, idempotency_key, cancelado_motivo)
 values (pg_temp.u(5), current_setting('t.w')::bigint, 60, 'cancelado', 'retirada', gen_random_uuid(), 'motivo de teste');
+-- S-09: faixa ativa não muda de pontos (desativar, editar e ativar de novo, para a concessão retroativa valer).
 select throws_ok($$ select public.update_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint, null, 70, null, null, null) $$,
-  'P0001', 'reward_in_use', 'a faixa de prêmio que já teve resgate não muda');
+  'P0001', 'reward_active', 'a faixa de prêmio ativo não muda');
 select throws_ok($$ select public.delete_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint) $$,
   'P0001', 'reward_in_use', 'prêmio com resgate (mesmo cancelado) não é apagado');
 select is(public.set_reward_active(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint, false) ->> 'ativo', 'false',
   'prêmio usado se desativa');
 select is(pg_temp.alertas('premio_desativado', current_setting('t.w')), 1, 'desativar gera alerta');
-select set_config('t.w2', (pg_temp.criar('g', 'Prêmio Sem Uso') ->> 'id'), true);
-select is(public.delete_reward(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.w2')::bigint) - 'id', '{"ok": true, "apagado": true}'::jsonb,
+select throws_ok($$ select public.update_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w')::bigint, null, 70, null, null, null) $$,
+  'P0001', 'reward_in_use', 'a faixa de prêmio que já teve resgate não muda (nem desativado)');
+select set_config('t.w2', (pg_temp.criar('a', 'Prêmio Sem Uso') ->> 'id'), true);
+select is(public.delete_reward(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.w2')::bigint) - 'id', '{"ok": true, "apagado": true}'::jsonb,
   'prêmio nunca usado é apagado');
 select results_eq(
   $$ select (select count(*)::integer from public.reward_products where id = current_setting('t.w2')::bigint),
             (select dados from public.audit_log where acao = 'premio_apagado' and entidade_id = current_setting('t.w2') and alerta) $$,
   $$ values (0, '{"nome": "Prêmio Sem Uso", "modelo": "Modelo Cat"}'::jsonb) $$, 'apagar gera alerta com o nome do prêmio');
-select throws_ok($$ select public.delete_reward(pg_temp.uid('g'), pg_temp.sid('g'), -1) $$, 'P0002', 'reward_not_found', 'prêmio inexistente');
+select throws_ok($$ select public.delete_reward(pg_temp.uid('a'), pg_temp.sid('a'), -1) $$, 'P0002', 'reward_not_found', 'prêmio inexistente');
 
 -- =====================================================================================================================
 -- Estoque (T1, T2, G8; S07-P9, P11)

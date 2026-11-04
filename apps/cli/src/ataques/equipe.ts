@@ -1,5 +1,5 @@
 /**
- * Palco com a equipe de teste (S-02, S-06, S-08) e o resgate pelos serviços (S-07), para os ataques `idor`,
+ * Palco com a equipe de teste (S-02, S-06, S-08) e os brindes por faixa (S-09), para os ataques `idor`,
  * `corridas`, `moderacao` e `painel`. A conta da equipe nasce como a dos roteiros (API de administração, marca de teste,
  * `admin_roles.origem = 'teste'`, convite vigente) e chega a `aal2` pelo `admin mfa` de verdade (TOTP cadastrado e
  * verificado no Auth; o segredo fica no cofre do dev, nunca aqui nem no terminal).
@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { randomInt } from 'node:crypto'
 import { equipe } from '@baly/core/admin'
 import type { EnvApi } from '@baly/core/config'
+import { conta } from '@baly/core/conta'
 import type { CodigoErro, Dependencias, Servico } from '@baly/core/nucleo'
 import { resgate } from '@baly/core/resgate'
 import { pastaDeSessoes } from '../comandos/contaSessao.ts'
@@ -82,6 +83,8 @@ export interface OpcoesDoMembro {
   readonly cpfHash?: string
   /** O aparelho de outra persona (conta ligada por aparelho, S-06). */
   readonly aparelho?: string
+  /** `admin_roles.adm` (faixas-adm): o auditor administrador, único que cria, edita, ativa e apaga faixas. */
+  readonly adm?: boolean
 }
 
 export class PalcoComEquipe extends PalcoDeParticipantes {
@@ -92,13 +95,15 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
    * a sessão só com a senha (o 1º passo do `admin entrar`). O `cpfHash` entra depois da ativação.
    */
   async adicionarMembro(rotulo: string, papel: PapelDeTeste, opcoes: OpcoesDoMembro = {}): Promise<Participante> {
+    if (opcoes.adm === true && papel !== 'auditor') throw new ErroDeUso('Só o auditor de teste pode ser administrador.')
     const { id, dados } = await this.novaConta(rotulo)
     const ativado = opcoes.aal === 'aal1'
+    // A marca de administrador só entra na linha nova (`origem = 'teste'`) da conta que este palco acabou de criar.
     await this.noBanco(
       (sql) => sql`
-        insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em, ativado_em)
+        insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em, ativado_em, adm)
         values (${id}, ${papel}, ${nomeDoMembroDeTeste(papel)}, 'teste', now() + interval '1 hour',
-                ${ativado ? sql`now()` : null})`,
+                ${ativado ? sql`now()` : null}, ${opcoes.adm === true})`,
     )
     const sessao = await this.entrar(rotulo, id, dados, opcoes.aparelho)
     const membro = ativado ? sessao : { ...sessao, token: await sessaoAal2(this.ctx, this.deps, this.env, sessao) }
@@ -149,8 +154,14 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
     await this.noBanco((sql) => sql`update public.reward_products set ativo = false where id = ${id}`)
   }
 
-  /** `resgate pedir` pelo serviço, com a senha da persona (reautenticação) e um endereço sintético. */
-  pedirResgate(p: Participante, premioId: number, idem: string) {
+  /** `resgate pedir` pelo serviço (desligado na S-09: tem de voltar `resgate_desativado`). */
+  pedirResgate(p: Participante, premioId: number) {
+    const entrada = { premio_id: premioId }
+    return this.registros.observar(() => resgate.pedir(this.deps, { entrada, token: p.token, ctx: p.ctx }))
+  }
+
+  /** `conta endereco definir` pelo serviço, com a senha da persona (reautenticação) e um endereço sintético. */
+  definirEndereco(p: Participante) {
     const endereco = {
       cep: '01001000',
       logradouro: 'Rua de Teste',
@@ -159,7 +170,22 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
       cidade: 'São Paulo',
       uf: 'SP',
     }
-    const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, premio_id: premioId, idem, endereco, senha: this.senhaDe(p) }
-    return this.registros.observar(() => resgate.pedir(this.deps, { entrada, token: p.token, ctx: p.ctx }))
+    const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, endereco, senha: this.senhaDe(p) }
+    return this.registros.observar(() => conta.definirEndereco(this.deps, { entrada, token: p.token, ctx: p.ctx }))
+  }
+
+  /**
+   * Um brinde da faixa, como a aprovação o concede (`private.conceder_brinde` e a reserva da unidade), sem endereço:
+   * nasce `aguardando_endereco`. Preparo de cenário (a concessão pela aprovação é provada no pgTAP 027). Devolve o id.
+   */
+  async concederBrinde(p: Participante, premioId: number): Promise<number> {
+    const [linha] = await this.noBanco(
+      (sql) => sql<{ id: number }[]>`
+        select private.conceder_brinde(${p.uid}, w.id, w.nome, w.faixa_pontos, null, null, ${p.uid})::int as id
+          from public.reward_products w where w.id = ${premioId}`,
+    )
+    await this.noBanco((sql) => sql`update public.reward_products set reservado = reservado + 1 where id = ${premioId}`)
+    if (linha === undefined) throw new ErroDeUso('brinde de teste não concedido')
+    return linha.id
   }
 }

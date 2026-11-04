@@ -1,19 +1,23 @@
 /**
- * Roteiro 3 · Resgate (plano v3 §8; S-07: P4, L3, L4; S-05: H4), pela própria CLI, em caixa-preta:
+ * Roteiro 3 · Brinde por faixa (plano v3 §8; S-09, que substitui o resgate pedido da S-07; S-07: L3, L4; S-05: H4),
+ * pela própria CLI, em caixa-preta:
  *
- * 1. participante: `conta criar` → `conta confirmar` → cupom em passos → `cupom enviar` (4 pontos);
- * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `decidir --aprovar` (o saldo nasce
- *    pelo caminho da moderação, nunca por escrita direta) → `premios criar` (faixa = os pontos do cupom, 1 unidade) →
- *    `premios ativar` (o prêmio nasce inativo, S-07);
- * 3. participante: `cartela` (saldo suficiente) → `resgate pedir` (senha de novo pela entrada padrão, Turnstile de
- *    teste, endereço sintético);
+ * 1. participante: `conta criar` → `conta confirmar` → cupom em passos → `cupom enviar` (9 pontos);
+ * 2. auditor de teste, administrador (`admin_roles.adm`, faixas-adm): `admin entrar` (TOTP) → `premios criar` (faixa =
+ *    os pontos do cupom, 1 unidade) → `premios ativar` (o prêmio nasce inativo; ativar concede, em lote, a quem já
+ *    tem os pontos) → `moderacao abrir` → `ver` → `foto` → `decidir --aprovar` (a aprovação credita e concede o brinde
+ *    da faixa, sem débito);
+ * 3. participante: `cartela` (acumulado 9) → `premios listar --logado` (faixa atingida, brinde esperando o endereço)
+ *    → `conta endereco` (nenhum) → `conta endereco definir` (senha de novo pela entrada padrão, Turnstile de teste,
+ *    endereço sintético: o brinde é liberado) → `historico resgates` (solicitado);
  * 4. logística de teste: `admin entrar` (TOTP) → `logistica conferir` (`solicitado` → `aprovado`) →
  *    `logistica avancar` (→ `separado`) → `logistica avancar --rastreio` (→ `enviado`);
  * 5. participante: `historico resgates` (enviado, com o rastreio) → `conta sair`;
- * 6. limpeza: `premios desativar` do prêmio de teste (com resgate, ele nunca é apagado), e o resto do motor comum.
+ * 6. limpeza: `premios desativar` do prêmio de teste (com brinde, ele nunca é apagado), e o resto do motor comum.
  *
- * Os comandos `resgate`, `logistica` e `premios` são da frente A (Dia 4): nomes e opções da S-07 e do contrato, num
- * ponto único de ajuste (`CONTRATO_DA_CLI_3`).
+ * No dev compartilhado, ativar a faixa de teste (9 pontos) também concede o brinde a outras contas de teste que já
+ * têm 9 pontos (dado sintético; a faixa sai na limpeza). O participante do roteiro recebe o dele pela aprovação.
+ * Os comandos ficam num ponto único de ajuste (`CONTRATO_DA_CLI_3`).
  */
 import type { AlvoDaApi } from '../ataques/alvo.ts'
 import type { FonteDeEquipeComPapel } from './equipe.ts'
@@ -51,19 +55,20 @@ import {
 } from './comum.ts'
 import type { Ator, DefinicaoDoRoteiro, EntradasDoRoteiro, ResultadoDoRoteiro } from './comum.ts'
 
-/** Comandos e opções da frente A que só este roteiro usa (S-07; contrato P4, L3, L4, G5, G7, H4). */
+/** Comandos e opções que só este roteiro usa (S-09; contrato L3, L4, G5, G7, H4). */
 export const CONTRATO_DA_CLI_3 = {
   comandos: {
     premiosCriar: ['premios', 'criar'],
     premiosAtivar: ['premios', 'ativar'],
     premiosDesativar: ['premios', 'desativar'],
-    resgatePedir: ['resgate', 'pedir'],
+    premiosLogado: ['premios', 'listar'],
+    endereco: ['conta', 'endereco'],
     conferir: ['logistica', 'conferir'],
     avancar: ['logistica', 'avancar'],
     historicoResgates: ['historico', 'resgates'],
   },
-  /** 2 Tradicional + 1 Limão = 4 pontos; o prêmio de teste custa exatamente isso (saldo depois: 0). */
-  itens: ['trad=2', 'limao=1'],
+  /** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml = 9 pontos; a faixa de teste é exatamente isso. */
+  itens: ['trad_473=2', 'limao_sa_473=1'],
   motivoDoAbrir: 'roteiro de aceite 3',
   /** Endereço sintético (CEP da Praça da Sé, sem morador); o logradouro leva a execução, para a varredura de saída. */
   endereco: { cep: '01001000', numero: '100', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' },
@@ -105,45 +110,110 @@ function passoCriarPremio(a: Ator, execucao: string): DefinicaoDoPasso {
   }
 }
 
+/** S-09: ativar devolve a concessão retroativa (`retroativos`), que no dev pode alcançar outras contas de teste. */
 function passoAtivarPremio(a: Ator): DefinicaoDoPasso {
   return {
     comando: 'premios ativar',
     chamada: (m) => ({ args: json(CONTRATO_DA_CLI_3.comandos.premiosAtivar, '--id', lido(m, 'premio')), env: a.env }),
     verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const retroativos = objeto(d.retroativos)
+        if (d.ativo !== true) return falhou('o prêmio não ficou ativo')
+        const concedidos = inteiro(retroativos?.concedidos)
+        if (concedidos === null || inteiro(retroativos?.restantes) === null) {
+          return falhou('premios ativar não devolveu a concessão retroativa')
+        }
+        return certo(`prêmio ${lido(m, 'premio')} ativo; ${String(concedidos)} brinde(s) retroativo(s) no dev`)
+      }),
+  }
+}
+
+/** A faixa de teste na lista logada (`dados` é uma lista): atingida e com o brinde esperando o endereço (S-09). */
+function passoFaixaAtingida(p: Ator): DefinicaoDoPasso {
+  const achar = (d: Record<string, unknown>, m: Memoria) =>
+    objeto(lista(d.dados).find((f) => objeto(f)?.id === m.premio))
+  return {
+    comando: 'premios listar',
+    chamada: { args: json(CONTRATO_DA_CLI_3.comandos.premiosLogado, '--logado'), env: p.env },
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const faixa = achar(d, m)
+        if (faixa === null) return falhou(`a faixa de teste ${lido(m, 'premio')} não está na lista logada`)
+        const brinde = objeto(faixa.brinde)
+        if (faixa.atingida !== true || brinde === null) return falhou('a faixa não aparece atingida com o brinde')
+        if (brinde.status !== 'aguardando_endereco') {
+          return falhou(`brinde ${JSON.stringify(brinde.status ?? null)}, esperado aguardando_endereco`)
+        }
+        if (!PROTOCOLO_DO_RESGATE.test(texto(brinde.protocolo) ?? '') || texto(brinde.prazo_postagem_ate) === null) {
+          return falhou('protocolo ou prazo de postagem do brinde fora do contrato')
+        }
+        return certo(`faixa atingida; ${String(brinde.protocolo)} esperando o endereço, com prazo de postagem`)
+      }),
+    guardar: (d, m) => ({ protocolo_resgate: texto(objeto(achar(d, m)?.brinde)?.protocolo) ?? '' }),
+  }
+}
+
+function passoSemEndereco(p: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'conta endereco',
+    chamada: { args: json(CONTRATO_DA_CLI_3.comandos.endereco), env: p.env },
+    verificar: (r) =>
       exigirSucesso(r, (d) =>
-        d.ativo === true ? certo(`prêmio ${lido(m, 'premio')} ativo`) : falhou('o prêmio não ficou ativo'),
+        d.cadastrado === false
+          ? certo('nenhum endereço de entrega no perfil ainda')
+          : falhou('a conta nova já tem endereço'),
       ),
   }
 }
 
-function passoPedirResgate(p: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+function passoDefinirEndereco(p: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
   const { cep, numero, bairro, cidade, uf } = CONTRATO_DA_CLI_3.endereco
   return {
-    comando: 'resgate pedir',
-    chamada: (m) => ({
+    comando: 'conta endereco',
+    chamada: {
       args: json(
-        CONTRATO_DA_CLI_3.comandos.resgatePedir,
-        ...['--premio', lido(m, 'premio'), '--cep', cep, '--numero', numero],
-        ...['--logradouro', logradouroDoRoteiro3(e.execucao), '--bairro', bairro, '--cidade', cidade, '--uf', uf],
-        ...['--turnstile', e.turnstile],
+        CONTRATO_DA_CLI_3.comandos.endereco,
+        'definir',
+        ...['--cep', cep, '--numero', numero, '--logradouro', logradouroDoRoteiro3(e.execucao)],
+        ...['--bairro', bairro, '--cidade', cidade, '--uf', uf, '--turnstile', e.turnstile],
       ),
-      // Reautenticação (S-07): a senha vai de novo, só pela entrada padrão.
+      // Reautenticação (S-09, como no resgate da S-07): a senha vai de novo, só pela entrada padrão.
       entrada: `${p.persona.senha}\n`,
       env: p.env,
-    }),
+    },
     verificar: (r) =>
       exigirSucesso(r, (d) => {
-        const n = inteiroPositivo(d.id)
-        if (n === null || !PROTOCOLO_DO_RESGATE.test(texto(d.protocolo) ?? '')) {
-          return falhou('id ou protocolo do resgate fora do contrato')
+        const liberados = inteiro(d.brindes_liberados)
+        if (liberados === null || liberados < 1) {
+          return falhou(`brindes_liberados ${JSON.stringify(d.brindes_liberados ?? null)}, esperado ao menos 1`)
         }
-        const saldo = inteiro(d.saldo_apos)
-        if (saldo !== 0) {
-          return falhou(`saldo_apos ${JSON.stringify(d.saldo_apos ?? null)}, esperado 0`)
-        }
-        return certo(`${String(d.protocolo)} solicitado (senha conferida de novo); saldo depois: ${String(saldo)}`)
+        if (texto(d.resumo) === null) return falhou('o resumo mascarado do endereço não voltou')
+        return certo(`endereço salvo (senha conferida de novo): ${String(liberados)} brinde(s) liberado(s)`)
       }),
-    guardar: (d) => ({ resgate: inteiroPositivo(d.id) ?? 0, protocolo_resgate: texto(d.protocolo) ?? '' }),
+  }
+}
+
+/** O brinde liberado no histórico: `solicitado`, com a linha do tempo desde `aguardando_endereco`; guarda o id. */
+function passoBrindeSolicitado(p: Ator): DefinicaoDoPasso {
+  const achar = (d: Record<string, unknown>, m: Memoria) =>
+    objeto(lista(d.itens).find((i) => objeto(i)?.protocolo === m.protocolo_resgate))
+  return {
+    comando: 'historico resgates',
+    chamada: { args: json(CONTRATO_DA_CLI_3.comandos.historicoResgates), env: p.env },
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const item = achar(d, m)
+        if (item === null) return falhou(`${lido(m, 'protocolo_resgate')} não está no histórico`)
+        if (item.status !== 'solicitado') {
+          return falhou(`status ${JSON.stringify(item.status ?? null)}, esperado solicitado`)
+        }
+        const etapas = lista(item.eventos).map((ev) => objeto(ev)?.status)
+        if (etapas[0] !== 'aguardando_endereco' || etapas.at(-1) !== 'solicitado') {
+          return falhou(`linha do tempo ${JSON.stringify(etapas)}, esperado de aguardando_endereco a solicitado`)
+        }
+        return certo(`${lido(m, 'protocolo_resgate')} solicitado: aguardando endereço → solicitado`)
+      }),
+    guardar: (d, m) => ({ resgate: inteiroPositivo(achar(d, m)?.id) ?? 0 }),
   }
 }
 
@@ -215,14 +285,17 @@ export function passosDoRoteiro3(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoProcessar(p, 'foto_1'),
     passoEnviar(p, e.chave, CONTRATO_DA_CLI_3.itens, 'foto_1'),
     ...passosDeEntrada(a, e.turnstile),
+    passoCriarPremio(a, e.execucao),
+    passoAtivarPremio(a),
     passoAbrir(a, CONTRATO_DA_CLI_3.motivoDoAbrir, CUPOM_ENVIADO, proibidos),
     passoVer(a, e, CUPOM_ENVIADO, 'foto_1', proibidos),
     passoFotoDaModeracao(a, CUPOM_ENVIADO, proibidos),
     passoAprovar(a, CUPOM_ENVIADO, proibidos),
-    passoCriarPremio(a, e.execucao),
-    passoAtivarPremio(a),
     passoCartela(p, (m) => Number(m.pontos)),
-    passoPedirResgate(p, e),
+    passoFaixaAtingida(p),
+    passoSemEndereco(p),
+    passoDefinirEndereco(p, e),
+    passoBrindeSolicitado(p),
     ...passosDeEntrada(l, e.turnstile),
     passoConferir(l),
     passoAvancar(l, 'separado', null),
@@ -232,7 +305,7 @@ export function passosDoRoteiro3(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
   ]
 }
 
-/** Desativa o prêmio de teste (com resgate, ele nunca é apagado: S-07), com a sessão do auditor que o criou. */
+/** Desativa o prêmio de teste (com brinde, ele nunca é apagado: S-07), com a sessão do auditor que o criou. */
 async function desfazer(e: EntradasDoRoteiro, memoria: Memoria, executor: ExecutorDaCli): Promise<Verificacao[]> {
   const premio = inteiroPositivo(memoria.premio)
   const a = e.equipe.auditor
@@ -255,9 +328,10 @@ async function desfazer(e: EntradasDoRoteiro, memoria: Memoria, executor: Execut
 
 export const ROTEIRO_3: DefinicaoDoRoteiro = {
   numero: 3,
-  titulo: 'Resgate',
+  titulo: 'Brinde por faixa',
+  // faixas-adm: o auditor de teste cria e ativa a faixa, então é administrador (só a conta desta execução).
   equipe: [
-    { rotulo: 'auditor', papel: 'auditor' },
+    { rotulo: 'auditor', papel: 'auditor', adm: true },
     { rotulo: 'logistica', papel: 'logistica' },
   ],
   fotos: 1,

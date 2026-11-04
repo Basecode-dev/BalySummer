@@ -51,8 +51,11 @@ export const CONTRATO_DA_CLI_2 = {
     cartela: ['cartela'],
   },
   opcoes: { chave: '--chave', arquivo: '--arquivo', foto: '--foto', item: '--item' },
-  /** Itens do catálogo do seed (`trad` 1 ponto, `limao` 2): 4 pontos, sem página obrigatória por pontos. */
-  itens: ['trad=2', 'limao=1'],
+  /**
+   * Itens do catálogo do Anexo I (Tradicional 473 ml e Limão Sem Açúcar 473 ml, 3 pontos cada): 9 pontos, sem página
+   * obrigatória por pontos.
+   */
+  itens: ['trad_473=2', 'limao_sa_473=1'],
   motivoDoAbrir: 'roteiro de aceite 2',
 } as const
 
@@ -367,12 +370,13 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
     {
       comando: 'cartela',
       chamada: { args: json(c.cartela), env: envP },
+      // S-09: a cartela mostra o acumulado (não há mais "disponível": o brinde não debita).
       verificar: (r, m) =>
         exigirSucesso(r, (d) =>
-          d.disponivel === m.pontos && d.em_analise === 0
-            ? { ok: true, evidencia: `disponível ${String(m.pontos)}, em análise 0` }
+          d.acumulado === m.pontos && d.em_analise === 0
+            ? { ok: true, evidencia: `acumulado ${String(m.pontos)}, em análise 0` }
             : falhou(
-                `disponivel ${JSON.stringify(d.disponivel ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
+                `acumulado ${JSON.stringify(d.acumulado ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
                   `esperado ${String(m.pontos)} e 0`,
               ),
         ),

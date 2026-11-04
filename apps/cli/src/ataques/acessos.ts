@@ -1,5 +1,6 @@
 /**
- * Marco Civil, art. 15 (plano v3 §6, item 11; P-149): login, envio de cupom, resgate e decisão **pelos serviços**
+ * Marco Civil, art. 15 (plano v3 §6, item 11; P-149): login, envio de cupom, endereço de entrega (S-09: o resgate
+ * pedido foi desligado; o endereço do perfil é a ação do participante sobre o brinde) e decisão **pelos serviços**
  * gravam uma linha em `private.access_logs`. O pgTAP `021_marco_civil` prova a função; aqui é o caminho do serviço, de
  * ponta a ponta, no dev e na pilha local. `pnpm cli ataque acessos`.
  *
@@ -21,7 +22,7 @@ import { TOKEN_DE_TESTE_TURNSTILE } from './alvo.ts'
 import { erroDe, resultado } from './equipe.ts'
 import { PalcoDaModeracao } from './moderacao.ts'
 import type { CenarioNoPalco, FaseComPalco, Limpeza, Participante } from './palco.ts'
-import { ipSintetico } from './personas.ts'
+import { ipSintetico, SKU_DE_TESTE } from './personas.ts'
 import type { ResultadoDoCenario } from './tipos.ts'
 
 const FAIXA = 30
@@ -203,19 +204,17 @@ const envio: CenarioNoPalco<PalcoDosAcessos> = {
     const dono = palco.participante('p')
     const foto = await palco.fotoPronta(dono)
     const p = palco.comIpNovo(dono)
-    const entrada = { chave: gerarChave(), fotos: [foto], itens: [{ sku: 'trad', qtd: 1 }], idem: randomUUID() }
+    const entrada = { chave: gerarChave(), fotos: [foto], itens: [{ sku: SKU_DE_TESTE, qtd: 1 }], idem: randomUUID() }
     return palco.conferir(p, 'cupom.enviar', async () => [await palco.chamar(enviarCupom)(p, entrada)])
   },
 }
 
-const resgate: CenarioNoPalco<PalcoDosAcessos> = {
-  id: 'MARCO-CIVIL-resgate',
-  ataque: 'Pedir um resgate pelo serviço (`resgate pedir`) sem deixar a linha do Marco Civil',
+const endereco: CenarioNoPalco<PalcoDosAcessos> = {
+  id: 'MARCO-CIVIL-endereco',
+  ataque: 'Gravar o endereço de entrega pelo serviço (`conta endereco definir`) sem deixar a linha do Marco Civil',
   async executar(palco) {
-    const premio = await palco.criarPremio(FAIXA, 1)
-    palco.premios.push(premio)
     const p = palco.comIpNovo(palco.participante('p'))
-    return palco.conferir(p, 'resgate.pedir', async () => [await palco.pedirResgate(p, premio, randomUUID())])
+    return palco.conferir(p, 'conta.definirEndereco', async () => [await palco.definirEndereco(p)])
   },
 }
 
@@ -243,10 +242,10 @@ export const faseAcessos: FaseComPalco<PalcoDosAcessos> = {
   criar: (ctx) => new PalcoDosAcessos(ctx),
   async preparar(palco) {
     await palco.preparar(['p', 'dono'])
-    palco.cupons.set('dono', await palco.enviar(palco.participante('dono'), [{ sku: 'trad', qtd: 1 }]))
+    palco.cupons.set('dono', await palco.enviar(palco.participante('dono'), [{ sku: SKU_DE_TESTE, qtd: 1 }]))
     await palco.creditar([palco.participante('p')], FAIXA)
     await palco.adicionarMembro('aud', 'auditor')
   },
-  cenarios: [login, envio, resgate, decisao],
+  cenarios: [login, envio, endereco, decisao],
   desmontar: (palco) => palco.desmontar(),
 }

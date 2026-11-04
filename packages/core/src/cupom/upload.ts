@@ -1,5 +1,6 @@
 import { FOTO_MAX_BYTES } from '../foto/index.ts'
 import { falha, ok } from '../nucleo/erros.ts'
+import type { CodigoErro } from '../nucleo/erros.ts'
 import type { IpConfiavel } from '../nucleo/ip.ts'
 import { servico } from '../nucleo/servico.ts'
 import type { Servico } from '../nucleo/servico.ts'
@@ -23,18 +24,26 @@ export interface ExtrasDoPedirUpload {
   readonly hashes: HashesDoContexto
 }
 
+/** K7. */
+export const ERROS_DO_PEDIR_UPLOAD = ['limite_uploads', 'cadastro_encerrado'] as const satisfies readonly CodigoErro[]
+export type CodigoDoPedirUpload = (typeof ERROS_DO_PEDIR_UPLOAD)[number]
+
 /**
  * `cupom url` (K7): o único Turnstile do cupom (`cupom_url`). A `issue_upload` gera no banco o id e o caminho
  * `{uid}/{id}.jpg`, aplica os limites (20 por hora por participante, 60 por IP, recusa devolvida → `limite_uploads`)
  * e grava `expira_em` (5 min, que é quem vale: o token do Storage dura 2 h). O serviço só assina a URL de upload desse
- * caminho no `cupons-upload`, sem `upsert`.
+ * caminho no `cupons-upload`, sem `upsert`. Depois do fim do cadastro (S-09, regulamento 12.6), só recebe URL quem
+ * tem cupom para reenviar (4.3); os outros, `cadastro_encerrado` (devolvido pelo banco).
  */
-export function criarPedirUpload({ fotos, hashes }: ExtrasDoPedirUpload): Servico<SaidaPedirUpload, 'limite_uploads'> {
+export function criarPedirUpload({
+  fotos,
+  hashes,
+}: ExtrasDoPedirUpload): Servico<SaidaPedirUpload, CodigoDoPedirUpload> {
   return servico({
     nome: 'cupom.url',
     entrada: entradaPedirUpload,
     saida: saidaPedirUpload,
-    erros: ['limite_uploads'],
+    erros: ERROS_DO_PEDIR_UPLOAD,
     turnstile: 'cupom_url',
     registrarAcesso: 'cupom.url',
     executar: async (_dados, { sessao, ctx, sql }) => {

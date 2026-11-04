@@ -14,7 +14,7 @@ import type { SaidaPedirUpload, SaidaProcessarFoto } from './esquemas.ts'
 import { criarProcessarFoto } from './processar.ts'
 import type { CodigoDoProcessar } from './processar.ts'
 import { criarPedirUpload } from './upload.ts'
-import type { HashesDoContexto } from './upload.ts'
+import type { CodigoDoPedirUpload, HashesDoContexto } from './upload.ts'
 
 export { BUCKET_FOTOS, BUCKET_UPLOAD, criarArmazemDeFotos } from './armazem.ts'
 export type {
@@ -38,8 +38,8 @@ export { criarProcessarFoto, ERROS_DO_PROCESSAR } from './processar.ts'
 export type { CodigoDoProcessar, ExtrasDoProcessarFoto } from './processar.ts'
 export { FUNCOES_SQL_DO_CUPOM } from './sql.ts'
 export type { MotivoRecusaUpload } from './sql.ts'
-export { criarPedirUpload } from './upload.ts'
-export type { ExtrasDoPedirUpload, HashesDoContexto } from './upload.ts'
+export { criarPedirUpload, ERROS_DO_PEDIR_UPLOAD } from './upload.ts'
+export type { CodigoDoPedirUpload, ExtrasDoPedirUpload, HashesDoContexto } from './upload.ts'
 export { verCupom } from './ver.ts'
 
 export interface ExtrasDoCupom {
@@ -49,7 +49,7 @@ export interface ExtrasDoCupom {
 
 export interface ServicosDoCupom {
   readonly checarChave: typeof checarChave
-  readonly pedirUpload: Servico<SaidaPedirUpload, 'limite_uploads'>
+  readonly pedirUpload: Servico<SaidaPedirUpload, CodigoDoPedirUpload>
   readonly processarFoto: Servico<SaidaProcessarFoto, CodigoDoProcessar>
   readonly enviarCupom: typeof enviarCupom
   readonly reenviarCupom: typeof reenviarCupom

@@ -11,6 +11,8 @@ import { aceitarTermos, alterarMarketing, pedirLgpd, perfil, resumo } from './pe
 import { entrar, recuperar, redefinirSenha, sair } from './acesso.ts'
 import { listar, marcarLidas } from './avisos.ts'
 import { concluirCadastro, confirmar, criar, reenviarCodigo } from './cadastro.ts'
+import { renovar } from './renovar.ts'
+import { definirEndereco, endereco } from './endereco.ts'
 
 export const conta = {
   criar,
@@ -20,11 +22,16 @@ export const conta = {
   recuperar,
   redefinirSenha,
   sair,
+  /** Só para a borda do site (`proxy.ts`): troca o refresh token do cookie por uma sessão nova. */
+  renovar,
   resumo,
   perfil,
   alterarMarketing,
   aceitarTermos,
   pedirLgpd,
+  /** S-09: endereço de entrega no perfil (ler mascarado; definir com senha e Turnstile `endereco`). */
+  endereco,
+  definirEndereco,
   /** Só para o atalho de desenvolvimento (`apps/cli/src/dev/`): a tela usa o `confirmar`. */
   concluirCadastro,
 } as const
@@ -34,7 +41,9 @@ export const avisos = { listar, marcarLidas } as const
 export * from './esquemas.ts'
 export { emailCanonico } from './email.ts'
 export { cursorDoId, entradaListarAvisos, saidaAvisos } from './avisos.ts'
+export { entradaRenovar, saidaRenovacao } from './renovar.ts'
 export { TEMPO_MINIMO_MS } from './regras.ts'
+export { ENDERECOS_POR_HORA } from './endereco.ts'
 /** Job `limpar-pendentes` (S01-16): não é serviço de tela; a CLI e, depois, um cron chamam. */
 export { limparPendentes } from './limpeza.ts'
 export type { AdminDaLimpeza, DependenciasDaLimpeza, ResultadoDaLimpeza } from './limpeza.ts'

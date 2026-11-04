@@ -337,7 +337,7 @@ const resumo: Comando = {
       r,
       values.json,
       (d) =>
-        `Olá, ${d.primeiro_nome} (${d.iniciais}) · saldo ${String(d.disponivel)} (+${String(d.em_analise)} em análise) · ` +
+        `Olá, ${d.primeiro_nome} (${d.iniciais}) · ${String(d.disponivel)} pontos (+${String(d.em_analise)} em análise) · ` +
         `${String(d.nao_lidas)} avisos não lidos · ${String(d.total_cupons)} cupons · ${String(d.total_resgates)} resgates` +
         (d.termos_pendentes ? ' · termos novos: conta perfil --aceitar-termos' : ''),
     )

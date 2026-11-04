@@ -1,0 +1,221 @@
+/*
+ * Tokens do Vai de Baly (paleta e tipografia do front do colega, com nomes novos e sem as duplicações apontadas na
+ * análise de 04/11: `--azul-claro` valia o azul escuro no site e o azul de fundo no app; `--raio` valia 4 px e 10 px;
+ * `--verde-cabecalho` e `--amarelo-fundo` só repetiam cores). Tudo com prefixo: `--cor-*`, `--fonte-*`, `--raio-*`.
+ *
+ * Contraste (WCAG 2.2 AA, conferido em 04/11):
+ * - branco sobre o laranja da campanha (#ec6807) dá 3,2:1, abaixo do AA: botão e texto laranja usam
+ *   `--cor-laranja-acao` (#b84f00, 5,05:1 com branco; 4,94:1 sobre o creme). O #ec6807 fica para decoração e para
+ *   fundo com texto escuro (`--cor-tinta` sobre ele: 5,3:1);
+ * - status "ok": texto `--cor-verde-texto` (#0b5a43, 7,1:1 sobre o fundo verde; o verde da campanha dava 4,4:1);
+ * - borda de campo `--cor-borda-campo` (#8a8676, 3,65:1 sobre branco: componente de interface pede 3:1; a antiga
+ *   #d3cfbd dava 1,6:1).
+ */
+
+:root {
+  /* Paleta da campanha */
+  --cor-azul: #005da9;
+  --cor-azul-escuro: #004b8a;
+  --cor-azul-ceu: #009ed2;
+  --cor-azul-fundo: #e6eff7;
+  --cor-laranja: #ec6807;
+  --cor-laranja-acao: #b84f00;
+  --cor-laranja-acao-escuro: #9a4200;
+  --cor-amarelo: #ffcd03;
+  --cor-verde: #007e5d;
+  --cor-verde-claro: #56af31;
+  --cor-verde-texto: #0b5a43;
+  --cor-roxo: #732057;
+  --cor-rosa: #f7c2d1;
+  --cor-creme: #fffdee;
+  --cor-areia: #e9c995;
+  --cor-tinta: #1d1d1b;
+  --cor-erro: #c4161c;
+
+  /* Superfícies e texto */
+  --cor-fundo: #f6f4ea;
+  --cor-cartao: #fff;
+  --cor-linha: #e4e0cf;
+  --cor-borda-campo: #8a8676;
+  --cor-suave: #5c5c57;
+  --cor-desabilitado-fundo: #ecebe4;
+  --cor-desabilitado-texto: #6b6b65;
+
+  /* Status (fundo e texto) */
+  --cor-ok-fundo: #e3f2ea;
+  --cor-ok-texto: var(--cor-verde-texto);
+  --cor-analise-fundo: #fff4c7;
+  --cor-analise-texto: #634900;
+  --cor-erro-fundo: #fbe5e5;
+  --cor-erro-texto: #8f1014;
+  --cor-info-fundo: var(--cor-azul-fundo);
+  --cor-info-texto: #0c3f6e;
+  --cor-neutro-fundo: #efeee8;
+  --cor-neutro-texto: var(--cor-suave);
+  --cor-alerta-fundo: #fde8d8;
+  --cor-alerta-texto: #a84800;
+
+  /* Faixa de 5 cores (topo do app e cabeçalho do site) */
+  --faixa-campanha: linear-gradient(
+    90deg,
+    var(--cor-amarelo) 0 20%,
+    var(--cor-verde) 20% 40%,
+    var(--cor-azul) 40% 60%,
+    var(--cor-roxo) 60% 80%,
+    var(--cor-laranja) 80% 100%
+  );
+
+  /* Tipografia: as famílias vêm do next/font/local (app/layout.tsx), com fallback do sistema */
+  --fonte-texto: var(--fonte-montserrat), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fonte-interface: var(--fonte-fira-sans), system-ui, sans-serif;
+  /* Provisória no lugar da Annuario (licença web pendente) */
+  --fonte-letreiro: var(--fonte-fira-letreiro), 'Arial Narrow', sans-serif;
+  --texto-corpo: 16px;
+  --texto-peq: 14px;
+  --texto-mini: 13px;
+  --texto-h1: clamp(24px, 2.6vw, 30px);
+  --texto-h2: 20px;
+  --texto-h3: 17px;
+  --texto-grande: clamp(40px, 5vw, 52px);
+  --texto-letreiro: clamp(50px, 6.6vw, 104px);
+
+  /* Raios (o app arredonda; o site é quase reto) */
+  --raio-cartao: 10px;
+  --raio-controle: 8px;
+  --raio-janela: 14px;
+  --raio-pilula: 99px;
+  --raio-site: 4px;
+
+  /* Sombras */
+  --sombra-suave: 0 1px 2px rgb(29 29 27 / 6%), 0 4px 14px rgb(29 29 27 / 5%);
+  --sombra-seca: 5px 6px 0 rgb(0 25 55 / 32%);
+
+  /* Medidas */
+  --largura-conteudo: 1080px;
+  --altura-topo-app: 68px;
+  --altura-topo-site: 74px;
+  --alvo-toque: 44px;
+  --espaco-1: 4px;
+  --espaco-2: 8px;
+  --espaco-3: 12px;
+  --espaco-4: 16px;
+  --espaco-5: 20px;
+  --espaco-6: 28px;
+
+  /* Foco: 3 px do azul-céu (3,1:1 sobre branco) */
+  --foco: 3px solid var(--cor-azul-ceu);
+}
+
+/* ── Base ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--cor-fundo);
+  color: var(--cor-tinta);
+  font: 400 var(--texto-corpo) / 1.5 var(--fonte-texto);
+  letter-spacing: -0.01em;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: var(--cor-azul);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: var(--texto-h1);
+}
+
+h2 {
+  font-size: var(--texto-h2);
+}
+
+h3 {
+  font-size: var(--texto-h3);
+}
+
+p {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: var(--foco);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Só para leitor de tela; o link "Pular para o conteúdo" aparece ao receber foco */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pular-conteudo:focus {
+  position: fixed;
+  top: var(--espaco-2);
+  left: var(--espaco-2);
+  z-index: 100;
+  width: auto;
+  height: auto;
+  padding: var(--espaco-2) var(--espaco-4);
+  clip-path: none;
+  border-radius: var(--raio-controle);
+  background: var(--cor-cartao);
+  color: var(--cor-azul);
+  font-weight: 600;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

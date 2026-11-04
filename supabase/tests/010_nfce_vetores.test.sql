@@ -3,7 +3,7 @@
 -- P-024, S03-P1: `private.nfce_problem` (banco) e `validarChave` (TypeScript) dão o mesmo resultado em cada vetor.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(95);
+select plan(113);
 
 create temp table vetores on commit drop as
   select v.ordem, v.item ->> 'id' as id, v.item ->> 'chave' as chave, (v.item ->> 'inicio')::date as inicio,
@@ -13,6 +13,15 @@ create temp table vetores on commit drop as
 {"id":"valida-alfanumerica-letras","chave":"352611ZYXWVUTSRQPN46650010000123451123456784","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
 {"id":"valida-numerica","chave":"35261111222333000181650010000123451123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
 {"id":"valida-tpemis-9","chave":"35261112ABC34501DE35650010000123459123456787","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-modelo-55","chave":"35261112ABC34501DE35550010000123451123456789","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-tpemis-2","chave":"35261112ABC34501DE35550010000123452123456787","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-tpemis-3","chave":"35261112ABC34501DE35550010000123453123456785","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-tpemis-4","chave":"35261112ABC34501DE35550010000123454123456783","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-tpemis-5","chave":"35261112ABC34501DE35550010000123455123456781","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-tpemis-6","chave":"35261112ABC34501DE35550010000123456123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-tpemis-7","chave":"35261112ABC34501DE35550010000123457123456788","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfce-tpemis-4","chave":"35261112ABC34501DE35650010000123454123456786","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
+{"id":"valida-nfe-numerica-rj","chave":"33261111222333000181550020006100011123456786","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
 {"id":"valida-numero-1","chave":"35261112ABC34501DE35650010000000011123456788","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
 {"id":"valida-numero-maximo","chave":"35261112ABC34501DE35650019999999991123456786","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
 {"id":"valida-serie-zero","chave":"35261112ABC34501DE35650000000123451123456785","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":null},
@@ -79,33 +88,42 @@ create temp table vetores on commit drop as
 {"id":"cnpj-repetido-7","chave":"35261177777777777777650010000123451123456783","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_cnpj"},
 {"id":"cnpj-pgtap-antiga","chave":"35261112345678000190650010000502111476209132","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_cnpj"},
 {"id":"cnpj-pgtap-antiga-rj","chave":"33261223456789000101650020000610001430590051","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-12-15","sql":"key_invalid_cnpj"},
-{"id":"modelo-55","chave":"35261112ABC34501DE35550010000123451123456789","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
 {"id":"modelo-59","chave":"35261112ABC34501DE35590010000123451123456783","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
 {"id":"modelo-00","chave":"35261112ABC34501DE35000010000123451123456787","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
+{"id":"modelo-57","chave":"35261112ABC34501DE35570010000123451123456786","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
+{"id":"modelo-01","chave":"35261112ABC34501DE35010010000123451123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
+{"id":"modelo-56","chave":"35261112ABC34501DE35560010000123451123456782","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
 {"id":"tpemis-0","chave":"35261112ABC34501DE35650010000123450123456783","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"tpemis-2","chave":"35261112ABC34501DE35650010000123452123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"tpemis-3","chave":"35261112ABC34501DE35650010000123453123456788","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
-{"id":"tpemis-4","chave":"35261112ABC34501DE35650010000123454123456786","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"tpemis-5","chave":"35261112ABC34501DE35650010000123455123456784","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"tpemis-6","chave":"35261112ABC34501DE35650010000123456123456782","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"tpemis-7","chave":"35261112ABC34501DE35650010000123457123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"tpemis-8","chave":"35261112ABC34501DE35650010000123458123456789","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
+{"id":"nfe-tpemis-0","chave":"35261112ABC34501DE35550010000123450123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
+{"id":"nfe-tpemis-8","chave":"35261112ABC34501DE35550010000123458123456786","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
+{"id":"nfe-tpemis-9","chave":"35261112ABC34501DE35550010000123459123456784","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"numero-zero","chave":"35261112ABC34501DE35650010000000001123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_number"},
 {"id":"periodo-antes","chave":"35260912ABC34501DE35650010000123451123456788","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_out_of_period"},
 {"id":"periodo-depois","chave":"35270312ABC34501DE35650010000123451123456788","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2027-03-10","sql":"key_out_of_period"},
 {"id":"periodo-ano-anterior","chave":"35251112ABC34501DE35650010000123451123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_out_of_period"},
+{"id":"regulamento-novembro","chave":"35261112ABC34501DE35650010000123451123456781","inicio":"2026-11-05","fim":"2027-02-28","hoje":"2026-11-05","sql":null},
+{"id":"regulamento-fevereiro","chave":"35270212ABC34501DE35550010000123451123456781","inicio":"2026-11-05","fim":"2027-02-28","hoje":"2027-02-28","sql":null},
+{"id":"regulamento-outubro","chave":"35261012ABC34501DE35650010000123451123456788","inicio":"2026-11-05","fim":"2027-02-28","hoje":"2026-11-05","sql":"key_out_of_period"},
+{"id":"regulamento-outubro-nfe","chave":"35261012ABC34501DE35550010000123451123456785","inicio":"2026-11-05","fim":"2027-02-28","hoje":"2026-11-05","sql":"key_out_of_period"},
+{"id":"regulamento-marco","chave":"35270312ABC34501DE35650010000123451123456788","inicio":"2026-11-05","fim":"2027-02-28","hoje":"2027-03-01","sql":"key_out_of_period"},
 {"id":"futura-mes-seguinte","chave":"35261212ABC34501DE35650010000123451123456785","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_future_month"},
 {"id":"futura-virada-do-mes","chave":"35261112ABC34501DE35650010000123451123456781","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-10-31","sql":"key_future_month"},
 {"id":"ordem-dv-antes-de-uf","chave":"99261112ABC34501DE35650010000123451123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_dv"},
 {"id":"ordem-uf-antes-de-cnpj","chave":"99261112ABC34501DE00650010000123451123456785","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_uf"},
-{"id":"ordem-cnpj-antes-de-modelo","chave":"35261112ABC34501DE00550010000123451123456785","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_cnpj"},
-{"id":"ordem-modelo-antes-de-tpemis","chave":"35261112ABC34501DE35550010000123452123456787","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
+{"id":"ordem-cnpj-antes-de-modelo","chave":"35261112ABC34501DE00590010000123451123456780","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_cnpj"},
+{"id":"ordem-modelo-antes-de-tpemis","chave":"35261112ABC34501DE35570010000123458123456783","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_model"},
 {"id":"ordem-tpemis-antes-de-numero","chave":"35261112ABC34501DE35650010000000002123456789","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_tpemis"},
 {"id":"ordem-numero-antes-de-mes","chave":"35261312ABC34501DE35650010000000001123456788","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_invalid_number"},
 {"id":"ordem-periodo-antes-de-futura","chave":"35270312ABC34501DE35650010000123451123456788","inicio":"2026-10-01","fim":"2027-02-28","hoje":"2026-11-15","sql":"key_out_of_period"}
 ]$vetores$::jsonb) with ordinality as v (item, ordem);
 
-select is((select count(*) from vetores), 94::bigint, 'todos os vetores do JSON entraram no teste');
+select is((select count(*) from vetores), 112::bigint, 'todos os vetores do JSON entraram no teste');
 
 select is(private.nfce_problem(v.chave, v.inicio, v.fim, v.hoje), v.esperado, v.id)
   from vetores v

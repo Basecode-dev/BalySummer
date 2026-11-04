@@ -51,7 +51,8 @@ function extrair(parametros: URLSearchParams): { bruta: string; versao: VersaoQr
 
 /**
  * Texto do QR → `{ chave, versao, ambiente }`. `qr_nao_reconhecido` para o que não é QR de NFC-e (não é URL http(s),
- * parâmetro ausente ou repetido, versão ou ambiente desconhecidos, chave fora do formato); `qr_homologacao` para o
+ * parâmetro ausente ou repetido, versão ou ambiente desconhecidos, chave fora do formato ou de outro modelo que não o
+ * 65); `qr_homologacao` para o
  * ambiente 2. O DV e as demais regras da chave são do `validarChave` e do serviço.
  */
 export function lerQr(texto: string): LeituraQr {
@@ -66,7 +67,8 @@ export function lerQr(texto: string): LeituraQr {
   const extraido = extrair(url.searchParams)
   if (extraido === null) return NAO_RECONHECIDO
   const chave = normalizarChave(extraido.bruta)
-  if (!REGEX_CHAVE.test(chave)) return NAO_RECONHECIDO
+  // O QR é só da NFC-e (modelo 65): a NF-e (55) não tem QR e é digitada (ou lida do código de barras do DANFE).
+  if (!REGEX_CHAVE.test(chave) || chave.slice(20, 22) !== '65') return NAO_RECONHECIDO
   if (extraido.ambiente === '2') return HOMOLOGACAO
   if (extraido.ambiente !== '1') return NAO_RECONHECIDO
   return { ok: true, chave, versao: extraido.versao, ambiente: 1 }

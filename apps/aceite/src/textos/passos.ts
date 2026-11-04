@@ -105,7 +105,7 @@ export const cupomChecarChave: ExplicacaoDoPasso = {
     'UF e o mês da compra.',
   dentro:
     'O serviço "cupom checar-chave" (packages/core/src/cupom, regras em nfce/) confere a chave: dígito verificador, ' +
-    'CNPJ válido, modelo 65 (NFC-e), tipo de emissão, mês dentro do período da campanha e não futuro, número maior ' +
+    'CNPJ válido, modelo 65 (NFC-e) ou 55 (NF-e), tipo de emissão, mês dentro do período da campanha e não futuro, número maior ' +
     'que zero. A função do banco check_receipt_key diz se a chave é inédita. Aqui a chave é fictícia, gerada na hora ' +
     'com dígitos válidos.',
   protecao:
@@ -150,15 +150,15 @@ export const cupomEnviar: ExplicacaoDoPasso = {
   comando: 'cupom enviar',
   titulo: 'Enviar o cupom',
   quem: 'participante',
-  site: 'A pessoa marca os produtos Baly que comprou e as quantidades (aqui: 2 Tradicional e 1 Limão) e toca em "Enviar".',
+  site: 'A pessoa marca os produtos Baly que comprou e as quantidades (aqui: 2 Tradicional 473 ml e 1 Limão Sem Açúcar 473 ml) e toca em "Enviar".',
   dentro:
-    'O serviço "cupom enviar" chama a função do banco submit_receipt, que trava o perfil, confere o limite de 5 ' +
-    'cupons por dia (fuso de São Paulo), lê os pontos de cada produto no catálogo, grava o cupom "em análise" com os ' +
+    'O serviço "cupom enviar" chama a função do banco submit_receipt, que trava o perfil, confere o limite ' +
+    'diário de cupons (fuso de São Paulo), o fim do cadastro e o teto de 200 pontos aprovados, lê os pontos de cada produto no catálogo, grava o cupom "em análise" com os ' +
     'pontos congelados (tabela receipts), calcula os sinais e o score de risco e sorteia a amostra da página oficial.',
   protecao:
-    'Os pontos vêm só do banco, nunca do cliente; 5 cupons por dia sob trava; chave única; a foto precisa ser do ' +
+    'Os pontos vêm só do banco, nunca do cliente; limite diário sob trava; chave única; a foto precisa ser do ' +
     'próprio participante; o acesso é registrado. Nenhum ponto entra no saldo agora: só depois da aprovação humana.',
-  conferir: '✓ com "C-<número> em análise, 4 pontos declarados" (2 × 1 ponto + 1 × 2 pontos).',
+  conferir: '✓ com "C-<número> em análise, 9 pontos declarados" (2 × 3 pontos + 1 × 3 pontos).',
 }
 
 export function cartela(conferir: string): ExplicacaoDoPasso {
@@ -166,7 +166,7 @@ export function cartela(conferir: string): ExplicacaoDoPasso {
     comando: 'cartela',
     titulo: 'Ver a cartela de pontos',
     quem: 'participante',
-    site: 'A tela "Minha cartela" mostra os pontos disponíveis, em análise e usados, e o próximo prêmio.',
+    site: 'A tela "Minha cartela" mostra os pontos acumulados (até 200), os em análise, as faixas e o próximo brinde.',
     dentro:
       'O serviço "cartela" (packages/core/src/leituras) lê, com a sessão do participante, uma função do banco que ' +
       'soma o livro-razão points_ledger.',
@@ -297,7 +297,7 @@ export const moderacaoAprovar: ExplicacaoDoPasso = {
   protecao:
     'Um crédito por cupom (regra de unicidade no banco); pontos do envio, nunca do cliente; aprovar sem "confere" ' +
     'quando a página é obrigatória é recusado; tudo vai para a auditoria.',
-  conferir: '✓ com "aprovado com a página "confere": 4 pontos creditados".',
+  conferir: '✓ com "aprovado com a página "confere": 9 pontos creditados".',
 }
 
 /** Os 6 passos do participante até o cupom ficar em análise (roteiros 2, 3, 4 e painel). */

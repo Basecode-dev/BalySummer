@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { Env } from '../config/env.ts'
 import { criarClientePublico } from '../db/clientes.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
@@ -69,6 +69,9 @@ export function criarLeitorPublico(env: Pick<Env, 'SUPABASE_URL' | 'SUPABASE_PUB
 
 type Montado<T> = Resultado<T, CodigoErro>
 
+/** O que `regras_publicas()` devolve: como a saída, mas `cadastro_fim` vem com o fuso de São Paulo (setting). */
+const respostaRegras = saidaRegras.extend({ cadastro_fim: z.iso.datetime({ offset: true }) })
+
 /** Falha da API ou resposta fora do formato → `erro_interno` (a página pública mantém a última versão). */
 function lerResposta<T>(
   resposta: RespostaSql,
@@ -117,13 +120,13 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
       },
     }),
 
-    /** `regras` (S4, L03): só a lista fechada de `regras_publicas()`. */
+    /** `regras` (S4, L03; S-09): só a lista fechada de `regras_publicas()`. */
     regras: servicoPublico({
       nome: 'leituras.regras',
       entrada: entradaVazia,
       saida: saidaRegras,
       executar: async (_dados, ajuda): Promise<Montado<SaidaRegras>> => {
-        const lida = lerResposta(await leitor.regrasPublicas(), saidaRegras, ajuda)
+        const lida = lerResposta(await leitor.regrasPublicas(), respostaRegras, ajuda)
         if (!lida.ok) return lida
         const r = lida.dados
         return ok({
@@ -134,6 +137,10 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
           prazo_analise_h: r.prazo_analise_h,
           compras_inicio: r.compras_inicio,
           compras_fim: r.compras_fim,
+          // O banco guarda com o fuso (`2027-02-28T23:59:59-03:00`); o contrato fala em UTC (§1.1).
+          cadastro_fim: new Date(r.cadastro_fim).toISOString(),
+          max_pontos_cpf: r.max_pontos_cpf,
+          modelos_aceitos: [...r.modelos_aceitos],
           idade_minima: r.idade_minima,
           suporte_url: r.suporte_url,
           termos: { regulamento: r.termos.regulamento, privacidade: r.termos.privacidade },
@@ -141,7 +148,7 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
       },
     }),
 
-    /** `premios listar` sem login (S2): estado do estoque, nunca a quantidade. */
+    /** `premios listar` sem login (S2, S-09): as faixas ativas, sem estoque (só controle interno, D9). */
     premios: servicoPublico({
       nome: 'leituras.premios',
       entrada: entradaVazia,
@@ -152,14 +159,7 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
         return ok(
           lida.dados
             .filter((p) => p.ativo)
-            .map(({ id, nome, modelo, faixa_pontos, estado }) => ({
-              id,
-              nome,
-              modelo,
-              faixa_pontos,
-              imagem_url: null,
-              estado,
-            })),
+            .map(({ id, nome, modelo, faixa_pontos }) => ({ id, nome, modelo, faixa_pontos, imagem_url: null })),
         )
       },
     }),

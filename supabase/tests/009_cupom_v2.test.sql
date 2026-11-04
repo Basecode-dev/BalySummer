@@ -35,6 +35,8 @@ update public.settings
 update public.settings set valor = '"2099-12-31"' where chave = 'compras_fim';
 update public.settings set valor = 'null' where chave = 'max_pontos_cupom';
 update public.settings set valor = '0' where chave = 'amostra_pagina_chance';
+-- O limite diário vale 100 desde 04/11 (só contra abuso); este arquivo prova a trava com 5, contando o reenvio.
+update public.settings set valor = '5' where chave = 'max_cupons_dia';
 update public.products set pontos = 1, ativo = true where sku = 'trad';
 update public.products set pontos = 3, ativo = true where sku = 'trad2';
 update public.products set pontos = 2, ativo = true where sku = 'limao';

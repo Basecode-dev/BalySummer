@@ -84,7 +84,7 @@ function padrao(): Record<string, Resposta> {
         contas_ligadas: [],
       }),
     'moderacao decidir': () => okJson({ id: 123, status: 'aprovado', pontos_creditados: 4 }),
-    cartela: () => okJson({ disponivel: 4, acumulado: 4, em_analise: 0, usados: 0, atividade: [] }),
+    cartela: () => okJson({ acumulado: 4, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
     'conta sair': () => okJson({}),
   }
 }
@@ -222,7 +222,7 @@ describe('Roteiro 2 · cupom e moderação, caixa-preta pela própria CLI (S06-0
     const { chamadas, fotos } = await rodar()
     const enviar = chamadas.find((c) => nomeDoComando(c) === 'cupom enviar')
     const itens = enviar?.args.filter((_, i, a) => a[i - 1] === CONTRATO_DA_CLI_2.opcoes.item)
-    expect(itens).toEqual(['trad=2', 'limao=1'])
+    expect(itens).toEqual(['trad_473=2', 'limao_sa_473=1'])
     const url = chamadas.find((c) => nomeDoComando(c) === 'cupom url')
     expect(valorDe(url, '--turnstile')).toBe(TOKEN_DE_TESTE_TURNSTILE)
     expect(valorDe(url, '--arquivo')).toMatch(/roteiro2-[0-9a-f]{8}\.jpg$/)
@@ -253,11 +253,11 @@ describe('Roteiro 2 · cupom e moderação, caixa-preta pela própria CLI (S06-0
   })
 
   test('cartela precisa mostrar os pontos creditados, já fora de "em análise"', async () => {
-    const semPontos = await rodar({ cartela: () => okJson({ disponivel: 0, em_analise: 4 }) })
+    const semPontos = await rodar({ cartela: () => okJson({ acumulado: 0, em_analise: 4 }) })
     expect(semPontos.resultado.passos[14]).toMatchObject({
       comando: 'cartela',
       estado: 'falhou',
-      evidencia: 'disponivel 0 e em_analise 4; esperado 4 e 0',
+      evidencia: 'acumulado 0 e em_analise 4; esperado 4 e 0',
     })
     expect(semPontos.resultado.ok).toBe(false)
   })

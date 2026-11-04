@@ -1,0 +1,82 @@
+import 'server-only'
+import { cache } from 'react'
+import { admin, equipe as servicosDaEquipe } from '@baly/core/admin'
+import { textoDoSinal } from '@baly/core/moderacao'
+import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
+import { estoque, logistica } from '@baly/core/resgate'
+import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
+import { equipe, exigirSessao, nucleo, publico } from '@/lib/servicos'
+
+/**
+ * Leituras da equipe para os Server Components do painel. `cache()` do React: o layout e a página que pedem a mesma
+ * leitura na mesma requisição chamam o serviço uma vez só. Erro de sessão (ausente, encerrada, 8 h vencidas, TOTP
+ * velho) vira redirecionamento para `/admin/entrar`; qualquer outro erro (inclusive `sem_permissao`) volta para a tela.
+ *
+ * Leituras auditadas (`moderacao ver`, `logistica ver`) **nunca** são pedidas por prefetch: os links que levam a elas
+ * usam `prefetch={false}`.
+ */
+
+/** `admin eu` (Q6). */
+export const lerEu = cache(async () => exigirSessao(await (await equipe()).chamar(servicosDaEquipe.eu, {}), 'equipe'))
+
+/** `moderacao fila` (M1): contagem cega, sem lista de cupons. */
+export const lerFila = cache(async () =>
+  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.fila, {}), 'equipe'),
+)
+
+/** `moderacao ver` (M4 a M8): só com o cupom reservado por esta pessoa. */
+export const lerCupom = cache(async (id: number) =>
+  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.ver, { id }), 'equipe'),
+)
+
+/** `moderacao motivos` (M11). */
+export const lerMotivos = cache(async () =>
+  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.motivos, {}), 'equipe'),
+)
+
+/** O texto do sinal para o auditor (`mensagens.sinais`, com os parâmetros seguros do contrato). */
+export function textoDeSinal(codigo: CodigoSinal, params: Readonly<Record<string, unknown>>): string {
+  return textoDoSinal(codigo, params)
+}
+
+/** `regras` (público): o período de compras, para o aviso do dia da compra na moderação. */
+export const lerRegras = cache(async () => {
+  const { chamar, leituras } = publico()
+  return chamar(leituras.regras, {})
+})
+
+/** `estoque listar` (T1, G4): os prêmios (faixas), inclusive os inativos. */
+export const lerEstoque = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.listar, {}), 'equipe'))
+
+export interface FiltroDaLogistica {
+  readonly status?: StatusDoResgate
+  readonly protocolo?: string
+  readonly cursor?: string
+}
+
+/** `logistica listar` (L1): sem endereço; nome abreviado. */
+export const lerLogistica = cache(async (filtro: FiltroDaLogistica) =>
+  exigirSessao(
+    await (
+      await equipe()
+    ).chamar(logistica.listar, {
+      ...(filtro.status === undefined ? {} : { status: filtro.status }),
+      ...(filtro.protocolo === undefined ? {} : { protocolo: filtro.protocolo }),
+      ...(filtro.cursor === undefined ? {} : { cursor: filtro.cursor }),
+    }),
+    'equipe',
+  ),
+)
+
+/** `admin impedidos listar` (S-09): só o administrador; CPF sempre mascarado. */
+export const lerImpedidos = cache(async (cursor: string | undefined) =>
+  exigirSessao(await (await equipe()).chamar(admin.impedidosListar, cursor === undefined ? {} : { cursor }), 'equipe'),
+)
+
+/** `logistica ver` (L2): endereço, auditado e com teto por hora. Só logística. */
+export const lerResgate = cache(async (id: number, cursor: string | undefined) =>
+  exigirSessao(
+    await (await equipe()).chamar(logistica.ver, { id, ...(cursor === undefined ? {} : { cursor }) }),
+    'equipe',
+  ),
+)

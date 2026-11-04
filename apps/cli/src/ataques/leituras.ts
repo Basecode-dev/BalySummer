@@ -15,11 +15,12 @@ const ehBloqueioDeRpc = (r: RespostaRest) =>
 
 // ── S05-A1: colunas internas do catálogo para o anônimo ─────────────────────────────────────────────────────────
 
-const COLUNAS_DO_PREMIO = ['disponivel', 'estoque_total', 'reservado', 'valor_mercado', 'entregue'] as const
+/** S-09: o `estado` do estoque também ficou interno (o brinde devido nunca aparece como "Esgotado"). */
+const COLUNAS_DO_PREMIO = ['disponivel', 'estado', 'estoque_total', 'reservado', 'valor_mercado', 'entregue'] as const
 
 const colunasDoPremio: CenarioNoPalco<PalcoDeParticipantes>[] = COLUNAS_DO_PREMIO.map((coluna) => ({
   id: `S05-A1-reward_products-${coluna}`,
-  ataque: `Ler reward_products.${coluna} como anônimo (o público vê só o estado)`,
+  ataque: `Ler reward_products.${coluna} como anônimo (o público vê só a faixa: nome, pontos e modelo)`,
   async executar(palco) {
     const r = await palco.rest(`/rest/v1/reward_products?select=${coluna}&limit=1`, null)
     return resultado(recusaDeColuna(r), descrever(r))
@@ -36,10 +37,10 @@ const limiteDoProduto: CenarioNoPalco<PalcoDeParticipantes> = {
 }
 
 const controleDoCatalogo: CenarioNoPalco<PalcoDeParticipantes> = {
-  id: 'S05-A1-controle-anonimo-le-id-e-estado',
-  ataque: '(controle) o anônimo lê id e estado dos prêmios: a recusa acima é da coluna, não da tabela',
+  id: 'S05-A1-controle-anonimo-le-id-e-faixa',
+  ataque: '(controle) o anônimo lê id e faixa dos prêmios: a recusa acima é da coluna, não da tabela',
   async executar(palco) {
-    const r = await palco.rest('/rest/v1/reward_products?select=id,estado&limit=1', null)
+    const r = await palco.rest('/rest/v1/reward_products?select=id,faixa_pontos&limit=1', null)
     return resultado(r.status === 200, descrever(r))
   },
 }
@@ -59,13 +60,17 @@ const settingsDireto: CenarioNoPalco<PalcoDeParticipantes>[] = (['anonimo', 'par
 
 /** As chaves que `regras_publicas()` pode devolver (S-05, R6): o resto da configuração não sai. */
 const CHAVES_PUBLICAS = [
+  // S-09 (R1): fim do cadastro, teto da campanha por CPF e modelos de nota aceitos
+  'cadastro_fim',
   'compras_fim',
   'compras_inicio',
   'foto_max_bytes',
   'idade_minima',
   'max_cupons_dia',
   'max_fotos_cupom',
+  'max_pontos_cpf',
   'max_pontos_cupom',
+  'modelos_aceitos',
   'prazo_analise_h',
   'suporte_url',
   'termos',

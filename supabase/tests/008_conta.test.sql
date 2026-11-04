@@ -94,7 +94,7 @@ reset role;
 select results_eq(
   $$ select cpf_hash, dados_enc, marketing, versao_regulamento, versao_privacidade, versao_marketing, envios
        from private.cadastros_pendentes where user_id = '80000000-0000-4000-8000-000000000001' $$,
-  $$ values (repeat('1', 64), 'v1:aXY=:Y2lmcmE=:dGFn', true, '1.0', '1.0', '1.0', 1::smallint) $$,
+  $$ values (repeat('1', 64), 'v1:aXY=:Y2lmcmE=:dGFn', true, '2026-11-05', '1.0', '1.0', 1::smallint) $$,
   'o pendente guarda o primeiro envio e as versões vigentes dos termos');
 select is_empty(
   $$ select 1 from information_schema.columns
@@ -247,7 +247,7 @@ select results_eq(
 select results_eq(
   $$ select tipo, versao, concedido, ip_hash from public.consents where user_id = '80000000-0000-4000-8000-000000000001' order by tipo $$,
   $$ values ('marketing', '1.0', true, repeat('b', 64)), ('privacidade', '1.0', true, repeat('b', 64)),
-            ('regulamento', '1.0', true, repeat('b', 64)) $$,
+            ('regulamento', '2026-11-05', true, repeat('b', 64)) $$,
   'consentimentos com as versões aceitas no cadastro');
 select is_empty($$ select 1 from private.cadastros_pendentes where user_id = '80000000-0000-4000-8000-000000000001' $$,
   'o pendente é apagado');

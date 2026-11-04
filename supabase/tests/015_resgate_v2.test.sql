@@ -1,10 +1,11 @@
--- resgate_v2 (S-07; DECISOES-DIA-0 §4.2 S8, §4.4 e §4.5): resgate pelo servidor (endereço cifrado, idempotência,
--- pré-checagem, travas, estoque baixo), conta bloqueada, impedida e sinalizada, conferência e avanço pela logística,
--- cancelamento com motivo e alerta, sinalização pela gestão e as leituras da logística (lista e detalhe com teto).
+-- resgate_v2 (S-07; DECISOES-DIA-0 §4.2 S8, §4.4 e §4.5) com a brindes_por_faixa (S-09): o pedido de resgate
+-- desligado, o brinde da faixa (endereço cifrado, estoque baixo e insuficiente, sem débito), conferência e avanço pela
+-- logística, cancelamento com motivo e alerta, sinalização pela gestão e as leituras da logística (lista e detalhe
+-- com teto). A concessão pela aprovação, o teto e a retroativa estão em 027_brindes_por_faixa.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(84);
+select plan(70);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -30,6 +31,8 @@ insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
   (pg_temp.u(20), 'logistica', 'Lia Logística', 'teste', now()), (pg_temp.u(21), 'auditor', 'Ana Auditora', 'teste', now()),
   (pg_temp.u(22), 'gestao', 'Gil Gestão', 'teste', now()), (pg_temp.u(23), 'leitura', 'Rita Leitura', 'teste', now()),
   (pg_temp.u(24), 'logistica', 'Lino Sem MFA', 'teste', now());
+-- faixas_so_adm: só o administrador (auditor com a marca) ativa faixa.
+update public.admin_roles set adm = true where user_id = pg_temp.u(21);
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
 insert into s select 'p' || n, pg_temp.u(n), tests.sessao(pg_temp.u(n)) from generate_series(1, 9) as n;
 insert into s values
@@ -69,10 +72,22 @@ insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, e
   ('Resg W3', 30, 'Modelo W3', 9.90, 10, 0, false), ('Resg W4', 10, 'Modelo W4', 5.00, 40, 38, true),
   ('Resg W5', 1, 'Modelo W5', 1.00, 100, 0, true);
 create function pg_temp.w(n integer) returns bigint language sql as $$ select id from public.reward_products where nome = 'Resg W' || n $$;
-create function pg_temp.resgatar(p text, p_w integer, p_idem uuid default null, p_hash text default null) returns jsonb language sql as $$
-  select public.redeem(pg_temp.uid(p), pg_temp.sid(p), pg_temp.w(p_w), coalesce(p_idem, gen_random_uuid()),
-                       'v1:aXY=:ZW5kZXJlY28=:dGFn', coalesce(p_hash, pg_temp.h('end-' || p)));
-$$;
+-- Brinde da faixa como a aprovação o concede (S-09: private.conceder_brinde, a reserva da unidade e o alerta de
+-- estoque, como em private.conceder_faixas), com o endereço do perfil já cifrado pelo servidor e o HMAC dele.
+create function pg_temp.conceder(p text, p_w integer, p_hash text default null) returns jsonb language plpgsql as $$
+declare
+  v_w    public.reward_products;
+  v_id   bigint;
+  v_disp integer;
+begin
+  select * into v_w from public.reward_products r where r.id = pg_temp.w(p_w);
+  v_id := private.conceder_brinde(pg_temp.uid(p), v_w.id, v_w.nome, v_w.faixa_pontos, 'v1:aXY=:ZW5kZXJlY28=:dGFn',
+                                  coalesce(p_hash, pg_temp.h('end-' || p)), pg_temp.u(21));
+  update public.reward_products r set reservado = r.reservado + 1 where r.id = v_w.id returning r.disponivel into v_disp;
+  perform private.alertar_estoque_concessao(pg_temp.u(21), v_w.id, v_disp + 1, v_disp, v_w.estoque_total);
+  return (select jsonb_build_object('id', d.id, 'protocolo', d.protocolo, 'status', d.status, 'pontos', d.pontos)
+            from public.redemptions d where d.id = v_id);
+end $$;
 
 -- =====================================================================================================================
 -- Esquema e parâmetros (S07-P1)
@@ -86,67 +101,49 @@ select results_eq(
   'parâmetros: 10 resgates por hora e 120 endereços por hora na logística (só migração)');
 
 -- =====================================================================================================================
--- Resgate (S07-P2 a P5, P9)
+-- Resgate pedido desligado e a concessão por faixa (S-09; regulamento 8.1, 8.2.1 e 8.8)
 -- =====================================================================================================================
 select throws_ok($$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p2'), pg_temp.w(1), gen_random_uuid(), 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
   '28000', 'not_authenticated', 'p_user_id de P1 com a sessão de P2 é recusado');
-select throws_ok($$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.w(1), null, 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
-  '22023', 'idempotency_required', 'pedido sem chave de idempotência');
-select throws_ok($$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.w(1), gen_random_uuid(), null, null) $$,
-  '22023', 'address_required', 'resgate sem endereço (só "Receber em casa")');
-select throws_ok($$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.w(1), gen_random_uuid(), 'Rua X, 10', repeat('a', 64)) $$,
-  '22023', 'invalid_input', 'endereço em claro (sem a cifra do servidor) é recusado');
-select throws_ok($$ select pg_temp.resgatar('p3', 1) $$, '42501', 'account_blocked', 'conta bloqueada não resgata, mesmo com saldo');
-select throws_ok($$ select pg_temp.resgatar('p4', 1) $$, '42501', 'account_flagged', 'conta sinalizada não resgata (o serviço devolve conta_restrita)');
-select throws_ok($$ select pg_temp.resgatar('p5', 1) $$, '42501', 'account_blocked', 'conta impedida pelo regulamento não resgata (código neutro)');
-select throws_ok($$ select pg_temp.resgatar('p1', 3) $$, 'P0002', 'reward_not_found', 'prêmio desativado não é resgatado');
-select throws_ok($$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), -1, gen_random_uuid(), 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
-  'P0002', 'reward_not_found', 'prêmio inexistente');
+select throws_ok($$ select public.redeem(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.w(1), gen_random_uuid(), 'v1:aXY=:ZW5k:dGFn', repeat('a', 64)) $$,
+  'P0001', 'resgate_desativado', 'com a própria sessão e saldo, o pedido de resgate é recusado: não existe mais');
 
-select set_config('t.r1', pg_temp.resgatar('p1', 1, '75000000-0000-4000-8000-0000000000a1')::text, true);
+select set_config('t.r1', pg_temp.conceder('p1', 1)::text, true);
 select results_eq(
-  $$ select r ->> 'status', (r ->> 'pontos')::integer, (r ->> 'repetido')::boolean, (r ->> 'saldo_apos')::integer,
-            r ->> 'protocolo' = 'BALY-2026-' || lpad(r ->> 'id', 6, '0'), r -> 'eventos' -> 0 ->> 'status', jsonb_array_length(r -> 'eventos')
+  $$ select r ->> 'status', (r ->> 'pontos')::integer, r ->> 'protocolo' = 'BALY-2026-' || lpad(r ->> 'id', 6, '0'),
+            (select count(*)::integer from public.redemption_events e where e.redemption_id = (r ->> 'id')::bigint)
        from (select current_setting('t.r1')::jsonb as r) x $$,
-  $$ values ('solicitado', 30, false, 70, true, 'solicitado', 1) $$,
-  'P1 resgata o prêmio de 30: nasce solicitado, com protocolo, linha do tempo e saldo depois');
-select is(pg_temp.resgatar('p1', 1, '75000000-0000-4000-8000-0000000000a1') - 'repetido', current_setting('t.r1')::jsonb - 'repetido',
-  'o mesmo pedido (mesmo idem) devolve o mesmo resgate');
+  $$ values ('solicitado', 30, true, 1) $$,
+  'P1 recebe o brinde de 30: nasce solicitado (há endereço), com protocolo e linha do tempo');
 select results_eq(
   $$ select b.saldo, b.acumulado, b.resgatado, (select count(*)::integer from public.points_ledger l where l.user_id = b.user_id and l.tipo = 'debito_resgate')
        from public.balances b where b.user_id = pg_temp.u(1) $$,
-  $$ values (70, 100, 30, 1) $$, 'um débito só: o saldo cai 30 pontos uma vez');
+  $$ values (100, 100, 0, 0) $$, 'sem débito: o saldo continua o acumulado');
 select results_eq(
-  $$ select d.entrega, d.endereco_enc, d.endereco_hash, d.status, w.reservado, w.disponivel
+  $$ select d.entrega, d.endereco_enc, d.endereco_hash, d.origem, w.reservado, w.disponivel
        from public.redemptions d join public.reward_products w on w.id = d.reward_product_id
       where d.id = (current_setting('t.r1')::jsonb ->> 'id')::bigint $$,
-  $$ values ('casa', 'v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.h('end-p1'), 'solicitado', 1, 1) $$,
+  $$ values ('casa', 'v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.h('end-p1'), 'faixa', 1, 1) $$,
   'entrega em casa com a cifra e o hash do servidor; uma unidade reservada');
 select results_eq(
-  $$ select (select count(*)::integer from public.audit_log where acao = 'resgate_criado' and actor = pg_temp.u(1) and at = now()),
-            (select titulo from public.notifications where user_id = pg_temp.u(1) and tipo = 'resgate_solicitado') $$,
-  $$ values (1, 'Resgate confirmado') $$, 'auditoria do resgate e aviso "Resgate confirmado"');
-select throws_ok($$ select pg_temp.resgatar('p2', 2) $$, 'P0001', 'insufficient_points', 'P2 (30 pontos) não resgata o prêmio de 45');
-select throws_ok($$ select pg_temp.resgatar('p2', 1, '75000000-0000-4000-8000-0000000000a1') $$, '42501', 'idempotency_conflict',
-  'a chave de idempotência de outra pessoa não devolve o resgate dela');
-select throws_ok($$ select pg_temp.resgatar('p6', 2) $$, 'P0001', 'insufficient_points', 'pontos em análise não contam no saldo');
-select set_config('t.r2', pg_temp.resgatar('p2', 1, null, pg_temp.h('end-p1'))::text, true);
-select is(current_setting('t.r2')::jsonb ->> 'status', 'solicitado', 'P2 resgata a última unidade do prêmio de 30');
-select throws_ok($$ select pg_temp.resgatar('p1', 1) $$, 'P0001', 'out_of_stock', 'P1 tem saldo, mas o prêmio acabou de esgotar');
-update public.settings set valor = 'true' where chave = 'modo_instabilidade';
-select throws_ok($$ select pg_temp.resgatar('p1', 4) $$, 'P0001', 'service_paused', 'com o modo instabilidade, o resgate pausa');
-update public.settings set valor = 'false' where chave = 'modo_instabilidade';
+  $$ select (select count(*)::integer from public.audit_log where acao = 'brinde_concedido' and actor = pg_temp.u(21) and at = now()),
+            (select titulo from public.notifications where user_id = pg_temp.u(1) and tipo = 'brinde_concedido') $$,
+  $$ values (1, 'Faixa de 30 pontos atingida!') $$, 'auditoria da concessão e aviso da faixa atingida');
+select set_config('t.r2', pg_temp.conceder('p2', 1, pg_temp.h('end-p1'))::text, true);
+select is(current_setting('t.r2')::jsonb ->> 'status', 'solicitado', 'P2 recebe a última unidade do brinde de 30');
+select set_config('t.r7', pg_temp.conceder('p7', 1)::text, true);
+select results_eq(
+  $$ select w.disponivel, (select count(*)::integer from public.audit_log a where a.acao = 'estoque_insuficiente' and a.entidade_id = w.id::text and a.alerta)
+       from public.reward_products w where w.id = pg_temp.w(1) $$,
+  $$ values (-1, 1) $$, 'sem unidade, o brinde é concedido mesmo assim e a gestão recebe o alerta de estoque insuficiente');
 
--- Estoque baixo: W4 tem 2 de 40 (5% = 2): o resgate que deixa 1 cruza o limite e alerta; o seguinte não repete.
-select pg_temp.resgatar('p1', 4);
+-- Estoque baixo: W4 tem 2 de 40 (5% = 2): a concessão que deixa 1 cruza o limite e alerta; a seguinte não repete.
+select pg_temp.conceder('p1', 4);
 select is((select count(*)::integer from public.audit_log where acao = 'estoque_baixo' and entidade_id = pg_temp.w(4)::text and alerta),
-  1, 'o resgate que cruza o limite de estoque baixo gera um alerta à gestão');
-select pg_temp.resgatar('p1', 4);
+  1, 'a concessão que cruza o limite de estoque baixo gera um alerta à gestão');
+select pg_temp.conceder('p7', 4);
 select is((select count(*)::integer from public.audit_log where acao = 'estoque_baixo' and entidade_id = pg_temp.w(4)::text and alerta),
-  1, 'o resgate seguinte, já abaixo do limite, não repete o alerta');
-select is((select count(*)::integer from generate_series(1, 11) as n where (pg_temp.resgatar('p7', 5) ->> 'ok')::boolean), 10,
-  '10 resgates por hora por participante: o 11º é recusado (devolvido)');
-select is(pg_temp.resgatar('p7', 5) - 'aguarde_s', '{"ok": false, "motivo": "rate_limited"}'::jsonb, 'a recusa do limite é devolvida, com aguarde_s');
+  1, 'a concessão seguinte, já abaixo do limite, não repete o alerta');
 
 -- =====================================================================================================================
 -- Logística: conferência, avanço e cancelamento (S07-P6, P8)
@@ -196,25 +193,25 @@ select throws_ok(format($$ select pg_temp.cancelar('l', current_setting('t.id2')
 select throws_ok($$ select pg_temp.cancelar('a', current_setting('t.id2')) $$, '42501', 'forbidden', 'auditor não cancela resgate');
 select throws_ok($$ select pg_temp.cancelar('g', current_setting('t.id2')) $$, '42501', 'forbidden', 'a gestão não cancela resgate (só a logística)');
 select is(pg_temp.cancelar('l', current_setting('t.id2')),
-  jsonb_build_object('ok', true, 'id', current_setting('t.id2')::bigint, 'status', 'cancelado', 'pontos_devolvidos', 30),
-  'a logística cancela com motivo: devolve os 30 pontos');
+  jsonb_build_object('ok', true, 'id', current_setting('t.id2')::bigint, 'status', 'cancelado', 'pontos_devolvidos', 0),
+  'a logística cancela com motivo: o brinde não debitou, nada volta ao livro-razão');
 select results_eq(
   $$ select d.cancelado_motivo, w.reservado, b.saldo,
             (select count(*)::integer from public.audit_log a where a.acao = 'resgate_cancelado' and a.entidade_id = current_setting('t.id2') and a.alerta)
        from public.redemptions d join public.reward_products w on w.id = d.reward_product_id join public.balances b on b.user_id = d.user_id
       where d.id = current_setting('t.id2')::bigint $$,
-  $$ values ('endereço fora da área de entrega', 1, 30, 1) $$,
-  'motivo guardado no resgate, estoque e pontos de volta e um alerta à gestão');
+  $$ values ('endereço fora da área de entrega', 2, 30, 1) $$,
+  'motivo guardado no resgate, a unidade de volta (sobram as de P1 e P7), o saldo intacto e um alerta à gestão');
 select throws_ok($$ select pg_temp.cancelar('l', current_setting('t.id2')) $$, 'P0001', 'redemption_not_cancellable', 'cancelar duas vezes');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id2')) $$, 'P0001', 'redemption_final', 'resgate cancelado não avança');
 select is((select dados from public.audit_log where acao = 'resgate_cancelado' and entidade_id = current_setting('t.id2')),
-  '{"de": "solicitado", "pontos": 30}'::jsonb, 'o alerta não leva o motivo (fica no resgate, fora da auditoria)');
+  '{"de": "solicitado", "pontos": 0}'::jsonb, 'o alerta não leva o motivo (fica no resgate, fora da auditoria)');
 
 -- =====================================================================================================================
 -- Sinalização pela gestão (S07-P3, S07-06)
 -- =====================================================================================================================
-select set_config('t.q1', (pg_temp.resgatar('p8', 5) ->> 'id'), true);
-select set_config('t.q2', (pg_temp.resgatar('p8', 5) ->> 'id'), true);
+select set_config('t.q1', (pg_temp.conceder('p8', 5) ->> 'id'), true);
+select set_config('t.q2', (pg_temp.conceder('p8', 2) ->> 'id'), true);
 select pg_temp.conferir('l', current_setting('t.q2'));
 create function pg_temp.sinalizar(p text, p_protocolo text, p_motivo text default 'cancelamento na conferência') returns jsonb language sql as $$
   select public.flag_participant(pg_temp.uid(p), pg_temp.sid(p), p_protocolo, p_motivo);
@@ -235,7 +232,7 @@ select results_eq(
   'perfil sinalizado, motivo na tabela própria e o cupom dele na fila com o sinal conta_sinalizada');
 select results_eq(
   $$ select a.dados, (select count(*)::integer from public.notifications n where n.user_id = pg_temp.u(8) and n.created_at = now()
-                                                                   and n.tipo not in ('resgate_solicitado', 'resgate_aprovado'))
+                                                                   and n.tipo not in ('brinde_concedido', 'resgate_aprovado'))
        from public.audit_log a where a.acao = 'conta_sinalizada' and a.actor = pg_temp.u(22) $$,
   $$ values ('{"origem": "resgate", "cupons_marcados": 1}'::jsonb, 0) $$,
   'auditoria sem o motivo, e nenhum aviso ao participante');
@@ -246,7 +243,9 @@ select throws_ok($$ select pg_temp.conferir('l', current_setting('t.q1')) $$, '4
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.q2')) $$, '42501', 'account_flagged',
   'resgate já aprovado: o avanço também é recusado');
 select is(pg_temp.cancelar('l', current_setting('t.q1')) ->> 'status', 'cancelado', 'só resta cancelar: funciona com a conta sinalizada');
-select throws_ok($$ select pg_temp.resgatar('p8', 5) $$, '42501', 'account_flagged', 'a conta sinalizada não faz resgate novo');
+select set_config('t.w3', public.set_reward_active(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.w(3), true)::text, true);
+select is((select count(*)::integer from public.redemptions d where d.user_id = pg_temp.u(8) and d.reward_product_id = pg_temp.w(3)), 0,
+  'a conta sinalizada não recebe brinde novo (nem retroativo, ao ativar uma faixa)');
 select is(pg_temp.sinalizar('g', 'C-' || current_setting('t.c_pr')) ->> 'situacao', 'sinalizado', 'sinalizar pelo protocolo de um cupom');
 select throws_ok($$ update private.account_flags set motivo = 'outro motivo qualquer' where user_id = pg_temp.u(8) $$, '42501', null,
   'account_flags recusa UPDATE (só inserção)');

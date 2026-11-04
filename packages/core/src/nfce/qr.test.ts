@@ -143,6 +143,13 @@ describe('lerQr com os textos do gerador sintético', () => {
     }
   })
 
+  test('S-09: o QR é só da NFC-e: chave de NF-e (modelo 55) ou de outro modelo num QR → qr_nao_reconhecido', () => {
+    for (const modelo of ['55', '59']) {
+      const chave = gerarChave({ modelo, sorteio })
+      for (const versao of [1, 2, 3] as const) expect(lerQr(gerarQr(versao, chave))).toStrictEqual(NAO_RECONHECIDO)
+    }
+  })
+
   test('o texto gerado cabe no tamanho máximo, mesmo em contingência', () => {
     for (const versao of [1, 2, 3] as const)
       expect(gerarQr(versao, chaves[0] ?? K, { contingencia: true }).length).toBeLessThan(TAMANHO_MAXIMO_QR)

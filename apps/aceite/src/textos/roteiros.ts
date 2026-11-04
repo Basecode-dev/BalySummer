@@ -72,10 +72,10 @@ const ROTEIRO_2: Roteiro = {
   resumo: 'O participante envia um cupom com foto; um auditor confere e aprova; os pontos aparecem na cartela.',
   historia: [
     'Uma participante fictícia cria a conta e envia um cupom: a chave da nota (fictícia, com dígitos válidos), uma ' +
-      'foto montada em bytes na hora e os itens (2 Baly Tradicional e 1 Baly Limão, 4 pontos). O cupom fica "em ' +
+      'foto montada em bytes na hora e os itens (2 Baly Tradicional e 1 Baly Limão Sem Açúcar, 473 ml, 9 pontos). O cupom fica "em ' +
       'análise": nenhum ponto entra ainda.',
     'Um auditor de teste entra no painel da equipe com senha e autenticador, abre o cupom pelo protocolo (com ' +
-      'motivo), vê os dados mascarados e a foto, olha a ficha da participante e aprova. Só então os 4 pontos entram ' +
+      'motivo), vê os dados mascarados e a foto, olha a ficha da participante e aprova. Só então os 9 pontos entram ' +
       'na cartela dela.',
   ],
   duracao: '30 segundos a 1 minuto',
@@ -91,7 +91,7 @@ const ROTEIRO_2: Roteiro = {
     moderacaoFoto,
     moderacaoFicha,
     moderacaoAprovar,
-    cartela('✓ com "disponível 4, em análise 0": os pontos só entraram depois que o auditor aprovou.'),
+    cartela('✓ com "acumulado 9, em análise 0": os pontos só entraram depois que o auditor aprovou.'),
     sairDoParticipante,
   ],
 }
@@ -100,50 +100,84 @@ const ROTEIRO_2: Roteiro = {
 
 const premiosCriar: ExplicacaoDoPasso = {
   comando: 'premios criar',
-  titulo: 'Cadastrar um prêmio de teste',
+  titulo: 'Cadastrar uma faixa de brinde de teste',
   quem: 'auditor',
-  site: 'No painel, o auditor cadastra um prêmio: nome, faixa de pontos, modelo, valor de mercado e estoque inicial.',
+  site: 'No painel, o auditor cadastra uma faixa: nome do brinde, pontos da faixa, modelo, valor de mercado e estoque.',
   dentro:
-    'O serviço "premios criar" grava o prêmio em reward_products, inativo. Aqui ele custa exatamente os 4 pontos do ' +
-    'cupom e tem 1 unidade. Todo auditor pode editar prêmios (decisão do responsável), com histórico e auditoria.',
+    'O serviço "premios criar" grava a faixa em reward_products, inativa. Aqui ela é de exatamente 9 pontos, os do ' +
+    'cupom, com 1 unidade. Todo auditor pode editar prêmios (decisão do responsável), com histórico e auditoria.',
   protecao: 'Só a equipe com papel e autenticador; a mudança vai para a auditoria e gera alerta para a gestão.',
-  conferir: '✓ com "prêmio de teste N criado inativo (faixa 4, 1 unidade)".',
+  conferir: '✓ com "prêmio de teste N criado inativo (faixa 9, 1 unidade)".',
 }
 
 const premiosAtivar: ExplicacaoDoPasso = {
   comando: 'premios ativar',
-  titulo: 'Ativar o prêmio',
+  titulo: 'Ativar a faixa',
   quem: 'auditor',
-  site: 'O auditor liga o prêmio para ele aparecer no site.',
-  dentro: 'O serviço "premios ativar" muda o prêmio para ativo; a partir daí ele pode ser resgatado.',
-  protecao: 'Prêmio que já teve resgate nunca é apagado, só desativado (a limpeza do roteiro desativa este).',
-  conferir: '✓ com "prêmio N ativo".',
+  site: 'O auditor liga a faixa: ela aparece no site e passa a valer.',
+  dentro:
+    'O serviço "premios ativar" muda a faixa para ativa e já concede o brinde, em lote, a quem tem os pontos ' +
+    '(regulamento 8.2.1). No projeto de desenvolvimento, outras contas de teste com 9 pontos também recebem.',
+  protecao:
+    'Faixa que já concedeu brinde nunca é apagada, só desativada (a limpeza do roteiro desativa esta); desativar não ' +
+    'tira o brinde de ninguém.',
+  conferir: '✓ com "prêmio N ativo; X brinde(s) retroativo(s) no dev".',
 }
 
-const resgatePedir: ExplicacaoDoPasso = {
-  comando: 'resgate pedir',
-  titulo: 'Pedir o resgate do prêmio',
+const faixaAtingida: ExplicacaoDoPasso = {
+  comando: 'premios listar',
+  titulo: 'A participante vê a faixa atingida',
   quem: 'participante',
-  site:
-    'A participante escolhe o prêmio, digita o endereço de entrega (aqui um endereço fictício no CEP da Praça da Sé) ' +
-    'e confirma com a senha de novo.',
+  site: 'Na cartela, a faixa de 9 pontos aparece atingida, com o brinde esperando o endereço de entrega.',
   dentro:
-    'O serviço "resgate pedir" confere o anti-robô e a senha de novo, cifra o endereço no servidor e chama a função ' +
-    'redeem, que trava o perfil, o prêmio e o saldo, confere saldo e estoque, baixa o estoque e lança o débito no ' +
-    'livro-razão. O resgate nasce "solicitado" (tabela redemptions).',
+    'Na aprovação do cupom, a função private.aprovar_cupom creditou os pontos (até o teto de 200) e concedeu o brinde ' +
+    'da faixa, sem descontar pontos e uma vez só por faixa. Sem endereço no perfil, ele nasce "aguardando endereço", ' +
+    'com prazo de postagem de 30 dias.',
+  protecao: 'Cada pessoa só vê as próprias faixas; o estoque nunca aparece (o brinde é garantido, regulamento 8.2.1).',
+  conferir: '✓ com "faixa atingida; BALY-2026-… esperando o endereço, com prazo de postagem".',
+}
+
+const enderecoVazio: ExplicacaoDoPasso = {
+  comando: 'conta endereco',
+  titulo: 'O perfil ainda sem endereço',
+  quem: 'participante',
+  site: 'No perfil, o campo "Endereço de entrega" está vazio.',
+  dentro: 'O serviço "conta endereco" lê o endereço cifrado do perfil; não há nenhum.',
+  protecao: 'O endereço só volta mascarado, e só para a própria pessoa.',
+  conferir: '✓ com "nenhum endereço de entrega no perfil ainda".',
+}
+
+const enderecoDefinir: ExplicacaoDoPasso = {
+  comando: 'conta endereco',
+  titulo: 'Cadastrar o endereço de entrega',
+  quem: 'participante',
+  site: 'A participante digita o endereço (aqui um endereço fictício no CEP da Praça da Sé) e confirma com a senha de novo.',
+  dentro:
+    'O serviço "conta endereco definir" confere o anti-robô e a senha de novo, cifra o endereço no servidor e chama ' +
+    'a função set_profile_address, que trava o perfil, grava o endereço e libera os brindes que esperavam: eles ' +
+    'passam a "solicitado", com o endereço.',
   protecao:
-    'Senha pedida de novo; endereço cifrado; pedido idempotente (repetir não resgata duas vezes); estoque nunca ' +
-    'negativo; conta sinalizada não resgata; pontos em análise não contam.',
-  conferir: '✓ com "BALY-2026-… solicitado (senha conferida de novo); saldo depois: 0".',
+    'Senha pedida de novo; endereço cifrado; o resumo volta mascarado (sem número, CEP completo nem complemento).',
+  conferir: '✓ com "endereço salvo (senha conferida de novo): 1 brinde(s) liberado(s)".',
+}
+
+const brindeSolicitado: ExplicacaoDoPasso = {
+  comando: 'historico resgates',
+  titulo: 'O brinde liberado no histórico',
+  quem: 'participante',
+  site: 'Em "Meus brindes", o brinde aparece solicitado, com a linha do tempo desde "aguardando endereço".',
+  dentro: 'O serviço "historico resgates" lê, com a sessão dela, os próprios brindes e os eventos de cada um.',
+  protecao: 'Cada pessoa só vê os próprios brindes (RLS); o endereço não volta nesta tela.',
+  conferir: '✓ com "BALY-2026-… solicitado: aguardando endereço → solicitado".',
 }
 
 const logisticaConferir: ExplicacaoDoPasso = {
   comando: 'logistica conferir',
-  titulo: 'Logística confere o pedido',
+  titulo: 'Logística confere o brinde',
   quem: 'logistica',
-  site: 'A logística vê o pedido, confere as notas da participante e libera o envio.',
+  site: 'A logística vê o brinde, confere as notas da participante e libera o envio (postagem em até 30 dias).',
   dentro:
-    'O serviço "logistica conferir" chama a função release_redemption: o resgate passa de "solicitado" para ' +
+    'O serviço "logistica conferir" chama a função release_redemption: o brinde passa de "solicitado" para ' +
     '"aprovado". Só a logística vê o endereço decifrado.',
   protecao: 'Só o papel de logística, com autenticador; cada mudança de estado vai para a auditoria.',
   conferir: '✓ com "BALY-2026-… conferido: solicitado → aprovado".',
@@ -151,11 +185,11 @@ const logisticaConferir: ExplicacaoDoPasso = {
 
 const logisticaSeparar: ExplicacaoDoPasso = {
   comando: 'logistica avancar',
-  titulo: 'Logística separa o prêmio',
+  titulo: 'Logística separa o brinde',
   quem: 'logistica',
-  site: 'A logística marca o pedido como separado no estoque.',
+  site: 'A logística marca o brinde como separado no estoque.',
   dentro:
-    'O serviço "logistica avancar" chama a função advance_redemption: o resgate vai de "aprovado" para "separado".',
+    'O serviço "logistica avancar" chama a função advance_redemption: o brinde vai de "aprovado" para "separado".',
   protecao: 'Os estados só andam na ordem certa; nada de pular etapas.',
   conferir: '✓ com "BALY-2026-… → separado".',
 }
@@ -165,50 +199,55 @@ const logisticaEnviar: ExplicacaoDoPasso = {
   titulo: 'Logística envia, com o código de rastreio',
   quem: 'logistica',
   site: 'A logística marca como enviado e informa o código de rastreio dos Correios.',
-  dentro: 'O mesmo "logistica avancar", agora para "enviado", com o rastreio gravado no resgate.',
+  dentro: 'O mesmo "logistica avancar", agora para "enviado", com o rastreio gravado no brinde.',
   protecao: 'Rastreio obrigatório para "enviado".',
   conferir: '✓ com "BALY-2026-… → enviado (com rastreio)".',
 }
 
 const historicoResgates: ExplicacaoDoPasso = {
   comando: 'historico resgates',
-  titulo: 'A participante acompanha o resgate',
+  titulo: 'A participante acompanha o brinde',
   quem: 'participante',
-  site: 'Na tela "Meus resgates", a participante vê a linha do tempo do pedido e o código de rastreio.',
-  dentro: 'O serviço "historico resgates" lê, com a sessão dela, os próprios resgates e os eventos de cada um.',
-  protecao: 'Cada pessoa só vê os próprios resgates (RLS); o endereço não volta nesta tela.',
+  site: 'Em "Meus brindes", a participante vê a linha do tempo e o código de rastreio.',
+  dentro: 'O serviço "historico resgates" lê, com a sessão dela, os próprios brindes e os eventos de cada um.',
+  protecao: 'Cada pessoa só vê os próprios brindes (RLS); o endereço não volta nesta tela.',
   conferir: '✓ com "BALY-2026-… enviado, com rastreio e N eventos".',
 }
 
 const ROTEIRO_3: Roteiro = {
   id: 'roteiro-3',
   numero: '3',
-  titulo: 'Resgate e logística',
-  resumo: 'Com pontos aprovados, o participante resgata um prêmio; a logística confere, separa e envia com rastreio.',
+  titulo: 'Brinde por faixa e logística',
+  resumo:
+    'Ao atingir a faixa, o participante ganha o brinde sem pedir nem gastar pontos; cadastra o endereço e a logística ' +
+    'confere, separa e envia com rastreio.',
   historia: [
-    'Uma participante fictícia envia um cupom de 4 pontos e um auditor de teste o aprova (o saldo nasce pelo caminho ' +
-      'normal da auditoria, nunca escrito direto). O auditor também cadastra um prêmio de teste que custa exatamente ' +
-      '4 pontos, com 1 unidade, e o ativa.',
-    'A participante pede o resgate, com a senha de novo e um endereço fictício. Uma pessoa de logística de teste ' +
-      'entra com autenticador, confere o pedido, separa e envia com código de rastreio. No fim, a participante vê o ' +
-      'pedido "enviado" no histórico dela.',
+    'Um auditor de teste cadastra e ativa uma faixa de brinde de 9 pontos. Uma participante fictícia envia um cupom de ' +
+      '9 pontos e o auditor o aprova: os pontos entram pela auditoria (nunca escritos direto) e o brinde da faixa é ' +
+      'concedido na mesma hora, sem descontar pontos (regulamento oficial, cláusula 8).',
+    'A participante vê a faixa atingida, cadastra o endereço de entrega no perfil (com a senha de novo) e o brinde é ' +
+      'liberado. Uma pessoa de logística de teste entra com autenticador, confere, separa e envia com código de ' +
+      'rastreio. No fim, a participante vê o brinde "enviado" no histórico dela.',
   ],
   duracao: '1 a 2 minutos',
   preparacao:
     'Antes do primeiro passo, o roteiro cria duas contas da equipe de teste (auditor e logística, sem autenticador) ' +
     'e monta a foto do cupom em bytes. Se a preparação falhar, nenhum passo roda.',
-  limpeza: `${LIMPEZA_COMUM} Antes, o prêmio de teste é desativado (com resgate, ele nunca é apagado).`,
+  limpeza: `${LIMPEZA_COMUM} Antes, a faixa de teste é desativada (com brinde concedido, ela nunca é apagada).`,
   passos: [
     ...ATE_O_CUPOM_EM_ANALISE,
     ...entradaDaEquipe('auditor'),
+    premiosCriar,
+    premiosAtivar,
     moderacaoAbrir(),
     moderacaoVer(),
     moderacaoFoto,
     moderacaoAprovar,
-    premiosCriar,
-    premiosAtivar,
-    cartela('✓ com "disponível 4, em análise 0": saldo suficiente para o prêmio de 4 pontos.'),
-    resgatePedir,
+    cartela('✓ com "acumulado 9, em análise 0": os pontos entraram com a aprovação.'),
+    faixaAtingida,
+    enderecoVazio,
+    enderecoDefinir,
+    brindeSolicitado,
     ...entradaDaEquipe('logistica'),
     logisticaConferir,
     logisticaSeparar,
@@ -263,7 +302,7 @@ const cupomReenviar: ExplicacaoDoPasso = {
     'O serviço "cupom reenviar" chama a função resubmit_receipt, que cria um cupom novo ligado ao reprovado ' +
     '(reenvio_de), com os itens e os pontos copiados do 1º envio, e o coloca de volta na fila.',
   protecao: 'Um reenvio por chave, só quando o motivo permite, e sem aumentar quantidades; o reenvio vira sinal.',
-  conferir: '✓ com "C-… em análise (reenvio de C-…), 4 pontos do 1º envio".',
+  conferir: '✓ com "C-… em análise (reenvio de C-…), 9 pontos do 1º envio".',
 }
 
 const moderacaoCorrigir: ExplicacaoDoPasso = {
@@ -273,9 +312,9 @@ const moderacaoCorrigir: ExplicacaoDoPasso = {
   site: 'O auditor vê que, na foto, só há 1 Tradicional (e não 2): corrige a quantidade e aprova.',
   dentro:
     'O serviço "moderacao decidir --corrigir" chama review_receipt com as quantidades aprovadas: o crédito é ' +
-    'recalculado com os pontos congelados (1 Tradicional + 1 Limão = 3 pontos) e lançado no livro-razão.',
+    'recalculado com os pontos congelados (1 Tradicional + 1 Limão Sem Açúcar = 6 pontos) e lançado no livro-razão.',
   protecao: 'Correção só para menos (o banco recusa aumentar); página "confere" quando obrigatória; auditoria.',
-  conferir: '✓ com "C-… corrigido para menos (trad:1): 3 de 4 pontos creditados".',
+  conferir: '✓ com "C-… corrigido para menos (trad_473:1): 6 de 9 pontos creditados".',
 }
 
 const ROTEIRO_4: Roteiro = {
@@ -284,11 +323,11 @@ const ROTEIRO_4: Roteiro = {
   titulo: 'Reprovação e reenvio',
   resumo: 'O auditor reprova por foto ilegível; o participante reenvia com foto nova; o auditor corrige para menos.',
   historia: [
-    'Um participante fictício envia um cupom de 4 pontos (2 Tradicional e 1 Limão). O auditor de teste reprova com ' +
+    'Um participante fictício envia um cupom de 9 pontos (2 Tradicional e 1 Limão Sem Açúcar). O auditor de teste reprova com ' +
       'o motivo "Foto ilegível", o único que permite mandar de novo.',
     'O participante vê a reprovação no histórico e reenvia só uma foto nova (os itens ficam como estavam). O auditor ' +
       'abre o reenvio, vê que ele é ligado ao primeiro e corrige a quantidade para menos: 1 Tradicional. A cartela ' +
-      'fica com 3 pontos.',
+      'fica com 6 pontos.',
   ],
   duracao: '1 a 2 minutos',
   preparacao:
@@ -311,7 +350,7 @@ const ROTEIRO_4: Roteiro = {
     moderacaoVer(' Aqui ela também diz de qual cupom este é o reenvio.'),
     moderacaoFoto,
     moderacaoCorrigir,
-    cartela('✓ com "disponível 3, em análise 0": os pontos corrigidos, não os 4 declarados.'),
+    cartela('✓ com "acumulado 3, em análise 0": os pontos corrigidos, não os 4 declarados.'),
     sairDoParticipante,
   ],
 }

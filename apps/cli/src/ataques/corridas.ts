@@ -1,16 +1,16 @@
 /**
- * Corridas pelos serviços (plano v3 §6, item 12; P-106; S07-V5 a V7): muitos `resgate pedir` simultâneos, de várias
- * personas, por um prêmio de 10 unidades; o mesmo pedido (mesmo `idem`) repetido em paralelo; e dois cadastros
- * simultâneos com o mesmo CPF. A `fase1` já ataca o banco direto; aqui o caminho é o do site (Turnstile, reautenticação,
- * limite de 10 resgates por hora, endereço cifrado e `redeem`). `pnpm cli ataque corridas`.
+ * Corridas pelos serviços (plano v3 §6, item 12; P-106; S-09): muitos `resgate pedir` simultâneos, de várias personas
+ * com saldo (o pedido foi desligado: todos voltam `resgate_desativado` e nada é gravado); o mesmo participante
+ * gravando o endereço de entrega em paralelo, com um brinde esperando (o brinde é liberado uma vez só, sob a trava do
+ * perfil); e dois cadastros simultâneos com o mesmo CPF. A `fase1` ataca o banco direto (o teto de 200 pontos e as
+ * faixas com aprovações simultâneas); aqui o caminho é o do site. `pnpm cli ataque corridas`.
  *
  * Tamanho: `BALY_CORRIDA_PEDIDOS` (11 a 400). Sem ela, 24 pedidos no dev (12 personas × 2: cada persona com cupom fica
- * no dev, P-076) e 200 no modo local do CI (50 × 4). Cada persona tem saldo para um prêmio só.
+ * no dev, P-076) e 200 no modo local do CI (50 × 4).
  *
  * Para todo código inesperado, a evidência traz o que o `servico()` registrou naquela resposta (P-154: um
  * `erro_interno` em 200 pedidos no CI, sem causa visível): os 3 detalhes mais frequentes, com a contagem.
  */
-import { randomUUID } from 'node:crypto'
 import { conta } from '@baly/core/conta'
 import type { FonteDeEnv } from '@baly/core/config'
 import { modoDoAmbiente } from '@baly/core/config'
@@ -23,9 +23,10 @@ import type { CenarioNoPalco, FaseComPalco, Limpeza, Participante } from './palc
 import { gerarDadosSinteticos } from './personas.ts'
 
 const FAIXA = 30
-const ESTOQUE = 10
+/** Gravações simultâneas do endereço pela mesma persona (abaixo do limite de 10 por hora). */
+const ENDERECOS_EM_PARALELO = 8
 
-/** Pedidos e pedidos por persona (abaixo do limite de 10 por hora: quem decide é o estoque e o saldo). */
+/** Pedidos e pedidos por persona (abaixo de qualquer limite por hora: quem responde é o pedido desligado). */
 export function tamanhoDaCorrida(env: FonteDeEnv): { readonly pedidos: number; readonly porPersona: number } {
   const local = modoDoAmbiente(env) === 'local'
   const porPersona = local ? 4 : 2
@@ -33,50 +34,64 @@ export function tamanhoDaCorrida(env: FonteDeEnv): { readonly pedidos: number; r
   if (bruto === undefined || bruto === '') return { pedidos: local ? 200 : 24, porPersona }
   const pedidos = Number(bruto)
   if (!Number.isInteger(pedidos) || pedidos < 11 || pedidos > 400) {
-    throw new ErroDeUso('BALY_CORRIDA_PEDIDOS: um inteiro de 11 a 400 (o estoque é de 10).')
+    throw new ErroDeUso('BALY_CORRIDA_PEDIDOS: um inteiro de 11 a 400.')
   }
   return { pedidos, porPersona }
 }
 
-export interface ContaDepois {
-  readonly saldo: number
-  readonly soma: number
-  readonly resgates: number
+interface Resposta {
+  readonly ok: boolean
+  readonly erro?: string
 }
 
-/**
- * Recusas legítimas sob carga: estoque ou saldo acabou, `lock_timeout` (`tente_novamente`), o limite por hora e o Auth
- * sobrecarregado na reautenticação (`servico_pausado`). Qualquer outro código reprova.
- */
-const RECUSAS_DA_CORRIDA = ['esgotado', 'saldo_insuficiente', 'tente_novamente', 'limite_excedido', 'servico_pausado']
+/** Recusas legítimas do pedido desligado sob carga: o próprio código, `lock_timeout` e o banco sobrecarregado. */
+const RECUSAS_DO_PEDIDO = ['resgate_desativado', 'tente_novamente', 'servico_pausado']
 
 /**
- * Exatamente `estoque` resgates (respostas e banco), o estoque fechado, ninguém com mais de um, e o saldo de cada um
- * igual à soma do livro-razão: 0 para quem resgatou, a faixa para quem não. Menos aceitos que o estoque reprova: se a
- * carga não deixou chegar a ele, a corrida não foi provada.
+ * S-09: nenhum pedido aceito, toda recusa da lista (e ao menos uma `resgate_desativado`: se a carga barrou tudo
+ * antes, o desligamento não foi provado), nenhum resgate gravado para o prêmio e nenhum débito nas contas.
  */
-export function avaliarCorridaDeEstoque(
-  respostas: readonly { readonly ok: boolean; readonly erro?: string }[],
-  gravado: { readonly reservado: number; readonly resgates: number },
-  contas: readonly ContaDepois[],
+export function avaliarResgateDesligado(
+  respostas: readonly Resposta[],
+  gravado: { readonly resgates: number; readonly debitos: number },
 ): boolean {
-  const aceitos = respostas.filter((r) => r.ok).length
-  const recusasCertas = respostas.every((r) => r.ok || RECUSAS_DA_CORRIDA.includes(r.erro ?? ''))
-  const saldos = contas.every(
-    (c) => c.saldo === c.soma && c.resgates <= 1 && c.saldo === (c.resgates === 1 ? 0 : FAIXA),
-  )
-  const ganhadores = contas.filter((c) => c.resgates === 1).length
+  const desativados = respostas.filter((r) => !r.ok && r.erro === 'resgate_desativado').length
   return (
-    aceitos === ESTOQUE &&
-    recusasCertas &&
-    gravado.reservado === ESTOQUE &&
-    gravado.resgates === ESTOQUE &&
-    ganhadores === ESTOQUE &&
-    saldos
+    respostas.length > 0 &&
+    respostas.every((r) => !r.ok && RECUSAS_DO_PEDIDO.includes(r.erro ?? '')) &&
+    desativados > 0 &&
+    gravado.resgates === 0 &&
+    gravado.debitos === 0
   )
 }
 
-const contagem = (respostas: readonly { readonly ok: boolean; readonly erro?: string }[]) => {
+/** Recusas legítimas do endereço em paralelo: trava ocupada, limite por hora e o Auth sobrecarregado na senha. */
+const RECUSAS_DO_ENDERECO = ['tente_novamente', 'limite_excedido', 'servico_pausado']
+
+export type RespostaDoEndereco =
+  | { readonly ok: true; readonly dados: { readonly brindes_liberados: number } }
+  | { readonly ok: false; readonly erro?: string }
+
+/**
+ * O brinde que esperava o endereço é liberado uma vez só: a soma de `brindes_liberados` das respostas é 1, ele fica
+ * `solicitado` com endereço e a linha do tempo tem um `solicitado` só. Pelo menos uma gravação aceita.
+ */
+export function avaliarEnderecoEmParalelo(
+  respostas: readonly RespostaDoEndereco[],
+  gravado: { readonly status: string; readonly solicitados: number; readonly com_endereco: boolean },
+): boolean {
+  const liberados = respostas.reduce((soma, r) => soma + (r.ok ? r.dados.brindes_liberados : 0), 0)
+  return (
+    respostas.some((r) => r.ok) &&
+    respostas.every((r) => r.ok || RECUSAS_DO_ENDERECO.includes(r.erro ?? '')) &&
+    liberados === 1 &&
+    gravado.status === 'solicitado' &&
+    gravado.solicitados === 1 &&
+    gravado.com_endereco
+  )
+}
+
+const contagem = (respostas: readonly Resposta[]) => {
   const n: Record<string, number> = {}
   for (const r of respostas) n[erroDe(r)] = (n[erroDe(r)] ?? 0) + 1
   return Object.entries(n)
@@ -88,15 +103,27 @@ export class PalcoDasCorridas extends PalcoComEquipe {
   readonly premios: number[] = []
   #cadastro: Limpeza | null = null
 
-  async contasDepois(personas: readonly Participante[]): Promise<ContaDepois[]> {
-    return this.noBanco(
-      (sql) => sql<ContaDepois[]>`
-        select coalesce(b.saldo, 0)::int as saldo,
-               (select coalesce(sum(l.valor), 0) from public.points_ledger l where l.user_id = u.id)::int as soma,
-               (select count(*) from public.redemptions r where r.user_id = u.id)::int as resgates
-          from unnest(${personas.map((p) => p.uid)}::uuid[]) as u (id)
-          left join public.balances b on b.user_id = u.id`,
+  /** Resgates gravados para o prêmio e débitos nas contas das personas (os dois têm de ser 0). */
+  async gravadoDoPedido(premio: number, personas: readonly Participante[]) {
+    const [linha] = await this.noBanco(
+      (sql) => sql<{ resgates: number; debitos: number }[]>`
+        select (select count(*) from public.redemptions r where r.reward_product_id = ${premio})::int as resgates,
+               (select count(*) from public.points_ledger l
+                 where l.user_id in ${sql(personas.map((p) => p.uid))} and l.tipo = 'debito_resgate')::int as debitos`,
     )
+    return linha ?? { resgates: -1, debitos: -1 }
+  }
+
+  /** Estado do brinde depois das gravações do endereço: status, quantos `solicitado` na linha do tempo e a cifra. */
+  async gravadoDoBrinde(id: number) {
+    const [linha] = await this.noBanco(
+      (sql) => sql<{ status: string; solicitados: number; com_endereco: boolean }[]>`
+        select d.status, d.endereco_enc is not null as com_endereco,
+               (select count(*) from public.redemption_events e
+                 where e.redemption_id = d.id and e.status = 'solicitado')::int as solicitados
+          from public.redemptions d where d.id = ${id}`,
+    )
+    return linha ?? { status: '?', solicitados: -1, com_endereco: false }
   }
 
   /** As contas do cadastro simultâneo nascem pelo serviço, sem a marca de teste: limpeza dos roteiros (por e-mail). */
@@ -117,53 +144,44 @@ export class PalcoDasCorridas extends PalcoComEquipe {
   }
 }
 
-const estoqueESaldo: CenarioNoPalco<PalcoDasCorridas> = {
-  id: 'CORRIDA-resgates-pelo-servico',
-  ataque: 'Muitos `resgate pedir` simultâneos, de várias personas com saldo para um prêmio, por 10 unidades',
+const resgateDesligado: CenarioNoPalco<PalcoDasCorridas> = {
+  id: 'CORRIDA-resgate-pedido-desligado',
+  ataque: 'Muitos `resgate pedir` simultâneos, de várias personas com saldo de sobra, por um prêmio ativo (S-09)',
   async executar(palco) {
     const { pedidos, porPersona } = tamanhoDaCorrida(palco.ctx.env)
     const personas = Array.from({ length: Math.ceil(pedidos / porPersona) }, (_, i) =>
       palco.participante(`r${String(i + 1)}`),
     )
-    const premio = await palco.criarPremio(FAIXA, ESTOQUE)
+    const premio = await palco.criarPremio(FAIXA, 10)
     palco.premios.push(premio)
     const fila = personas.flatMap((p) => Array.from({ length: porPersona }, () => p)).slice(0, pedidos)
-    const respostas = await Promise.all(fila.map((p) => palco.pedirResgate(p, premio, randomUUID())))
-    const [gravado] = await palco.noBanco(
-      (sql) => sql<{ reservado: number; resgates: number }[]>`
-        select p.reservado::int as reservado,
-               (select count(*) from public.redemptions r where r.reward_product_id = p.id)::int as resgates
-          from public.reward_products p where p.id = ${premio}`,
-    )
-    const contas = await palco.contasDepois(personas)
-    const ganhadores = contas.filter((c) => c.resgates === 1).length
+    const respostas = await Promise.all(fila.map((p) => palco.pedirResgate(p, premio)))
+    const gravado = await palco.gravadoDoPedido(premio, personas)
     return resultado(
-      gravado !== undefined && avaliarCorridaDeEstoque(respostas, gravado, contas),
+      avaliarResgateDesligado(respostas, gravado),
       `${String(pedidos)} pedidos de ${String(personas.length)} personas: ${contagem(respostas)}; gravado: ` +
-        `${String(gravado?.reservado)} reservadas, ${String(gravado?.resgates)} resgates; ${String(ganhadores)} ` +
-        `personas com 1 resgate; saldo = livro-razão em ${String(contas.filter((c) => c.saldo === c.soma).length)} ` +
-        `de ${String(contas.length)}${palco.inesperados(respostas, RECUSAS_DA_CORRIDA)}`,
+        `${String(gravado.resgates)} resgates e ${String(gravado.debitos)} débitos` +
+        palco.inesperados(respostas, RECUSAS_DO_PEDIDO),
     )
   },
 }
 
-const mesmoIdem: CenarioNoPalco<PalcoDasCorridas> = {
-  id: 'CORRIDA-mesmo-pedido-em-paralelo',
-  ataque: 'O mesmo pedido de resgate (mesmo `idem`) enviado 8 vezes ao mesmo tempo (duplo clique, reenvio de rede)',
+const enderecoEmParalelo: CenarioNoPalco<PalcoDasCorridas> = {
+  id: 'CORRIDA-endereco-em-paralelo',
+  ataque: `O mesmo participante grava o endereço ${String(ENDERECOS_EM_PARALELO)} vezes ao mesmo tempo, com um brinde esperando`,
   async executar(palco) {
-    const p = palco.participante('idem')
-    const premio = await palco.criarPremio(FAIXA, 100)
+    const p = palco.participante('end')
+    const premio = await palco.criarPremio(FAIXA, 10)
     palco.premios.push(premio)
-    const idem = randomUUID()
-    const respostas = await Promise.all(Array.from({ length: 8 }, () => palco.pedirResgate(p, premio, idem)))
-    const ids = new Set(respostas.flatMap((r) => (r.ok ? [r.dados.id] : [])))
-    const [depois] = await palco.contasDepois([p])
-    const recusas = respostas.every((r) => r.ok || r.erro === 'tente_novamente')
+    const brinde = await palco.concederBrinde(p, premio)
+    const respostas = await Promise.all(Array.from({ length: ENDERECOS_EM_PARALELO }, () => palco.definirEndereco(p)))
+    const gravado = await palco.gravadoDoBrinde(brinde)
+    const liberados = respostas.reduce((soma, r) => soma + (r.ok ? r.dados.brindes_liberados : 0), 0)
     return resultado(
-      ids.size === 1 && recusas && depois?.resgates === 1 && depois.saldo === FAIXA && depois.soma === FAIXA,
-      `8 envios: ${contagem(respostas)}; ${String(ids.size)} resgate nas respostas; gravado: ` +
-        `${String(depois?.resgates)} resgate, saldo ${String(depois?.saldo)} de ${String(2 * FAIXA)} ` +
-        `(livro-razão ${String(depois?.soma)})${palco.inesperados(respostas, ['tente_novamente'])}`,
+      avaliarEnderecoEmParalelo(respostas, gravado),
+      `${String(ENDERECOS_EM_PARALELO)} gravações: ${contagem(respostas)}; brindes liberados nas respostas: ` +
+        `${String(liberados)}; gravado: ${gravado.status}, ${String(gravado.solicitados)} "solicitado" na linha do ` +
+        `tempo, ${gravado.com_endereco ? 'com' : 'SEM'} endereço${palco.inesperados(respostas, RECUSAS_DO_ENDERECO)}`,
     )
   },
 }
@@ -175,7 +193,7 @@ const mesmoCpf: CenarioNoPalco<PalcoDasCorridas> = {
     const inicio = new Date()
     const a = gerarDadosSinteticos(palco.execucao, 'cpf-a')
     const b = gerarDadosSinteticos(palco.execucao, 'cpf-b')
-    const ctx = palco.participante('idem').ctx
+    const ctx = palco.participante('end').ctx
     const criar = (email: string) =>
       palco.registros.observar(() =>
         conta.criar(palco.deps, {
@@ -220,13 +238,13 @@ export const faseCorridas: FaseComPalco<PalcoDasCorridas> = {
   async preparar(palco) {
     const { pedidos, porPersona } = tamanhoDaCorrida(palco.ctx.env)
     const rotulos = Array.from({ length: Math.ceil(pedidos / porPersona) }, (_, i) => `r${String(i + 1)}`)
-    await palco.preparar([...rotulos, 'idem'])
+    await palco.preparar([...rotulos, 'end'])
     await palco.creditar(
       rotulos.map((r) => palco.participante(r)),
       FAIXA,
     )
-    await palco.creditar([palco.participante('idem')], 2 * FAIXA)
+    await palco.creditar([palco.participante('end')], FAIXA)
   },
-  cenarios: [estoqueESaldo, mesmoIdem, mesmoCpf],
+  cenarios: [resgateDesligado, enderecoEmParalelo, mesmoCpf],
   desmontar: (palco) => palco.desmontar(),
 }

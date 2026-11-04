@@ -166,16 +166,17 @@ export function passoEnviar(p: Ator, chave: string, itens: readonly string[], fo
   }
 }
 
+/** S-09: a cartela mostra o acumulado até o teto (não há mais "disponível": o brinde não debita). */
 export function passoCartela(p: Ator, esperado: (m: Memoria) => number): DefinicaoDoPasso {
   return {
     comando: 'cartela',
     chamada: { args: json(c.cartela), env: p.env },
     verificar: (r, m) =>
       exigirSucesso(r, (d) =>
-        d.disponivel === esperado(m) && d.em_analise === 0
-          ? certo(`disponível ${String(esperado(m))}, em análise 0`)
+        d.acumulado === esperado(m) && d.em_analise === 0
+          ? certo(`acumulado ${String(esperado(m))}, em análise 0`)
           : falhou(
-              `disponivel ${JSON.stringify(d.disponivel ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
+              `acumulado ${JSON.stringify(d.acumulado ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
                 `esperado ${String(esperado(m))} e 0`,
             ),
       ),
@@ -342,6 +343,8 @@ export interface MembroDoRoteiro {
   /** Rótulo da persona e da pasta de sessões (ex.: `auditor`, `gestao-a`): minúsculas, números e hífen. */
   readonly rotulo: string
   readonly papel: PapelDeTeste
+  /** Auditor administrador (`admin_roles.adm`; faixas-adm): cria, edita, ativa e apaga faixas. Padrão: não. */
+  readonly adm?: boolean
 }
 
 export interface EntradasDoRoteiro {
@@ -452,7 +455,8 @@ export async function rodarRoteiro(def: DefinicaoDoRoteiro, deps: DependenciasDo
     try {
       for (const m of membros) {
         const { email, senha } = m.ator.persona
-        criados.push({ id: await deps.equipe.criarMembro(email, senha, execucao, m.papel), email })
+        const id = await deps.equipe.criarMembro(email, senha, execucao, m.papel, { adm: m.adm ?? false })
+        criados.push({ id, email })
       }
       for (let i = 1; i <= def.fotos; i++) {
         const nome = `${rotulo}-${execucao}-${String(i)}.jpg`
