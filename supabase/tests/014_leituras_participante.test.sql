@@ -98,37 +98,38 @@ select is(current_setting('t.regras')::text !~ '(sinais_pesos|risco_alto|amostra
 -- =====================================================================================================================
 -- Cartela (S05-P1, P2)
 -- =====================================================================================================================
+-- Desde a brindes_por_faixa (S-09): sem disponível nem usados (não há débito); acumulado até o teto, as faixas com o
+-- brinde de cada uma e a próxima faixa; o estoque não aparece.
 select set_config('t.cartela', public.cartela(pg_temp.u(1), pg_temp.sid('p'))::text, true);
 select results_eq(
-  $$ select (x ->> 'disponivel')::integer, (x ->> 'acumulado')::integer, (x ->> 'usados')::integer, (x ->> 'em_analise')::integer
+  $$ select (x ->> 'acumulado')::integer, (x ->> 'teto')::integer, (x ->> 'pontos_perdidos')::integer, (x ->> 'em_analise')::integer,
+            x ? 'disponivel' or x ? 'usados'
        from (select current_setting('t.cartela')::jsonb as x) y $$,
-  $$ values (20, 30, 10, 11) $$,
-  'cartela: disponível = saldo, acumulado, usados (o cancelado devolveu) e em análise = soma dos declarados');
-select is(current_setting('t.cartela')::jsonb -> 'proximo_premio',
-  jsonb_build_object('id', (select id from public.reward_products where nome = 'Leit 25'), 'nome', 'Leit 25', 'faixa_pontos', 25,
-                     'faltam', 5, 'imagem_url', null),
-  'próximo prêmio: a menor faixa ativa acima do disponível, com quanto falta');
-select is(current_setting('t.cartela')::jsonb -> 'premios_liberados',
-  jsonb_build_object('quantidade', 1, 'maior', jsonb_build_object('id', (select id from public.reward_products where nome = 'Leit 10'), 'nome', 'Leit 10')),
-  'liberados: faixas até o disponível, ativas e com estoque (o esgotado não conta)');
+  $$ values (30, 200, 0, 11, false) $$,
+  'cartela: acumulado, teto, pontos perdidos e em análise = soma dos declarados (sem disponível nem usados)');
+select is(current_setting('t.cartela')::jsonb -> 'proxima_faixa', 'null'::jsonb,
+  'próxima faixa: nenhuma ativa acima dos 30 acumulados (a de 40 está inativa)');
+select results_eq(
+  $$ select x ->> 'nome', (x ->> 'atingida')::boolean, x -> 'brinde', x ? 'estado' or x ? 'disponivel'
+       from jsonb_array_elements(current_setting('t.cartela')::jsonb -> 'faixas') with ordinality as a (x, i) order by i $$,
+  $$ values ('Leit 10', true, 'null'::jsonb, false), ('Leit 15', true, 'null'::jsonb, false), ('Leit 25', true, 'null'::jsonb, false) $$,
+  'faixas: só as ativas, atingidas até o acumulado (a esgotada também: o estoque não conta), sem brinde de faixa');
 select results_eq(
   $$ select x ->> 'tipo', x ->> 'status', (x ->> 'pontos')::integer
        from jsonb_array_elements(current_setting('t.cartela')::jsonb -> 'atividade') with ordinality as a (x, i) order by i $$,
-  $$ values ('resgate', 'cancelado', 0), ('resgate', 'solicitado', -10), ('cupom', 'em_analise', 5), ('cupom', 'em_analise', 3),
+  $$ values ('brinde', 'cancelado', 0), ('brinde', 'solicitado', -10), ('cupom', 'em_analise', 5), ('cupom', 'em_analise', 3),
             ('cupom', 'em_analise', 1) $$,
-  'atividade: os 5 últimos movimentos, com pontos com sinal (cancelado 0, resgate negativo, em análise pelo declarado)');
+  'atividade: os 5 últimos movimentos (o resgate antigo ainda com o débito; cancelado 0; em análise pelo declarado)');
 update public.reward_products set reservado = 0 where nome = 'Leit 15';
-select is(public.cartela(pg_temp.u(1), pg_temp.sid('p')) -> 'premios_liberados',
-  jsonb_build_object('quantidade', 2, 'maior', jsonb_build_object('id', (select id from public.reward_products where nome = 'Leit 15'), 'nome', 'Leit 15')),
-  'com estoque reposto, o prêmio de 15 passa a liberado (e é o maior)');
+select is(public.cartela(pg_temp.u(1), pg_temp.sid('p')) -> 'faixas', current_setting('t.cartela')::jsonb -> 'faixas',
+  'repor o estoque não muda a cartela');
 insert into public.points_ledger (user_id, tipo, valor, receipt_id)
 values (pg_temp.u(1), 'estorno_cupom', -40, (select id from c where nome = 'aprovado'));
 select results_eq(
-  $$ select (x ->> 'disponivel')::integer, (x -> 'premios_liberados' ->> 'quantidade')::integer, x -> 'proximo_premio' ->> 'nome',
-            (x -> 'proximo_premio' ->> 'faltam')::integer
+  $$ select (x ->> 'acumulado')::integer, x -> 'proxima_faixa' ->> 'nome', (x -> 'proxima_faixa' ->> 'faltam')::integer
        from (select public.cartela(pg_temp.u(1), pg_temp.sid('p')) as x) y $$,
-  $$ values (-20, 0, 'Leit 10', 30) $$,
-  'saldo negativo depois do estorno: números como estão e nenhum prêmio liberado');
+  $$ values (0, 'Leit 10', 10) $$,
+  'acumulado negativo depois do estorno: a cartela mostra 0 e a próxima faixa é a primeira');
 select throws_ok($$ select public.cartela(pg_temp.u(1), pg_temp.sid('q')) $$, '28000', 'not_authenticated', 'sessão de outra pessoa');
 select throws_ok($$ select public.cartela(pg_temp.u(3), pg_temp.sid('e')) $$, '42501', 'profile_not_found', 'equipe não tem cartela');
 
@@ -203,10 +204,10 @@ select is(jsonb_array_length(public.historico_resgates(pg_temp.u(1), pg_temp.sid
 -- Prêmios para quem está logado (S-05 item 5)
 -- =====================================================================================================================
 select results_eq(
-  $$ select x ->> 'nome', x ->> 'estado', (x ->> 'disponivel')::integer
+  $$ select x ->> 'nome', (x ->> 'atingida')::boolean, x ? 'estado' or x ? 'disponivel'
        from jsonb_array_elements(public.premios_logado(pg_temp.u(1), pg_temp.sid('p'))) with ordinality as a (x, i) order by i $$,
-  $$ values ('Leit 10', 'disponivel', 4), ('Leit 15', 'disponivel', 2), ('Leit 25', 'disponivel', 3) $$,
-  'prêmios logado: só os ativos, por faixa, com estado e unidades disponíveis (o inativo não aparece)');
+  $$ values ('Leit 10', false, false), ('Leit 15', false, false), ('Leit 25', false, false) $$,
+  'prêmios logado (S-09): as faixas ativas, por pontos, com atingida e sem estoque (o inativo não aparece)');
 select throws_ok($$ select public.premios_logado(pg_temp.u(1), pg_temp.sid('q')) $$, '28000', 'not_authenticated',
   'prêmios logado com a sessão de outra pessoa');
 

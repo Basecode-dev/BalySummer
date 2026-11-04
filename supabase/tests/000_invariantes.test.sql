@@ -67,8 +67,9 @@ select results_eq(
             ('redemption_events', 'authenticated', 'SELECT', 'id,redemption_id,user_id,status,at'),
             ('redemptions',       'authenticated', 'SELECT', 'id,protocolo,user_id,reward_product_id,pontos,status,entrega,rastreio,created_at,updated_at'),
             ('rejection_reasons', 'authenticated', 'SELECT', 'id,texto,permite_reenvio,ativo,ordem'),
-            ('reward_products',   'anon',          'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,estado'),
-            ('reward_products',   'authenticated', 'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,disponivel,estado') $$,
+            -- S-09 (brindes_por_faixa): o estoque (estado e disponível) é só interno; a faixa continua pública.
+            ('reward_products',   'anon',          'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem'),
+            ('reward_products',   'authenticated', 'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem') $$,
   'tabelas de public: GRANTs por coluna exatamente como previsto');
 
 select is_empty(
@@ -153,6 +154,9 @@ select results_eq(
             ('flag_participant',             'service_role'),
             ('historico_cupons',             'service_role'),
             ('historico_resgates',           'service_role'),
+            ('impedido_add',                 'service_role'),
+            ('impedido_remove',              'service_role'),
+            ('impedidos_list',               'service_role'),
             ('issue_upload',                 'service_role'),
             ('lgpd_anonymize',               'service_role'),
             ('lgpd_export',                  'service_role'),
@@ -170,6 +174,7 @@ select results_eq(
             ('participant_sheet_for_review', 'service_role'),
             ('premios_logado',               'service_role'),
             ('product_points_history_list',  'service_role'),
+            ('profile_address',              'service_role'),
             ('profile_read',                 'service_role'),
             ('rate_hit_srv',                 'service_role'),
             ('receipt_for_review',           'service_role'),
@@ -189,6 +194,7 @@ select results_eq(
             ('review_receipt',               'service_role'),
             ('set_product_active',           'service_role'),
             ('set_product_points',           'service_role'),
+            ('set_profile_address',          'service_role'),
             ('set_reward_active',            'service_role'),
             ('set_setting',                  'service_role'),
             ('set_staff_role',               'service_role'),
@@ -383,7 +389,8 @@ select is_empty(
 -- Receber a sessão não basta: a função tem de passá-la a um conferidor (revisão do banco, Dia 5). O 020 prova o mesmo
 -- pelo comportamento; este pega a função nova que recebe (p_user_id, p_session_id) e os ignora.
 create temp table conferidores (nome text primary key) on commit drop;
-insert into conferidores values ('private.sessao_valida'), ('private.papel'), ('private.cupom_preparar');
+-- private.eh_adm (S-09): o administrador dos CPFs impedidos (papel auditor válido + admin_roles.adm).
+insert into conferidores values ('private.sessao_valida'), ('private.papel'), ('private.cupom_preparar'), ('private.eh_adm');
 select is_empty(
   $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
       where a.assinatura like 'public.%'
@@ -391,7 +398,7 @@ select is_empty(
         and coalesce(p.proargnames[1:2], '{}') in ('{p_user_id,p_session_id}', '{p_actor,p_session_id}')
         and not exists (select 1 from conferidores c
                          where p.prosrc ~ (replace(c.nome, '.', '\.') || '\(\s*' || p.proargnames[1] || '\s*,\s*p_session_id\M')) $$,
-  'toda função que recebe a sessão a passa a private.sessao_valida, private.papel ou private.cupom_preparar');
+  'toda função que recebe a sessão a passa a private.sessao_valida, private.papel, private.cupom_preparar ou private.eh_adm');
 select is_empty(
   $$ select c.nome from conferidores c
       where not exists (select 1 from pg_proc p

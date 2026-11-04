@@ -385,7 +385,8 @@ select results_eq(
              where n.user_id = pg_temp.u(20) and n.tipo = 'cupom_aprovado' and a.acao = 'cupom_aprovado' and a.entidade_id = '%s' $$,
          current_setting('t.c_abrir')),
   format($$ values ('+4 pontos confirmados', 'Cupom C-%s validado. Seus selos já estão na cartela!',
-                    '{"pontos": 4, "risco": 5, "pagina": null, "corrigido": false}'::jsonb) $$, current_setting('t.c_abrir')),
+                    '{"pontos": 4, "creditados": 4, "brindes": 0, "risco": 5, "pagina": null, "corrigido": false}'::jsonb) $$,
+         current_setting('t.c_abrir')),
   'aviso ao participante e auditoria sem dado pessoal');
 
 -- =====================================================================================================================

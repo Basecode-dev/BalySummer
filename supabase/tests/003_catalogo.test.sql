@@ -58,8 +58,8 @@ set local role anon;
 
 select ok((select count(*) from public.products where ativo) >= 9, 'anon lê o catálogo');
 select throws_ok($$ select qtd_alerta from public.products $$, '42501', null, 'anon não lê o limite do antifraude');
-select is((select estado from public.reward_products where nome = 'Prêmio esgotado' order by id desc limit 1), 'esgotado',
-  'anon lê o estado do estoque');
+-- S-09 (brindes_por_faixa): o estoque é só controle interno; o visitante vê a faixa, nunca "Esgotado".
+select throws_ok($$ select estado from public.reward_products $$, '42501', null, 'anon não lê o estado do estoque (S-09)');
 select throws_ok($$ select disponivel from public.reward_products $$, '42501', null, 'anon não lê a quantidade em estoque');
 select throws_ok($$ select estoque_total, reservado from public.reward_products $$, '42501', null, 'anon não lê os números internos do estoque');
 select throws_ok($$ select valor_mercado from public.reward_products $$, '42501', null, 'anon não lê o valor de mercado');
@@ -79,8 +79,8 @@ select set_config('request.jwt.claims',
 set local role authenticated;
 
 select ok((select count(*) from public.products) >= 9, 'participante lê o catálogo');
-select is((select disponivel from public.reward_products where nome = 'Prêmio acabando' order by id desc limit 1), 7,
-  'participante vê a quantidade disponível');
+select throws_ok($$ select disponivel, estado from public.reward_products $$, '42501', null,
+  'participante não lê a quantidade nem o estado do estoque (S-09: só interno)');
 select throws_ok($$ select estoque_total from public.reward_products $$, '42501', null, 'participante não lê o estoque total');
 select throws_ok($$ select valor_mercado from public.reward_products $$, '42501', null, 'participante não lê o valor de mercado');
 select ok((select count(*) from public.rejection_reasons) >= 4, 'participante lê os motivos (para entender uma reprovação)');
@@ -133,9 +133,10 @@ reset role;
 -- =====================================================================================================================
 -- Regras gravadas no banco, mesmo para o dono
 -- =====================================================================================================================
-select throws_ok($$ update public.reward_products set reservado = 101 where nome = 'Prêmio folgado' $$, '23514', null,
-  'o estoque não fica negativo');
-select throws_ok($$ update public.reward_products set entregue = 1 where nome = 'Prêmio folgado' $$, '23514', null,
+-- S-09 (brindes_por_faixa): o brinde devido nunca é recusado por estoque; o disponível pode ficar negativo (a falta).
+select lives_ok($$ update public.reward_products set reservado = 101 where nome = 'Prêmio folgado' $$,
+  'o disponível pode ficar negativo (brinde devido sem unidade: a logística vê a falta)');
+select throws_ok($$ update public.reward_products set entregue = 102 where nome = 'Prêmio folgado' $$, '23514', null,
   'não se entrega mais do que foi reservado');
 select throws_ok($$ update public.products set pontos = 0 where sku = 'trad' $$, '23514', null, 'produto não vale zero ponto');
 select throws_ok(
