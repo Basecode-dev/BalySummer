@@ -83,6 +83,8 @@ export interface OpcoesDoMembro {
   readonly cpfHash?: string
   /** O aparelho de outra persona (conta ligada por aparelho, S-06). */
   readonly aparelho?: string
+  /** `admin_roles.adm` (faixas-adm): o auditor administrador, único que cria, edita, ativa e apaga faixas. */
+  readonly adm?: boolean
 }
 
 export class PalcoComEquipe extends PalcoDeParticipantes {
@@ -93,13 +95,15 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
    * a sessão só com a senha (o 1º passo do `admin entrar`). O `cpfHash` entra depois da ativação.
    */
   async adicionarMembro(rotulo: string, papel: PapelDeTeste, opcoes: OpcoesDoMembro = {}): Promise<Participante> {
+    if (opcoes.adm === true && papel !== 'auditor') throw new ErroDeUso('Só o auditor de teste pode ser administrador.')
     const { id, dados } = await this.novaConta(rotulo)
     const ativado = opcoes.aal === 'aal1'
+    // A marca de administrador só entra na linha nova (`origem = 'teste'`) da conta que este palco acabou de criar.
     await this.noBanco(
       (sql) => sql`
-        insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em, ativado_em)
+        insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em, ativado_em, adm)
         values (${id}, ${papel}, ${nomeDoMembroDeTeste(papel)}, 'teste', now() + interval '1 hour',
-                ${ativado ? sql`now()` : null})`,
+                ${ativado ? sql`now()` : null}, ${opcoes.adm === true})`,
     )
     const sessao = await this.entrar(rotulo, id, dados, opcoes.aparelho)
     const membro = ativado ? sessao : { ...sessao, token: await sessaoAal2(this.ctx, this.deps, this.env, sessao) }

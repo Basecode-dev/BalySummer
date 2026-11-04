@@ -216,6 +216,8 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
   test('três personas (participante, auditor e logística), cada uma com IP, aparelho e sessões próprios', async () => {
     const { chamadas, membros, resultado } = await rodar()
     expect(membros.map((m) => m.papel)).toEqual(['auditor', 'logistica'])
+    // faixas-adm: só o administrador cria e ativa faixa; a marca vai só para o auditor desta execução.
+    expect(membros.map((m) => m.adm)).toEqual([true, false])
     const env = (c: ChamadaDaCli | undefined) => c?.env ?? {}
     const pasta = (c: ChamadaDaCli) => env(c).BALY_CLI_FRENTE
     const doLogistico = chamadas.filter((c) => (c.args[0] ?? '') === 'logistica')

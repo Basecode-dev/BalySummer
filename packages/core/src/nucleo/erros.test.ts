@@ -4,11 +4,11 @@ import type { CodigoErro } from './erros.ts'
 import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
 
 /**
- * Os 111 códigos do CONTRATO-TELAS §1.3 (11 comuns + 100 por domínio), na ordem das tabelas. `cep_invalido` (código de
+ * Os 112 códigos do CONTRATO-TELAS §1.3 (11 comuns + 101 por domínio), na ordem das tabelas. `cep_invalido` (código de
  * campo do `endereco cep`) entrou por pedido da frente U ao coordenador em 25/10, `idem_reutilizado` (P-130,
  * `estoque repor` e `premios criar`) pelo coordenador no Dia 6, e a S-09 acrescentou `cadastro_encerrado` e
  * `limite_campanha` (frente R1) e `resgate_desativado`, `faixa_ativa`, `cpf_ja_impedido` e `impedido_nao_encontrado`
- * (frente R2), para o §1.3 da próxima versão.
+ * (frente R2) e `faixa_com_brindes` (faixas-adm), para o §1.3 da próxima versão.
  */
 const DO_CONTRATO = [
   // comuns
@@ -126,6 +126,8 @@ const DO_CONTRATO = [
   'faixa_ativa',
   'cpf_ja_impedido',
   'impedido_nao_encontrado',
+  // faixas-adm (S-09, 04/11): faixas só pelo administrador
+  'faixa_com_brindes',
 ] as const satisfies readonly CodigoErro[]
 
 /** Códigos que o §4.3 e o §4.5 das DECISOES tiraram do contrato: não podem voltar sem decisão. */
@@ -143,9 +145,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 111 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(111)
-    expect(new Set(DO_CONTRATO).size).toBe(111)
+  test('são exatamente os 112 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(112)
+    expect(new Set(DO_CONTRATO).size).toBe(112)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

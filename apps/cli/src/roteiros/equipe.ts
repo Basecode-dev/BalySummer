@@ -24,13 +24,27 @@ export interface FonteDeEquipe {
 /** Papéis que os roteiros dão às contas de teste (S-02). */
 export type PapelDeTeste = 'auditor' | 'logistica' | 'gestao' | 'leitura'
 
+export interface OpcoesDoMembroDeTeste {
+  /**
+   * `admin_roles.adm` (faixas-adm, S-09): o administrador, único que cria, edita, ativa e apaga faixas. Só vale para o
+   * auditor (o banco ignora a marca em outro papel) e só na conta de teste que a própria execução cria.
+   */
+  readonly adm?: boolean
+}
+
 /** Roteiros 3 e 4: qualquer papel da equipe (o 3 precisa da logística além do auditor). */
 export interface FonteDeEquipeComPapel extends FonteDeEquipe {
-  criarMembro(email: string, senha: string, execucao: string, papel: PapelDeTeste): Promise<string>
+  criarMembro(
+    email: string,
+    senha: string,
+    execucao: string,
+    papel: PapelDeTeste,
+    opcoes?: OpcoesDoMembroDeTeste,
+  ): Promise<string>
 }
 
 export interface GravadorDePapel {
-  gravarPapel(id: string, papel: PapelDeTeste): Promise<void>
+  gravarPapel(id: string, papel: PapelDeTeste, adm: boolean): Promise<void>
 }
 
 const NOME_DO_PAPEL: Readonly<Record<PapelDeTeste, string>> = {
@@ -49,13 +63,22 @@ const inicioDoId = (id: string) => `${id.slice(0, 8)}…`
 
 /** Separado do Auth para os testes: a conferência da marca e a ordem (conta → papel → desfaz) valem para os dois. */
 export function fonteDeEquipe(provedor: ProvedorDeContas, gravador: GravadorDePapel): FonteDeEquipeComPapel {
-  async function criarMembro(email: string, senha: string, execucao: string, papel: PapelDeTeste) {
+  async function criarMembro(
+    email: string,
+    senha: string,
+    execucao: string,
+    papel: PapelDeTeste,
+    opcoes: OpcoesDoMembroDeTeste = {},
+  ) {
     if (!email.endsWith(DOMINIO_DE_TESTE) || !email.includes(`-${execucao}-`)) {
       throw new ErroDeUso('A equipe do roteiro precisa de um e-mail de teste desta execução.')
     }
+    if (opcoes.adm === true && papel !== 'auditor') {
+      throw new ErroDeUso('Só o auditor de teste pode ser administrador (admin_roles.adm).')
+    }
     const id = await provedor.criar(email, senha, { origem: 'teste', execucao })
     try {
-      await gravador.gravarPapel(id, papel)
+      await gravador.gravarPapel(id, papel, opcoes.adm === true)
     } catch {
       await provedor.apagar(id).catch(() => undefined)
       throw new ErroDeUso(`Não foi possível dar o papel ${papel} à conta de teste (a conta foi apagada).`)
@@ -88,15 +111,18 @@ export function fonteDeEquipe(provedor: ProvedorDeContas, gravador: GravadorDePa
   }
 }
 
-/** A real: Auth do alvo (dev ou pilha local) e o papel gravado pela conexão do dono do banco. */
+/**
+ * A real: Auth do alvo (dev ou pilha local) e o papel gravado pela conexão do dono do banco. A marca de administrador
+ * só entra na linha nova (`origem = 'teste'`) da conta que esta execução acabou de criar.
+ */
 export function fonteDeEquipeDoAlvo(raiz: string, env: FonteDeEnv, alvo: AlvoDaApi): FonteDeEquipeComPapel {
   return fonteDeEquipe(provedorSupabase(alvo), {
-    async gravarPapel(id, papel) {
+    async gravarPapel(id, papel, adm) {
       const sql = await conectarPeloAmbiente(raiz, env)
       try {
         await sql`
-          insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em)
-          values (${id}, ${papel}, ${nomeDoMembroDeTeste(papel)}, 'teste', now() + interval '1 hour')`
+          insert into public.admin_roles (user_id, papel, nome, origem, convite_expira_em, adm)
+          values (${id}, ${papel}, ${nomeDoMembroDeTeste(papel)}, 'teste', now() + interval '1 hour', ${adm})`
       } finally {
         await sql.end({ timeout: 5 })
       }

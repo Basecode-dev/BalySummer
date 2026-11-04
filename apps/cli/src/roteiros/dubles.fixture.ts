@@ -76,6 +76,8 @@ export interface MembroCriado {
   readonly senha: string
   readonly execucao: string
   readonly papel: PapelDeTeste
+  /** `admin_roles.adm` pedido pelo roteiro (faixas-adm). */
+  readonly adm: boolean
 }
 
 /** Equipe, contas e arquivos falsos. A conta do participante fica no dev (P-076) a partir do primeiro `cupom url`. */
@@ -101,9 +103,9 @@ export function dublesDoMotor(chamadas: readonly ChamadaDaCli[], opcoes: { falha
       return Promise.resolve(!apagadas.includes(id))
     },
   }
-  const criarMembro: FonteDeEquipeComPapel['criarMembro'] = (email, senha, execucao, papel) => {
+  const criarMembro: FonteDeEquipeComPapel['criarMembro'] = (email, senha, execucao, papel, extra = {}) => {
     if (opcoes.falharEquipe === papel) return Promise.reject(new ErroDeUso('papel não gravado'))
-    membros.push({ id: ID_DA_EQUIPE[papel], email, senha, execucao, papel })
+    membros.push({ id: ID_DA_EQUIPE[papel], email, senha, execucao, papel, adm: extra.adm === true })
     return Promise.resolve(ID_DA_EQUIPE[papel])
   }
   const equipe: FonteDeEquipeComPapel = {

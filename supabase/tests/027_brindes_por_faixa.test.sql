@@ -124,8 +124,8 @@ $$;
 select results_eq(
   $$ select chave::text, valor, so_migracao from public.settings
       where chave in ('max_pontos_cpf', 'prazo_postagem_dias', 'faixas_lote') order by 1 $$,
-  $$ values ('faixas_lote', '500'::jsonb, true), ('max_pontos_cpf', '200'::jsonb, true), ('prazo_postagem_dias', '30'::jsonb, true) $$,
-  'parâmetros: teto de 200 pontos por CPF, postagem em 30 dias, lote de 500 (só migração)');
+  $$ values ('faixas_lote', '100'::jsonb, true), ('max_pontos_cpf', '200'::jsonb, true), ('prazo_postagem_dias', '30'::jsonb, true) $$,
+  'parâmetros: teto de 200 pontos por CPF, postagem em 30 dias, lote de 100 desde a faixas_so_adm (só migração)');
 select has_column('public', 'receipts', 'pontos_creditados', 'o cupom guarda o crédito de fato');
 select has_column('public', 'profiles', 'endereco_enc', 'o perfil guarda o endereço cifrado');
 select has_column('public', 'admin_roles', 'adm', 'admin_roles.adm existe');
@@ -312,7 +312,7 @@ create function pg_temp.ativar(p text, p_ativo boolean default true) returns jso
   select public.set_reward_active(pg_temp.uid(p), pg_temp.sid(p), pg_temp.w('T90000'), p_ativo);
 $$;
 select throws_ok($$ select pg_temp.ativar('l') $$, '42501', 'forbidden', 'a logística não ativa faixa');
-select is(pg_temp.ativar('g'),
+select is(pg_temp.ativar('adm'),
   jsonb_build_object('ok', true, 'id', pg_temp.w('T90000'), 'ativo', true, 'retroativos', '{"concedidos": 2, "restantes": 1}'::jsonb),
   'ativar concede retroativamente em lote: 2 de 3 (lote de 2), 1 fica para a próxima chamada');
 select results_eq(
@@ -320,23 +320,23 @@ select results_eq(
                  where d.user_id = pg_temp.u(n) and d.reward_product_id = pg_temp.w('T90000') and d.status = 'aguardando_endereco')
        from unnest(array[6, 7, 8, 9, 10]) as n order by n $$,
   $$ values (6, 1), (7, 1), (8, 0), (9, 0), (10, 0) $$, 'R1 e R2 recebem; R3 no próximo lote; sinalizado e impedido ficam de fora');
-select is(pg_temp.ativar('a1') -> 'retroativos', '{"concedidos": 1, "restantes": 0}'::jsonb, 'a segunda chamada conclui o lote');
-select is(pg_temp.ativar('g') -> 'retroativos', '{"concedidos": 0, "restantes": 0}'::jsonb, 'a terceira não concede nada');
+select is(pg_temp.ativar('adm') -> 'retroativos', '{"concedidos": 1, "restantes": 0}'::jsonb, 'a segunda chamada conclui o lote');
+select is(pg_temp.ativar('adm') -> 'retroativos', '{"concedidos": 0, "restantes": 0}'::jsonb, 'a terceira não concede nada');
 select results_eq(
   $$ select w.reservado,
             (select count(*)::integer from public.audit_log a where a.acao = 'faixa_retroativa' and a.entidade_id = w.id::text),
             (select count(*)::integer from public.audit_log a where a.acao = 'premio_ativado' and a.entidade_id = w.id::text and a.alerta)
        from public.reward_products w where w.id = pg_temp.w('T90000') $$,
   $$ values (3, 2, 1) $$, '3 unidades reservadas, 2 auditorias de concessão retroativa e um alerta de ativação');
-select is(pg_temp.ativar('g', false) - 'id', '{"ok": true, "ativo": false, "retroativos": {"concedidos": 0, "restantes": 0}}'::jsonb,
+select is(pg_temp.ativar('adm', false) - 'id', '{"ok": true, "ativo": false, "retroativos": {"concedidos": 0, "restantes": 0}}'::jsonb,
   'desativar não concede nada');
 select is((select count(*)::integer from public.redemptions d where d.reward_product_id = pg_temp.w('T90000') and d.status <> 'cancelado'),
   3, 'as concessões feitas continuam depois da desativação (direito adquirido)');
-select throws_ok($$ select public.update_reward(pg_temp.uid('a1'), pg_temp.sid('a1'), pg_temp.w('T45'), null, 50, null, null, null) $$,
+select throws_ok($$ select public.update_reward(pg_temp.uid('adm'), pg_temp.sid('adm'), pg_temp.w('T45'), null, 50, null, null, null) $$,
   'P0001', 'reward_active', 'faixa ativa não muda de pontos');
-select throws_ok($$ select public.update_reward(pg_temp.uid('a1'), pg_temp.sid('a1'), pg_temp.w('T90000'), null, 80000, null, null, null) $$,
+select throws_ok($$ select public.update_reward(pg_temp.uid('adm'), pg_temp.sid('adm'), pg_temp.w('T90000'), null, 80000, null, null, null) $$,
   'P0001', 'reward_in_use', 'faixa com concessão não muda de pontos');
-select is(public.update_reward(pg_temp.uid('a1'), pg_temp.sid('a1'), pg_temp.w('T60'), null, 61, null, null, null) ->> 'ok', 'true',
+select is(public.update_reward(pg_temp.uid('adm'), pg_temp.sid('adm'), pg_temp.w('T60'), null, 61, null, null, null) ->> 'ok', 'true',
   'faixa inativa e nunca usada muda de pontos');
 
 -- =====================================================================================================================

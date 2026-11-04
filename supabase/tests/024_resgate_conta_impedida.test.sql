@@ -20,7 +20,9 @@ insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, origem) va
   (pg_temp.u(1), 'Paula Sintética', pg_temp.h('cpf-p'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste'),
   (pg_temp.u(2), 'Quinto Sintético', pg_temp.h('cpf-q'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste');
 insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
-  (pg_temp.u(10), 'logistica', 'Lia Sintética', 'teste', now()), (pg_temp.u(12), 'gestao', 'Gil Sintético', 'teste', now());
+  (pg_temp.u(10), 'logistica', 'Lia Sintética', 'teste', now()), (pg_temp.u(12), 'auditor', 'Ada Sintética', 'teste', now());
+-- faixas_so_adm: só o administrador (auditor com a marca) ativa faixa.
+update public.admin_roles set adm = true where user_id = pg_temp.u(12);
 insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, status, pontos_declarados,
                              pontos_aprovados, reviewed_at)
 select pg_temp.u(n), repeat('8', 40) || lpad(n::text, 4, '0'), '12345678000190', 'SP', '2610', '001', lpad(n::text, 9, '0'),
@@ -37,7 +39,7 @@ insert into s values
   ('p', pg_temp.u(1), tests.sessao(pg_temp.u(1))),
   ('q', pg_temp.u(2), tests.sessao(pg_temp.u(2))),
   ('l', pg_temp.u(10), tests.sessao(pg_temp.u(10), 'aal2', interval '0', true)),
-  ('g', pg_temp.u(12), tests.sessao(pg_temp.u(12), 'aal2', interval '0', true));
+  ('adm', pg_temp.u(12), tests.sessao(pg_temp.u(12), 'aal2', interval '0', true));
 -- Brinde da faixa como a aprovação o concede (com o endereço do perfil: nasce solicitado), reservando a unidade.
 create function pg_temp.conceder(p text, p_w text) returns bigint language plpgsql as $$
 declare
@@ -90,7 +92,7 @@ select results_eq(
   $$ select d.status from public.redemptions d where d.user_id in (pg_temp.u(1), pg_temp.u(2)) order by d.id $$,
   $$ values ('cancelado'), ('cancelado'), ('solicitado') $$,
   'nenhum resgate de conta impedida avançou');
-select set_config('t.ativou', public.set_reward_active(pg_temp.u(12), (select sid from s where nome = 'g'),
+select set_config('t.ativou', public.set_reward_active(pg_temp.u(12), (select sid from s where nome = 'adm'),
                                                        (select id from public.reward_products where nome = 'Rimp W3'), true)::text, true);
 select is(
   (select count(*)::integer from public.redemptions d

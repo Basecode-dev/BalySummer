@@ -140,6 +140,8 @@ export const mensagens = {
   faixa_ativa: 'Desative a faixa antes de mudar a pontuação.',
   cpf_ja_impedido: 'Este CPF já está na lista de impedidos.',
   impedido_nao_encontrado: 'Este registro não está mais na lista de impedidos.',
+  // ── faixas-adm (S-09, 04/11): faixas só pelo administrador ───────────────────────────────────────────────────
+  faixa_com_brindes: 'Esta faixa já tem brindes concedidos: o nome e o modelo não mudam mais.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

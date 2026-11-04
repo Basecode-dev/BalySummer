@@ -265,12 +265,12 @@ describe('prêmios (G5 a G7 e apagar)', () => {
       valor_mercado: 19.9,
       estoque_inicial: 5,
     }
-    expect(await chamar(premios.criar, amb, amb.gestao.token, { ...entrada, idem: IDEM })).toEqual({
+    expect(await chamar(premios.criar, amb, amb.auditor.token, { ...entrada, idem: IDEM })).toEqual({
       ok: true,
       dados: { id: 9, ativo: false, repetido: true },
     })
     expect(amb.chamadasDe('create_reward')[0]?.args.p_idem).toBe(IDEM)
-    expect(await chamar(premios.criar, amb, amb.gestao.token, entrada)).toMatchObject({
+    expect(await chamar(premios.criar, amb, amb.auditor.token, entrada)).toMatchObject({
       ok: true,
       dados: { repetido: false },
     })
@@ -281,7 +281,7 @@ describe('prêmios (G5 a G7 e apagar)', () => {
     const amb = montarResgate()
     amb.lancar('create_reward', 'idem_reutilizado')
     const entrada = { nome: 'Outro', faixa_pontos: 40, modelo: 'Inox 500 ml', valor_mercado: 19.9, estoque_inicial: 5 }
-    expect(await chamar(premios.criar, amb, amb.gestao.token, { ...entrada, idem: IDEM })).toEqual({
+    expect(await chamar(premios.criar, amb, amb.auditor.token, { ...entrada, idem: IDEM })).toEqual({
       ok: false,
       erro: 'idem_reutilizado',
     })
@@ -289,12 +289,12 @@ describe('prêmios (G5 a G7 e apagar)', () => {
 
   test('editar: nulo = não muda; sem nenhum campo → entrada_invalida; faixa com resgate → premio_com_resgate', async () => {
     const amb = montarResgate()
-    expect(await chamar(premios.editar, amb, amb.gestao.token, { id: 9 })).toMatchObject({
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9 })).toMatchObject({
       ok: false,
       erro: 'entrada_invalida',
     })
     amb.lancar('update_reward', 'reward_in_use')
-    expect(await chamar(premios.editar, amb, amb.gestao.token, { id: 9, faixa_pontos: 40 })).toEqual({
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, faixa_pontos: 40 })).toEqual({
       ok: false,
       erro: 'premio_com_resgate',
     })
@@ -355,9 +355,55 @@ describe('prêmios (G5 a G7 e apagar)', () => {
   test('prêmio inexistente → premio_indisponivel', async () => {
     const amb = montarResgate()
     amb.lancar('set_reward_active', 'reward_not_found', 'P0002')
-    expect(await chamar(premios.ativar, amb, amb.gestao.token, { id: 99 })).toEqual({
+    expect(await chamar(premios.ativar, amb, amb.auditor.token, { id: 99 })).toEqual({
       ok: false,
       erro: 'premio_indisponivel',
     })
+  })
+})
+
+describe('faixas-adm (S-09, 04/11): faixas só pelo administrador', () => {
+  const entradaCriar = {
+    nome: 'Garrafa',
+    faixa_pontos: 30,
+    modelo: 'Inox 500 ml',
+    valor_mercado: 19.9,
+    estoque_inicial: 5,
+  }
+  const cinco: readonly (readonly [string, (amb: Amb, token: string) => Promise<unknown>])[] = [
+    ['create_reward', (amb, token) => chamar(premios.criar, amb, token, entradaCriar)],
+    ['update_reward', (amb, token) => chamar(premios.editar, amb, token, { id: 9, nome: 'Outro nome' })],
+    ['set_reward_active', (amb, token) => chamar(premios.ativar, amb, token, { id: 9 })],
+    ['set_reward_active', (amb, token) => chamar(premios.desativar, amb, token, { id: 9 })],
+    ['delete_reward', (amb, token) => chamar(premios.apagar, amb, token, { id: 9 })],
+  ]
+
+  test('gestão, logística e leitura: sem_permissao nos cinco, sem chegar ao banco', async () => {
+    const amb = montarResgate()
+    for (const [funcao, servico] of cinco) {
+      for (const conta of [amb.gestao, amb.logistica, amb.leitura]) {
+        expect(await servico(amb, conta.token)).toEqual({ ok: false, erro: 'sem_permissao' })
+      }
+      expect(amb.chamadasDe(funcao)).toHaveLength(0)
+    }
+  })
+
+  test('auditor sem a marca: o banco recusa (private.eh_adm → forbidden) e o serviço devolve sem_permissao', async () => {
+    const amb = montarResgate()
+    for (const [funcao, servico] of cinco) {
+      amb.lancar(funcao, 'forbidden', '42501')
+      expect(await servico(amb, amb.auditor.token)).toEqual({ ok: false, erro: 'sem_permissao' })
+    }
+    expect(amb.chamadasDe('set_reward_active')).toHaveLength(2)
+  })
+
+  test('nome ou modelo de faixa com brinde concedido: faixa_com_brindes (recusa devolvida pelo banco)', async () => {
+    const amb = montarResgate()
+    amb.responder('update_reward', () => ({ data: { ok: false, motivo: 'faixa_com_brindes' }, error: null }))
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, modelo: 'Outro modelo' })).toEqual({
+      ok: false,
+      erro: 'faixa_com_brindes',
+    })
+    expect(amb.chamadasDe('update_reward')[0]?.args).toMatchObject({ p_id: 9, p_nome: null, p_modelo: 'Outro modelo' })
   })
 })
