@@ -138,7 +138,7 @@ describe('XSS, armazenamento do navegador e travas copiadas da raiz', () => {
 })
 
 describe('detalhe do resgate (leitura auditada de endereço): um passo, um render', () => {
-  const refresh = "declare const router: { refresh: () => void }\nrouter.refresh()\nexport {}\n"
+  const refresh = 'declare const router: { refresh: () => void }\nrouter.refresh()\nexport {}\n'
 
   test.each(['components/painel/AcoesDoResgate.tsx', 'app/admin/(painel)/resgates/[id]/page.tsx'])(
     '%s não chama refresh()',
