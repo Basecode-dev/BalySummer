@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { admin } from '@baly/core/admin'
 import { estoque, logistica, premios } from '@baly/core/resgate'
 
 /**
@@ -46,6 +47,7 @@ vi.mock('next/cache', () => ({ revalidatePath: d.revalidatePath }))
 const moderacaoAcoes = await import('./moderacao.ts')
 const logisticaAcoes = await import('./logistica.ts')
 const gestaoAcoes = await import('./gestao.ts')
+const impedidosAcoes = await import('./impedidos.ts')
 
 function formulario(campos: Record<string, string>): FormData {
   const f = new FormData()
@@ -234,5 +236,42 @@ describe('prêmios e estoque', () => {
     d.estado.resposta = { ok: true, dados: { id: 1, ativo: false, repetido: false, sessao: { access_token: 'a' } } }
     const r = await gestaoAcoes.criarPremio(formulario({}))
     expect(r).toEqual({ ok: true, dados: { id: 1, ativo: false, repetido: false } })
+  })
+})
+
+describe('CPFs impedidos (S-09, só o administrador)', () => {
+  test('adicionar: só os dígitos do CPF e o motivo; o CPF nunca volta', async () => {
+    d.estado.resposta = { ok: true, dados: { id: 9, ja_cadastrado: true } }
+    const r = await impedidosAcoes.adicionarImpedido(
+      formulario({ cpf: '529.982.247-25', motivo: 'Funcionário da Promotora', adm: 'true' }),
+    )
+    expect(ultima()).toEqual({
+      area: 'equipe',
+      servico: admin.impedidoAdicionar,
+      entrada: { cpf: '52998224725', motivo: 'Funcionário da Promotora' },
+    })
+    expect(r).toEqual({ ok: true, dados: { id: 9, ja_cadastrado: true } })
+    expect(d.revalidatePath).toHaveBeenCalledWith('/admin/impedidos')
+  })
+
+  test('remover: só o id', async () => {
+    await impedidosAcoes.removerImpedido('9')
+    expect(ultima()).toEqual({ area: 'equipe', servico: admin.impedidoRemover, entrada: { id: 9 } })
+  })
+
+  test('recusa (sem adm): não relê e devolve o erro como veio', async () => {
+    d.estado.resposta = { ok: false, erro: 'sem_permissao', mensagem: 'Seu acesso não permite esta ação.' }
+    const r = await impedidosAcoes.removerImpedido(9)
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+    expect(r).toEqual({ ok: false, erro: 'sem_permissao', mensagem: 'Seu acesso não permite esta ação.' })
+  })
+})
+
+describe('faixas (S-09): ativar devolve os retroativos', () => {
+  test('a resposta passa como veio (concedidos e restantes)', async () => {
+    d.estado.resposta = { ok: true, dados: { id: 3, ativo: true, retroativos: { concedidos: 12, restantes: 3 } } }
+    const r = await gestaoAcoes.ativarPremio(3, true)
+    expect(ultima()?.servico).toBe(premios.ativar)
+    expect(r).toEqual({ ok: true, dados: { id: 3, ativo: true, retroativos: { concedidos: 12, restantes: 3 } } })
   })
 })

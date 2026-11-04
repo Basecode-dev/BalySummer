@@ -146,7 +146,8 @@ export const rotulosDoStatusDoCupom = {
 export const rotulosDoEstoque = {
   rotulo: 'Prêmios',
   titulo: 'Estoque',
-  explicacao: 'Controle interno do estoque de cada prêmio, inclusive os inativos.',
+  explicacao:
+    'Controle interno do estoque de cada brinde, inclusive os inativos. O estoque nunca impede a concessão nem aparece ao participante.',
   vazio: 'Nenhum prêmio cadastrado.',
   premio: 'Prêmio',
   faixa: 'Faixa',
@@ -155,7 +156,7 @@ export const rotulosDoEstoque = {
   entregue: 'Entregue',
   disponivel: 'Disponível',
   nivel: 'Nível',
-  no_site: 'No site',
+  no_site: 'Situação',
   ativo: 'Ativo',
   inativo: 'Inativo',
   estados: { disponivel: 'Disponível', ultimas_unidades: 'Últimas unidades', esgotado: 'Esgotado' },
@@ -179,7 +180,9 @@ export const rotulosDoEstoque = {
 
 export const rotulosDosPremios = {
   rotulo: 'Campanha',
-  titulo: 'Prêmios',
+  titulo: 'Prêmios por faixa',
+  explicacao:
+    'Cada prêmio ativo é uma faixa de pontos: quem atinge a faixa recebe o brinde automaticamente, uma vez por CPF, sem débito de pontos.',
   aviso_auditoria:
     'Toda mudança vai para a auditoria. Mudanças de pontos, de produtos, de prêmios e do estoque geram alerta para a gestão.',
   novo: 'Novo prêmio',
@@ -200,18 +203,23 @@ export const rotulosDosPremios = {
   modelo: 'Modelo',
   faixa_de_pontos: 'Faixa de pontos',
   faixa_travada: 'Prêmio com resgate: a faixa não muda.',
+  faixa_ativa: 'Desative a faixa antes de mudar a pontuação.',
   valor_de_mercado: 'Valor de mercado (R$)',
   dica_valor: 'Até 99.999,99.',
   estoque_inicial: 'Estoque inicial',
-  nasce_inativo: 'O prêmio nasce inativo. Ative para ele aparecer no site.',
+  nasce_inativo: 'O prêmio nasce inativo. Ao ativar, ele passa a ser concedido a quem atinge a faixa.',
   criar: 'Criar prêmio',
   salvar: 'Salvar',
-  confirmar_ativar: 'O prêmio passa a valer na campanha. A gestão recebe um alerta.',
-  confirmar_desativar: 'O prêmio sai da campanha. A gestão recebe um alerta.',
+  confirmar_ativar:
+    'Ao ativar, o brinde é concedido na hora a todos que já têm {faixa} pontos ou mais acumulados (retroativo). A gestão recebe um alerta.',
+  confirmar_desativar:
+    'A faixa deixa de conceder brindes novos. Os brindes já concedidos continuam. A gestão recebe um alerta.',
   confirmar_apagar: 'O prêmio nunca usado será apagado. A gestão recebe um alerta.',
-  ok_criado: 'Prêmio criado inativo. Ative para ele aparecer no site.',
+  ok_criado: 'Prêmio criado inativo. Ative quando a faixa estiver pronta.',
   ok_editado: 'Prêmio atualizado.',
-  ok_ativar: 'Prêmio ativado.',
+  ok_ativar: 'Faixa ativada: {n} brindes concedidos agora.',
+  retroativos_restantes: 'Faltam {n} participantes para receber o brinde desta faixa. Continue a concessão.',
+  continuar_concessao: 'Continuar a concessão',
   ok_desativar: 'Prêmio desativado.',
   ok_apagar: 'Prêmio apagado.',
 } as const
@@ -231,6 +239,7 @@ export const rotulosDaLogistica = {
   abrir: 'Abrir',
   proximos: 'Ver os próximos',
   estados: {
+    aguardando_endereco: 'Aguardando endereço',
     solicitado: 'Solicitado',
     aprovado: 'Aprovado',
     separado: 'Separado',
@@ -257,9 +266,45 @@ export const rotulosDaLogistica = {
   marcar_como: 'Marcar como',
   confirmar_envio: 'Confirmar envio',
   cancelar: 'Cancelar resgate',
+  cancelar_brinde: 'Cancelar brinde',
+  confirmar_cancelamento_brinde: 'Cancelar o brinde',
   cancelar_aviso: 'O cancelamento não pode ser desfeito. O participante é avisado, sem o motivo.',
   motivo: 'Motivo (10 a 200 caracteres)',
   confirmar_cancelamento: 'Cancelar o resgate',
   ok_avancou: '{protocolo}: {status}',
   ok_cancelado: '{protocolo} cancelado.',
+  // S-09 (R2): brindes concedidos por faixa
+  origem: 'Origem',
+  origens: { faixa: 'Brinde da faixa', pedido: 'Resgate antigo' },
+  postagem_ate: 'Postar até',
+  atrasado: 'Atrasado',
+  prazo_vencido: 'Prazo de postagem vencido em {data}. Priorize este envio.',
+  prazo_postagem: 'Prazo de postagem: até {data}.',
+  aguardando_endereco_dica:
+    'O participante ainda não cadastrou o endereço de entrega. O brinde segue para conferência quando ele cadastrar.',
+  cancelar_aviso_faixa: 'Brinde de faixa: não houve débito de pontos, então nada é devolvido.',
+  cancelar_aviso_pedido: 'Resgate antigo: os pontos voltam para o participante.',
+} as const
+
+/** CPFs impedidos (S-09; só o administrador). */
+export const rotulosDosImpedidos = {
+  rotulo: 'Administração',
+  titulo: 'CPFs impedidos',
+  explicacao:
+    'CPFs que não podem participar da campanha. A lista guarda só o CPF mascarado; a inclusão e a remoção ficam na auditoria e geram alerta à gestão.',
+  adicionar: 'Adicionar CPF',
+  cpf: 'CPF',
+  motivo: 'Motivo (10 a 200 caracteres)',
+  motivo_coluna: 'Motivo',
+  criado_em: 'Incluído em',
+  criado_por: 'Por',
+  remover: 'Remover',
+  vazio: 'Nenhum CPF impedido.',
+  sem_autor: '—',
+  confirmar_remover: 'O CPF {cpf} sai da lista e volta a poder participar. A gestão recebe um alerta.',
+  ok_adicionado: 'CPF incluído na lista de impedidos.',
+  ok_ja_cadastrado:
+    'CPF incluído. Já existe uma conta de participante com este CPF: ela continua existindo, mas não terá cupons aprovados nem brindes enviados.',
+  ok_removido: 'CPF removido da lista.',
+  origens: { baly: 'Baly', teste: 'Teste', painel: 'Painel' },
 } as const

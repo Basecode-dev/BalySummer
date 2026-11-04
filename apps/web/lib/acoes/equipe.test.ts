@@ -20,8 +20,8 @@ const d = vi.hoisted(() => {
     chamadas,
     estado,
     chamador,
-    gravarSessao: vi.fn((_area: string, _sessao: unknown) => Promise.resolve()),
-    apagarSessao: vi.fn((_area: string) => Promise.resolve()),
+    gravarSessao: vi.fn<(area: string, sessao: unknown) => Promise<void>>(() => Promise.resolve()),
+    apagarSessao: vi.fn<(area: string) => Promise<void>>(() => Promise.resolve()),
   }
 })
 

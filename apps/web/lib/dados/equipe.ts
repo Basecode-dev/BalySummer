@@ -1,6 +1,6 @@
 import 'server-only'
 import { cache } from 'react'
-import { equipe as servicosDaEquipe } from '@baly/core/admin'
+import { admin, equipe as servicosDaEquipe } from '@baly/core/admin'
 import { textoDoSinal } from '@baly/core/moderacao'
 import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
 import { estoque, logistica } from '@baly/core/resgate'
@@ -66,6 +66,11 @@ export const lerLogistica = cache(async (filtro: FiltroDaLogistica) =>
     }),
     'equipe',
   ),
+)
+
+/** `admin impedidos listar` (S-09): só o administrador; CPF sempre mascarado. */
+export const lerImpedidos = cache(async (cursor: string | undefined) =>
+  exigirSessao(await (await equipe()).chamar(admin.impedidosListar, cursor === undefined ? {} : { cursor }), 'equipe'),
 )
 
 /** `logistica ver` (L2): endereço, auditado e com teto por hora. Só logística. */
