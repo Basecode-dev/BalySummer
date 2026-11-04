@@ -80,6 +80,8 @@ export type CodigoResgate =
   /** código de campo: CEP sem 8 números */
   | 'cep_invalido'
   | 'senha_incorreta'
+  /** R2 (S-09): o pedido de resgate foi desligado; os brindes vêm das faixas, sem débito */
+  | 'resgate_desativado'
 
 export type CodigoEquipe =
   | 'totp_incorreto'
@@ -126,6 +128,8 @@ export type CodigoLogisticaCatalogo =
   | 'premio_com_resgate'
   /** P-130: o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
   | 'idem_reutilizado'
+  /** R2 (S-09): `premios editar` muda a faixa só com o prêmio desativado */
+  | 'faixa_ativa'
 
 export type CodigoGestao =
   | 'alerta_nao_encontrado'
@@ -133,6 +137,9 @@ export type CodigoGestao =
   /** `admin config`: sem tela neste contrato */
   | 'parametro_desconhecido'
   | 'parametro_so_migracao'
+  /** R2 (S-09): CPFs impedidos, só o administrador */
+  | 'cpf_ja_impedido'
+  | 'impedido_nao_encontrado'
 
 /** S-09, frente R1: recusas do regulamento oficial no envio do cupom (chave, URL de foto e envio). */
 export type CodigoRegulamentoR1 =

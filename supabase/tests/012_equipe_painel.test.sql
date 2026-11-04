@@ -82,7 +82,8 @@ select results_eq(
   format($$ select actor, acao, alerta from public.audit_log where id = %s $$, current_setting('t.al1')),
   $$ values ('72000000-0000-4000-8000-000000000001'::uuid, 'configuracao_alterada', true) $$,
   'a ação e o alerta são um registro só, com alerta = true');
-select is(cardinality(private.acoes_de_alerta()), 19, 'lista mínima do §4.5: 19 ações de alerta');
+-- S-09 (brindes_por_faixa) acrescentou estoque_insuficiente, impedido_adicionado e impedido_removido.
+select is(cardinality(private.acoes_de_alerta()), 22, 'lista mínima do §4.5: 22 ações de alerta (19 + 3 da S-09)');
 
 select throws_ok(format($$ select public.audit_alert_seen(pg_temp.u(1), pg_temp.sid('g1'), %s) $$, current_setting('t.al1')),
   '42501', 'alert_own', 'quem gerou o alerta não o marca como visto');

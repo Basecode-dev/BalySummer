@@ -20,10 +20,9 @@ import {
   rotuloDaAtividade,
   rotuloDaEtapa,
   rotuloDoCupom,
-  rotuloDoEstoque,
   rotuloDoResgate,
 } from '@baly/core/leituras'
-import type { ItemHistoricoCupom, PremioPublico } from '@baly/core/leituras'
+import type { FaixaDoParticipante, ItemHistoricoCupom, PremioPublico } from '@baly/core/leituras'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso } from '../saida.ts'
 import { ambienteDaCli, chamadaComSessao, exigirOpcao, imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
@@ -117,28 +116,40 @@ const regras: Comando = {
   },
 }
 
-function linhaDoPremio(p: PremioPublico & { disponivel?: number }): string {
-  const estoque = p.disponivel === undefined ? '' : ` · ${String(p.disponivel)} em estoque`
-  return `  ${pontos(p.faixa_pontos).padEnd(11)} ${p.nome} (${p.modelo}) · ${rotuloDoEstoque(p.estado)}${estoque}`
+function linhaDoPremio(p: PremioPublico): string {
+  return `  ${pontos(p.faixa_pontos).padEnd(11)} ${p.nome} (${p.modelo})`
+}
+
+/** S-09: a faixa com "atingida" e o brinde do participante (protocolo, status e prazo de postagem). */
+function linhaDaFaixa(f: FaixaDoParticipante): string {
+  const marca = f.atingida ? '✓' : ' '
+  const brinde =
+    f.brinde === null
+      ? ''
+      : ` · ${f.brinde.protocolo} · ${rotuloDoResgate(f.brinde.status)}` +
+        (f.brinde.prazo_postagem_ate === null ? '' : ` · postagem até ${quando(f.brinde.prazo_postagem_ate)}`)
+  return `  ${marca} ${pontos(f.faixa_pontos).padEnd(11)} ${f.nome} (${f.modelo})${brinde}`
 }
 
 const premiosListar: Comando = {
   uso: 'premios listar [--logado] [--json]',
-  resumo: 'Prêmios ativos por faixa (S2); com --logado, pela sessão, com as unidades em estoque (P1)',
+  resumo: 'Faixas de brinde ativas (S2, sem estoque); com --logado, pela sessão, atingidas e com o brinde (P1)',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
       options: { ...OPCOES_COMUNS, logado: { type: 'boolean', default: false } },
     })
-    const legivel = (lista: readonly (PremioPublico & { disponivel?: number })[]) =>
-      lista.length === 0 ? 'Nenhum prêmio ativo.' : ['Prêmios', ...lista.map(linhaDoPremio)].join('\n')
     if (values.logado) {
       const amb = ambienteDaCli()
       const { token, ctx } = chamadaComSessao(amb.pasta, values.sessao)
-      return imprimirResultado(await premiosLogado(amb.deps, { entrada: {}, token, ctx }), values.json, legivel)
+      return imprimirResultado(await premiosLogado(amb.deps, { entrada: {}, token, ctx }), values.json, (lista) =>
+        lista.length === 0 ? 'Nenhuma faixa ativa.' : ['Faixas', ...lista.map(linhaDaFaixa)].join('\n'),
+      )
     }
     const { amb, leituras, ctx } = ambientePublico()
-    return imprimirResultado(await leituras.premios(amb.deps, { entrada: {}, ctx }), values.json, legivel)
+    return imprimirResultado(await leituras.premios(amb.deps, { entrada: {}, ctx }), values.json, (lista) =>
+      lista.length === 0 ? 'Nenhuma faixa ativa.' : ['Faixas', ...lista.map(linhaDoPremio)].join('\n'),
+    )
   },
 }
 
@@ -146,7 +157,7 @@ const premiosListar: Comando = {
 
 const cartelaDoParticipante: Comando = {
   uso: 'cartela [--json]',
-  resumo: 'Cartela (A4–A7): disponível, em análise, acumulados, usados, próximo prêmio e atividade recente',
+  resumo: 'Cartela (S-09): acumulado até o teto, em análise, as faixas com os brindes, a próxima faixa e a atividade',
   async executar({ args }) {
     const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS } })
     const amb = ambienteDaCli()
@@ -154,15 +165,12 @@ const cartelaDoParticipante: Comando = {
     const r = await cartela(amb.deps, { entrada: {}, token, ctx })
     return imprimirResultado(r, values.json, (d) =>
       [
-        `Disponível: ${pontos(d.disponivel)} · +${String(d.em_analise)} em análise · acumulados ${String(d.acumulado)} · usados ${String(d.usados)}`,
-        d.proximo_premio === null
-          ? 'Você pode resgatar qualquer prêmio!'
-          : `Próximo prêmio: ${d.proximo_premio.nome} (${pontos(d.proximo_premio.faixa_pontos)}): faltam ${String(d.proximo_premio.faltam)}.`,
-        ...(d.premios_liberados.quantidade === 0
-          ? []
-          : [
-              `Prêmio liberado! ${String(d.premios_liberados.quantidade)} ao seu alcance${d.premios_liberados.maior === null ? '' : ` (maior: ${d.premios_liberados.maior.nome})`}.`,
-            ]),
+        `Acumulado: ${String(d.acumulado)} de ${pontos(d.teto)} · +${String(d.em_analise)} em análise` +
+          (d.pontos_perdidos === 0 ? '' : ` · ${pontos(d.pontos_perdidos)} acima do limite (não creditados)`),
+        d.proxima_faixa === null
+          ? 'Você já atingiu todas as faixas ativas.'
+          : `Próxima faixa: ${d.proxima_faixa.nome} (${pontos(d.proxima_faixa.faixa_pontos)}): faltam ${String(d.proxima_faixa.faltam)}.`,
+        ...(d.faixas.length === 0 ? [] : ['Faixas:', ...d.faixas.map(linhaDaFaixa)]),
         'Atividade recente:',
         ...(d.atividade.length === 0
           ? ['  Cadastre seu primeiro cupom para começar a juntar selos.']
@@ -202,7 +210,7 @@ const historicoDeCupons: Comando = {
 
 const historicoDeResgates: Comando = {
   uso: 'historico resgates [--cursor <c>] [--limite 1-200]',
-  resumo: 'Resgates (H4) com linha do tempo e rastreio, por cursor',
+  resumo: 'Brindes (H4, S-09) com a faixa, o prazo de postagem, a linha do tempo e o rastreio, por cursor',
   async executar({ args }) {
     const { values } = parseArgs({ args: [...args], options: OPCOES_DA_LISTA })
     const amb = ambienteDaCli()
@@ -210,10 +218,11 @@ const historicoDeResgates: Comando = {
     const r = await historicoResgates(amb.deps, { entrada: entradaDaLista(values), token, ctx })
     return imprimirResultado(r, values.json, (d) =>
       d.itens.length === 0 && d.proximo_cursor === null
-        ? 'Nenhum resgate ainda.'
+        ? 'Nenhum brinde ainda.'
         : [
             ...d.itens.flatMap((g) => [
-              `${g.protocolo} · ${rotuloDoResgate(g.status)} · ${g.premio.nome} (${g.premio.modelo}) · ${comSinal(-g.pontos)} pontos · ${quando(g.em)}`,
+              `${g.protocolo} · ${rotuloDoResgate(g.status)} · ${g.premio.nome} (${g.premio.modelo}) · faixa de ${pontos(g.faixa_pontos)} · ${quando(g.em)}` +
+                (g.prazo_postagem_ate === null ? '' : ` · postagem até ${quando(g.prazo_postagem_ate)}`),
               `   Linha do tempo: ${g.eventos.map((e) => `${rotuloDaEtapa(e.status)} ${quando(e.em)}`).join(' → ')}`,
               ...(g.rastreio === null ? [] : [`   Rastreio: ${g.rastreio}`]),
             ]),

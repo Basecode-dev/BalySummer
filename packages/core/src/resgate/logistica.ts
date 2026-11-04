@@ -19,6 +19,7 @@ import {
   saidaLogisticaListar,
   saidaLogisticaVer,
   saidaSinalizar,
+  ORIGENS_DO_RESGATE,
   STATUS_DO_RESGATE,
 } from './esquemas.ts'
 import type { SaidaLogisticaListar, SaidaLogisticaVer } from './esquemas.ts'
@@ -34,6 +35,12 @@ import type { SaidaLogisticaListar, SaidaLogisticaVer } from './esquemas.ts'
 const SINALIZADA: SobrescritaSql = { account_flagged: 'conta_sinalizada' }
 
 const status = z.enum(STATUS_DO_RESGATE)
+/** S-09: origem, prazo de postagem e atraso, na lista e no detalhe. */
+const prazo = {
+  origem: z.enum(ORIGENS_DO_RESGATE),
+  prazo_postagem_ate: z.string().nullable(),
+  atrasado: z.boolean(),
+}
 
 const LISTA = z.object({
   itens: z.array(
@@ -45,12 +52,16 @@ const LISTA = z.object({
       em: z.string(),
       status,
       rastreio: z.string().nullable(),
+      ...prazo,
     }),
   ),
   proximo: z.int().positive().nullable(),
 })
 
-/** L1 (logística e gestão): sem endereço; o nome completo do banco sai abreviado ("Juliana P."). */
+/**
+ * L1 (logística e gestão): sem endereço; o nome completo do banco sai abreviado ("Juliana P."). S-09: com a origem, o
+ * prazo de postagem e `atrasado`; `status: 'aguardando_endereco'` filtra os brindes que esperam o endereço.
+ */
 export const listar = servico({
   nome: 'logistica.listar',
   entrada: entradaLogisticaListar,
@@ -79,6 +90,7 @@ const DETALHE = z.object({
   status,
   pontos: z.int(),
   rastreio: z.string().nullable(),
+  ...prazo,
   premio: z.object({ nome: z.string(), modelo: z.string() }),
   participante: z.object({ id: z.uuid(), nome: z.string() }),
   endereco_enc: z.string().nullable(),
@@ -134,6 +146,9 @@ export const ver = servico({
       enderecos_outras_contas: d.enderecos_outras_contas,
       eventos: d.eventos,
       rastreio: d.rastreio,
+      origem: d.origem,
+      prazo_postagem_ate: d.prazo_postagem_ate,
+      atrasado: d.atrasado,
       cupons_aprovados: {
         itens: d.cupons_aprovados.itens.map(({ protocolo, emissao, loja, pontos, aprovado_em }) => ({
           protocolo,
@@ -204,7 +219,10 @@ const CANCELADO = z.object({
   pontos_devolvidos: z.int(),
 })
 
-/** L5 (só logística): de solicitado, aprovado ou separado, com motivo; devolve os pontos; alerta à gestão. */
+/**
+ * L5 (só logística): de aguardando_endereco, solicitado, aprovado ou separado, com motivo; alerta à gestão. O brinde
+ * da faixa não debitou nada (`pontos_devolvidos: 0`); o resgate antigo ainda devolve os pontos.
+ */
 export const cancelar = servico({
   nome: 'logistica.cancelar',
   entrada: entradaCancelar,

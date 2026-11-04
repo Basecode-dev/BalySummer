@@ -21,6 +21,7 @@ import {
 import { avancar, cancelar, conferir, listar, sinalizar, ver } from './logistica.ts'
 import { pedir } from './pedir.ts'
 
+/** `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. */
 export const resgate = { pedir } as const
 
 export const logistica = { listar, ver, conferir, avancar, cancelar } as const
@@ -48,4 +49,4 @@ export const premios = {
 } as const
 
 export * from './esquemas.ts'
-export { RESGATES_POR_HORA } from './pedir.ts'
+export { resumoDoEndereco } from './endereco.ts'

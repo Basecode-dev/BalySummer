@@ -138,6 +138,11 @@ export const MAPA_SQL = {
   // submit_receipt depois de cadastro_fim (12.6) e com 200 pontos aprovados (6.6).
   cadastro_encerrado: 'cadastro_encerrado',
   limite_campanha: 'limite_campanha',
+  // ── R2 (S-09, migração brindes_por_faixa): resgate desligado, faixa ativa e CPFs impedidos ─────────────────────
+  resgate_desativado: 'resgate_desativado',
+  reward_active: 'faixa_ativa',
+  cpf_already_impeded: 'cpf_ja_impedido',
+  impeded_not_found: 'impedido_nao_encontrado',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

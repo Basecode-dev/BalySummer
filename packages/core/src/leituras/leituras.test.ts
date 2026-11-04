@@ -85,13 +85,35 @@ const CHAVES_DO_ITEM_DE_CUPOM = [
   'uf',
 ]
 
+/** S-09: a faixa como `private.faixas_do_participante` devolve (com campos internos que nunca podem sair). */
+function faixaDoBanco(id: number, faixa: number, brinde: Record<string, unknown> | null = null) {
+  return {
+    id,
+    nome: `Faixa ${String(faixa)}`,
+    modelo: 'Ioiô Baly',
+    faixa_pontos: faixa,
+    atingida: true,
+    brinde,
+    ...INTERNOS,
+  }
+}
+
+const BRINDE_DO_BANCO = {
+  protocolo: 'BALY-2026-000041',
+  status: 'aguardando_endereco',
+  prazo_postagem_ate: '2026-11-25T14:00:00.5+00:00',
+}
+
 const CARTELA_DO_BANCO = {
-  disponivel: 120,
   acumulado: 150,
+  teto: 200,
+  pontos_perdidos: 0,
   em_analise: 14,
-  usados: 30,
-  proximo_premio: { id: 3, nome: 'Copo Baly', faixa_pontos: 200, ...INTERNOS },
-  premios_liberados: { quantidade: 2, maior: { id: 2, nome: 'Boné Baly' } },
+  faixas: [
+    faixaDoBanco(1, 30, BRINDE_DO_BANCO),
+    { ...faixaDoBanco(2, 200), atingida: false, estado: 'esgotado', disponivel: 0 },
+  ],
+  proxima_faixa: { id: 2, nome: 'Faixa 200', faixa_pontos: 200, faltam: 50, ...INTERNOS },
   atividade: [
     {
       tipo: 'cupom',
@@ -103,7 +125,7 @@ const CARTELA_DO_BANCO = {
     },
     { tipo: 'cupom', status: 'em_analise', loja: null, cnpj: CNPJ, em: '2026-10-24T10:00:00+00:00', pontos: 6 },
     { tipo: 'cupom', status: 'reprovado', loja: null, cnpj: CNPJ, em: '2026-10-23T10:00:00+00:00', pontos: 0 },
-    { tipo: 'resgate', status: 'solicitado', modelo: 'Copo 500 ml', em: '2026-10-22T10:00:00+00:00', pontos: -30 },
+    { tipo: 'brinde', status: 'aguardando_endereco', nome: 'Faixa 30', em: '2026-10-22T10:00:00+00:00', pontos: 0 },
   ],
   ...INTERNOS,
 }
@@ -112,8 +134,10 @@ function resgateDoBanco(id: number, extra: Record<string, unknown> = {}) {
   return {
     id,
     protocolo: `BALY-2026-${String(id).padStart(6, '0')}`,
+    origem: 'faixa',
     premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml' },
-    pontos: 30,
+    faixa_pontos: 30,
+    prazo_postagem_ate: '2026-11-24T14:00:00.123456+00:00',
     em: '2026-10-25T14:00:00.123456+00:00',
     status: 'enviado',
     eventos: [
@@ -225,22 +249,14 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
     })
   })
 
-  test('premios listar sem login: estado, sem quantidade (disponivel e estoque ficam de fora)', async () => {
+  test('premios listar sem login (S-09): as faixas ativas, sem estado nem quantidade de estoque', async () => {
     const { deps } = dublesDoCupom()
     const r = await criarLeiturasPublicas(leitor()).premios(deps, { entrada: {}, ctx: CTX })
     expect(r).toEqual({
       ok: true,
-      dados: [
-        {
-          id: 1,
-          nome: 'Boné',
-          modelo: 'Boné aba curva',
-          faixa_pontos: 100,
-          imagem_url: null,
-          estado: 'ultimas_unidades',
-        },
-      ],
+      dados: [{ id: 1, nome: 'Boné', modelo: 'Boné aba curva', faixa_pontos: 100, imagem_url: null }],
     })
+    expect(JSON.stringify(r)).not.toMatch(/estado|disponivel|estoque|esgotado|ultimas/)
   })
 
   test('regras: só as chaves da lista fechada (nada de risco, amostra, CAPTCHA ou instabilidade)', async () => {
@@ -323,19 +339,12 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
   })
 })
 
-describe('S05-02 premios listar logado', () => {
-  test('função service_role com a sessão; disponivel em unidades exatas', async () => {
+describe('S05-02 premios listar logado (S-09: as faixas do participante)', () => {
+  test('função service_role com a sessão; atingida e o brinde de cada faixa; nunca o estoque', async () => {
     const { deps, rpc, usuario, sessao } = dublesDoCupom({
       premios_logado: okSql([
-        {
-          id: 1,
-          nome: 'Boné',
-          modelo: 'Boné aba curva',
-          faixa_pontos: 100,
-          estado: 'ultimas_unidades',
-          disponivel: 3,
-          ...INTERNOS,
-        },
+        faixaDoBanco(1, 30, BRINDE_DO_BANCO),
+        { ...faixaDoBanco(2, 45), atingida: false, estado: 'esgotado', disponivel: 0 },
       ]),
     })
     const r = await premiosLogado(deps, { entrada: {}, token: TOKEN, ctx: CTX })
@@ -344,32 +353,80 @@ describe('S05-02 premios listar logado', () => {
       dados: [
         {
           id: 1,
-          nome: 'Boné',
-          modelo: 'Boné aba curva',
-          faixa_pontos: 100,
+          nome: 'Faixa 30',
+          modelo: 'Ioiô Baly',
+          faixa_pontos: 30,
           imagem_url: null,
-          estado: 'ultimas_unidades',
-          disponivel: 3,
+          atingida: true,
+          brinde: {
+            protocolo: 'BALY-2026-000041',
+            status: 'aguardando_endereco',
+            prazo_postagem_ate: '2026-11-25T14:00:00.500Z',
+          },
+        },
+        {
+          id: 2,
+          nome: 'Faixa 45',
+          modelo: 'Ioiô Baly',
+          faixa_pontos: 45,
+          imagem_url: null,
+          atingida: false,
+          brinde: null,
         },
       ],
     })
     expect(argsDe(rpc, 'premios_logado')).toEqual({ p_user_id: usuario, p_session_id: sessao })
+    expect(JSON.stringify(r)).not.toMatch(/estado|disponivel|esgotado/)
+    semInternos(r)
+  })
+
+  test('prazo do brinde que não é data → erro_interno (nada inventado)', async () => {
+    const { deps } = dublesDoCupom({
+      premios_logado: okSql([faixaDoBanco(1, 30, { ...BRINDE_DO_BANCO, prazo_postagem_ate: 'amanhã' })]),
+    })
+    expect(await premiosLogado(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'erro_interno',
+    })
   })
 })
 
-describe('S05-03 cartela', () => {
-  test('números do banco, próximo prêmio com "faltam", liberados e atividade com rótulo e pontos com sinal', async () => {
+describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
+  test('acumulado, teto, perdidos, em análise, faixas com o brinde, próxima faixa e atividade com rótulo', async () => {
     const { deps, rpc, usuario, sessao } = dublesDoCupom({ cartela: okSql(CARTELA_DO_BANCO) })
     const r = await cartela(deps, { entrada: {}, token: TOKEN, ctx: CTX })
     expect(r).toEqual({
       ok: true,
       dados: {
-        disponivel: 120,
         acumulado: 150,
+        teto: 200,
+        pontos_perdidos: 0,
         em_analise: 14,
-        usados: 30,
-        proximo_premio: { id: 3, nome: 'Copo Baly', faixa_pontos: 200, faltam: 80, imagem_url: null },
-        premios_liberados: { quantidade: 2, maior: { id: 2, nome: 'Boné Baly' } },
+        faixas: [
+          {
+            id: 1,
+            nome: 'Faixa 30',
+            modelo: 'Ioiô Baly',
+            faixa_pontos: 30,
+            imagem_url: null,
+            atingida: true,
+            brinde: {
+              protocolo: 'BALY-2026-000041',
+              status: 'aguardando_endereco',
+              prazo_postagem_ate: '2026-11-25T14:00:00.500Z',
+            },
+          },
+          {
+            id: 2,
+            nome: 'Faixa 200',
+            modelo: 'Ioiô Baly',
+            faixa_pontos: 200,
+            imagem_url: null,
+            atingida: false,
+            brinde: null,
+          },
+        ],
+        proxima_faixa: { id: 2, nome: 'Faixa 200', faixa_pontos: 200, faltam: 50 },
         atividade: [
           { tipo: 'cupom', status: 'aprovado', rotulo: 'FULANO', em: '2026-10-25T14:00:00.500Z', pontos: 14 },
           {
@@ -386,40 +443,46 @@ describe('S05-03 cartela', () => {
             em: '2026-10-23T10:00:00.000Z',
             pontos: 0,
           },
-          { tipo: 'resgate', status: 'solicitado', rotulo: 'Copo 500 ml', em: '2026-10-22T10:00:00.000Z', pontos: -30 },
+          {
+            tipo: 'brinde',
+            status: 'aguardando_endereco',
+            rotulo: 'Faixa 30',
+            em: '2026-10-22T10:00:00.000Z',
+            pontos: 0,
+          },
         ],
       },
     })
     expect(argsDe(rpc, 'cartela')).toEqual({ p_user_id: usuario, p_session_id: sessao })
+    expect(JSON.stringify(r)).not.toMatch(/disponivel|usados|saldo|estado|esgotado/)
     semInternos(r)
   })
 
-  test('sem próximo prêmio ("Você pode resgatar qualquer prêmio!") e sem atividade', async () => {
-    const vazia = {
-      ...CARTELA_DO_BANCO,
-      proximo_premio: null,
-      premios_liberados: { quantidade: 0, maior: null },
-      atividade: [],
-    }
-    const { deps } = dublesDoCupom({ cartela: okSql(vazia) })
+  test('no teto: sem próxima faixa, com os pontos perdidos; sem atividade', async () => {
+    const noTeto = { ...CARTELA_DO_BANCO, acumulado: 200, pontos_perdidos: 6, proxima_faixa: null, atividade: [] }
+    const { deps } = dublesDoCupom({ cartela: okSql(noTeto) })
     const r = await cartela(deps, { entrada: {}, token: TOKEN, ctx: CTX })
     expect(r).toMatchObject({
       ok: true,
-      dados: { proximo_premio: null, premios_liberados: { quantidade: 0, maior: null }, atividade: [] },
+      dados: { acumulado: 200, teto: 200, pontos_perdidos: 6, proxima_faixa: null, atividade: [] },
     })
   })
 
-  test('saldo negativo depois de estorno passa como está (S05-P2 no banco)', async () => {
-    const negativa = { ...CARTELA_DO_BANCO, disponivel: -10, premios_liberados: { quantidade: 0, maior: null } }
-    const { deps } = dublesDoCupom({ cartela: okSql(negativa) })
+  test('"faltam" é calculado pelo serviço a partir do acumulado (o do banco não manda)', async () => {
+    const outra = {
+      ...CARTELA_DO_BANCO,
+      acumulado: 0,
+      proxima_faixa: { id: 1, nome: 'Faixa 30', faixa_pontos: 30, faltam: 99 },
+    }
+    const { deps } = dublesDoCupom({ cartela: okSql(outra) })
     const r = await cartela(deps, { entrada: {}, token: TOKEN, ctx: CTX })
-    expect(r).toMatchObject({ ok: true, dados: { disponivel: -10, proximo_premio: { faltam: 210 } } })
+    expect(r).toMatchObject({ ok: true, dados: { proxima_faixa: { faltam: 30 } } })
   })
 
-  test('cupom na atividade sem CNPJ ou resgate sem modelo → erro_interno (nada de rótulo inventado)', async () => {
+  test('cupom na atividade sem CNPJ ou brinde sem nome → erro_interno (nada de rótulo inventado)', async () => {
     const quebrada = {
       ...CARTELA_DO_BANCO,
-      atividade: [{ tipo: 'resgate', status: 'solicitado', em: '2026-10-22T10:00:00+00:00', pontos: -30 }],
+      atividade: [{ tipo: 'brinde', status: 'solicitado', em: '2026-10-22T10:00:00+00:00', pontos: 0 }],
     }
     const { deps } = dublesDoCupom({ cartela: okSql(quebrada) })
     expect(await cartela(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
@@ -532,7 +595,7 @@ describe('S05-04 historico cupons por cursor (keyset (created_at, id) decrescent
 })
 
 describe('S05-05 historico resgates', () => {
-  test('linha do tempo em ordem, rastreio; solicitado como código; cancelado sem o motivo interno', async () => {
+  test('S-09: brinde da faixa com o prazo; linha do tempo em ordem, rastreio; cancelado sem o motivo interno', async () => {
     const cancelado = resgateDoBanco(2, {
       status: 'cancelado',
       rastreio: null,
@@ -550,8 +613,9 @@ describe('S05-05 historico resgates', () => {
           {
             id: 3,
             protocolo: 'BALY-2026-000003',
+            origem: 'faixa',
             premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml', imagem_url: null },
-            pontos: 30,
+            faixa_pontos: 30,
             em: '2026-10-25T14:00:00.123Z',
             status: 'enviado',
             eventos: [
@@ -562,12 +626,14 @@ describe('S05-05 historico resgates', () => {
             ],
             rastreio: 'BR123456789',
             cancelado: false,
+            prazo_postagem_ate: '2026-11-24T14:00:00.123Z',
           },
           {
             id: 2,
             protocolo: 'BALY-2026-000002',
+            origem: 'faixa',
             premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml', imagem_url: null },
-            pontos: 30,
+            faixa_pontos: 30,
             em: '2026-10-25T14:00:00.123Z',
             status: 'cancelado',
             eventos: [
@@ -576,6 +642,7 @@ describe('S05-05 historico resgates', () => {
             ],
             rastreio: null,
             cancelado: true,
+            prazo_postagem_ate: '2026-11-24T14:00:00.123Z',
           },
         ],
         proximo_cursor: null,

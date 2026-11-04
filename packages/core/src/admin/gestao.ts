@@ -32,6 +32,7 @@ import {
 const EU_DO_BANCO = z.object({
   nome: z.string().nullable(),
   papel: z.enum(PAPEIS),
+  adm: z.boolean(),
   papel_valido: z.boolean(),
   mfa: z.object({ aal: z.enum(['aal1', 'aal2']), fatores: z.number().int().min(0) }),
   sessao: z.object({ expira_em: z.string() }),
@@ -57,10 +58,11 @@ export const eu = servico({
     if (!r.ok) return r.erro === 'sessao_encerrada' ? motivoDaSessaoRecusada(ajuda) : r
     const lido = EU_DO_BANCO.safeParse(r.dados)
     if (!lido.success) return falha('erro_interno')
-    const { nome, papel, papel_valido, mfa, sessao, telas } = lido.data
+    const { nome, papel, adm, papel_valido, mfa, sessao, telas } = lido.data
     return ok({
       nome: nome ?? '',
       papeis: [papel],
+      adm,
       mfa_ativo: mfa.aal === 'aal2' && mfa.fatores > 0,
       sessao_expira_em: sessao.expira_em,
       telas: papel_valido ? telas : [],

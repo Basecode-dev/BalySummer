@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { REGEX_CHAVE } from '../nfce/chave.ts'
-import { ESTADOS_DO_PREMIO, STATUS_DO_CUPOM, STATUS_DO_RESGATE } from './esquemas.ts'
+import { STATUS_DO_CUPOM, STATUS_DO_RESGATE } from './esquemas.ts'
 
 /**
  * Funções de leitura do participante (S-05), escritas pela frente B: `cartela` e históricos na `moderacao_v2`
@@ -35,30 +35,42 @@ const tsDoBanco = z.string().max(40)
 const texto = (maximo: number) => z.string().min(1).max(maximo)
 
 /**
- * `cartela`: números do livro-razão e dos cupons em análise, próximo prêmio (menor faixa ativa acima do disponível),
- * liberados (faixas ≤ disponível, ativas e com estoque) e as 5 atividades mais recentes, com `pontos` já com sinal.
- * Cupom traz `cnpj` e `loja` (de `private.nome_loja`); resgate traz `modelo`. O serviço monta o rótulo.
+ * Uma faixa de `private.faixas_do_participante` (S-09): ativa (ou desativada com brinde dele), atingida pelo acumulado
+ * e o último brinde dele nela (protocolo, status e prazo de postagem), sem estoque.
+ */
+export const respostaFaixa = z.object({
+  id: z.int().positive(),
+  nome: texto(80),
+  modelo: texto(80),
+  faixa_pontos: z.int().positive(),
+  atingida: z.boolean(),
+  brinde: z
+    .object({ protocolo: texto(40), status: z.enum(STATUS_DO_RESGATE), prazo_postagem_ate: tsDoBanco.nullable() })
+    .nullable(),
+})
+
+/**
+ * `cartela` (S-09): acumulado até o teto, o teto, os pontos perdidos pelo teto, em análise, as faixas, a próxima faixa
+ * (menor ativa acima do acumulado) e as 5 atividades mais recentes. Cupom traz `cnpj` e `loja` (de
+ * `private.nome_loja`) e o crédito de fato; brinde traz `nome` e 0 pontos. O serviço monta o rótulo.
  */
 export const respostaCartela = z.object({
-  disponivel: z.int(),
   acumulado: z.int(),
+  teto: z.int(),
+  pontos_perdidos: z.int(),
   em_analise: z.int(),
-  usados: z.int(),
-  proximo_premio: z.object({ id: z.int(), nome: texto(80), faixa_pontos: z.int() }).nullable(),
-  premios_liberados: z.object({
-    quantidade: z.int(),
-    maior: z.object({ id: z.int(), nome: texto(80) }).nullable(),
-  }),
+  faixas: z.array(respostaFaixa).max(50),
+  proxima_faixa: z.object({ id: z.int(), nome: texto(80), faixa_pontos: z.int(), faltam: z.int() }).nullable(),
   atividade: z
     .array(
       z.object({
-        tipo: z.enum(['cupom', 'resgate']),
+        tipo: z.enum(['cupom', 'brinde']),
         status: z.enum([...STATUS_DO_CUPOM, ...STATUS_DO_RESGATE]),
         em: tsDoBanco,
         pontos: z.int(),
         loja: z.string().max(200).nullish(),
         cnpj: z.string().regex(CNPJ).nullish(),
-        modelo: texto(80).nullish(),
+        nome: texto(80).nullish(),
       }),
     )
     .max(5),
@@ -97,39 +109,33 @@ export const respostaCupom = z.object({
 })
 export const respostaHistoricoCupons = z.object({ itens: z.array(respostaCupom).max(200) })
 
-/** Um resgate de `historico_resgates`: eventos de `redemption_events` em ordem; nada de endereço, hash, idem ou motivo. */
+/**
+ * Um brinde de `historico_resgates` (S-09): origem, faixa, prazo de postagem e eventos de `redemption_events` em ordem;
+ * nada de endereço, hash, idem ou motivo.
+ */
 export const respostaResgate = z.object({
   id: z.int().positive(),
   protocolo: texto(40),
+  origem: z.enum(['faixa', 'pedido']),
   premio: z.object({ nome: texto(80), modelo: texto(80) }),
-  pontos: z.int().positive(),
+  faixa_pontos: z.int().positive(),
   em: tsDoBanco,
   status: z.enum(STATUS_DO_RESGATE),
   eventos: z.array(z.object({ status: z.enum(STATUS_DO_RESGATE), em: tsDoBanco })).max(20),
   rastreio: z.string().max(60).nullable(),
+  prazo_postagem_ate: tsDoBanco.nullable(),
 })
 export const respostaHistoricoResgates = z.object({ itens: z.array(respostaResgate).max(200) })
 
-/** Prêmios ativos, por faixa, com `disponivel` (só para quem está logado). */
-export const respostaPremiosLogado = z
-  .array(
-    z.object({
-      id: z.int().positive(),
-      nome: texto(80),
-      modelo: texto(80),
-      faixa_pontos: z.int().positive(),
-      estado: z.enum(ESTADOS_DO_PREMIO),
-      disponivel: z.int().nonnegative(),
-    }),
-  )
-  .max(200)
+/** As faixas do participante (S-09), como na cartela: sem estoque. */
+export const respostaPremiosLogado = z.array(respostaFaixa).max(50)
 
 // ── Leitura pública (chave publicável, GRANT de coluna de `anon`) ─────────────────────────────────────────────────
 
 /** Colunas pedidas a `products` (o GRANT de `anon` não tem `qtd_alerta`). */
 export const COLUNAS_DOS_PRODUTOS = 'sku, nome, embalagem, pontos, acelerador, ativo, ordem'
-/** Colunas pedidas a `reward_products` (o GRANT de `anon` não tem quantidades nem `valor_mercado`). */
-export const COLUNAS_DOS_PREMIOS = 'id, nome, modelo, faixa_pontos, ativo, estado'
+/** Colunas pedidas a `reward_products` (o GRANT de `anon` não tem estoque, estado nem `valor_mercado`; S-09). */
+export const COLUNAS_DOS_PREMIOS = 'id, nome, modelo, faixa_pontos, ativo'
 
 export const respostaProdutos = z
   .array(
@@ -153,7 +159,6 @@ export const respostaPremiosPublicos = z
       modelo: texto(80),
       faixa_pontos: z.int().positive(),
       ativo: z.boolean(),
-      estado: z.enum(ESTADOS_DO_PREMIO),
     }),
   )
   .max(200)

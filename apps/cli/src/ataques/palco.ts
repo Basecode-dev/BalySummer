@@ -242,7 +242,7 @@ export class PalcoDeParticipantes {
     return conta.email
   }
 
-  /** A senha da persona, só para a reautenticação do `resgate pedir`. Nunca sai na evidência. */
+  /** A senha da persona, só para a reautenticação (`conta endereco definir`, S-09). Nunca sai na evidência. */
   senhaDe(p: Participante): string {
     const senha = this.#senhas.get(p.uid)
     if (senha === undefined) throw new ErroDeUso(`Senha de ${p.rotulo} desconhecida.`)

@@ -160,12 +160,16 @@ const resumoECartela: CenarioNoPalco<PalcoIdor> = {
     const r = resumoB.dados
     const zerado =
       r.disponivel === 0 && r.em_analise === 0 && r.total_cupons === 0 && r.total_resgates === 0 && r.nao_lidas === 0
-    const cartelaZerada = cartelaB.dados.disponivel === 0 && cartelaB.dados.em_analise === 0
+    // S-09: a cartela não tem mais disponível; o acumulado, as faixas com brinde e a atividade de B ficam vazios.
+    const c = cartelaB.dados
+    const cartelaZerada =
+      c.acumulado === 0 && c.em_analise === 0 && c.faixas.every((f) => f.brinde === null) && c.atividade.length === 0
     const donoVe = resumoA.dados.total_cupons >= 1 && resumoA.dados.total_resgates === 1
     return resultado(
       zerado && cartelaZerada && donoVe,
       `B: disponível ${String(r.disponivel)}, em análise ${String(r.em_analise)}, cupons ${String(r.total_cupons)}, ` +
-        `resgates ${String(r.total_resgates)}, avisos ${String(r.nao_lidas)}; cartela ${String(cartelaB.dados.disponivel)}; ` +
+        `resgates ${String(r.total_resgates)}, avisos ${String(r.nao_lidas)}; cartela ${String(c.acumulado)} ` +
+        `(${String(c.atividade.length)} movimentos); ` +
         `A: cupons ${String(resumoA.dados.total_cupons)}, resgates ${String(resumoA.dados.total_resgates)}`,
     )
   },
@@ -221,11 +225,10 @@ export const faseIdor: FaseComPalco<PalcoIdor> = {
     )
     palco.avisoDoA = aviso?.id ?? 0
     await palco.creditar([palco.a], 30)
+    // S-09: o brinde da faixa de A (concedido como na aprovação, sem pedido de resgate).
     const premio = await palco.criarPremio(30, 5)
-    const pedido = await palco.pedirResgate(palco.a, premio, randomUUID())
+    palco.resgateDoA = await palco.concederBrinde(palco.a, premio)
     await palco.desativarPremio(premio)
-    if (!pedido.ok) throw new ErroDeUso(`resgate de A recusado no preparo: ${pedido.erro}`)
-    palco.resgateDoA = pedido.dados.id
   },
   cenarios: [cupomVer, cupomReenviar, uploadAlheio, historicos, avisosAlheios, resumoECartela, tokenEncerrado],
   desmontar: (palco) => palco.desmontar(),

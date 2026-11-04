@@ -166,16 +166,17 @@ export function passoEnviar(p: Ator, chave: string, itens: readonly string[], fo
   }
 }
 
+/** S-09: a cartela mostra o acumulado até o teto (não há mais "disponível": o brinde não debita). */
 export function passoCartela(p: Ator, esperado: (m: Memoria) => number): DefinicaoDoPasso {
   return {
     comando: 'cartela',
     chamada: { args: json(c.cartela), env: p.env },
     verificar: (r, m) =>
       exigirSucesso(r, (d) =>
-        d.disponivel === esperado(m) && d.em_analise === 0
-          ? certo(`disponível ${String(esperado(m))}, em análise 0`)
+        d.acumulado === esperado(m) && d.em_analise === 0
+          ? certo(`acumulado ${String(esperado(m))}, em análise 0`)
           : falhou(
-              `disponivel ${JSON.stringify(d.disponivel ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
+              `acumulado ${JSON.stringify(d.acumulado ?? null)} e em_analise ${JSON.stringify(d.em_analise ?? null)}; ` +
                 `esperado ${String(esperado(m))} e 0`,
             ),
       ),
