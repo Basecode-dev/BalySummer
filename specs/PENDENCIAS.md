@@ -79,6 +79,18 @@ Decisões do responsável em 04/11 (chat): alinhar o backend ao regulamento ofic
 - [ ] **P-176** Divergências do stack no front: sem Tailwind (CSS puro herdado do colega) e fontes do colega (Montserrat, Fira Sans) em vez de Poppins; atualizar `CLAUDE.md`, `GUIA-FRONT-PARA-IA.md` e a skill `ui-prototipo` — C — 06/11
 - [ ] **P-177** Compras de 1 a 4/11 passam pela chave (ela só traz o mês): o auditor confere o dia na foto e reprova com "fora do período"; pôr no guia do auditor e no RUNBOOK — C — 05/11
 - [ ] **P-178** Produção do site: SMTP do Auth (Resend) entregando os códigos, chaves reais do Turnstile e `TURNSTILE_HOSTNAMES`, variáveis na Vercel (sensíveis), DNS direto na Vercel (o `IpConfiavel` usa o `x-real-ip`), Skew Protection e Spend Management, catálogo e regras antes do primeiro build (P-156) — R e C — antes da mídia
+- [ ] **P-179** `CONTRATO-TELAS.md` v1.7 e `GUIA-FRONT-PARA-IA.md`: `conta.renovar` e os cookies do site, `lib/servicos` no lugar do mock, códigos novos (`cadastro_encerrado`, `limite_campanha`, `resgate_desativado`, `faixa_ativa`, `cpf_ja_impedido`, `impedido_nao_encontrado`), modelo 55 no K3 e no `moderacao.ver`, campos novos de `regras`, cartela com faixas, concessões e endereço no perfil, logística com prazo de postagem, CPFs impedidos (adm) e o limite diário sem número fixo — C — 06/11
+- [ ] **P-180** O Next 16.4.3, 16.4.4 e 16.4.5 saíram depois da 16.4.2 usada no `apps/web` (sem alerta no audit hoje): ler as notas de versão antes da abertura e trocar se alguma corrigir segurança — C — 05/11
+- [ ] **P-181** Limite de requisições no firewall da Vercel para `/app` e `/admin`: um cookie de refresh forjado faz o servidor chamar o Auth a cada requisição — C — antes da mídia
+- [ ] **P-182** Laranja de ação escurecido para `#b84f00` (o `#ec6807` do colega dá 3,2:1 com texto branco, abaixo do AA): aprovar com o colega do design — Colega e R — 06/11
+- [ ] **P-183** `pontos_altos_minimo = 40` foi calibrado para 1 ponto por lata; com 2 a 3 pontos por unidade (Anexo I), mais cupons vão exigir a página oficial. Recalibrar com dados dos primeiros dias — M — 08/11
+- [ ] **P-184** Histórico de cupons do participante mostrar `pontos_creditados` (o que entrou depois do teto de 200), e o `limite_campanha` do envio usar o mesmo acumulado do crédito (`balances.acumulado`) — U — 08/11
+- [ ] **P-185** Escolher o primeiro administrador (auditor com `admin_roles.adm = true`, que só se liga no banco) e ligá-lo na produção pelo CI — R e C — antes da produção
+- [ ] **P-186** Brinde cancelado (ex.: extravio) não volta sozinho na aprovação seguinte; decidir o procedimento de reconcessão pela equipe — R — 10/11
+- [ ] **P-187** `adjust_stock` ainda recusa estoque total abaixo do reservado; com o estoque só interno, talvez baste não ficar abaixo do entregue — A — 10/11
+- [ ] **P-188** Os avisos que a logística gera ainda dizem "Seu resgate foi…"; trocar para "brinde" — A — 06/11
+- [ ] **P-189** A exportação LGPD (quando existir) precisa decifrar o endereço do perfil com a AAD `redemptions.endereco_enc:<uid>` — A — junto com o W1
+- [ ] **P-190** Avisar o colega do front das mudanças de contrato da S-09 (faixas automáticas, endereço no perfil, NF-e, CPFs impedidos, regulamento sem alteração) e de que o front dele foi reescrito em Next.js sobre os serviços — C — 06/11
 
 ## 5. Antes da produção (30/10)
 
