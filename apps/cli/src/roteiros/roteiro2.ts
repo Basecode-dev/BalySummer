@@ -51,8 +51,11 @@ export const CONTRATO_DA_CLI_2 = {
     cartela: ['cartela'],
   },
   opcoes: { chave: '--chave', arquivo: '--arquivo', foto: '--foto', item: '--item' },
-  /** Itens do catálogo do seed (`trad` 1 ponto, `limao` 2): 4 pontos, sem página obrigatória por pontos. */
-  itens: ['trad=2', 'limao=1'],
+  /**
+   * Itens do catálogo do Anexo I (Tradicional 473 ml e Limão Sem Açúcar 473 ml, 3 pontos cada): 9 pontos, sem página
+   * obrigatória por pontos.
+   */
+  itens: ['trad_473=2', 'limao_sa_473=1'],
   motivoDoAbrir: 'roteiro de aceite 2',
 } as const
 

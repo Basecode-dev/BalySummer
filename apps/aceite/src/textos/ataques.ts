@@ -46,7 +46,7 @@ export const FASES: readonly FaseDeAtaque[] = [
     'Corridas contra o banco',
     'Abre muitas sessões ao mesmo tempo tentando gastar o mesmo estoque e o mesmo saldo e passar do limite diário.',
     'Cada cenário dispara chamadas simultâneas de verdade contra o banco e confere o que ficou gravado: estoque ' +
-      'nunca negativo, saldo nunca gasto duas vezes, no máximo 5 cupons por dia, um crédito por cupom.',
+      'nunca negativo, saldo nunca gasto duas vezes, nunca acima do limite diário de cupons, um crédito por cupom.',
     'cerca de 1 minuto',
   ),
   fase(

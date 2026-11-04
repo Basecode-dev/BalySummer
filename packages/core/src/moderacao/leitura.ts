@@ -120,6 +120,7 @@ export const ver = servico({
       enviado_em: c.enviado_em,
       emissao: chave.emissao,
       chave: c.chave,
+      modelo: chave.documento,
       reenvio_de: c.reenvio_de === null || c.reenvio_de === undefined ? null : protocoloDoCupom(c.reenvio_de),
       participante: {
         nome: nomeAbreviado(p.nome ?? ''),

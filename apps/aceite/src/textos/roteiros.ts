@@ -72,10 +72,10 @@ const ROTEIRO_2: Roteiro = {
   resumo: 'O participante envia um cupom com foto; um auditor confere e aprova; os pontos aparecem na cartela.',
   historia: [
     'Uma participante fictícia cria a conta e envia um cupom: a chave da nota (fictícia, com dígitos válidos), uma ' +
-      'foto montada em bytes na hora e os itens (2 Baly Tradicional e 1 Baly Limão, 4 pontos). O cupom fica "em ' +
+      'foto montada em bytes na hora e os itens (2 Baly Tradicional e 1 Baly Limão Sem Açúcar, 473 ml, 9 pontos). O cupom fica "em ' +
       'análise": nenhum ponto entra ainda.',
     'Um auditor de teste entra no painel da equipe com senha e autenticador, abre o cupom pelo protocolo (com ' +
-      'motivo), vê os dados mascarados e a foto, olha a ficha da participante e aprova. Só então os 4 pontos entram ' +
+      'motivo), vê os dados mascarados e a foto, olha a ficha da participante e aprova. Só então os 9 pontos entram ' +
       'na cartela dela.',
   ],
   duracao: '30 segundos a 1 minuto',
@@ -104,10 +104,10 @@ const premiosCriar: ExplicacaoDoPasso = {
   quem: 'auditor',
   site: 'No painel, o auditor cadastra um prêmio: nome, faixa de pontos, modelo, valor de mercado e estoque inicial.',
   dentro:
-    'O serviço "premios criar" grava o prêmio em reward_products, inativo. Aqui ele custa exatamente os 4 pontos do ' +
+    'O serviço "premios criar" grava o prêmio em reward_products, inativo. Aqui ele custa exatamente os 9 pontos do ' +
     'cupom e tem 1 unidade. Todo auditor pode editar prêmios (decisão do responsável), com histórico e auditoria.',
   protecao: 'Só a equipe com papel e autenticador; a mudança vai para a auditoria e gera alerta para a gestão.',
-  conferir: '✓ com "prêmio de teste N criado inativo (faixa 4, 1 unidade)".',
+  conferir: '✓ com "prêmio de teste N criado inativo (faixa 9, 1 unidade)".',
 }
 
 const premiosAtivar: ExplicacaoDoPasso = {
@@ -186,9 +186,9 @@ const ROTEIRO_3: Roteiro = {
   titulo: 'Resgate e logística',
   resumo: 'Com pontos aprovados, o participante resgata um prêmio; a logística confere, separa e envia com rastreio.',
   historia: [
-    'Uma participante fictícia envia um cupom de 4 pontos e um auditor de teste o aprova (o saldo nasce pelo caminho ' +
+    'Uma participante fictícia envia um cupom de 9 pontos e um auditor de teste o aprova (o saldo nasce pelo caminho ' +
       'normal da auditoria, nunca escrito direto). O auditor também cadastra um prêmio de teste que custa exatamente ' +
-      '4 pontos, com 1 unidade, e o ativa.',
+      '9 pontos, com 1 unidade, e o ativa.',
     'A participante pede o resgate, com a senha de novo e um endereço fictício. Uma pessoa de logística de teste ' +
       'entra com autenticador, confere o pedido, separa e envia com código de rastreio. No fim, a participante vê o ' +
       'pedido "enviado" no histórico dela.',
@@ -207,7 +207,7 @@ const ROTEIRO_3: Roteiro = {
     moderacaoAprovar,
     premiosCriar,
     premiosAtivar,
-    cartela('✓ com "disponível 4, em análise 0": saldo suficiente para o prêmio de 4 pontos.'),
+    cartela('✓ com "disponível 9, em análise 0": saldo suficiente para o prêmio de 9 pontos.'),
     resgatePedir,
     ...entradaDaEquipe('logistica'),
     logisticaConferir,
@@ -263,7 +263,7 @@ const cupomReenviar: ExplicacaoDoPasso = {
     'O serviço "cupom reenviar" chama a função resubmit_receipt, que cria um cupom novo ligado ao reprovado ' +
     '(reenvio_de), com os itens e os pontos copiados do 1º envio, e o coloca de volta na fila.',
   protecao: 'Um reenvio por chave, só quando o motivo permite, e sem aumentar quantidades; o reenvio vira sinal.',
-  conferir: '✓ com "C-… em análise (reenvio de C-…), 4 pontos do 1º envio".',
+  conferir: '✓ com "C-… em análise (reenvio de C-…), 9 pontos do 1º envio".',
 }
 
 const moderacaoCorrigir: ExplicacaoDoPasso = {
@@ -273,9 +273,9 @@ const moderacaoCorrigir: ExplicacaoDoPasso = {
   site: 'O auditor vê que, na foto, só há 1 Tradicional (e não 2): corrige a quantidade e aprova.',
   dentro:
     'O serviço "moderacao decidir --corrigir" chama review_receipt com as quantidades aprovadas: o crédito é ' +
-    'recalculado com os pontos congelados (1 Tradicional + 1 Limão = 3 pontos) e lançado no livro-razão.',
+    'recalculado com os pontos congelados (1 Tradicional + 1 Limão Sem Açúcar = 6 pontos) e lançado no livro-razão.',
   protecao: 'Correção só para menos (o banco recusa aumentar); página "confere" quando obrigatória; auditoria.',
-  conferir: '✓ com "C-… corrigido para menos (trad:1): 3 de 4 pontos creditados".',
+  conferir: '✓ com "C-… corrigido para menos (trad_473:1): 6 de 9 pontos creditados".',
 }
 
 const ROTEIRO_4: Roteiro = {
@@ -284,11 +284,11 @@ const ROTEIRO_4: Roteiro = {
   titulo: 'Reprovação e reenvio',
   resumo: 'O auditor reprova por foto ilegível; o participante reenvia com foto nova; o auditor corrige para menos.',
   historia: [
-    'Um participante fictício envia um cupom de 4 pontos (2 Tradicional e 1 Limão). O auditor de teste reprova com ' +
+    'Um participante fictício envia um cupom de 9 pontos (2 Tradicional e 1 Limão Sem Açúcar). O auditor de teste reprova com ' +
       'o motivo "Foto ilegível", o único que permite mandar de novo.',
     'O participante vê a reprovação no histórico e reenvia só uma foto nova (os itens ficam como estavam). O auditor ' +
       'abre o reenvio, vê que ele é ligado ao primeiro e corrige a quantidade para menos: 1 Tradicional. A cartela ' +
-      'fica com 3 pontos.',
+      'fica com 6 pontos.',
   ],
   duracao: '1 a 2 minutos',
   preparacao:

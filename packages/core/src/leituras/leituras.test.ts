@@ -190,6 +190,9 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
               prazo_analise_h: 48,
               compras_inicio: '2026-10-01',
               compras_fim: '2027-02-28',
+              cadastro_fim: '2027-02-28T23:59:59-03:00',
+              max_pontos_cpf: 200,
+              modelos_aceitos: ['nfce', 'nfe'],
               idade_minima: 18,
               suporte_url: null,
               termos: { regulamento: '2026-10-01', privacidade: '2026-10-01' },
@@ -246,18 +249,65 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
     expect(r.ok).toBe(true)
     expect(Object.keys(r.ok ? r.dados : {}).sort()).toEqual(
       [
+        'cadastro_fim',
         'compras_fim',
         'compras_inicio',
         'foto_max_bytes',
         'idade_minima',
         'max_cupons_dia',
         'max_fotos_cupom',
+        'max_pontos_cpf',
         'max_pontos_cupom',
+        'modelos_aceitos',
         'prazo_analise_h',
         'suporte_url',
         'termos',
       ].sort(),
     )
+  })
+
+  test('S-09: regras trazem o fim do cadastro (UTC, contrato §1.1), o teto por CPF e os modelos aceitos', async () => {
+    const { deps } = dublesDoCupom()
+    const r = await criarLeiturasPublicas(leitor()).regras(deps, { entrada: {}, ctx: CTX })
+    expect(r).toMatchObject({
+      ok: true,
+      dados: {
+        compras_inicio: '2026-10-01',
+        cadastro_fim: '2027-03-01T02:59:59.000Z',
+        max_pontos_cpf: 200,
+        modelos_aceitos: ['nfce', 'nfe'],
+      },
+    })
+  })
+
+  test('S-09: fim do cadastro sem fuso, modelo desconhecido ou teto inválido → erro_interno', async () => {
+    const { deps } = dublesDoCupom()
+    const base = {
+      max_pontos_cupom: null,
+      max_cupons_dia: 5,
+      max_fotos_cupom: 1,
+      foto_max_bytes: 3_145_728,
+      prazo_analise_h: 48,
+      compras_inicio: '2026-11-05',
+      compras_fim: '2027-02-28',
+      cadastro_fim: '2027-02-28T23:59:59-03:00',
+      max_pontos_cpf: 200,
+      modelos_aceitos: ['nfce', 'nfe'],
+      idade_minima: 18,
+      suporte_url: null,
+      termos: { regulamento: '2026-11-05', privacidade: '1.0' },
+    }
+    for (const ruim of [
+      { cadastro_fim: '2027-02-28 23:59:59' },
+      { cadastro_fim: null },
+      { modelos_aceitos: ['nfce', 'cfe'] },
+      { max_pontos_cpf: 0 },
+    ]) {
+      const leituras = criarLeiturasPublicas(leitor({ regrasPublicas: okSql({ ...base, ...ruim }) }))
+      expect(await leituras.regras(deps, { entrada: {}, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+    }
+    const boa = criarLeiturasPublicas(leitor({ regrasPublicas: okSql(base) }))
+    expect(await boa.regras(deps, { entrada: {}, ctx: CTX })).toMatchObject({ ok: true })
   })
 
   test('falha da API ou resposta fora do formato → erro_interno (a página pública mantém a última versão)', async () => {

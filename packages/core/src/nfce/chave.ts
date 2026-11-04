@@ -1,6 +1,7 @@
-// Chave de acesso da NFC-e (44 caracteres; CNPJ alfanumérico desde 01/07/2026). TypeScript puro, sem API do Node:
-// roda no navegador do participante, na CLI e no serviço. A regra é a mesma de `private.nfce_problem` no banco, que
-// continua sendo a autoridade; os vetores em `vetores-chave.json` provam que as duas concordam.
+// Chave de acesso da NFC-e (modelo 65) e da NF-e (modelo 55; regulamento 3.1, S-09) — 44 caracteres, CNPJ
+// alfanumérico desde 01/07/2026. TypeScript puro, sem API do Node: roda no navegador do participante, na CLI e no
+// serviço. A regra é a mesma de `private.nfce_problem` no banco, que continua sendo a autoridade; os vetores em
+// `vetores-chave.json` provam que as duas concordam.
 //
 // Posições (1 a 44): cUF (1–2) · AAMM (3–6) · CNPJ (7–20) · modelo (21–22) · série (23–25) · número (26–34) ·
 // tpEmis (35) · código numérico (36–43) · DV (44). Letras só nas posições 7 a 18 (base do CNPJ).
@@ -27,6 +28,25 @@ export interface PeriodoCampanha {
   readonly hoje: string
 }
 
+/** 65 = NFC-e (cupom fiscal eletrônico), 55 = NF-e (nota fiscal eletrônica, comum nas compras online). */
+export type ModeloDaChave = 55 | 65
+
+/** O documento como os serviços e as telas o nomeiam (`moderacao ver`, `regras.modelos_aceitos`). */
+export type ModeloDoDocumento = 'nfce' | 'nfe'
+
+/**
+ * tpEmis válido de cada modelo, pelo MOC (campo B22, como reproduzido na NT 2021.002). NF-e: 1 normal, 2 FS-IA,
+ * 3 regime especial NFF, 4 EPEC, 5 FS-DA, 6 SVC-AN, 7 SVC-RS. NFC-e: 1 normal, 9 off-line e 4 EPEC ("a critério da
+ * UF", NT 2015/002). O 9 é só da NFC-e.
+ */
+const TPEMIS_POR_MODELO: Readonly<Record<string, readonly string[]>> = {
+  '55': ['1', '2', '3', '4', '5', '6', '7'],
+  '65': ['1', '4', '9'],
+}
+
+/** tpEmis que não são contingência: 1 (normal) e 3 (regime especial NFF, emissão própria). */
+const TPEMIS_SEM_CONTINGENCIA = new Set([1, 3])
+
 export interface DadosChave {
   readonly chave: string
   readonly codigoUf: string
@@ -35,10 +55,13 @@ export interface DadosChave {
   readonly emissao: string
   readonly cnpj: string
   readonly cnpjFormatado: string
-  readonly modelo: 65
+  readonly modelo: ModeloDaChave
+  readonly documento: ModeloDoDocumento
   readonly serie: number
   readonly numero: number
-  readonly tpEmis: 1 | 9
+  /** 1 a 7 (NF-e) ou 1, 4 e 9 (NFC-e). */
+  readonly tpEmis: number
+  /** Emitida em contingência (qualquer tpEmis fora 1 e 3). */
   readonly contingencia: boolean
 }
 
@@ -127,9 +150,9 @@ export function validarEstruturaChave(chave: string): CodigoChave | null {
   if (dvChave(chave.slice(0, 43)) !== Number(chave.charAt(43))) return 'chave_dv'
   if (UF_DO_CODIGO[chave.slice(0, 2)] === undefined) return 'chave_uf'
   if (!cnpjValido(chave.slice(6, 20))) return 'chave_cnpj_dv'
-  if (chave.slice(20, 22) !== '65') return 'chave_modelo'
-  const tpEmis = chave.charAt(34)
-  if (tpEmis !== '1' && tpEmis !== '9') return 'chave_tpemis'
+  const tpEmisValidos = TPEMIS_POR_MODELO[chave.slice(20, 22)]
+  if (tpEmisValidos === undefined) return 'chave_modelo'
+  if (!tpEmisValidos.includes(chave.charAt(34))) return 'chave_tpemis'
   if (Number(chave.slice(25, 34)) === 0) return 'chave_numero'
   const mes = Number(chave.slice(4, 6))
   if (mes < 1 || mes > 12) return 'chave_formato'
@@ -166,12 +189,23 @@ export function formatarCnpj(cnpj: string): string {
   return `${cnpj.slice(0, 2)}.${cnpj.slice(2, 5)}.${cnpj.slice(5, 8)}/${cnpj.slice(8, 12)}-${cnpj.slice(12, 14)}`
 }
 
+/**
+ * `nfe` (modelo 55) ou `nfce` (65), lido das posições 21–22 (como `private.modelo_do_documento`). Outro modelo ou
+ * texto que não é chave → `null`. Não confere as demais regras: use em chave já validada.
+ */
+export function modeloDoDocumento(chave: string): ModeloDoDocumento | null {
+  if (typeof chave !== 'string' || !REGEX_CHAVE.test(chave)) return null
+  const modelo = chave.slice(20, 22)
+  return modelo === '55' ? 'nfe' : modelo === '65' ? 'nfce' : null
+}
+
 /** Campos da chave (K3). `null` se a estrutura não vale (`validarEstruturaChave`). */
 export function decomporChave(chave: string): DadosChave | null {
   if (validarEstruturaChave(chave) !== null) return null
   const codigoUf = chave.slice(0, 2)
   const cnpj = chave.slice(6, 20)
-  const contingencia = chave.charAt(34) === '9'
+  const documento = modeloDoDocumento(chave) ?? 'nfce'
+  const tpEmis = Number(chave.charAt(34))
   return {
     chave,
     codigoUf,
@@ -179,11 +213,12 @@ export function decomporChave(chave: string): DadosChave | null {
     emissao: `${chave.slice(4, 6)}/20${chave.slice(2, 4)}`,
     cnpj,
     cnpjFormatado: formatarCnpj(cnpj),
-    modelo: 65,
+    modelo: documento === 'nfe' ? 55 : 65,
+    documento,
     serie: Number(chave.slice(22, 25)),
     numero: Number(chave.slice(25, 34)),
-    tpEmis: contingencia ? 9 : 1,
-    contingencia,
+    tpEmis,
+    contingencia: !TPEMIS_SEM_CONTINGENCIA.has(tpEmis),
   }
 }
 

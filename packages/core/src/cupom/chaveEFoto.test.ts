@@ -130,6 +130,26 @@ describe('checarChave (cupom checar-chave): recebe só a chave', () => {
     expect(r).toEqual({ ok: false, erro: 'chave_ja_usada' })
   })
 
+  test('S-09: chave de NF-e (modelo 55) → aceita, com modelo 55 na saída (K3)', async () => {
+    const nfe = gerarChave({ modelo: '55', tpEmis: '6' })
+    const { deps } = dublesDoCupom({ check_receipt_key: respostaOk })
+    expect(await checarChave(deps, { entrada: { chave: nfe }, token: TOKEN, ctx: CTX })).toMatchObject({
+      ok: true,
+      dados: { chave: nfe, modelo: 55 },
+    })
+  })
+
+  test.each([
+    ['cadastro_encerrado', 'cadastro_encerrado'],
+    ['limite_campanha', 'limite_campanha'],
+  ])('S-09: recusa devolvida %s pelo banco → %s', async (sql, contrato) => {
+    const { deps } = dublesDoCupom({ check_receipt_key: okSql({ ok: false, motivo: sql }) })
+    expect(await checarChave(deps, { entrada: { chave: chaveValida }, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: contrato,
+    })
+  })
+
   test.each(Object.entries(CODIGO_SQL_DA_CHAVE))('recusa %s ← %s do banco', async (contrato, sql) => {
     const { deps } = dublesDoCupom({ check_receipt_key: recusaSql(sql) })
     expect(await checarChave(deps, { entrada: { chave: chaveValida }, token: TOKEN, ctx: CTX })).toEqual({
@@ -279,6 +299,15 @@ describe('pedirUpload (cupom url): Turnstile, caminho do servidor e limites no b
     expect(await pedirUpload(deps, { entrada: { turnstile: 't' }, token: TOKEN, ctx: CTX })).toEqual({
       ok: false,
       erro: 'limite_uploads',
+    })
+    expect(armazem.urlDeUpload).not.toHaveBeenCalled()
+  })
+
+  test('S-09: depois do fim do cadastro, sem cupom para reenviar (cadastro_encerrado devolvido) → sem URL', async () => {
+    const { deps, pedirUpload, armazem } = cenario(() => ({ ok: false, motivo: 'cadastro_encerrado' }))
+    expect(await pedirUpload(deps, { entrada: { turnstile: 't' }, token: TOKEN, ctx: CTX })).toEqual({
+      ok: false,
+      erro: 'cadastro_encerrado',
     })
     expect(armazem.urlDeUpload).not.toHaveBeenCalled()
   })

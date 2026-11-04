@@ -38,6 +38,14 @@ const quando = (iso: string) => DATA_E_HORA.format(new Date(iso))
 const pontos = (n: number) => `${String(n)} ${Math.abs(n) === 1 ? 'ponto' : 'pontos'}`
 const comSinal = (n: number) => (n > 0 ? `+${String(n)}` : n < 0 ? `−${String(-n)}` : '0')
 const dia = (aaaaMmDd: string) => aaaaMmDd.split('-').reverse().join('/')
+const HORA_DE_SAO_PAULO = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+/** Instante ISO (UTC) → `28/02/2027, 23:59` no horário de São Paulo. */
+const horaDeSaoPaulo = (iso: string) => HORA_DE_SAO_PAULO.format(new Date(iso))
+const NOME_DO_MODELO = { nfce: 'NFC-e', nfe: 'NF-e' } as const
 
 function inteiro(valor: string | undefined, nome: string): number | undefined {
   if (valor === undefined) return undefined
@@ -91,7 +99,8 @@ const catalogo: Comando = {
 
 const regras: Comando = {
   uso: 'regras [--json]',
-  resumo: 'Regras públicas da campanha (S4): limite diário, fotos, período, prazo, idade e termos',
+  resumo:
+    'Regras públicas da campanha (S4): limite diário, fotos, período, fim do cadastro, teto, notas, prazo e termos',
   async executar({ args }) {
     const { values } = parseArgs({ args: [...args], options: { json: { type: 'boolean', default: false } } })
     const { amb, leituras, ctx } = ambientePublico()
@@ -100,6 +109,7 @@ const regras: Comando = {
       [
         `Até ${String(d.max_cupons_dia)} cupons por dia · ${String(d.max_fotos_cupom)} foto(s) por cupom (até ${String(Math.floor(d.foto_max_bytes / 1_048_576))} MB) · ${d.max_pontos_cupom === null ? 'sem teto de pontos por cupom' : `até ${pontos(d.max_pontos_cupom)} por cupom`}`,
         `Compras de ${dia(d.compras_inicio)} a ${dia(d.compras_fim)} · análise em até ${String(d.prazo_analise_h)} h · a partir de ${String(d.idade_minima)} anos`,
+        `Cadastro de notas até ${horaDeSaoPaulo(d.cadastro_fim)} (São Paulo) · até ${pontos(d.max_pontos_cpf)} por CPF · notas aceitas: ${d.modelos_aceitos.map((m) => NOME_DO_MODELO[m]).join(' e ')}`,
         `Termos: regulamento ${d.termos.regulamento} · privacidade ${d.termos.privacidade}`,
         ...(d.suporte_url === null ? [] : [`Suporte: ${d.suporte_url}`]),
       ].join('\n'),

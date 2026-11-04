@@ -18,6 +18,12 @@ import { gerarCpf, mascararCpf } from './cpf.ts'
 
 export const DOMINIO_DE_TESTE = '@teste.local'
 
+/**
+ * Produto dos cupons dos ataques: Baly Tradicional 473 ml, 3 pontos por unidade (Anexo I do regulamento, migração
+ * `regulamento_oficial`; os SKUs provisórios `trad`, `limao`, `fardo`… ficaram inativos).
+ */
+export const SKU_DE_TESTE = 'trad_473'
+
 export interface MarcaDeTeste {
   readonly origem: 'teste'
   readonly execucao: string

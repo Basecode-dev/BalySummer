@@ -69,7 +69,14 @@ export const produtoDoCatalogo = z.object({
 })
 export const saidaCatalogo = z.array(produtoDoCatalogo)
 
-/** S4 (`regras`): a lista fechada de `regras_publicas()`. `max_pontos_cupom` nulo = sem teto (a frase some). */
+/** S-09: os modelos de documento que a chave aceita (NFC-e 65 e NF-e 55). */
+export const MODELOS_DO_DOCUMENTO = ['nfce', 'nfe'] as const
+
+/**
+ * S4 (`regras`): a lista fechada de `regras_publicas()`. `max_pontos_cupom` nulo = sem teto (a frase some). S-09:
+ * `cadastro_fim` (instante do fim do cadastro, em UTC; a tela mostra 28/02/2027 23:59 em São Paulo),
+ * `max_pontos_cpf` (teto da campanha) e `modelos_aceitos`.
+ */
 export const saidaRegras = z.object({
   max_pontos_cupom: z.int().positive().nullable(),
   max_cupons_dia: z.int().positive(),
@@ -78,6 +85,9 @@ export const saidaRegras = z.object({
   prazo_analise_h: z.int().positive(),
   compras_inicio: dia,
   compras_fim: dia,
+  cadastro_fim: ts,
+  max_pontos_cpf: z.int().positive(),
+  modelos_aceitos: z.array(z.enum(MODELOS_DO_DOCUMENTO)).min(1),
   idade_minima: z.int().positive(),
   suporte_url: z
     .string()

@@ -239,8 +239,8 @@ select results_eq(
   $$ select chave, valor, tipo from public.settings
       where chave in ('idade_minima', 'versao_regulamento', 'versao_privacidade', 'versao_marketing') order by chave $$,
   $$ values ('idade_minima', '18'::jsonb, 'number'), ('versao_marketing', '"1.0"'::jsonb, 'string'),
-            ('versao_privacidade', '"1.0"'::jsonb, 'string'), ('versao_regulamento', '"1.0"'::jsonb, 'string') $$,
-  'idade mínima e versões vigentes dos termos em settings');
+            ('versao_privacidade', '"1.0"'::jsonb, 'string'), ('versao_regulamento', '"2026-11-05"'::jsonb, 'string') $$,
+  'idade mínima e versões vigentes dos termos em settings (regulamento: o PDF oficial de 05/11/2026, D13)');
 select throws_ok($$ update public.settings set valor = '17' where chave = 'idade_minima' $$, '23514', null,
   'idade mínima abaixo de 18 é recusada');
 select throws_ok($$ update public.settings set valor = '"1 0"' where chave = 'versao_marketing' $$, '23514', null,

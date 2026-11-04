@@ -27,7 +27,7 @@ const ITEM = /^([^=\s]{1,40})=(\d{1,3})$/
 export function lerItens(valores: readonly string[]): { sku: string; qtd: number }[] {
   return valores.map((valor) => {
     const partes = ITEM.exec(valor)
-    if (partes === null) throw new ErroDeUso('Cada --item é sku=quantidade (ex.: --item trad=2).')
+    if (partes === null) throw new ErroDeUso('Cada --item é sku=quantidade (ex.: --item trad_473=2).')
     return { sku: partes[1] ?? '', qtd: Number(partes[2]) }
   })
 }

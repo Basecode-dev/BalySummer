@@ -48,7 +48,8 @@ const pontos = (n: number) => `${String(n)} ${n === 1 ? 'ponto' : 'pontos'}`
 
 const checar: Comando = {
   uso: 'cupom checar-chave (--chave <c> | --qr <texto>)',
-  resumo: 'Confere a chave (K1–K5); com --qr, a CLI lê o QR como o aparelho e envia só a chave',
+  resumo:
+    'Confere a chave da NFC-e ou da NF-e (K1–K5); com --qr (só NFC-e), a CLI lê o QR como o aparelho e envia só a chave',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
@@ -70,7 +71,9 @@ const checar: Comando = {
     return imprimirResultado(
       r,
       values.json,
-      (d) => `Cupom encontrado: ${d.loja ?? `CNPJ ${d.cnpj}`} · ${d.uf} · emissão ${d.emissao} · NFC-e (modelo 65)`,
+      (d) =>
+        `Nota encontrada: ${d.loja ?? `CNPJ ${d.cnpj}`} · ${d.uf} · emissão ${d.emissao} · ` +
+        (d.modelo === 55 ? 'NF-e (modelo 55)' : 'NFC-e (modelo 65)'),
     )
   },
 }

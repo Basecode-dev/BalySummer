@@ -85,7 +85,9 @@ export const PASSOS_DO_EXPLORAR: readonly PassoDoExplorar[] = [
     site: 'O que o site mostra a todos: limite diário, tamanho da foto, período das compras, idade mínima.',
     dentro: 'O serviço "regras" é público (sem login) e lê os parâmetros da campanha (tabela settings).',
     protecao: 'Só leitura; os parâmetros que valem dinheiro só mudam por migração, nunca pelo site.',
-    conferir: 'max_cupons_dia 5, idade_minima 18, período das compras e versões dos termos.',
+    conferir:
+      'max_cupons_dia 100, idade_minima 18, período das compras, fim do cadastro, teto de 200 pontos e ' +
+      'versões dos termos.',
     esperado: 'sucesso',
   },
   {

@@ -222,7 +222,7 @@ describe('Roteiro 2 · cupom e moderação, caixa-preta pela própria CLI (S06-0
     const { chamadas, fotos } = await rodar()
     const enviar = chamadas.find((c) => nomeDoComando(c) === 'cupom enviar')
     const itens = enviar?.args.filter((_, i, a) => a[i - 1] === CONTRATO_DA_CLI_2.opcoes.item)
-    expect(itens).toEqual(['trad=2', 'limao=1'])
+    expect(itens).toEqual(['trad_473=2', 'limao_sa_473=1'])
     const url = chamadas.find((c) => nomeDoComando(c) === 'cupom url')
     expect(valorDe(url, '--turnstile')).toBe(TOKEN_DE_TESTE_TURNSTILE)
     expect(valorDe(url, '--arquivo')).toMatch(/roteiro2-[0-9a-f]{8}\.jpg$/)

@@ -23,7 +23,7 @@ const FOTO_2 = 'cccccccc-0000-4000-8000-000000000002'
 function padrao(): Record<string, Resposta> {
   let chave = ''
   let cpf = '***.***.***-**'
-  const cupom = (id: number, pontos = 4) => ({
+  const cupom = (id: number, pontos = 9) => ({
     id,
     protocolo: `C-${String(id)}`,
     pontos,
@@ -85,7 +85,7 @@ function padrao(): Record<string, Resposta> {
     'moderacao decidir': (c) =>
       c.args.includes('--reprovar')
         ? okJson({ id: 123, status: 'reprovado', permite_reenvio: true })
-        : okJson({ id: 124, status: 'aprovado', pontos_creditados: 3 }),
+        : okJson({ id: 124, status: 'aprovado', pontos_creditados: 6 }),
     'historico cupons': () =>
       okJson({
         itens: [
@@ -100,7 +100,7 @@ function padrao(): Record<string, Resposta> {
         ],
         proximo_cursor: null,
       }),
-    cartela: () => okJson({ disponivel: 3, acumulado: 3, em_analise: 0, usados: 0, atividade: [] }),
+    cartela: () => okJson({ disponivel: 6, acumulado: 6, em_analise: 0, usados: 0, atividade: [] }),
     'conta sair': () => okJson({}),
   }
 }
@@ -177,7 +177,7 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
       ]),
     )
     const itens = por('cupom enviar')?.args.filter((_, i, a) => a[i - 1] === '--item')
-    expect(itens).toEqual(['trad=2', 'limao=1'])
+    expect(itens).toEqual(['trad_473=2', 'limao_sa_473=1'])
   })
 
   test('duas fotos montadas na hora, diferentes entre si (o reenvio recusa a mesma foto), apagadas no fim', async () => {
@@ -237,11 +237,11 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
       codigo_erro: 'reenvio_mesma_foto',
     })
     const outrosPontos = await rodar({
-      'cupom reenviar': () => okJson({ id: 124, protocolo: 'C-124', pontos: 9, status: 'em_analise' }),
+      'cupom reenviar': () => okJson({ id: 124, protocolo: 'C-124', pontos: 12, status: 'em_analise' }),
     })
-    expect(outrosPontos.resultado.passos[indice('cupom reenviar')]?.evidencia).toBe('pontos 9, esperado 4')
+    expect(outrosPontos.resultado.passos[indice('cupom reenviar')]?.evidencia).toBe('pontos 12, esperado 9')
     const mesmoCupom = await rodar({
-      'cupom reenviar': () => okJson({ id: 123, protocolo: 'C-123', pontos: 4, status: 'em_analise' }),
+      'cupom reenviar': () => okJson({ id: 123, protocolo: 'C-123', pontos: 9, status: 'em_analise' }),
     })
     expect(mesmoCupom.resultado.passos[indice('cupom reenviar')]?.evidencia).toBe(
       'o reenvio devolveu o mesmo cupom, e não um novo',
@@ -261,14 +261,14 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
     expect(resultado.passos[indice('moderacao ver')]?.estado).toBe('falhou')
   })
 
-  test('correção com crédito diferente de 3 ou recusada (correcao_invalida) reprova o passo; cartela confere os 3', async () => {
+  test('correção com crédito diferente de 6 ou recusada (correcao_invalida) reprova o passo; cartela confere os 6', async () => {
     const credito = await rodar({
       'moderacao decidir': (c) =>
         c.args.includes('--reprovar')
           ? okJson({ id: 123, status: 'reprovado', permite_reenvio: true })
-          : okJson({ id: 124, status: 'aprovado', pontos_creditados: 4 }),
+          : okJson({ id: 124, status: 'aprovado', pontos_creditados: 9 }),
     })
-    expect(credito.resultado.passos[indice('moderacao decidir', 2)]?.evidencia).toBe('pontos_creditados 4, esperado 3')
+    expect(credito.resultado.passos[indice('moderacao decidir', 2)]?.evidencia).toBe('pontos_creditados 9, esperado 6')
     const invalida = await rodar({
       'moderacao decidir': (c) =>
         c.args.includes('--reprovar')
@@ -276,8 +276,8 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
           : erroJson('correcao_invalida'),
     })
     expect(invalida.resultado.passos[indice('moderacao decidir', 2)]?.codigo_erro).toBe('correcao_invalida')
-    const cartela = await rodar({ cartela: () => okJson({ disponivel: 4, em_analise: 0 }) })
-    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('disponivel 4 e em_analise 0; esperado 3 e 0')
+    const cartela = await rodar({ cartela: () => okJson({ disponivel: 9, em_analise: 0 }) })
+    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('disponivel 9 e em_analise 0; esperado 6 e 0')
   })
 
   test('a saída do auditor não pode ter a chave inteira nem o e-mail do participante', async () => {

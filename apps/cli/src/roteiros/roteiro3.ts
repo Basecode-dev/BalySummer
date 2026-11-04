@@ -1,7 +1,7 @@
 /**
  * Roteiro 3 · Resgate (plano v3 §8; S-07: P4, L3, L4; S-05: H4), pela própria CLI, em caixa-preta:
  *
- * 1. participante: `conta criar` → `conta confirmar` → cupom em passos → `cupom enviar` (4 pontos);
+ * 1. participante: `conta criar` → `conta confirmar` → cupom em passos → `cupom enviar` (9 pontos);
  * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `decidir --aprovar` (o saldo nasce
  *    pelo caminho da moderação, nunca por escrita direta) → `premios criar` (faixa = os pontos do cupom, 1 unidade) →
  *    `premios ativar` (o prêmio nasce inativo, S-07);
@@ -62,8 +62,8 @@ export const CONTRATO_DA_CLI_3 = {
     avancar: ['logistica', 'avancar'],
     historicoResgates: ['historico', 'resgates'],
   },
-  /** 2 Tradicional + 1 Limão = 4 pontos; o prêmio de teste custa exatamente isso (saldo depois: 0). */
-  itens: ['trad=2', 'limao=1'],
+  /** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml = 9 pontos; o prêmio de teste custa exatamente isso. */
+  itens: ['trad_473=2', 'limao_sa_473=1'],
   motivoDoAbrir: 'roteiro de aceite 3',
   /** Endereço sintético (CEP da Praça da Sé, sem morador); o logradouro leva a execução, para a varredura de saída. */
   endereco: { cep: '01001000', numero: '100', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' },

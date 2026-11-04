@@ -38,7 +38,7 @@ export const INICIO: Inicio = {
       onde: 'Postgres (Supabase), só o servidor chama',
       itens: [
         'Confere a sessão de novo, no próprio banco.',
-        'Aplica as regras de dinheiro sob trava (5 cupons por dia, estoque, saldo).',
+        'Aplica as regras de dinheiro sob trava (limite diário de cupons, estoque, saldo).',
         'Registra tudo na auditoria.',
       ],
     },

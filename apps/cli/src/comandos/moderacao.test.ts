@@ -31,6 +31,7 @@ const cupom: SaidaVer = {
   enviado_em: '2026-10-25T13:00:00.000Z',
   emissao: '10/2026',
   chave: CHAVE,
+  modelo: 'nfce',
   reenvio_de: null,
   participante: {
     nome: 'Carlos M.',

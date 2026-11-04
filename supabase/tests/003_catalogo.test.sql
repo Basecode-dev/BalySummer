@@ -31,12 +31,14 @@ insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, e
 -- =====================================================================================================================
 -- Dados iniciais
 -- =====================================================================================================================
+-- Desde a regulamento_oficial (Anexo I), os provisórios ficam inativos e sem acelerador, com os pontos de 06/10.
 select results_eq(
-  $$ select sku, pontos, acelerador from public.products
+  $$ select sku, pontos, acelerador, ativo from public.products
       where sku in ('trad', 'trad2', 'trop', 'limao', 'mel', 'cer', 'zero', 'kids', 'fardo') order by ordem $$,
-  $$ values ('trad', 1, false), ('trad2', 3, false), ('trop', 1, false), ('limao', 2, true), ('mel', 1, false),
-            ('cer', 1, false), ('zero', 1, false), ('kids', 1, false), ('fardo', 6, false) $$,
-  'os 9 produtos do protótipo entram com os pontos provisórios');
+  $$ values ('trad', 1, false, false), ('trad2', 3, false, false), ('trop', 1, false, false), ('limao', 2, false, false),
+            ('mel', 1, false, false), ('cer', 1, false, false), ('zero', 1, false, false), ('kids', 1, false, false),
+            ('fardo', 6, false, false) $$,
+  'os 9 produtos do protótipo continuam com os pontos provisórios, inativos e sem acelerador (regulamento oficial)');
 select results_eq(
   $$ select permite_reenvio, sinaliza_conta from public.rejection_reasons where id <= 4 order by ordem $$,
   $$ values (true, false), (false, false), (false, false), (false, true) $$,

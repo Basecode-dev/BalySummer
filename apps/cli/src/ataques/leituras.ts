@@ -59,13 +59,17 @@ const settingsDireto: CenarioNoPalco<PalcoDeParticipantes>[] = (['anonimo', 'par
 
 /** As chaves que `regras_publicas()` pode devolver (S-05, R6): o resto da configuração não sai. */
 const CHAVES_PUBLICAS = [
+  // S-09 (R1): fim do cadastro, teto da campanha por CPF e modelos de nota aceitos
+  'cadastro_fim',
   'compras_fim',
   'compras_inicio',
   'foto_max_bytes',
   'idade_minima',
   'max_cupons_dia',
   'max_fotos_cupom',
+  'max_pontos_cpf',
   'max_pontos_cupom',
+  'modelos_aceitos',
   'prazo_analise_h',
   'suporte_url',
   'termos',
