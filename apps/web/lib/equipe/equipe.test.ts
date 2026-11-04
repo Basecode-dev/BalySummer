@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+import { dataHora, haQuanto, hora, relogio, segundosAte } from './datas.ts'
+import { comoDecimal, comoInteiro, comoTexto, inteiro, opcional, texto } from './formulario.ts'
+import { cancelavel, filtroDaLogistica, proximoPasso, urlDaLogistica } from './logistica.ts'
+import { ehLogistica, podeAjustar, podeEditarPremios, podeRepor } from './papeis.ts'
+import { srcQrTotp } from './qrTotp.ts'
+import { itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
+
+describe('telas do menu (Q6: só o que o servidor mandou)', () => {
+  it('na ordem do servidor, só as telas que existem aqui', () => {
+    const itens = itensDoMenu(['moderacao', 'estoque', 'catalogo', 'impedidos', 'tela_que_nao_existe'])
+    expect(itens.map((i) => i.tela)).toEqual(['moderacao', 'estoque', 'catalogo', 'impedidos'])
+    expect(itens[3]?.rota).toBe('/admin/impedidos')
+    expect(itens[0]?.rota).toBe('/admin/moderacao')
+  })
+
+  it('sem telas: nada no menu e nenhuma rota de entrada', () => {
+    expect(itensDoMenu([])).toEqual([])
+    expect(primeiraRota([])).toBeNull()
+  })
+
+  it('primeira rota: auditor → moderação; logística → resgates', () => {
+    expect(primeiraRota(['moderacao', 'estoque', 'catalogo'])).toBe('/admin/moderacao')
+    expect(primeiraRota(['resgates', 'estoque'])).toBe('/admin/resgates')
+  })
+
+  it('tela do caminho, inclusive em sub-rotas', () => {
+    const itens = itensDoMenu(['moderacao', 'resgates'])
+    expect(telaDoCaminho('/admin/moderacao/12', itens)).toBe('moderacao')
+    expect(telaDoCaminho('/admin/resgates', itens)).toBe('resgates')
+    expect(telaDoCaminho('/admin/estoque', itens)).toBeNull()
+  })
+})
+
+describe('formulário das ações (campo a campo)', () => {
+  it('texto: só string; ausente ou arquivo vira vazio', () => {
+    const f = new FormData()
+    f.set('a', 'x')
+    f.set('b', new Blob(['1']))
+    expect(texto(f, 'a')).toBe('x')
+    expect(texto(f, 'b')).toBe('')
+    expect(texto(f, 'c')).toBe('')
+    expect(comoTexto(1)).toBe('')
+    expect(comoTexto({ toString: () => 'x' })).toBe('')
+  })
+
+  it('inteiro: número em texto vira número; o resto passa cru para o Zod recusar', () => {
+    expect(comoInteiro('12')).toBe(12)
+    expect(comoInteiro(' 7 ')).toBe(7)
+    expect(comoInteiro(5)).toBe(5)
+    expect(comoInteiro(1.5)).toBe('1.5')
+    expect(comoInteiro('1e3')).toBe('1e3')
+    expect(comoInteiro('abc')).toBe('abc')
+    expect(comoInteiro(null)).toBe('')
+    const f = new FormData()
+    f.set('n', '30')
+    expect(inteiro(f, 'n')).toBe(30)
+  })
+
+  it('opcional: vazio não vai', () => {
+    const f = new FormData()
+    f.set('a', '  ')
+    f.set('b', 'ok')
+    expect(opcional(f, 'a')).toBeUndefined()
+    expect(opcional(f, 'b')).toBe('ok')
+  })
+
+  it('decimal em reais', () => {
+    expect(comoDecimal('1.234,56')).toBe(1234.56)
+    expect(comoDecimal('89,9')).toBe(89.9)
+    expect(comoDecimal('89.90')).toBe(89.9)
+    expect(comoDecimal('12,345')).toBe('12,345')
+    expect(comoDecimal('abc')).toBe('abc')
+  })
+})
+
+describe('QR do TOTP (Q3)', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="#000" width="1" height="1"/></svg>'
+
+  it('SVG cru depois da vírgula: recodificado inteiro (o # não corta a URL)', () => {
+    const src = srcQrTotp(`data:image/svg+xml;utf-8,${svg}`)
+    expect(src).not.toBeNull()
+    expect(src?.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true)
+    expect(src).not.toContain('#')
+    expect(decodeURIComponent(src?.split(',').slice(1).join(',') ?? '')).toBe(svg)
+  })
+
+  it('SVG já codificado não é codificado duas vezes', () => {
+    const src = srcQrTotp(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`)
+    expect(decodeURIComponent(src?.split(',').slice(1).join(',') ?? '')).toBe(svg)
+  })
+
+  it('base64 passa como está', () => {
+    const valor = `data:image/svg+xml;base64,${btoa(svg)}`
+    expect(srcQrTotp(valor)).toBe(valor)
+  })
+
+  it('formato inesperado ou grande demais: nulo', () => {
+    expect(srcQrTotp('')).toBeNull()
+    expect(srcQrTotp('data:image/svg+xml;utf-8,<html></html>')).toBeNull()
+    expect(srcQrTotp('data:text/html,<svg></svg>')).toBeNull()
+    expect(srcQrTotp(`data:image/svg+xml,<svg>${'a'.repeat(1_000_001)}</svg>`)).toBeNull()
+  })
+})
+
+describe('datas no fuso de São Paulo', () => {
+  it('formata em America/Sao_Paulo', () => {
+    expect(dataHora('2026-11-05T03:30:00Z')).toBe('05/11/2026, 00:30')
+    expect(hora('2026-11-05T15:00:00Z')).toBe('12:00')
+    expect(dataHora('não é data')).toBe('')
+  })
+
+  it('contagens', () => {
+    const agora = Date.parse('2026-11-05T12:00:00Z')
+    expect(segundosAte('2026-11-05T12:04:30Z', agora)).toBe(270)
+    expect(segundosAte('2026-11-05T11:00:00Z', agora)).toBe(0)
+    expect(relogio(270)).toBe('4:30')
+    expect(relogio(3725)).toBe('1:02:05')
+    expect(haQuanto('2026-11-05T11:00:00Z', agora)).toBe('há 1 h')
+    expect(haQuanto('2026-11-03T12:00:00Z', agora)).toBe('há 2 dias')
+  })
+})
+
+describe('papéis (só para esconder botões; quem barra é o serviço)', () => {
+  it('repor: logística e gestão; ajustar e prêmios: auditor e gestão; detalhe do resgate: logística', () => {
+    expect([podeRepor(['logistica']), podeRepor(['gestao']), podeRepor(['auditor'])]).toEqual([true, true, false])
+    expect([podeAjustar(['auditor']), podeAjustar(['gestao']), podeAjustar(['logistica'])]).toEqual([true, true, false])
+    expect([podeEditarPremios(['auditor']), podeEditarPremios(['leitura'])]).toEqual([true, false])
+    expect([ehLogistica(['logistica']), ehLogistica(['gestao'])]).toEqual([true, false])
+  })
+})
+
+describe('filtros da logística (L1)', () => {
+  it('logística abre em solicitado; gestão em todos; status=todos tira o filtro', () => {
+    expect(filtroDaLogistica({}, true)).toEqual({ status: 'solicitado' })
+    expect(filtroDaLogistica({}, false)).toEqual({})
+    expect(filtroDaLogistica({ status: 'todos' }, true)).toEqual({})
+    expect(filtroDaLogistica({ status: 'enviado' }, false)).toEqual({ status: 'enviado' })
+    expect(filtroDaLogistica({ status: 'aguardando_endereco' }, true)).toEqual({ status: 'aguardando_endereco' })
+  })
+
+  it('protocolo e cursor fora do formato são ignorados', () => {
+    expect(filtroDaLogistica({ status: 'todos', protocolo: 'baly-2026-000123' }, true)).toEqual({
+      protocolo: 'BALY-2026-000123',
+    })
+    expect(filtroDaLogistica({ status: 'todos', protocolo: 'ana@teste.local', cursor: '<x>' }, true)).toEqual({})
+  })
+
+  it('URL da próxima página mantém os filtros', () => {
+    expect(urlDaLogistica({ status: 'aprovado' }, 'YTEy')).toBe('/admin/resgates?status=aprovado&cursor=YTEy')
+    expect(urlDaLogistica({}, 'YTEy')).toBe('/admin/resgates?status=todos&cursor=YTEy')
+  })
+
+  it('próximo passo e cancelável', () => {
+    expect(proximoPasso('solicitado')).toBe('conferir')
+    expect(proximoPasso('aprovado')).toBe('separado')
+    expect(proximoPasso('separado')).toBe('enviado')
+    expect(proximoPasso('enviado')).toBe('entregue')
+    expect(proximoPasso('entregue')).toBeNull()
+    expect(proximoPasso('aguardando_endereco')).toBeNull()
+    expect(
+      (['aguardando_endereco', 'solicitado', 'aprovado', 'separado', 'enviado', 'entregue'] as const).map(cancelavel),
+    ).toEqual([true, true, true, true, false, false])
+  })
+})

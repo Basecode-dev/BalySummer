@@ -36,8 +36,9 @@ const firaLetreiro = localFont({
 })
 
 export const metadata: Metadata = {
-  title: { default: 'Vai de Baly', template: '%s · Vai de Baly' },
-  description: 'Compre Baly, cadastre o cupom e troque seus pontos por prêmios.',
+  title: { default: 'Baly Energia Boa Sempre Volta', template: '%s · Baly Energia Boa Sempre Volta' },
+  description:
+    'Compre Baly, cadastre a nota fiscal e ganhe brindes a cada faixa de pontos. Compras e cadastros de 05/11/2026 a 28/02/2027.',
 }
 
 export const viewport: Viewport = {
