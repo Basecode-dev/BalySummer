@@ -6,6 +6,7 @@ import { ReenvioCupom } from '@/components/cupom/ReenvioCupom'
 import { Alerta } from '@/components/ui/Alerta'
 import { LinkBotao } from '@/components/ui/Botao'
 import { lerCupom, lerRegras } from '@/lib/dados/participante'
+import { comPontoFinal } from '@/lib/cupom/formatos'
 import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
 import { lerNonce } from '@/lib/servicos'
 
@@ -16,7 +17,8 @@ const PROTOCOLO = /^C-[1-9][0-9]{0,14}$/
 
 /**
  * `/app/cupom/reenviar/[protocolo]` (K6): `cupom ver` (só de cupom do próprio participante; de outra pessoa, a mesma
- * resposta de inexistente) ∥ `regras` ∥ nonce. Sem `pode_reenviar`, o texto de `reenvio_nao_permitido` e nada de foto.
+ * resposta de inexistente) ∥ `regras` ∥ nonce. Sem `pode_reenviar`, o texto de `reenvio_nao_permitido` e nada de foto
+ * (ou, se a nota já voltou para análise, o aviso de que a foto nova foi recebida).
  */
 export default async function ReenviarFoto({ params }: { readonly params: Promise<{ readonly protocolo: string }> }) {
   await connection()
@@ -43,7 +45,12 @@ export default async function ReenviarFoto({ params }: { readonly params: Promis
         </>
       ) : !cupom.dados.pode_reenviar ? (
         <>
-          <Alerta tipo="erro">{mensagem('reenvio_nao_permitido')}</Alerta>
+          {/* Já reenviada (a página é revalidada logo depois do envio): está em análise, não é recusa. */}
+          {cupom.dados.status === 'em_analise' ? (
+            <Alerta tipo="ok">{r.reenvio_em_analise}</Alerta>
+          ) : (
+            <Alerta tipo="erro">{mensagem('reenvio_nao_permitido')}</Alerta>
+          )}
           <div>
             <LinkBotao href="/app/historico" variante="contorno">
               {r.voltar_historico}
@@ -54,7 +61,7 @@ export default async function ReenviarFoto({ params }: { readonly params: Promis
         <>
           <Alerta tipo="atencao">
             {cupom.dados.motivo === null ? null : (
-              <b>{preencher(r.historico_motivo, { motivo: cupom.dados.motivo })}. </b>
+              <b>{preencher(r.historico_motivo, { motivo: comPontoFinal(cupom.dados.motivo) })} </b>
             )}
             {r.reenvio_texto}
           </Alerta>
@@ -62,7 +69,6 @@ export default async function ReenviarFoto({ params }: { readonly params: Promis
             cupom={{
               protocolo: cupom.dados.protocolo,
               itens: cupom.dados.itens.map(({ sku, nome, embalagem, qtd }) => ({ sku, nome, embalagem, qtd })),
-              pontos: cupom.dados.pontos,
             }}
             maxBytes={regras.ok ? regras.dados.foto_max_bytes : null}
             maxCuponsDia={regras.ok ? regras.dados.max_cupons_dia : null}

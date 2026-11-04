@@ -89,7 +89,7 @@ export default async function Inicio() {
               </div>
             </dl>
             {proxima === null ? (
-              <Alerta tipo="ok">{preencher(r.teto_atingido, { teto })}</Alerta>
+              <Alerta tipo="ok">{pontos >= teto ? preencher(r.teto_atingido, { teto }) : r.faixa_todas}</Alerta>
             ) : (
               <div className={estilos.pilha}>
                 <div className={classes(estilos.linha, estilos.entre, estilos.peq)}>

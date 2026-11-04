@@ -9,7 +9,7 @@ import { classes } from '@/components/ui/classes'
 import { maisCuponsAcao } from '@/lib/acoes/cupom'
 import { documentoDaChave, formatarChave } from '@/lib/cupom/chave'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
-import { formatarData } from '@/lib/cupom/formatos'
+import { comPontoFinal, contagem, formatarData } from '@/lib/cupom/formatos'
 import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
 import { Icone } from './Icone.tsx'
 import estilos from './app.module.css'
@@ -43,7 +43,7 @@ function Nota({ nota }: { readonly nota: NotaDaLista }) {
           <p className={classes(estilos.peq, estilos.suave)}>
             {preencher(r.historico_emissao, { mes: nota.emissao })} ·{' '}
             {preencher(r.historico_enviada, { data: formatarData(nota.enviado_em) })} ·{' '}
-            {preencher(r.historico_itens, { n: nota.qtd_total })} ·{' '}
+            {contagem(nota.qtd_total, r.historico_item, r.historico_itens)} ·{' '}
             <span className={estilos.mono}>{nota.protocolo}</span>
             {documento === null ? null : <> · {documento === 'nfe' ? 'NF-e' : 'NFC-e'}</>}
           </p>
@@ -54,7 +54,9 @@ function Nota({ nota }: { readonly nota: NotaDaLista }) {
           {nota.status === 'aprovado' ? <p className={estilos.peq}>{r.historico_aprovado}</p> : null}
           {nota.status === 'reprovado' ? (
             <Alerta tipo="erro">
-              {nota.motivo === null ? null : <p>{preencher(r.historico_motivo, { motivo: nota.motivo })}</p>}
+              {nota.motivo === null ? null : (
+                <p>{preencher(r.historico_motivo, { motivo: comPontoFinal(nota.motivo) })}</p>
+              )}
               {nota.pode_reenviar ? (
                 <p>
                   <LinkBotao href={`/app/cupom/reenviar/${nota.protocolo}`} pequeno>

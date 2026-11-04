@@ -5,6 +5,7 @@ import { Campo } from '@/components/ui/Campo'
 import { classes } from '@/components/ui/classes'
 import { agruparCatalogo, filtrarCatalogo, limitarQuantidade, QTD_MAXIMA, somarItens } from '@/lib/cupom/catalogo'
 import type { Produto, Quantidades } from '@/lib/cupom/catalogo'
+import { contagem } from '@/lib/cupom/formatos'
 import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
 import estilos from './cupom.module.css'
 
@@ -90,7 +91,7 @@ export function PassoItens({
         </section>
       ))}
       <div className={estilos.total} aria-live="polite">
-        <span>{preencher(r.itens_unidades, { n: unidades })}</span>
+        <span>{contagem(unidades, r.itens_unidade, r.itens_unidades)}</span>
         <span>
           <b className="num">{preencher(r.itens_soma, { n: pontos })}</b>
           <br />

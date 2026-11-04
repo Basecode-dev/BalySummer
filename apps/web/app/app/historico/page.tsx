@@ -25,7 +25,9 @@ export default async function MinhasNotas() {
         </div>
         {resumo.ok ? (
           <span className={classes(estilos.peq, estilos.suave)}>
-            {preencher(r.historico_total, { n: resumo.dados.total_cupons })}
+            {resumo.dados.total_cupons === 1
+              ? r.historico_total_um
+              : preencher(r.historico_total, { n: resumo.dados.total_cupons })}
           </span>
         ) : null}
       </div>

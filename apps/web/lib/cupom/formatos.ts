@@ -47,3 +47,14 @@ export function formatarDia(dia: string): string {
 export function formatarNumero(n: number): string {
   return NUMERO.format(n)
 }
+
+/** Singular ou plural pelo número: `contagem(1, '1 item', '{n} itens')` (o `{n}` é trocado pelo número). */
+export function contagem(n: number, um: string, varios: string): string {
+  return n === 1 ? um : varios.replace('{n}', formatarNumero(n))
+}
+
+/** O motivo da equipe com o ponto final certo (sem ".." quando o texto já termina em pontuação). */
+export function comPontoFinal(texto: string): string {
+  const t = texto.trim()
+  return /[.!?]$/.test(t) ? t : `${t}.`
+}

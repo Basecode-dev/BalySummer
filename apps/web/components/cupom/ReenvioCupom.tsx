@@ -8,7 +8,9 @@ import { Botao, LinkBotao } from '@/components/ui/Botao'
 import { classes } from '@/components/ui/classes'
 import { reenviarCupomAcao } from '@/lib/acoes/cupom'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
+import { contagem } from '@/lib/cupom/formatos'
 import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
+import { useToast } from '@/components/app/Toast'
 import { PassoFoto } from './PassoFoto.tsx'
 import type { FotoEnviada } from './PassoFoto.tsx'
 import estilos from './cupom.module.css'
@@ -26,7 +28,6 @@ export interface CupomParaReenvio {
     readonly embalagem: string
     readonly qtd: number
   }[]
-  readonly pontos: number
 }
 
 export function ReenvioCupom({
@@ -41,6 +42,7 @@ export function ReenvioCupom({
   readonly nonce: string | undefined
 }) {
   const router = useRouter()
+  const { mostrar } = useToast()
   const [idem] = useState(() => crypto.randomUUID())
   const [foto, setFoto] = useState<FotoEnviada | null>(null)
   const [erroDaFoto, setErroDaFoto] = useState<string | null>(null)
@@ -80,7 +82,11 @@ export function ReenvioCupom({
       }
       const resposta = await reenviarCupomAcao({ protocolo: cupom.protocolo, fotos: [atual.foto_id], idem })
       if (resposta.ok) {
+        // A ação revalida `/app`: esta página volta do servidor já sem o reenvio. O toast e a ida ao histórico
+        // garantem a resposta à pessoa.
         setPontosEnviados(resposta.dados.pontos)
+        mostrar(preencher(r.reenvio_sucesso, { n: resposta.dados.pontos }))
+        router.push('/app/historico')
         return
       }
       if (ehErroDeSessao(resposta.erro)) {
@@ -146,8 +152,13 @@ export function ReenvioCupom({
           ))}
         </ul>
         <div className={estilos.totalRevisao}>
-          <span>{preencher(r.itens_unidades, { n: cupom.itens.reduce((soma, item) => soma + item.qtd, 0) })}</span>
-          <span className={estilos.mono}>{preencher(r.itens_soma, { n: cupom.pontos })}</span>
+          <span>
+            {contagem(
+              cupom.itens.reduce((soma, item) => soma + item.qtd, 0),
+              r.itens_unidade,
+              r.itens_unidades,
+            )}
+          </span>
         </div>
       </section>
       {erro === null ? null : <Alerta tipo="erro">{erro}</Alerta>}

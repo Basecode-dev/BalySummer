@@ -11,6 +11,7 @@ import { enviarCupomAcao } from '@/lib/acoes/cupom'
 import { itensDoEnvio, limitarQuantidade, somarItens } from '@/lib/cupom/catalogo'
 import type { Produto, Quantidades } from '@/lib/cupom/catalogo'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
+import { contagem } from '@/lib/cupom/formatos'
 import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
 import { PassoChave } from './PassoChave.tsx'
 import type { TipoDeNota } from './PassoChave.tsx'
@@ -338,7 +339,7 @@ export function AssistenteCupom({
             })}
           </ul>
           <div className={estilos.totalRevisao}>
-            <span>{preencher(r.itens_unidades, { n: soma.unidades })}</span>
+            <span>{contagem(soma.unidades, r.itens_unidade, r.itens_unidades)}</span>
             <span>{preencher(r.itens_soma, { n: soma.pontos })}</span>
           </div>
           <p className={classes(estilos.peq, estilos.suave)}>{r.revisao_aviso}</p>
