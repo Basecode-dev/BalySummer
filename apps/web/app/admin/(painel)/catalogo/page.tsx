@@ -3,15 +3,17 @@ import { Premios } from '@/components/painel/Premios'
 import estilos from '@/components/painel/painel.module.css'
 import { Alerta } from '@/components/ui/Alerta'
 import { lerEstoque, lerEu } from '@/lib/dados/equipe'
-import { podeEditarPremios } from '@/lib/equipe/papeis'
+import { podeEditarFaixas } from '@/lib/equipe/papeis'
 import { rotulosDosPremios } from '@/lib/mensagens'
 
 export const metadata: Metadata = { title: 'Prêmios' }
 
-/** G4 a G7 e G9: os prêmios da campanha (as faixas do regulamento), editados por todo auditor e pela gestão. */
+/**
+ * G4 a G7 e G9: os prêmios da campanha (as faixas do regulamento). Quem tem a tela vê a lista; criar, ativar,
+ * desativar, editar e apagar faixa, **só o administrador** (`eu.adm`), e o serviço também recusa aos demais.
+ */
 export default async function PaginaDosPremios() {
   const [eu, estoque] = await Promise.all([lerEu(), lerEstoque()])
-  const papeis = eu.ok ? eu.dados.papeis : []
   return (
     <>
       <div className={estilos.cabeca}>
@@ -23,7 +25,7 @@ export default async function PaginaDosPremios() {
       <p className={estilos.suave}>{rotulosDosPremios.explicacao}</p>
       <Alerta>{rotulosDosPremios.aviso_auditoria}</Alerta>
       {estoque.ok ? (
-        <Premios itens={estoque.dados} podeEditar={podeEditarPremios(papeis)} />
+        <Premios itens={estoque.dados} podeEditar={podeEditarFaixas(eu.ok ? eu.dados : null)} />
       ) : (
         <Alerta tipo="erro">{estoque.mensagem}</Alerta>
       )}

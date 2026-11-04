@@ -186,6 +186,7 @@ export const rotulosDosPremios = {
   aviso_auditoria:
     'Toda mudança vai para a auditoria. Mudanças de pontos, de produtos, de prêmios e do estoque geram alerta para a gestão.',
   novo: 'Novo prêmio',
+  so_administrador: 'Só o administrador cria e altera as faixas.',
   vazio: 'Nenhum prêmio cadastrado.',
   faixa: 'Faixa',
   premio: 'Prêmio',
