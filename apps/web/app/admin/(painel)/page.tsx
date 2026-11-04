@@ -1,16 +1,17 @@
+import { redirect } from 'next/navigation'
 import { Alerta } from '@/components/ui/Alerta'
-import estilos from '@/components/ui/ui.module.css'
 import { lerEu } from '@/lib/dados/equipe'
+import { primeiraRota } from '@/lib/equipe/telas'
+import { rotulosDoPainel } from '@/lib/mensagens'
 
 /**
- * Placeholder da frente base (a frente painel substitui pelo dashboard): página **dinâmica** (ƒ), com a sessão do
- * cookie `HttpOnly` da equipe (nunca a do participante). Sem sessão completa (senha + TOTP), vai para `/admin/entrar`.
+ * `/admin`: a entrada do painel depois do TOTP. Leva à primeira tela que o servidor mandou em `eu.telas` (auditor:
+ * moderação; logística: resgates). O layout já tratou a sessão e o `sem_permissao`.
  */
-export default async function Painel() {
+export default async function EntradaDoPainel() {
   const eu = await lerEu()
-  return (
-    <main id="conteudo" className={estilos.paginaSimples}>
-      {eu.ok ? <h1>Painel · {eu.dados.nome}</h1> : <Alerta tipo="erro">{eu.mensagem}</Alerta>}
-    </main>
-  )
+  if (!eu.ok) return null
+  const rota = primeiraRota(eu.dados.telas)
+  if (rota !== null && rota !== '/admin') redirect(rota)
+  return <Alerta>{rotulosDoPainel.sem_telas}</Alerta>
 }
