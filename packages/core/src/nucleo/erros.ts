@@ -27,6 +27,7 @@ export type CodigoCampoCadastro =
   | 'email_invalido'
   | 'celular_invalido'
   | 'senha_fraca'
+  | 'senha_fraca_equipe'
   | 'aceite_obrigatorio'
 
 export type CodigoCodigoEmail = 'codigo_incompleto' | 'codigo_incorreto' | 'codigo_expirado' | 'codigo_invalidado'

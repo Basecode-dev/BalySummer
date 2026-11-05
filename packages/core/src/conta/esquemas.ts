@@ -129,6 +129,15 @@ export const esquemaSenha = z
   .refine((senha) => new TextEncoder().encode(senha).length <= 72, { error: 'senha_fraca' })
   .refine((senha) => /[A-Za-z]/.test(senha) && /\d/.test(senha), { error: 'senha_fraca' })
 
+/** Equipe (decisão do responsável, 05/11; o texto do convite do colega pede 12): as regras acima, com 12 ou mais. */
+export const MINIMO_DA_SENHA_DA_EQUIPE = 12
+
+export const esquemaSenhaDaEquipe = z
+  .string({ error: 'senha_fraca_equipe' })
+  .min(MINIMO_DA_SENHA_DA_EQUIPE, { error: 'senha_fraca_equipe' })
+  .refine((senha) => new TextEncoder().encode(senha).length <= 72, { error: 'senha_fraca_equipe' })
+  .refine((senha) => /[A-Za-z]/.test(senha) && /\d/.test(senha), { error: 'senha_fraca_equipe' })
+
 export const esquemaCodigo = z
   .string({ error: 'codigo_incompleto' })
   .regex(new RegExp(`^\\d{${String(TAMANHO_DO_CODIGO)}}$`), { error: 'codigo_incompleto' })

@@ -417,7 +417,7 @@ describe('admin ativar (Q4): código + senha, sem Turnstile', () => {
     })
     if (!r.ok) throw new Error(r.erro)
   }
-  const ativar = (codigo: string, senha = 'outraSenha9') =>
+  const ativar = (codigo: string, senha = 'outraSenha90') =>
     equipe.ativar(eq.deps, { entrada: { email: 'nova@teste.local', codigo, senha }, ctx: CTX })
 
   test('S02-06: sem Turnstile segue normalmente; senha própria e sessão aal1 para cadastrar o TOTP', async () => {
@@ -427,8 +427,18 @@ describe('admin ativar (Q4): código + senha, sem Turnstile', () => {
     if (!r.ok) return
     expect(r.dados.proximo).toBe('cadastrar_totp')
     expect(eq.deps.turnstile).not.toHaveBeenCalled()
-    expect(eq.porEmail('nova@teste.local')?.senha).toBe('outraSenha9')
+    expect(eq.porEmail('nova@teste.local')?.senha).toBe('outraSenha90')
     expect(eq.sessaoDoToken(r.dados.sessao.access_token)?.aal).toBe('aal1')
+  })
+
+  test('senha com menos de 12 caracteres → senha_fraca_equipe (decisão do responsável, 05/11); o convite continua valendo', async () => {
+    await convidar()
+    expect(await ativar(CODIGO_CONVITE, 'outraSenha9')).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { senha: 'senha_fraca_equipe' },
+    })
+    expect((await ativar(CODIGO_CONVITE)).ok).toBe(true)
   })
 
   test('código errado → codigo_incorreto; convite vencido (24 h) → convite_invalido', async () => {
