@@ -3,7 +3,8 @@ import { cache } from 'react'
 import { admin, equipe as servicosDaEquipe } from '@baly/core/admin'
 import { textoDoSinal } from '@baly/core/moderacao'
 import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
-import { estoque, logistica } from '@baly/core/resgate'
+import { auditoriaListar, painel } from '@baly/core/painel'
+import { estoque, logistica, produtosEquipe } from '@baly/core/resgate'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 import { equipe, exigirSessao, nucleo, publico } from '@/lib/servicos'
 
@@ -79,4 +80,44 @@ export const lerResgate = cache(async (id: number, cursor: string | undefined) =
     await (await equipe()).chamar(logistica.ver, { id, ...(cursor === undefined ? {} : { cursor }) }),
     'equipe',
   ),
+)
+
+/** `admin painel` (D1): só agregados do instantâneo de 60 s (leitura e gestão). Dashboard e contadores do menu. */
+export const lerPainel = cache(async () => exigirSessao(await (await equipe()).chamar(painel, {}), 'equipe'))
+
+export interface FiltroDaAuditoria {
+  readonly de?: string
+  readonly ate?: string
+  readonly alertas?: boolean
+  readonly cursor?: string
+}
+
+/** `auditoria listar` (U1/U2): por período ou só os alertas; sem CPF. Gestão e leitura. */
+export const lerAuditoria = cache(async (filtro: FiltroDaAuditoria) =>
+  exigirSessao(
+    await (
+      await equipe()
+    ).chamar(auditoriaListar, {
+      ...(filtro.de === undefined ? {} : { de: filtro.de }),
+      ...(filtro.ate === undefined ? {} : { ate: filtro.ate }),
+      ...(filtro.alertas === true ? { alertas: true } : {}),
+      ...(filtro.cursor === undefined ? {} : { cursor: filtro.cursor }),
+    }),
+    'equipe',
+  ),
+)
+
+/** `admin usuarios` (X1): a equipe, só gestão. */
+export const lerUsuarios = cache(async (cursor: string | undefined) =>
+  exigirSessao(await (await equipe()).chamar(admin.usuarios, cursor === undefined ? {} : { cursor }), 'equipe'),
+)
+
+/** `admin lgpd listar` (W1): sem dado pessoal, só gestão. */
+export const lerPedidosLgpd = cache(async (cursor: string | undefined) =>
+  exigirSessao(await (await equipe()).chamar(admin.lgpdListar, cursor === undefined ? {} : { cursor }), 'equipe'),
+)
+
+/** `produtos listar --equipe` (G1): com ativo e a última mudança de pontos (auditor e gestão). */
+export const lerProdutosDaEquipe = cache(async () =>
+  exigirSessao(await (await equipe()).chamar(produtosEquipe.listar, {}), 'equipe'),
 )

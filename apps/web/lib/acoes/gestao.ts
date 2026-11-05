@@ -1,7 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { estoque, premios } from '@baly/core/resgate'
+import { alertaVisto } from '@baly/core/painel'
+import { estoque, premios, produtosEquipe } from '@baly/core/resgate'
 import type { ServicosDaImagemDoPremio } from '@baly/core/resgate'
 import { mensagem } from '@/lib/mensagens'
 import { equipe, limpar, nucleo } from '@/lib/servicos'
@@ -137,6 +138,42 @@ export async function reporEstoque(premioId: unknown, form: FormData) {
     ...idemDe(form),
   })
   if (r.ok) releitura()
+  return limpar(r)
+}
+
+// ── Produtos participantes (G1 a G3; a aba "Produtos participantes" do catálogo) ─────────────────────────────────────
+
+/** G2: pontos por unidade (1 a 1.000), só do SKU; vale para cupons enviados a partir de agora. */
+export async function mudarPontosDoProduto(sku: unknown, form: FormData) {
+  const r = await (
+    await equipe()
+  ).chamar(produtosEquipe.pontos, { sku: comoTexto(sku), pontos: inteiro(form, 'pontos') })
+  if (r.ok) revalidatePath('/admin/catalogo')
+  return limpar(r)
+}
+
+/** G3: ativar ou desativar o produto (só o SKU e o liga/desliga fechado). */
+export async function ativarProduto(sku: unknown, ativo: unknown) {
+  const servico = ativo === true ? produtosEquipe.ativar : produtosEquipe.desativar
+  const r = await (await equipe()).chamar(servico, { sku: comoTexto(sku) })
+  if (r.ok) revalidatePath('/admin/catalogo')
+  return limpar(r)
+}
+
+/** G2 (histórico): as últimas mudanças de pontos do SKU. */
+export async function historicoDoProduto(sku: unknown) {
+  return limpar(await (await equipe()).chamar(produtosEquipe.historico, { sku: comoTexto(sku) }))
+}
+
+// ── Painel da gestão (U3) ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** U3: marcar um alerta como visto (só gestão, e por outra pessoa que não quem o gerou; o banco confere). */
+export async function marcarAlertaVisto(id: unknown) {
+  const r = await (await equipe()).chamar(alertaVisto, { id: comoInteiro(id) })
+  if (r.ok) {
+    revalidatePath('/admin/auditoria')
+    revalidatePath('/admin', 'layout')
+  }
   return limpar(r)
 }
 

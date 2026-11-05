@@ -1,11 +1,10 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { CupomAberto } from '@/components/moderacao/CupomAberto'
-import { LinkBotao } from '@/components/ui/Botao'
-import { Alerta } from '@/components/ui/Alerta'
-import estilos from '@/components/painel/painel.module.css'
+import Link from 'next/link'
+import { Aviso } from '@/components/painel/Aviso'
+import { px } from '@/components/painel/colega'
 import { lerCupom, lerMotivos, lerRegras, textoDeSinal } from '@/lib/dados/equipe'
-import { rotulosDoPainel } from '@/lib/mensagens'
 import { sinalValido } from '@/lib/moderacao/regras'
 
 export const metadata: Metadata = { title: 'Cupom' }
@@ -30,14 +29,20 @@ export default async function CupomReservado({
 
   if (!cupom.ok) {
     return (
-      <section className={estilos.cartao}>
-        <Alerta tipo="erro">{cupom.mensagem}</Alerta>
-        <div>
-          <LinkBotao href="/admin/moderacao" variante="contorno">
-            {rotulosDoPainel.voltar_a_fila}
-          </LinkBotao>
+      <>
+        <div className={px('cabeca')}>
+          <div>
+            <span className={px('rotulo')}>
+              <Link href="/admin/moderacao">Moderação</Link>
+            </span>
+            <h1>Cupom</h1>
+          </div>
         </div>
-      </section>
+        <Aviso tipo="erro">
+          {cupom.erro === 'reserva_expirada' ? 'Sua reserva deste cupom expirou.' : cupom.mensagem}{' '}
+          <Link href="/admin/moderacao">Voltar à fila</Link>
+        </Aviso>
+      </>
     )
   }
 

@@ -1,22 +1,23 @@
 'use client'
 
 import { useId, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { PREMIO_FOTO_LADO_MAXIMO, PREMIO_FOTO_MAX_BYTES } from '@baly/core/resgate/esquemas'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
 import { pedirUploadImagemPremio, processarImagemPremio, removerImagemPremio } from '@/lib/acoes/gestao'
 import { enviarFoto } from '@/lib/cupom/enviarFoto'
 import { prepararFoto } from '@/lib/cupom/prepararFoto'
 import { enviarFotoDoBrinde } from '@/lib/equipe/fotoDoBrinde'
 import { mensagem, preencher, rotulosDosPremios as r } from '@/lib/mensagens'
+import { Aviso } from './Aviso.tsx'
 import { useAvisos } from './Avisos'
-import estilos from './painel.module.css'
+import { px } from './colega.ts'
 import { useAcao } from './useAcao'
 
 /**
- * Foto do brinde no painel (brindes_especificacao; só o administrador): a foto atual (bucket público), escolher outra
- * (comprimida aqui, lado maior ≤ 1.600 px, PUT direto na URL assinada que o servidor emitiu, tratamento sem
- * decodificar no servidor) e remover (com confirmação). A URL de upload nunca é mostrada nem guardada.
+ * A "Imagem" do prêmio, no campo do colega (`.campo` com `input type=file` na `.entrada`; brindes_especificacao; só o
+ * administrador): a foto atual (bucket público), escolher outra (comprimida aqui, lado maior ≤ 1.600 px, PUT direto
+ * na URL assinada que o servidor emitiu, tratamento sem decodificar no servidor) e remover (com confirmação). A URL de
+ * upload nunca é mostrada nem guardada.
  */
 export interface PropsFotoDoBrinde {
   readonly premioId: number
@@ -26,6 +27,8 @@ export interface PropsFotoDoBrinde {
   readonly origemSupabase: string | null
   readonly aoMudar: () => void
 }
+
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 export function FotoDoBrinde({ premioId, nome, imagemUrl, origemSupabase, aoMudar }: PropsFotoDoBrinde) {
   const avisar = useAvisos()
@@ -75,65 +78,66 @@ export function FotoDoBrinde({ premioId, nome, imagemUrl, origemSupabase, aoMuda
   }
 
   return (
-    <section className={estilos.pilha} aria-labelledby={`${idDoCampo}-titulo`}>
-      <h3 id={`${idDoCampo}-titulo`} className={estilos.peq}>
-        {r.foto}
-      </h3>
-      {imagemUrl === null ? (
-        <p className={estilos.mini}>{r.sem_foto}</p>
-      ) : (
+    <div className={px('pilha')} style={g('10px')}>
+      {imagemUrl === null ? null : (
         <img
-          className={estilos.fotoDoBrinde}
           src={imagemUrl}
-          width={160}
-          height={160}
+          width={88}
+          height={88}
           alt={preencher(r.foto_miniatura, { nome })}
           referrerPolicy="no-referrer"
+          style={{ width: 88, height: 88, objectFit: 'contain', background: '#fbf8ea', borderRadius: 8, padding: 6 }}
         />
       )}
-      <p id={`${idDoCampo}-dica`} className={estilos.mini}>
-        {r.dica_foto}
-      </p>
-      <label htmlFor={idDoCampo} className={estilos.peq}>
-        {r.escolher_foto}
-      </label>
-      <input
-        ref={campo}
-        id={idDoCampo}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        aria-describedby={`${idDoCampo}-dica`}
-        onChange={(e) => {
-          setArquivo(e.target.files?.[0] ?? null)
-          setErro(null)
-        }}
-      />
-      {erro === null ? null : <Alerta tipo="erro">{erro}</Alerta>}
-      <span className={estilos.linha}>
-        <Botao pequeno carregando={enviando} disabled={arquivo === null} onClick={() => void enviar()}>
+      <div className={px('campo')}>
+        <label htmlFor={idDoCampo}>Imagem</label>
+        <input
+          ref={campo}
+          className={px('entrada')}
+          id={idDoCampo}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-describedby={`${idDoCampo}-dica`}
+          onChange={(e) => {
+            setArquivo(e.target.files?.[0] ?? null)
+            setErro(null)
+          }}
+        />
+        <small id={`${idDoCampo}-dica`}>{imagemUrl === null ? r.sem_foto : r.dica_foto}</small>
+      </div>
+      {erro === null ? null : <Aviso tipo="erro">{erro}</Aviso>}
+      <div className={px('linha')} style={g('8px')}>
+        <button
+          className={px('botao botao--peq')}
+          type="button"
+          disabled={enviando || arquivo === null}
+          onClick={() => void enviar()}
+        >
           {enviando ? r.enviando_foto : r.enviar_foto}
-        </Botao>
+        </button>
         {imagemUrl === null ? null : (
-          <Botao
-            pequeno
-            variante="texto"
+          <button
+            className={px('botao botao--texto peq')}
+            type="button"
             disabled={enviando}
             onClick={() => {
               setConfirmarRemocao(true)
             }}
           >
             {r.remover_foto}
-          </Botao>
+          </button>
         )}
-      </span>
+      </div>
       {confirmarRemocao ? (
-        <Alerta tipo="atencao">
-          {r.confirmar_remover_foto}{' '}
-          <Botao pequeno variante="destaque" carregando={enviando} onClick={() => void remover()}>
-            {r.remover_foto}
-          </Botao>
-        </Alerta>
+        <Aviso tipo="alerta">
+          {r.confirmar_remover_foto}
+          <div style={{ marginTop: '10px' }}>
+            <button className={px('botao botao--peq')} type="button" disabled={enviando} onClick={() => void remover()}>
+              {r.remover_foto}
+            </button>
+          </div>
+        </Aviso>
       ) : null}
-    </section>
+    </div>
   )
 }

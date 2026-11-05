@@ -1,5 +1,6 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { equipe as servicosDaEquipe } from '@baly/core/admin'
 import { conta } from '@baly/core/conta'
 import { anonimo, apagarSessao, equipe, gravarSessao, limpar } from '@/lib/servicos'
@@ -60,6 +61,40 @@ export async function ativar(form: FormData) {
     senha: texto(form, 'senha'),
   })
   if (r.ok) await gravarSessao('equipe', r.dados.sessao)
+  return limpar(r)
+}
+
+const PAPEIS = new Set(['auditor', 'logistica', 'gestao', 'leitura'])
+
+/** Só um dos papéis da lista fechada passa; o resto vai cru e o Zod do serviço recusa. */
+function papelDe(valor: unknown): string {
+  return typeof valor === 'string' && PAPEIS.has(valor) ? valor : comoTexto(valor)
+}
+
+/** X2 (só gestão): convite com nome, e-mail, CPF e papel; o código vai por e-mail e o convite vale 72 h no banco. */
+export async function convidar(form: FormData) {
+  const r = await (
+    await equipe()
+  ).chamar(servicosDaEquipe.convidar, {
+    nome: texto(form, 'nome'),
+    email: texto(form, 'email'),
+    cpf: texto(form, 'cpf').replace(/\D/g, ''),
+    papel: papelDe(texto(form, 'papel')),
+  })
+  if (r.ok) revalidatePath('/admin/usuarios')
+  return limpar(r)
+}
+
+/** X3 (só gestão): dar ou tirar um papel (uma pessoa tem um papel por vez; ninguém muda o próprio, o banco confere). */
+export async function definirPapel(usuarioId: unknown, papel: unknown, acao: unknown) {
+  const r = await (
+    await equipe()
+  ).chamar(servicosDaEquipe.definirPapel, {
+    usuario_id: comoTexto(usuarioId),
+    papel: papelDe(papel),
+    acao: acao === 'tirar' ? 'tirar' : 'dar',
+  })
+  if (r.ok) revalidatePath('/admin/usuarios')
   return limpar(r)
 }
 

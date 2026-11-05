@@ -1,41 +1,47 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import type { SubmitEvent } from 'react'
+import type { CSSProperties, SubmitEvent } from 'react'
+import { Icone } from '@/components/app/Icone'
+import { Aviso } from '@/components/painel/Aviso'
 import { useAvisos } from '@/components/painel/Avisos'
-import estilos from '@/components/painel/painel.module.css'
+import { px } from '@/components/painel/colega'
 import { erroDoCampo, useAcao } from '@/components/painel/useAcao'
 import type { FalhaDaAcao } from '@/components/painel/useAcao'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { Campo } from '@/components/ui/Campo'
+import { SINAIS } from '@baly/core/moderacao/esquemas'
 import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
-import { MOTIVO_MAXIMO, MOTIVO_MINIMO } from '@baly/core/moderacao/esquemas'
 import { abrir, proximo } from '@/lib/acoes/moderacao'
+import { haQuanto } from '@/lib/equipe/datas'
 import { espiar, guardar } from '@/lib/estado'
-import { rotulosDoPainel, rotulosDosSinais, textosDaModeracao } from '@/lib/mensagens'
+import { rotulosDosSinais } from '@/lib/mensagens'
+import { useAgora } from '@/components/painel/useAgora'
 
 /**
- * Fila cega (M1 a M3, M13): sem lista de cupons nem nomes. "Próximo cupom" sorteia entre os 10 primeiros (com filtro
- * opcional por sinal); "Abrir por protocolo" exige motivo (10 a 200), com o aviso de não escrever dado pessoal. A
- * reserva (id, protocolo, prazo) fica só na memória da página, para o "Voltar ao cupom" do `reserva_ativa`.
+ * A fila do `admin-moderacao.html` do colega (M1 a M3, M13), cega: sem lista de cupons nem nomes. "Pegar próximo
+ * cupom" sorteia entre os 10 primeiros, com o filtro opcional por sinal (os chips dele, escolha única: o serviço
+ * aceita um sinal); "Abrir por protocolo" exige motivo (10 a 200). Os avisos do mockup (filtro sem cupons, reserva
+ * ativa, limite por hora) aparecem no topo. A reserva fica só na memória da página, para o "Abrir C-…".
  */
 export interface PropsFilaCega {
   readonly total: number
   readonly porSinal: readonly { readonly sinal: CodigoSinal; readonly quantidade: number }[]
+  readonly maisAntigoEm: string | null
 }
 
-export function FilaCega({ total, porSinal }: PropsFilaCega) {
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
+export function FilaCega({ total, porSinal, maisAntigoEm }: PropsFilaCega) {
   const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
+  const agora = useAgora(60_000)
   const [sinal, setSinal] = useState<CodigoSinal | ''>('')
   const [pegando, setPegando] = useState(false)
   const [abrindo, setAbrindo] = useState(false)
   const [falhaProximo, setFalhaProximo] = useState<FalhaDaAcao | null>(null)
   const [falhaAbrir, setFalhaAbrir] = useState<FalhaDaAcao | null>(null)
-  const [motivo, setMotivo] = useState('')
   const [reservaAtiva, setReservaAtiva] = useState<{ id: number; protocolo: string } | null>(null)
 
   function irPara(id: number, protocolo: string, reservadoAte: string) {
@@ -78,127 +84,130 @@ export function FilaCega({ total, porSinal }: PropsFilaCega) {
     irPara(r.dados.id, r.dados.protocolo, r.dados.reservado_ate)
   }
 
-  const textoFilaVazia =
-    falhaProximo?.erro === 'fila_vazia' && sinal !== ''
-      ? textosDaModeracao.fila_vazia_com_sinal
-      : falhaProximo?.mensagem
+  const quantidades = new Map(porSinal.map((s) => [s.sinal, s.quantidade]))
   const erroMotivo = erroDoCampo(falhaAbrir, 'motivo')
   const erroProtocolo = erroDoCampo(falhaAbrir, 'protocolo')
+  const falha = falhaProximo ?? (falhaAbrir !== null && falhaAbrir.campos === undefined ? falhaAbrir : null)
 
   return (
-    <div className={estilos.pilha}>
-      <section className={estilos.cartao} aria-labelledby="titulo-proximo">
-        <h2 id="titulo-proximo">{rotulosDoPainel.proximo_cupom}</h2>
-        {porSinal.length > 0 ? (
-          <fieldset className={estilos.chips}>
-            <legend className="sr-only">{rotulosDoPainel.filtrar_por_sinal}</legend>
-            <label className={estilos.chip}>
-              <input
-                type="radio"
-                name="sinal"
-                value=""
-                checked={sinal === ''}
-                onChange={() => {
-                  setSinal('')
-                }}
-              />
-              <span>
-                {rotulosDoPainel.todos} <b>{total}</b>
-              </span>
-            </label>
-            {porSinal.map((s) => (
-              <label key={s.sinal} className={estilos.chip}>
-                <input
-                  type="radio"
-                  name="sinal"
-                  value={s.sinal}
-                  checked={sinal === s.sinal}
-                  onChange={() => {
-                    setSinal(s.sinal)
-                  }}
-                />
-                <span>
-                  {rotulosDosSinais[s.sinal]} <b>{s.quantidade}</b>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        ) : null}
-        {textoFilaVazia === undefined || falhaProximo === null ? null : (
-          <Alerta tipo={falhaProximo.erro === 'fila_vazia' ? 'ok' : 'erro'}>
-            {textoFilaVazia}
-            {reservaAtiva === null ? null : (
-              <>
-                {' '}
-                <Botao
-                  variante="texto"
+    <>
+      {falha === null ? null : falha.erro === 'fila_vazia' ? (
+        <Aviso>{sinal === '' ? falha.mensagem : 'Nenhum cupom com este sinal na fila.'}</Aviso>
+      ) : falha.erro === 'reserva_ativa' ? (
+        <Aviso tipo="alerta">
+          Você já tem um cupom reservado. Decida ou libere antes de pegar outro.
+          {reservaAtiva === null ? null : (
+            <>
+              {' '}
+              <Link href={`/admin/moderacao/${String(reservaAtiva.id)}`} prefetch={false}>
+                Abrir {reservaAtiva.protocolo}
+              </Link>
+            </>
+          )}
+        </Aviso>
+      ) : falha.erro === 'teto_decisoes' ? (
+        <Aviso tipo="erro">Limite de 90 decisões por hora atingido. Tente de novo mais tarde.</Aviso>
+      ) : (
+        <Aviso tipo="erro">{falha.mensagem}</Aviso>
+      )}
+
+      {total === 0 ? (
+        <section className={px('cartao vazio vazio--grande')}>
+          <Icone nome="check" />
+          <h2>Fila zerada</h2>
+          <p>Todos os cupons foram analisados. Bom trabalho!</p>
+        </section>
+      ) : (
+        <section className={px('cartao cartao--grande pilha')} style={g('20px')}>
+          <div className={px('linha entre')} style={{ alignItems: 'flex-end' }}>
+            <div>
+              <p className={px('grande num')}>
+                {total} <small>na fila</small>
+              </p>
+              <p className={px('suave peq')}>
+                {maisAntigoEm === null || agora === null ? null : `Mais antigo ${haQuanto(maisAntigoEm, agora)}. `}A
+                fila é ordenada por risco e depois pelo mais antigo.
+              </p>
+            </div>
+            <button
+              className={px('botao botao--destaque')}
+              type="button"
+              disabled={pegando}
+              onClick={() => void pegarProximo()}
+            >
+              Pegar próximo cupom
+            </button>
+          </div>
+          <hr />
+          <div className={px('pilha')} style={g('10px')}>
+            <b>
+              Filtrar por sinal <span className={px('suave')}>(opcional)</span>
+            </b>
+            <p className={px('peq suave')}>O próximo cupom é sorteado entre os 10 primeiros da fila filtrada.</p>
+            <div className={px('chips')}>
+              {SINAIS.map((s) => (
+                <button
+                  key={s}
+                  className={px('chip')}
+                  type="button"
+                  aria-pressed={sinal === s}
                   onClick={() => {
-                    router.push(`/admin/moderacao/${String(reservaAtiva.id)}`)
+                    setFalhaProximo(null)
+                    setSinal((atual) => (atual === s ? '' : s))
                   }}
                 >
-                  {rotulosDoPainel.voltar_ao_cupom} {reservaAtiva.protocolo}
-                </Botao>
-              </>
-            )}
-          </Alerta>
-        )}
-        <div>
-          <Botao carregando={pegando} onClick={() => void pegarProximo()}>
-            {rotulosDoPainel.pegar_proximo}
-          </Botao>
-        </div>
-      </section>
+                  {rotulosDosSinais[s]} <b>{quantidades.get(s) ?? 0}</b>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
-      <section className={estilos.cartao} aria-labelledby="titulo-protocolo">
-        <h2 id="titulo-protocolo">{rotulosDoPainel.abrir_por_protocolo}</h2>
-        <form className={estilos.pilha} onSubmit={(e) => void abrirPorProtocolo(e)} noValidate>
-          {falhaAbrir === null || falhaAbrir.campos !== undefined ? null : (
-            <Alerta tipo="erro">{falhaAbrir.mensagem}</Alerta>
-          )}
-          <Campo
-            rotulo="Protocolo"
-            nome="protocolo"
-            autoComplete="off"
-            placeholder="C-123"
-            autoCapitalize="characters"
-            required
-            erro={erroProtocolo}
-          />
-          <div className={estilos.campo}>
-            <label htmlFor="campo-motivo">{rotulosDoPainel.motivo_da_abertura}</label>
-            <p id="campo-motivo-dica" className={estilos.mini}>
-              {textosDaModeracao.aviso_motivo}
-            </p>
-            <textarea
-              id="campo-motivo"
-              name="motivo"
-              className={estilos.entrada}
-              minLength={MOTIVO_MINIMO}
-              maxLength={MOTIVO_MAXIMO}
-              required
-              value={motivo}
-              onChange={(e) => {
-                setMotivo(e.target.value)
-              }}
-              aria-invalid={erroMotivo === null ? undefined : true}
-              aria-describedby={erroMotivo === null ? 'campo-motivo-dica' : 'campo-motivo-dica campo-motivo-erro'}
-            />
-            <span className={estilos.contagem}>
-              {motivo.trim().length}/{MOTIVO_MAXIMO}
-            </span>
-            {erroMotivo === null ? null : (
-              <p id="campo-motivo-erro" className={estilos.erroDoCampo}>
-                {erroMotivo}
-              </p>
-            )}
+      <section className={px('cartao pilha')} style={g('14px')}>
+        <h2>Abrir por protocolo</h2>
+        <form className={px('pilha')} style={g('14px')} onSubmit={(e) => void abrirPorProtocolo(e)} noValidate>
+          <div className={px('grade')}>
+            <div className={px('campo', erroProtocolo !== null && 'campo--erro')}>
+              <label htmlFor="protocolo">Protocolo</label>
+              <input
+                className={px('entrada')}
+                id="protocolo"
+                name="protocolo"
+                type="text"
+                placeholder="C-1042"
+                autoComplete="off"
+                autoCapitalize="characters"
+                required
+                aria-invalid={erroProtocolo === null ? undefined : true}
+              />
+              {erroProtocolo === null ? null : <p className={px('campo__erro')}>{erroProtocolo}</p>}
+            </div>
+            <div className={px('campo', erroMotivo !== null && 'campo--erro')}>
+              <label htmlFor="motivo">Motivo</label>
+              <input
+                className={px('entrada')}
+                id="motivo"
+                name="motivo"
+                type="text"
+                placeholder="De 10 a 200 caracteres"
+                minLength={10}
+                maxLength={200}
+                required
+                aria-invalid={erroMotivo === null ? undefined : true}
+                aria-describedby="motivo-dica"
+              />
+              <small id="motivo-dica">Não escreva dados pessoais no motivo.</small>
+              {erroMotivo === null ? null : <p className={px('campo__erro')}>{erroMotivo}</p>}
+            </div>
           </div>
           <div>
-            <Botao type="submit" variante="contorno" carregando={abrindo}>
-              {rotulosDoPainel.abrir_cupom}
-            </Botao>
+            <button className={px('botao botao--contorno')} type="submit" disabled={abrindo}>
+              Abrir cupom
+            </button>
           </div>
         </form>
       </section>
-    </div>
+    </>
   )
 }

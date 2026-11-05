@@ -72,7 +72,7 @@ describe('prêmios por faixa', () => {
   test('com adm: criar, editar, ativar, desativar e apagar (o nunca usado) aparecem; a frase não', () => {
     const html = renderToStaticMarkup(<Premios itens={ITENS} podeEditar />)
     expect(html).not.toContain(FRASE)
-    for (const rotulo of ['Novo prêmio', 'Editar', 'Desativar', 'Ativar', 'Apagar']) expect(html).toContain(rotulo)
+    for (const rotulo of ['Criar prêmio', 'Editar', 'Desativar', 'Ativar', 'Apagar']) expect(html).toContain(rotulo)
     // "Apagar" só no prêmio nunca usado (o segundo).
     expect(html.match(/>Apagar</g)).toHaveLength(1)
   })

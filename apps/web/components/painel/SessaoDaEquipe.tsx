@@ -3,17 +3,17 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Botao } from '@/components/ui/Botao'
+import { Icone } from '@/components/app/Icone'
 import { sair } from '@/lib/acoes/equipe'
 import { hora, segundosAte } from '@/lib/equipe/datas'
 import { mensagem, rotulosDoPainel } from '@/lib/mensagens'
-import estilos from './painel.module.css'
+import { px } from './colega.ts'
 import { tentar } from './useAcao'
 import { useAgora } from './useAgora'
 
 /**
- * Fim da sessão da equipe (8 h, conferidas no banco; Q6): "Sessão até HH:MM" e, na última meia hora, quanto falta, a
- * cada minuto (o leitor de tela ouve só a mudança de estado). Vencida, o próximo serviço responde
+ * Fim da sessão da equipe (8 h, conferidas no banco; Q6), num `small` sob o papel, no rodapé do menu do colega:
+ * "Sessão até HH:MM" e, na última meia hora, quanto falta. Vencida, o próximo serviço responde
  * `sessao_equipe_expirada` e a tela leva ao login.
  */
 export function FimDaSessao({ expiraEm }: { readonly expiraEm: string }) {
@@ -22,7 +22,7 @@ export function FimDaSessao({ expiraEm }: { readonly expiraEm: string }) {
   const vencida = restante === 0
   const minutos = restante === null ? null : Math.ceil(restante / 60)
   return (
-    <p className={estilos.mini}>
+    <small>
       {vencida ? (
         <span role="status">
           {mensagem('sessao_equipe_expirada')} <Link href="/admin/entrar">{rotulosDoPainel.ir_para_entrar}</Link>
@@ -33,19 +33,19 @@ export function FimDaSessao({ expiraEm }: { readonly expiraEm: string }) {
           {minutos !== null && minutos <= 30 ? ` (faltam ${String(minutos)} min)` : ''}
         </>
       )}
-    </p>
+    </small>
   )
 }
 
-/** Q7: sair do painel (encerra no Auth e apaga os cookies da equipe; a sessão do participante continua). */
+/** Q7: o "Sair" do colega (encerra no Auth e apaga os cookies da equipe; a sessão do participante continua). */
 export function BotaoSair() {
   const router = useRouter()
   const [saindo, setSaindo] = useState(false)
   return (
-    <Botao
-      variante="contorno"
-      pequeno
-      carregando={saindo}
+    <button
+      className={px('botao botao--contorno botao--peq')}
+      type="button"
+      disabled={saindo}
       onClick={() => {
         setSaindo(true)
         void tentar(() => sair()).then(() => {
@@ -53,7 +53,8 @@ export function BotaoSair() {
         })
       }}
     >
-      {rotulosDoPainel.sair}
-    </Botao>
+      <Icone nome="sair" />
+      Sair
+    </button>
   )
 }
