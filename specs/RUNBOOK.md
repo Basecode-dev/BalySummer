@@ -78,7 +78,7 @@ pôr credencial da produção num computador da equipe ou deixar um agente de IA
 
 **O que fazer:** Actions → **Produção · primeiro administrador**, com o e-mail de trabalho, o nome e o papel. Código
 vencido (10 minutos): rodar de novo com o mesmo e-mail. O workflow recusa cargo já ocupado (conta ativa ou convite de
-outra pessoa no prazo). Os demais da equipe entram pela gestão, quando houver a tela (P-224). Trocar o administrador:
+outra pessoa no prazo). Os demais da equipe entram pela gestão, quando houver a tela (P-228). Trocar o administrador:
 a gestão revoga o papel do atual; só então o workflow aceita outro.
 
 **Nunca:** gravar papel ou `adm` direto no banco; compartilhar conta da equipe; mandar o código do convite por chat.

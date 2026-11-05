@@ -34,7 +34,7 @@ convidado. Ao terminar, anote no gerenciador de senhas quem é dono de cada uma.
 
 O repositório `Basecode-dev/BalySummer` é **privado** e a organização `Basecode-dev` está no plano **Free**. Nesse
 caso o GitHub **não oferece environments** em repositório privado: nem segredos por environment, nem a regra "só a
-`main`", nem revisor obrigatório (P-215).
+`main`", nem revisor obrigatório (P-219).
 
 - **Recomendado:** assinar o **GitHub Team** na organização (cobrança por usuário). Com ele: environment `producao`
   com os segredos, só a `main`. O revisor obrigatório em repositório privado só existe no Enterprise Cloud; no lugar
@@ -49,14 +49,14 @@ caso o GitHub **não oferece environments** em repositório privado: nem segredo
    **Administrator**.
 2. Novo projeto: nome `vai-de-baly`, região **South America (São Paulo)** `sa-east-1`, Postgres 17. Senha do banco
    gerada pelo gerenciador de senhas (longa, sem espaço), guardada só nele e no GitHub. Compute: o padrão por enquanto
-   (dimensionar antes da mídia, P-218).
+   (dimensionar antes da mídia, P-222).
 3. Anote o **ref** do projeto: as 20 letras do endereço `https://supabase.com/dashboard/project/<ref>`. Ele não é
    segredo, mas não pode ser o do dev (`secupwrdwffdslkfnkja`): os workflows recusam.
 4. **Settings → API Keys:** copie a chave **publicável** (`sb_publishable_…`) e crie **duas chaves secretas**
    (`sb_secret_…`): `vercel` (para o site) e `ci-equipe` (só para o workflow do primeiro administrador; revogue
-   depois que a equipe inicial entrar, P-219). Chave legada (`anon`, `service_role`) não é usada.
+   depois que a equipe inicial entrar, P-223). Chave legada (`anon`, `service_role`) não é usada.
 5. **Token de gestão** (Account → Access Tokens → Generate new token), com validade: é pessoal e vale para **todas** as
-   organizações da conta que o gera. De preferência numa conta que só pertença à organização da Baly (P-219).
+   organizações da conta que o gera. De preferência numa conta que só pertença à organização da Baly (P-223).
 6. Não ligue nada à mão no painel do projeto: os workflows ligam o que falta (Auth, e-mail, CAPTCHA, encaminhamento
    de IP, senha vazada). Também não conecte ferramentas de IA (MCP) à produção.
 
@@ -69,7 +69,7 @@ caso o GitHub **não oferece environments** em repositório privado: nem segredo
    1 dia).
 4. **Spend Management:** definir limite com **aviso por e-mail**; cuidado com a opção de **pausar** o projeto ao bater
    o limite, que tira o site do ar (decidir o valor com a Baly).
-5. Previews: as variáveis da produção vão **só** no ambiente Production (P-221).
+5. Previews: as variáveis da produção vão **só** no ambiente Production (P-225).
 
 ### 4. Cloudflare Turnstile (gratuito, sem cartão)
 
@@ -238,7 +238,7 @@ uns 15 minutos; a internet demora de minutos a algumas horas para enxergar.
 ## (e) Workflows de produção
 
 Pré-requisito: o PR desta frente na `main` e os passos (a) a (c) feitos. Os workflows nunca rodaram contra um projeto
-de verdade (não havia produção): na primeira vez, leia cada passo com atenção (P-227).
+de verdade (não havia produção): na primeira vez, leia cada passo com atenção (P-231).
 
 ### 1. Produção: banco e Auth
 
@@ -260,7 +260,7 @@ Sempre que entrar migração nova ou mudar o `supabase/config.toml` na `main`, r
 
 ### 2. Primeiro administrador e equipe inicial (P-185)
 
-A produção nasce sem equipe e ninguém convida pela tela ainda (P-224). O workflow **Produção · primeiro
+A produção nasce sem equipe e ninguém convida pela tela ainda (P-228). O workflow **Produção · primeiro
 administrador** convida o **primeiro de cada cargo**, e só se o cargo estiver vago:
 
 | Ação | Papel | Para quê |
@@ -270,8 +270,8 @@ administrador** convida o **primeiro de cada cargo**, e só se o cargo estiver v
 | `logistica` | logística | confere, separa, envia e entrega os brindes |
 
 A gestão e a logística por este caminho são uma proposta desta frente, para a produção não ficar sem quem convide e
-sem quem envie os brindes (confirmar: P-223). A equipe inicial fica sem o CPF no cadastro da equipe (o CI não tem o
-pepper do CPF), então o bloqueio de conflito de interesse por CPF não vale para ela (P-220).
+sem quem envie os brindes (confirmar: P-227). A equipe inicial fica sem o CPF no cadastro da equipe (o CI não tem o
+pepper do CPF), então o bloqueio de conflito de interesse por CPF não vale para ela (P-224).
 
 Para cada um (pessoas diferentes; a gestão não audita):
 
@@ -287,7 +287,7 @@ Para cada um (pessoas diferentes; a gestão não audita):
    ocupado por engano: só a gestão (ou uma migração) resolve.
 
 Depois da equipe inicial: **revogue a chave secreta `ci-equipe`** no Supabase e apague o segredo
-`SUPABASE_SECRET_KEY` do GitHub (P-219).
+`SUPABASE_SECRET_KEY` do GitHub (P-223).
 
 ---
 
@@ -301,7 +301,7 @@ Depois da equipe inicial: **revogue a chave secreta `ci-equipe`** no Supabase e 
    que o site mostra. Cadastre **antes** de qualquer participante ter pontos: ativar uma faixa concede o brinde a todos
    que já passaram dela (P-203).
 3. **Canal de atendimento (`suporte_url`):** a Baly ainda não informou (P-172), e hoje ele só muda pela CLI, que não
-   roda contra a produção (P-216). Até lá, o site não mostra o link (é o comportamento previsto).
+   roda contra a produção (P-220). Até lá, o site não mostra o link (é o comportamento previsto).
 
 ---
 
@@ -329,7 +329,7 @@ P-177) e uma conta de e-mail real de quem testa.
   desativada com o nome de teste);
 - a conta de teste fica como uma conta comum de quem testou (dados reais dele, com consentimento). Se pelo regulamento
   essa pessoa não puder participar, a conta sai pelo atendimento LGPD quando ele existir (P-103); até lá, nada se apaga
-  à mão no banco: cupom, pontos e auditoria são imutáveis por regra (P-217).
+  à mão no banco: cupom, pontos e auditoria são imutáveis por regra (P-221).
 
 ---
 
@@ -338,10 +338,10 @@ P-177) e uma conta de e-mail real de quem testa.
 - **P-214** e-mail: o relay do Google não aguenta um dia de mídia (15 a 30 mil códigos); mais remetentes ou outro
   provedor, e o `email_sent` do `config.toml` ajustado.
 - **P-181 e P-207** limite de requisições no firewall da Vercel para `/app` e `/admin` (cookie de refresh forjado).
-- **Carga:** teste com k6 e dimensionamento do compute e do pool do banco (skill `escala-e-carga`; P-218).
+- **Carga:** teste com k6 e dimensionamento do compute e do pool do banco (skill `escala-e-carga`; P-222).
 - **P-137** onde rodam na produção os jobs `limpar-fotos` e `limpar-pendentes` (sem eles, os originais das fotos ficam
   no bucket): decidir **logo depois da abertura**, não só antes da mídia.
 - **P-152** força bruta no `/verify` (suporte da Supabase) e o runbook da semana de mídia (skill `go-live`).
-- **P-224 e P-216** telas da gestão (usuários e convites, configuração) ou outro caminho para a equipe e os parâmetros:
+- **P-228 e P-220** telas da gestão (usuários e convites, configuração) ou outro caminho para a equipe e os parâmetros:
   sem elas, a equipe da produção é só o primeiro de cada cargo. Decidir **antes da abertura**, não da mídia.
 - Pendências da Baly: canal de atendimento, política de privacidade e especificações dos brindes (P-172).
