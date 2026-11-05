@@ -29,3 +29,16 @@ export const ACAO_DO_RESGATE: Readonly<
   entregue: { rotulo: 'Ver', destaque: false },
   cancelado: { rotulo: 'Ver', destaque: false },
 }
+
+/** O selo de um estado que a lista não conhece (ex.: um novo do banco): o próprio código, neutro, em vez de quebrar. */
+export function seloDoResgate(status: string): { readonly rotulo: string; readonly classe: string } {
+  return Object.hasOwn(SELO_DO_RESGATE, status)
+    ? SELO_DO_RESGATE[status as StatusDoResgate]
+    : { rotulo: status, classe: 'status--neutro' }
+}
+
+export function acaoDoResgate(status: string): { readonly rotulo: string; readonly destaque: boolean } {
+  return Object.hasOwn(ACAO_DO_RESGATE, status)
+    ? ACAO_DO_RESGATE[status as StatusDoResgate]
+    : { rotulo: 'Ver', destaque: false }
+}

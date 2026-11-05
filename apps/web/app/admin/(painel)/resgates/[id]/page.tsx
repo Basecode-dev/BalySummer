@@ -7,7 +7,7 @@ import { Icone } from '@/components/app/Icone'
 import { AcoesDoResgate } from '@/components/painel/AcoesDoResgate'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
-import { SELO_DO_RESGATE } from '@/components/painel/statusDoResgate'
+import { seloDoResgate } from '@/components/painel/statusDoResgate'
 import { etapasDaEntrega, imagemDaFaixa } from '@/lib/cartela/recompensas'
 import { lerResgate } from '@/lib/dados/equipe'
 import { preencher, rotulosDaLogistica } from '@/lib/mensagens'
@@ -57,7 +57,7 @@ export default async function DetalheDaEntrega({
 
   const d = r.dados
   const e = d.endereco
-  const selo = SELO_DO_RESGATE[d.status]
+  const selo = seloDoResgate(d.status)
   const desbloqueio = d.eventos[0]?.em ?? null
   const imagem = imagemDaFaixa(d.pontos, null)
   const etapas = etapasDaEntrega(d.status, desbloqueio ?? '', d.eventos).map((etapa, i) =>

@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { cx } from '@/components/app/colega'
 import { JanelaEndereco } from '@/components/app/JanelaEndereco'
 import type { RecompensaDaJanela } from '@/components/app/JanelaEndereco'
-import { imagemDaFaixa, progressoAteAFaixa, seloDaRecompensa } from '@/lib/cartela/recompensas'
+import { esperaConfirmacao, imagemDaFaixa, progressoAteAFaixa, seloDaRecompensa } from '@/lib/cartela/recompensas'
 
 /**
  * A grade de recompensas do `app-premios.html` do colega (S-09: brindes automáticos por faixa, sem débito): cada faixa
@@ -21,16 +21,20 @@ export interface FaixaDaGrade {
   readonly descricao: string | null
   readonly imagem_url: string | null
   readonly atingida: boolean
-  readonly brinde: { readonly protocolo: string; readonly status: string } | null
+  /** `id`: a concessão, para confirmar o resgate (nulo enquanto a `cartela` não o trouxer). */
+  readonly brinde: { readonly id: number | null; readonly protocolo: string; readonly status: string } | null
 }
 
 export function Recompensas({
   faixas,
   pontos,
+  enderecoCadastrado,
   nonce,
 }: {
   readonly faixas: readonly FaixaDaGrade[]
   readonly pontos: number
+  /** O resumo mascarado do endereço do perfil, para já vir escolhido na confirmação. */
+  readonly enderecoCadastrado: string | null
   readonly nonce: string | undefined
 }) {
   const [escolhida, setEscolhida] = useState<RecompensaDaJanela | null>(null)
@@ -76,7 +80,7 @@ export function Recompensas({
                       </b>
                     </p>
                   </>
-                ) : f.brinde?.status === 'aguardando_endereco' ? (
+                ) : esperaConfirmacao(f.brinde?.status) ? (
                   <button
                     className={cx('botao botao--destaque botao--bloco')}
                     type="button"
@@ -87,6 +91,7 @@ export function Recompensas({
                         descricao: f.descricao,
                         imagem,
                         protocolo: f.brinde?.protocolo ?? null,
+                        id: f.brinde?.id ?? null,
                       })
                       setAberta(true)
                     }}
@@ -109,6 +114,7 @@ export function Recompensas({
           setAberta(false)
         }}
         recompensa={escolhida}
+        enderecoCadastrado={enderecoCadastrado}
         nonce={nonce}
       />
     </>

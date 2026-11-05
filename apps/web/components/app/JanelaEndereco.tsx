@@ -7,7 +7,8 @@ import type { CSSProperties, SubmitEvent } from 'react'
 import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
 import { buscarCepAcao, definirEnderecoAcao } from '@/lib/acoes/perfil'
-import { ETAPAS_DA_ENTREGA } from '@/lib/cartela/recompensas'
+import { confirmarResgate } from '@/components/premios/confirmarResgate'
+import { emailDaResposta, ETAPAS_DA_ENTREGA } from '@/lib/cartela/recompensas'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { rotulosDoParticipante as r } from '@/lib/mensagens'
 import { cx } from './colega.ts'
@@ -15,10 +16,12 @@ import { Icone } from './Icone.tsx'
 
 /**
  * A janela "Confirmar entrega" do `app-premios.html` do colega (Recompensa → Endereço → Confirmar → "Entrega
- * confirmada!"), ligada ao endereço de entrega do sistema (S-09, regulamento 9.6): um endereço só para todos os brindes,
- * salvo com a senha de novo e o Turnstile (`endereco`), no passo "Confirmar", no lugar do quadro de exemplo. Sem
- * recompensa (o "Alterar" do perfil), a mesma janela começa no endereço. O formulário nunca vem preenchido com o
- * endereço salvo (só pelo CEP, a pedido, ou pelo autocompletar do navegador); a senha nunca volta.
+ * confirmada!"), por recompensa: o regulamento novo (8.6 a 8.6.4, 9.2) pede que o participante selecione o brinde
+ * disponível e confirme o resgate, com o endereço; o prazo de postagem conta da confirmação. O passo "Endereço" já vem
+ * com o endereço do perfil (o resumo mascarado que o servidor manda: o endereço em si nunca volta ao navegador), com a
+ * opção de entregar em outro e salvá-lo no perfil; a senha de novo e o Turnstile ficam no passo "Confirmar", no lugar
+ * do quadro de exemplo. A confirmação vai por `confirmarResgate` (ligação provisória: ver o arquivo). Sem recompensa
+ * (o "Alterar" do perfil), a mesma janela começa no endereço e salva o endereço do perfil. A senha nunca volta.
  */
 
 export interface RecompensaDaJanela {
@@ -27,6 +30,8 @@ export interface RecompensaDaJanela {
   readonly descricao: string | null
   readonly imagem: string | null
   readonly protocolo: string | null
+  /** O id da concessão, para a confirmação (nulo enquanto a `cartela` não o trouxer). */
+  readonly id: number | null
 }
 
 type CampoDoEndereco = 'cep' | 'logradouro' | 'numero' | 'complemento' | 'bairro' | 'cidade' | 'uf'
@@ -61,12 +66,15 @@ export function JanelaEndereco({
   aberta,
   aoFechar,
   recompensa,
+  enderecoCadastrado = null,
   nonce,
 }: {
   readonly aberta: boolean
   readonly aoFechar: () => void
   /** Sem recompensa: o "Alterar" do perfil (Endereço → Confirmar). */
   readonly recompensa: RecompensaDaJanela | null
+  /** O resumo mascarado do endereço do perfil (`conta.endereco`): no resgate, já vem escolhido. */
+  readonly enderecoCadastrado?: string | null
   readonly nonce: string | undefined
 }) {
   const router = useRouter()
@@ -81,6 +89,11 @@ export function JanelaEndereco({
   const [erroGeral, setErroGeral] = useState<string | null>(null)
   const [avisoCep, setAvisoCep] = useState<string | null>(null)
   const [token, setToken] = useState<string | null>(null)
+  const [emailMascarado, setEmailMascarado] = useState<string | null>(null)
+  const [protocoloConfirmado, setProtocoloConfirmado] = useState<string | null>(null)
+  const podeUsarCadastrado = comRecompensa && enderecoCadastrado !== null
+  const [usarCadastrado, setUsarCadastrado] = useState(podeUsarCadastrado)
+  const [salvarNoPerfil, setSalvarNoPerfil] = useState(true)
   const [buscando, iniciarBusca] = useTransition()
   const [salvando, iniciarSalvar] = useTransition()
 
@@ -89,6 +102,8 @@ export function JanelaEndereco({
     if (el === null) return
     if (aberta && !el.open) {
       setPasso(primeiro)
+      setUsarCadastrado(podeUsarCadastrado)
+      setProtocoloConfirmado(null)
       setErros({})
       setErroGeral(null)
       setAvisoCep(null)
@@ -96,7 +111,7 @@ export function JanelaEndereco({
     } else if (!aberta && el.open) {
       el.close()
     }
-  }, [aberta, primeiro])
+  }, [aberta, primeiro, podeUsarCadastrado])
 
   useEffect(() => {
     janela.current?.scrollTo({ top: 0 })
@@ -149,10 +164,21 @@ export function JanelaEndereco({
     setErroGeral(null)
     setErros({})
     iniciarSalvar(async () => {
-      const resposta = await definirEnderecoAcao(form)
+      const resposta =
+        recompensa === null
+          ? await definirEnderecoAcao(form)
+          : await confirmarResgate({
+              id: recompensa.id,
+              ...(usarCadastrado ? {} : { endereco: valores, salvar_no_perfil: salvarNoPerfil }),
+              senha,
+              turnstile: token,
+            })
       turnstile.current?.reiniciar()
       setSenha('')
       if (resposta.ok) {
+        setEmailMascarado(emailDaResposta(resposta.dados))
+        const novo: unknown = Reflect.get(resposta.dados, 'protocolo')
+        setProtocoloConfirmado(typeof novo === 'string' ? novo : null)
         if (comRecompensa) {
           setPasso(4)
         } else {
@@ -317,7 +343,25 @@ export function JanelaEndereco({
               Endereço
             </h3>
             <p className={cx('peq')}>Entrega grátis em qualquer endereço do Brasil, em até 90 dias.</p>
-            <div className={cx('linha')} style={{ alignItems: 'flex-end' }}>
+            {usarCadastrado && enderecoCadastrado !== null ? (
+              <>
+                <dl className={cx('dados')}>
+                  <dt>Entregar em</dt>
+                  <dd>{enderecoCadastrado}</dd>
+                </dl>
+                <button
+                  className={cx('botao botao--texto peq')}
+                  type="button"
+                  style={{ justifySelf: 'start' }}
+                  onClick={() => {
+                    setUsarCadastrado(false)
+                  }}
+                >
+                  Entregar em outro endereço
+                </button>
+              </>
+            ) : null}
+            <div className={cx('linha')} style={{ alignItems: 'flex-end' }} hidden={usarCadastrado}>
               <div className={cx('campo', erros.cep !== undefined && 'campo--erro')} style={{ flex: 1 }}>
                 <label htmlFor="end-cep">CEP</label>
                 <input
@@ -351,16 +395,44 @@ export function JanelaEndereco({
                 <div>{avisoCep}</div>
               </div>
             )}
-            {campo('logradouro', 'Rua', { auto: 'address-line1' })}
-            <div className={cx('grade')}>
-              {campo('numero', 'Número', {})}
-              {campo('complemento', 'Complemento', { opcional: true, auto: 'address-line2' })}
-            </div>
-            <div className={cx('grade')} style={{ '--c': '3' } as CSSProperties}>
-              {campo('bairro', 'Bairro', {})}
-              {campo('cidade', 'Cidade', { auto: 'address-level2' })}
-              {campo('uf', 'UF', { auto: 'address-level1' })}
-            </div>
+            {usarCadastrado ? null : (
+              <>
+                {campo('logradouro', 'Rua', { auto: 'address-line1' })}
+                <div className={cx('grade')}>
+                  {campo('numero', 'Número', {})}
+                  {campo('complemento', 'Complemento', { opcional: true, auto: 'address-line2' })}
+                </div>
+                <div className={cx('grade')} style={{ '--c': '3' } as CSSProperties}>
+                  {campo('bairro', 'Bairro', {})}
+                  {campo('cidade', 'Cidade', { auto: 'address-level2' })}
+                  {campo('uf', 'UF', { auto: 'address-level1' })}
+                </div>
+                {comRecompensa ? (
+                  <label className={cx('marcar')}>
+                    <input
+                      type="checkbox"
+                      checked={salvarNoPerfil}
+                      onChange={(e) => {
+                        setSalvarNoPerfil(e.currentTarget.checked)
+                      }}
+                    />
+                    <span>Salvar este endereço no meu perfil</span>
+                  </label>
+                ) : null}
+                {podeUsarCadastrado ? (
+                  <button
+                    className={cx('botao botao--texto peq')}
+                    type="button"
+                    style={{ justifySelf: 'start' }}
+                    onClick={() => {
+                      setUsarCadastrado(true)
+                    }}
+                  >
+                    Usar o endereço cadastrado
+                  </button>
+                ) : null}
+              </>
+            )}
             <div className={cx('acoes')}>
               {comRecompensa ? (
                 <button
@@ -394,7 +466,7 @@ export function JanelaEndereco({
             </h3>
             <dl className={cx('dados')}>
               <dt>Entregar em</dt>
-              <dd>{resumoDoEndereco(valores)}</dd>
+              <dd>{usarCadastrado && enderecoCadastrado !== null ? enderecoCadastrado : resumoDoEndereco(valores)}</dd>
               <dt>Prazo</dt>
               <dd>até 90 dias, sem custo de frete</dd>
             </dl>
@@ -462,11 +534,14 @@ export function JanelaEndereco({
               </span>
               <h3 tabIndex={-1}>Entrega confirmada!</h3>
               <p className={cx('peq suave')}>
-                {recompensa.protocolo === null ? null : (
+                {(protocoloConfirmado ?? recompensa.protocolo) === null ? null : (
                   <>
-                    Protocolo <b className={cx('mono')}>{recompensa.protocolo}</b>.{' '}
+                    Protocolo <b className={cx('mono')}>{protocoloConfirmado ?? recompensa.protocolo}</b>.{' '}
                   </>
                 )}
+                {emailMascarado === null
+                  ? 'Enviamos os detalhes para o seu e-mail. '
+                  : `Enviamos os detalhes para ${emailMascarado}. `}
                 O prazo de entrega é de até 90 dias.
               </p>
               <ol className={cx('tempo')} style={{ width: '100%' }}>

@@ -7,7 +7,7 @@ import { Cartela } from '@/components/app/Cartela'
 import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { acumuladoNaCartela, montarFaixas, pontosDasFaixas, proximaFaixa } from '@/lib/cartela/faixas'
-import { imagemDaFaixa, progressoAteAFaixa } from '@/lib/cartela/recompensas'
+import { esperaConfirmacao, imagemDaFaixa, progressoAteAFaixa } from '@/lib/cartela/recompensas'
 import { lerCartela, lerResumo } from '@/lib/dados/participante'
 
 export const metadata: Metadata = { title: 'Minha cartela' }
@@ -56,7 +56,7 @@ export default async function Inicio() {
   const todas = proxima === null
   const liberada = [...faixas]
     .sort((a, b) => b.faixa_pontos - a.faixa_pontos)
-    .find((f) => f.brinde?.status === 'aguardando_endereco')
+    .find((f) => esperaConfirmacao(f.brinde?.status))
   const imagemLiberada = liberada === undefined ? null : imagemDaFaixa(liberada.faixa_pontos, liberada.imagem_url)
 
   const faixaDaBarra =

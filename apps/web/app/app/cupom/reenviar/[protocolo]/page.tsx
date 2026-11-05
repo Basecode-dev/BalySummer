@@ -77,7 +77,7 @@ export default async function ComplementarDocumento({
         ) : (
           <div className={cx('aviso aviso--erro')} role="status">
             <Icone nome="alerta" />
-            <div>Este documento não aceita complemento. Se discordar da decisão, peça uma revisão pelo histórico.</div>
+            <div>Este documento não aceita complemento.</div>
           </div>
         )}
         {voltar}

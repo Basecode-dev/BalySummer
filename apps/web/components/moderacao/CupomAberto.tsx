@@ -161,8 +161,7 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
     const n = r.dados.pontos_creditados ?? 0
     if (decisao === 'aprovar') avisar(`${cupom.protocolo} aprovado. ${String(n)} pontos creditados.`)
     else if (decisao === 'corrigir') avisar(`${cupom.protocolo} aprovado com correção. ${String(n)} pontos creditados.`)
-    else if (decisao === 'reprovar')
-      avisar(`${cupom.protocolo} recusado. O participante foi avisado e pode pedir revisão em até 10 dias úteis.`)
+    else if (decisao === 'reprovar') avisar(`${cupom.protocolo} recusado. O participante foi avisado.`)
     else if (valorDaPagina === 'nao_consegui')
       avisar(preencher(rotulosDoPainel.ok_cupom_adiado, { protocolo: cupom.protocolo }))
     else avisar('Cupom devolvido à fila.')

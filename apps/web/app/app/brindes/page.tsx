@@ -4,10 +4,19 @@ import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { Recompensas } from '@/components/premios/Recompensas'
 import { acumuladoNaCartela, montarFaixas } from '@/lib/cartela/faixas'
-import { lerCartela } from '@/lib/dados/participante'
+import { lerCartela, lerEndereco } from '@/lib/dados/participante'
 import { lerNonce } from '@/lib/servicos'
 
 export const metadata: Metadata = { title: 'Recompensas' }
+
+/**
+ * O id da concessão, que a confirmação do resgate (regulamento novo) vai pedir. **Provisório:** a `cartela` de hoje
+ * não traz o id do brinde; quando a outra frente o acrescentar, ele aparece aqui sem mudar a tela.
+ */
+function idDaConcessao(brinde: object): number | null {
+  const id: unknown = Reflect.get(brinde, 'id')
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null
+}
 
 /**
  * Recompensas (S-09), portada 1:1 do `app-premios.html` do colega: as faixas da `cartela` (brinde automático por
@@ -16,7 +25,7 @@ export const metadata: Metadata = { title: 'Recompensas' }
  */
 export default async function PaginaDasRecompensas() {
   await connection()
-  const [cartela, nonce] = await Promise.all([lerCartela(), lerNonce()])
+  const [cartela, endereco, nonce] = await Promise.all([lerCartela(), lerEndereco(), lerNonce()])
   if (!cartela.ok) {
     return (
       <div className={cx('aviso aviso--erro')} role="status">
@@ -49,9 +58,13 @@ export default async function PaginaDasRecompensas() {
           descricao: f.descricao,
           imagem_url: f.imagem_url,
           atingida: f.atingida,
-          brinde: f.brinde === null ? null : { protocolo: f.brinde.protocolo, status: f.brinde.status },
+          brinde:
+            f.brinde === null
+              ? null
+              : { id: idDaConcessao(f.brinde), protocolo: f.brinde.protocolo, status: f.brinde.status },
         }))}
         pontos={pontos}
+        enderecoCadastrado={endereco.ok && endereco.dados.cadastrado ? endereco.dados.resumo : null}
         nonce={nonce}
       />
       <p className={cx('mini suave')}>

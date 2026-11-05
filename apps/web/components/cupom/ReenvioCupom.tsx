@@ -104,7 +104,7 @@ export function ReenvioCupom({
         return
       }
       if (resposta.erro === 'reenvio_nao_permitido') {
-        setErro('Este documento não aceita complemento. Se discordar da decisão, peça uma revisão pelo histórico.')
+        setErro('Este documento não aceita complemento.')
         return
       }
       if (passoDoErro(resposta.erro) === 'foto') {

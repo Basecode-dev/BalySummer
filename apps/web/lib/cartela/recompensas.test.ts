@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { diaRelativo, tempoRelativo } from '@/components/app/datas'
 import { filtroDaAuditoria, rotuloDaAcao, urlDaAuditoria } from '@/lib/equipe/auditoria'
 import {
+  emailDaResposta,
+  esperaConfirmacao,
   etapasDaEntrega,
   imagemDaFaixa,
   progressoAteAFaixa,
@@ -19,6 +21,21 @@ describe('recompensas com as palavras do front do colega', () => {
     expect(seloDaRecompensa('aprovado', true).rotulo).toBe('Endereço confirmado')
     expect(seloDaRecompensa('enviado', true)).toEqual({ rotulo: 'Enviada', classe: 'status--info' })
     expect(seloDaRecompensa('cancelado', true)).toEqual({ rotulo: 'Cancelada', classe: 'status--neutro' })
+  })
+
+  test('regulamento novo: "disponivel" (e o antigo "aguardando_endereco") pede "Confirmar entrega"', () => {
+    expect(esperaConfirmacao('disponivel')).toBe(true)
+    expect(esperaConfirmacao('aguardando_endereco')).toBe(true)
+    expect(esperaConfirmacao('solicitado')).toBe(false)
+    expect(esperaConfirmacao(null)).toBe(false)
+    expect(seloDaRecompensa('disponivel', true)).toEqual({ rotulo: 'Desbloqueada', classe: 'status--ok' })
+    expect(etapasDaEntrega('disponivel', '2026-11-05T12:00:00.000Z', []).map((e) => e.feita)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ])
   })
 
   test('títulos da atividade recente', () => {
@@ -66,6 +83,15 @@ describe('recompensas com as palavras do front do colega', () => {
     expect(progressoAteAFaixa(66, 75)).toBe(88)
     expect(progressoAteAFaixa(300, 75)).toBe(100)
     expect(progressoAteAFaixa(-1, 75)).toBe(0)
+  })
+})
+
+describe('e-mail da confirmação de entrega (decisão do responsável)', () => {
+  test('só o e-mail mascarado do serviço; sem o campo, ou aberto, nada', () => {
+    expect(emailDaResposta({ email: 'a***@g***.com' })).toBe('a***@g***.com')
+    expect(emailDaResposta({ resumo: 'x' })).toBeNull()
+    expect(emailDaResposta({ email: 'ana@gmail.com' })).toBeNull()
+    expect(emailDaResposta({ email: 12 })).toBeNull()
   })
 })
 

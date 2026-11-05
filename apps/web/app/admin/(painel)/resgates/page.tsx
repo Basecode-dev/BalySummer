@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
 import { FiltrosDaLogistica } from '@/components/painel/FiltrosDaLogistica'
-import { ACAO_DO_RESGATE, SELO_DO_RESGATE } from '@/components/painel/statusDoResgate'
+import { acaoDoResgate, seloDoResgate } from '@/components/painel/statusDoResgate'
 import { diaMes, diaMesHora } from '@/components/app/datas'
 import { lerEu, lerLogistica } from '@/lib/dados/equipe'
 import { filtroDaLogistica, urlDaLogistica } from '@/lib/equipe/logistica'
@@ -68,8 +68,8 @@ export default async function Entregas({
                     </tr>
                   ) : (
                     lista.dados.itens.map((r) => {
-                      const selo = SELO_DO_RESGATE[r.status]
-                      const acao = ACAO_DO_RESGATE[r.status]
+                      const selo = seloDoResgate(r.status)
+                      const acao = acaoDoResgate(r.status)
                       return (
                         <tr key={r.id}>
                           <td className={px('mono')}>{r.protocolo}</td>

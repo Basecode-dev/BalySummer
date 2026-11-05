@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { cx } from '@/components/app/colega'
 import { diaMes, diaMesAno, diaRelativo } from '@/components/app/datas'
 import { Icone } from '@/components/app/Icone'
-import { etapasDaEntrega, seloDaRecompensa } from '@/lib/cartela/recompensas'
+import { esperaConfirmacao, etapasDaEntrega, seloDaRecompensa } from '@/lib/cartela/recompensas'
 
 /**
  * A aba "Recompensas" do `app-historico.html` do colega (S-09; regulamento 9.2, 9.3 e 9.9): cada brinde com a faixa,
@@ -26,11 +26,11 @@ export interface BrindeNaLista {
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
-const ANTES_DA_POSTAGEM = new Set(['aguardando_endereco', 'solicitado', 'aprovado', 'separado'])
+const ANTES_DA_POSTAGEM = new Set(['disponivel', 'aguardando_endereco', 'solicitado', 'aprovado', 'separado'])
 
 function Brinde({ brinde }: { readonly brinde: BrindeNaLista }) {
   const titulo = `${brinde.premio.nome} · faixa de ${String(brinde.faixa_pontos)} pontos`
-  if (brinde.status === 'aguardando_endereco') {
+  if (esperaConfirmacao(brinde.status)) {
     return (
       <article className={cx('cartao linha entre')} style={g('12px')}>
         <div>

@@ -24,9 +24,10 @@ const PAPEIS: Readonly<Record<string, string>> = {
 }
 
 function iniciais(nome: string): string {
+  // Só as letras de cada palavra ("[teste] Ana Ribeiro" → "AR"; nada de colchete ou número no avatar).
   const partes = nome
-    .trim()
     .split(/\s+/)
+    .map((p) => p.replace(/[^\p{L}]/gu, ''))
     .filter((p) => p !== '')
   const [primeira, ...resto] = partes
   const ultima = resto.at(-1)

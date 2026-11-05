@@ -3,7 +3,8 @@
  * linha do tempo ("Desbloqueada → Endereço confirmado → Separada → Enviada → Entregue") e a arte de cada faixa quando o
  * administrador ainda não subiu a foto. Puro: serve ao servidor, ao cliente e aos testes.
  *
- * O sistema tem 7 estados; o mockup, 5 etapas: `solicitado` (endereço recebido) e `aprovado` (conferido pela
+ * O sistema tem 8 estados (com `disponivel`, do regulamento novo: o brinde espera o participante confirmar o resgate); o mockup,
+ * 5 etapas: `solicitado` (endereço recebido) e `aprovado` (conferido pela
  * logística) contam como "Endereço confirmado"; `cancelado` vira um selo neutro "Cancelada".
  */
 
@@ -15,6 +16,7 @@ export interface SeloDaRecompensa {
 }
 
 const SELOS: Readonly<Record<string, SeloDaRecompensa>> = {
+  disponivel: { rotulo: 'Desbloqueada', classe: 'status--ok' },
   aguardando_endereco: { rotulo: 'Desbloqueada', classe: 'status--ok' },
   solicitado: { rotulo: 'Endereço confirmado', classe: 'status--info' },
   aprovado: { rotulo: 'Endereço confirmado', classe: 'status--info' },
@@ -30,9 +32,18 @@ export function seloDaRecompensa(status: string | null, atingida: boolean): Selo
   return atingida ? { rotulo: 'Desbloqueada', classe: 'status--ok' } : { rotulo: 'Bloqueada', classe: 'status--neutro' }
 }
 
+/**
+ * O brinde espera o participante: 'disponivel' (regulamento novo: selecionar e confirmar o resgate) ou, no banco de
+ * antes, 'aguardando_endereco'. É quando aparece "Confirmar entrega".
+ */
+export function esperaConfirmacao(status: string | null | undefined): boolean {
+  return status === 'disponivel' || status === 'aguardando_endereco'
+}
+
 /** O título da atividade recente, como no mockup ("Recompensa desbloqueada", "Recompensa enviada"…). */
 export function tituloDaAtividadeDoBrinde(status: string): string {
   switch (status) {
+    case 'disponivel':
     case 'aguardando_endereco':
       return 'Recompensa desbloqueada'
     case 'solicitado':
@@ -71,6 +82,7 @@ export const ETAPAS_DA_ENTREGA = ['Desbloqueada', 'Endereço confirmado', 'Separ
 
 /** Até qual etapa (0 a 4) o brinde chegou; `cancelado` fica na última etapa vista antes dele. */
 const POSICAO: Readonly<Record<string, number>> = {
+  disponivel: 0,
   aguardando_endereco: 0,
   solicitado: 1,
   aprovado: 1,
@@ -81,7 +93,7 @@ const POSICAO: Readonly<Record<string, number>> = {
 
 /** Os estados que marcam cada etapa (a data é a do primeiro evento de algum deles). */
 const MARCOS: readonly (readonly string[])[] = [
-  ['aguardando_endereco'],
+  ['disponivel', 'aguardando_endereco'],
   ['solicitado', 'aprovado'],
   ['separado'],
   ['enviado'],
@@ -139,4 +151,14 @@ export function imagemDaFaixa(faixaPontos: number, imagemUrl: string | null | un
 export function progressoAteAFaixa(pontos: number, faixa: number): number {
   if (faixa <= 0) return 100
   return Math.max(0, Math.min(100, Math.round((pontos / faixa) * 100)))
+}
+
+/**
+ * O e-mail **mascarado** (ex.: `a***@g***.com`) que a saída do `conta.definirEndereco` traz para a frase "Enviamos os
+ * detalhes para…" (decisão do responsável: o e-mail é enviado de verdade). Enquanto o serviço não tiver o campo, ou
+ * se ele não vier mascarado, `null` e a frase fica sem o endereço. Nunca mostra um e-mail aberto.
+ */
+export function emailDaResposta(dados: object): string | null {
+  const email: unknown = Reflect.get(dados, 'email')
+  return typeof email === 'string' && /^[^@\s]{0,3}\*+@[^@\s]*\*+[^@\s]*$/.test(email) ? email : null
 }
