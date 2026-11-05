@@ -461,8 +461,8 @@
 }
 
 /* O iframe do widget é inline: sem isto, a linha ganha o espaço da descendente (65 px viram 72). */
-.turnstile > div {
-  display: flex;
+.turnstile {
+  line-height: 0;
 }
 
 .reenviar .turnstile {
