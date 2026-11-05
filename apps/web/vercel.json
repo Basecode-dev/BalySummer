@@ -2,6 +2,7 @@
   "regions": ["gru1"],
   "crons": [
     { "path": "/api/cron/limpar-fotos", "schedule": "*/15 * * * *" },
-    { "path": "/api/cron/limpar-pendentes", "schedule": "5,35 * * * *" }
+    { "path": "/api/cron/limpar-pendentes", "schedule": "5,35 * * * *" },
+    { "path": "/api/cron/enviar-emails", "schedule": "*/5 * * * *" }
   ]
 }

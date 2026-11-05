@@ -60,8 +60,9 @@ const SINTETICO = {
   message: 'Geradores de dados sintéticos: só nos testes.',
 }
 // A chave secreta só existe no servidor, atrás de lib/servicos (P-144). Tipos podem ser importados de qualquer lugar.
+// `email` (resgate_confirmado): a fila de e-mails e o SMTP (com a senha de app), só no job do cron.
 const CORE_INFRA = {
-  regex: '^@baly/core/(db|nucleo|adaptador|config|cripto|foto|diagnostico)(/.*)?$',
+  regex: '^@baly/core/(db|nucleo|adaptador|config|cripto|foto|diagnostico|email)(/.*)?$',
   allowTypeImports: true,
   message: 'Infraestrutura do @baly/core (chave secreta, IP, ambiente): só em lib/servicos/ (server-only).',
 }

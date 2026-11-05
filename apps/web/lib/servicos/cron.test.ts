@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type * as Conta from '@baly/core/conta'
 import type * as Cupom from '@baly/core/cupom'
 import type * as Db from '@baly/core/db'
+import type * as Email from '@baly/core/email'
 
 /**
  * Rotas do Vercel Cron (P-137) pelas próprias rotas (`app/api/cron/<job>/route.ts`): sem token ou com token errado →
@@ -13,6 +14,8 @@ type Job = (deps: unknown, opcoes: unknown) => Promise<unknown>
 const d = vi.hoisted(() => ({
   limparFotos: vi.fn<Job>(),
   limparPendentes: vi.fn<Job>(),
+  enviarEmailsPendentes: vi.fn<Job>(),
+  criarTransporteSmtp: vi.fn((config: unknown) => ({ config, enviar: vi.fn() })),
   registrarFalha: vi.fn(),
   rpc: vi.fn(),
   storage: { from: vi.fn() },
@@ -32,6 +35,11 @@ vi.mock('@baly/core/db', async (original) => ({
   criarDbAdmin: () => ({ rpc: d.rpc, storage: d.storage }),
   criarClienteAdmin: () => ({ auth: { admin: d.admin } }),
 }))
+vi.mock('@baly/core/email', async (original) => ({
+  ...(await original<typeof Email>()),
+  enviarEmailsPendentes: d.enviarEmailsPendentes,
+}))
+vi.mock('@baly/core/email/smtp', () => ({ criarTransporteSmtp: d.criarTransporteSmtp }))
 vi.mock('./nucleo.ts', () => ({
   nucleo: () => ({ env: { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_SECRET_KEY: 'x' } }),
   registrarFalha: d.registrarFalha,
@@ -52,11 +60,28 @@ const RESULTADO_DAS_FOTOS = {
   nao_marcados: 0,
 }
 const RESULTADO_DOS_PENDENTES = { encontrados: 4, apagados: 2, poupados: 1, falhas: 1 }
+const RESULTADO_DOS_EMAILS = {
+  situacao: 'executado',
+  reservados: 3,
+  enviados: 2,
+  falhas: 1,
+  desistidos: 0,
+  devolvidos: 0,
+  ignorados: 0,
+  nao_marcados: 0,
+}
+const SMTP = {
+  SMTP_USER: 'relay@baly.test',
+  SMTP_PASS: 'senha-de-app-ficticia',
+  SMTP_ADMIN_EMAIL: 'naoresponda@baly.test',
+  SMTP_SENDER_NAME: 'Baly Energia Boa Sempre Volta',
+} as const
 
 async function rotas() {
   const fotos = await import('@/app/api/cron/limpar-fotos/route')
   const pendentes = await import('@/app/api/cron/limpar-pendentes/route')
-  return { fotos, pendentes }
+  const emails = await import('@/app/api/cron/enviar-emails/route')
+  return { fotos, pendentes, emails }
 }
 
 function pedido(caminho: string, autorizacao?: string): Request {
@@ -73,6 +98,9 @@ beforeEach(() => {
   vi.stubEnv('CRON_SECRET', SEGREDO)
   d.limparFotos.mockReset().mockResolvedValue({ ok: true, dados: RESULTADO_DAS_FOTOS })
   d.limparPendentes.mockReset().mockResolvedValue(RESULTADO_DOS_PENDENTES)
+  d.enviarEmailsPendentes.mockReset().mockResolvedValue(RESULTADO_DOS_EMAILS)
+  d.criarTransporteSmtp.mockClear()
+  for (const nome of Object.keys(SMTP)) vi.stubEnv(nome, undefined)
   d.registrarFalha.mockReset()
 })
 
@@ -90,10 +118,11 @@ describe('rotas do cron: autorização', () => {
     ['o segredo com sobra', `${CERTO}x`],
     ['vazio', ''],
   ])('%s → 401, sem rodar o job', async (_caso, autorizacao) => {
-    const { fotos, pendentes } = await rotas()
+    const { fotos, pendentes, emails } = await rotas()
     for (const r of [
       await fotos.GET(pedido('/api/cron/limpar-fotos', autorizacao)),
       await pendentes.GET(pedido('/api/cron/limpar-pendentes', autorizacao)),
+      await emails.GET(pedido('/api/cron/enviar-emails', autorizacao)),
     ]) {
       expect(r.status).toBe(401)
       expect(await corpo(r)).toEqual({ ok: false })
@@ -101,6 +130,7 @@ describe('rotas do cron: autorização', () => {
     }
     expect(d.limparFotos).not.toHaveBeenCalled()
     expect(d.limparPendentes).not.toHaveBeenCalled()
+    expect(d.enviarEmailsPendentes).not.toHaveBeenCalled()
   })
 
   test('sem CRON_SECRET → 503 (falha fechado), mesmo com um Bearer qualquer; o segredo não vai ao registro', async () => {
@@ -211,10 +241,60 @@ describe('rotas do cron: com o token certo', () => {
   })
 })
 
+describe('rota do cron: enviar-emails (resgate_confirmado)', () => {
+  test('sem SMTP (dev): o job roda sem transporte e responde smtp_nao_configurado, só com números', async () => {
+    d.enviarEmailsPendentes.mockResolvedValue({
+      ...RESULTADO_DOS_EMAILS,
+      situacao: 'smtp_nao_configurado',
+      reservados: 0,
+    })
+    const { emails } = await rotas()
+    const r = await emails.GET(pedido('/api/cron/enviar-emails', CERTO))
+    expect(r.status).toBe(200)
+    const { ok, job, situacao, ...contagens } = await corpo(r)
+    expect([ok, job, situacao]).toEqual([true, 'enviar-emails', 'smtp_nao_configurado'])
+    for (const valor of Object.values(contagens)) expect(typeof valor).toBe('number')
+    const [deps, opcoes] = d.enviarEmailsPendentes.mock.calls[0] ?? []
+    expect(opcoes).toEqual({ limite: 20 })
+    expect(deps).toMatchObject({ transporte: null })
+    expect(d.criarTransporteSmtp).not.toHaveBeenCalled()
+  })
+
+  test('com as quatro variáveis: o transporte do relay do Google (587, STARTTLS) com a conta e o remetente', async () => {
+    for (const [nome, valor] of Object.entries(SMTP)) vi.stubEnv(nome, valor)
+    const { emails } = await rotas()
+    const r = await emails.GET(pedido('/api/cron/enviar-emails', CERTO))
+    expect(await corpo(r)).toEqual({ ok: true, job: 'enviar-emails', ...RESULTADO_DOS_EMAILS })
+    expect(d.criarTransporteSmtp).toHaveBeenCalledWith({
+      host: 'smtp-relay.gmail.com',
+      porta: 587,
+      usuario: SMTP.SMTP_USER,
+      senha: SMTP.SMTP_PASS,
+      remetente: SMTP.SMTP_ADMIN_EMAIL,
+      remetenteNome: SMTP.SMTP_SENDER_NAME,
+    })
+    const [deps] = d.enviarEmailsPendentes.mock.calls[0] ?? []
+    expect(deps).toMatchObject({ transporte: { config: { porta: 587 } } })
+  })
+
+  test('SMTP pela metade → 500, a fila não é tocada e o registro leva só os nomes (nunca a senha)', async () => {
+    vi.stubEnv('SMTP_USER', SMTP.SMTP_USER)
+    vi.stubEnv('SMTP_PASS', SMTP.SMTP_PASS)
+    const { emails } = await rotas()
+    const r = await emails.GET(pedido('/api/cron/enviar-emails', CERTO))
+    expect(r.status).toBe(500)
+    expect(await corpo(r)).toEqual({ ok: false })
+    expect(d.enviarEmailsPendentes).not.toHaveBeenCalled()
+    const registros = JSON.stringify(d.registrarFalha.mock.calls)
+    expect(registros).toContain('SMTP_ADMIN_EMAIL')
+    expect(registros).not.toContain(SMTP.SMTP_PASS)
+  })
+})
+
 describe('rotas do cron: forma', () => {
   test('só GET, no runtime Node, dinâmicas e com tempo máximo', async () => {
-    const { fotos, pendentes } = await rotas()
-    for (const rota of [fotos, pendentes] as Record<string, unknown>[]) {
+    const { fotos, pendentes, emails } = await rotas()
+    for (const rota of [fotos, pendentes, emails] as Record<string, unknown>[]) {
       expect(rota).toMatchObject({ runtime: 'nodejs', dynamic: 'force-dynamic', maxDuration: 60 })
       expect(Object.keys(rota).filter((nome) => /^[A-Z]+$/.test(nome))).toEqual(['GET'])
     }

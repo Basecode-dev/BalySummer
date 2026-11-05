@@ -1,8 +1,11 @@
 import 'server-only'
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { EnvInvalidoError, lerConfigSmtp } from '@baly/core/config'
 import { limparPendentes } from '@baly/core/conta'
 import { limparFotos } from '@baly/core/cupom'
 import { criarClienteAdmin, criarDbAdmin } from '@baly/core/db'
+import { enviarEmailsPendentes } from '@baly/core/email'
+import { criarTransporteSmtp } from '@baly/core/email/smtp'
 import { nucleo, registrarFalha } from './nucleo.ts'
 
 /**
@@ -16,6 +19,11 @@ import { nucleo, registrarFalha } from './nucleo.ts'
  *   limpar-fotos`.
  * - `limpar-pendentes`: apaga do Auth os cadastros não confirmados há mais de 24 h (`signup_pending_expired`). Mesmo
  *   serviço do `pnpm cli job limpar-pendentes`.
+ * - `enviar-emails` (resgate_confirmado): esvazia a fila de e-mails de confirmação do resgate (`private.email_saida`)
+ *   pelo relay SMTP do Google Workspace (`SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME`, os mesmos do
+ *   SMTP do Auth). Sem as quatro (dev), responde `situacao: smtp_nao_configurado` e não mexe na fila; com alguma
+ *   faltando ou fora do formato, falha (500) e registra só os nomes. Até 20 por execução, a cada 5 min (no máximo
+ *   ~5.800 por dia, abaixo do limite de ~10 mil por remetente do relay, que também leva os códigos do Auth: P-214).
  *
  * A resposta tem só contagens (nunca caminho, bucket, e-mail ou id); a falha vai para o `registrarFalha`, sem dado
  * pessoal. Rodar duas vezes sobre a mesma lista não faz mal: arquivo ou usuário que já saiu conta como apagado.
@@ -25,7 +33,7 @@ import { nucleo, registrarFalha } from './nucleo.ts'
 export const TAMANHO_MINIMO_DO_SEGREDO_DO_CRON = 32
 
 /** Itens por execução. Cada execução cabe com folga no `maxDuration` da rota (60 s). */
-export const LIMITE_DO_CRON = { 'limpar-fotos': 1000, 'limpar-pendentes': 100 } as const
+export const LIMITE_DO_CRON = { 'limpar-fotos': 1000, 'limpar-pendentes': 100, 'enviar-emails': 20 } as const
 
 export type JobDoCron = keyof typeof LIMITE_DO_CRON
 
@@ -43,7 +51,8 @@ export function autorizarCron(cabecalho: string | null, segredo: string | undefi
   return confere && cabecalho !== null ? 'ok' : 'negado'
 }
 
-type Contagens = Readonly<Record<string, number>>
+/** Só números; o `enviar-emails` diz também a situação (`smtp_nao_configurado` ou `executado`), de uma lista fechada. */
+type Contagens = Readonly<Record<string, number | 'smtp_nao_configurado' | 'executado'>>
 
 class FalhaDoJob extends Error {
   override readonly name = 'FalhaDoJob'
@@ -73,6 +82,24 @@ const JOBS: Readonly<Record<JobDoCron, () => Promise<Contagens>>> = {
       { limite: LIMITE_DO_CRON['limpar-pendentes'] },
     )
     return { encontrados: r.encontrados, apagados: r.apagados, poupados: r.poupados, falhas: r.falhas }
+  },
+  'enviar-emails': async () => {
+    const smtp = lerConfigSmtp(process.env)
+    if (smtp.estado === 'invalido') {
+      registrar('enviar-emails')(`smtp_invalido ${smtp.variaveis.join(' ')}`)
+      throw new EnvInvalidoError(smtp.variaveis)
+    }
+    const db = criarDbAdmin(nucleo().env)
+    const r = await enviarEmailsPendentes(
+      {
+        rpc: (funcao, args) => db.rpc(funcao, args),
+        transporte: smtp.estado === 'ok' ? criarTransporteSmtp(smtp.config) : null,
+        registrar: registrar('enviar-emails'),
+      },
+      { limite: LIMITE_DO_CRON['enviar-emails'] },
+    )
+    const { situacao, reservados, enviados, falhas, desistidos, devolvidos, ignorados, nao_marcados } = r
+    return { situacao, reservados, enviados, falhas, desistidos, devolvidos, ignorados, nao_marcados }
   },
 }
 

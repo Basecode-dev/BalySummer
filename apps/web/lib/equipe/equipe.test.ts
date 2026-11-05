@@ -147,7 +147,9 @@ describe('filtros da logística (L1)', () => {
     expect(filtroDaLogistica({}, false)).toEqual({})
     expect(filtroDaLogistica({ status: 'todos' }, true)).toEqual({})
     expect(filtroDaLogistica({ status: 'enviado' }, false)).toEqual({ status: 'enviado' })
-    expect(filtroDaLogistica({ status: 'aguardando_endereco' }, true)).toEqual({ status: 'aguardando_endereco' })
+    // resgate_confirmado: a concessão disponível (e o legado aguardando_endereco) não é estado da logística.
+    expect(filtroDaLogistica({ status: 'disponivel' }, true)).toEqual({})
+    expect(filtroDaLogistica({ status: 'aguardando_endereco' }, true)).toEqual({})
   })
 
   it('protocolo e cursor fora do formato são ignorados', () => {
