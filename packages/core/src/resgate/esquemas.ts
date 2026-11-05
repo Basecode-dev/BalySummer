@@ -115,20 +115,15 @@ export type SaidaEnderecoDoPerfil = z.output<typeof saidaEnderecoDoPerfil>
 
 /**
  * `resgate confirmar` (regulamento 8.6.1; Turnstile `resgate`, separado pelo pipeline): a concessão `disponivel` do
- * próprio participante, pelo id que a cartela, os prêmios e o histórico mostram. Sem `endereco`, vale o do perfil;
- * `salvar_no_perfil` grava o informado como o endereço do perfil. A senha vai de novo (conferida pelo Auth).
+ * próprio participante, pelo id que a cartela, os prêmios e o histórico mostram. Sem `endereco`, vale o do perfil; o
+ * informado sempre vira o endereço do perfil (decisão do responsável de 05/11: como no mockup do colega, sem a escolha).
+ * A senha vai de novo (conferida pelo Auth).
  */
-export const entradaConfirmarResgate = z
-  .strictObject({
-    id,
-    endereco: esquemaEndereco.optional(),
-    salvar_no_perfil: z.boolean().optional(),
-    senha: z.string().min(1).max(72),
-  })
-  .refine((e) => e.salvar_no_perfil !== true || e.endereco !== undefined, {
-    path: ['endereco'],
-    error: 'endereco_incompleto',
-  })
+export const entradaConfirmarResgate = z.strictObject({
+  id,
+  endereco: esquemaEndereco.optional(),
+  senha: z.string().min(1).max(72),
+})
 
 export const saidaConfirmarResgate = z.object({
   id,

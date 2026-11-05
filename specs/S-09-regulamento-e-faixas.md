@@ -36,7 +36,8 @@ A Baly mandou a vs1 (`2026_regulamento_Baly_Energia_Boa_vs1.pdf`, sha256 `92313a
 - Ao atingir a faixa (inclusive na concessão retroativa), o brinde nasce **`disponivel`**, sem endereço e sem prazo.
   Nada vai à logística sem a confirmação do participante; os pontos continuam sem débito.
 - **`resgate confirmar`** (`confirm_redemption`, migração `resgate_confirmado`): só a concessão `disponivel` do próprio
-  participante, uma vez; endereço do perfil ou outro (com "salvar no perfil"); senha de novo, Turnstile `resgate` e 20
+  participante, uma vez; endereço do perfil ou outro, que passa a ser o do perfil (decisão de 05/11, sem a
+  escolha, como no mockup do colega); senha de novo, Turnstile `resgate` e 20
   por hora. Vira `solicitado`, grava `confirmado_em` e `prazo_postagem_ate` = confirmação + 30 dias, e põe o e-mail de
   confirmação na fila `private.email_saida` na mesma transação (P-218; envio pelo relay do Google a cada 5 min).
 - `set_profile_address` não libera mais brinde nenhum. `aguardando_endereco` é legado: a migração converteu os que

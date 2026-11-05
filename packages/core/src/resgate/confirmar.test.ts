@@ -58,10 +58,10 @@ describe('resgate confirmar (resgate_confirmado)', () => {
     expect(amb.acessos).toEqual(['resgate.confirmar'])
   })
 
-  test('com outro endereço e salvar no perfil: cifra com a AAD do dono e o HMAC do servidor', async () => {
+  test('com outro endereço: cifra com a AAD do dono e o HMAC do servidor, e ele vira o do perfil (decisão de 05/11)', async () => {
     const amb = montarResgate()
     amb.responder('confirm_redemption', () => ({ data: { ...CONFIRMADO, endereco_salvo: true }, error: null }))
-    const r = await confirmar(amb, { endereco: ENDERECO, salvar_no_perfil: true })
+    const r = await confirmar(amb, { endereco: ENDERECO })
     expect(r).toMatchObject({ ok: true, dados: { endereco_salvo: true } })
     const args = amb.chamadasDe('confirm_redemption')[0]?.args ?? {}
     const endereco = esquemaEndereco.parse(ENDERECO)
@@ -95,7 +95,7 @@ describe('resgate confirmar (resgate_confirmado)', () => {
     expect(JSON.stringify([r, amb.registros, amb.chamadas])).not.toContain('senhaRoubada999')
   })
 
-  test('do cliente nunca vêm user_id, status, prazo nem cifra; salvar sem endereço → entrada_invalida', async () => {
+  test('do cliente nunca vêm user_id, status, prazo, cifra nem a escolha de salvar no perfil', async () => {
     const amb = montarResgate()
     for (const extra of [
       { user_id: amb.gestao.uid },
@@ -107,11 +107,13 @@ describe('resgate confirmar (resgate_confirmado)', () => {
     ]) {
       expect(await confirmar(amb, extra)).toMatchObject({ ok: false, erro: 'entrada_invalida' })
     }
-    expect(await confirmar(amb, { salvar_no_perfil: true })).toEqual({
-      ok: false,
-      erro: 'entrada_invalida',
-      campos: { endereco: 'endereco_incompleto' },
-    })
+    // A escolha saiu (o endereço informado sempre vira o do perfil): o campo, vindo de quem for, é recusado.
+    for (const salvar of [true, false]) {
+      expect(await confirmar(amb, { endereco: ENDERECO, salvar_no_perfil: salvar })).toMatchObject({
+        ok: false,
+        erro: 'entrada_invalida',
+      })
+    }
     expect(amb.chamadasDe('confirm_redemption')).toHaveLength(0)
   })
 

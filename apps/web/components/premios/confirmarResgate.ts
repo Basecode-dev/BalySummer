@@ -3,7 +3,7 @@ import { mensagem } from '@/lib/mensagens'
 
 /**
  * A confirmação do resgate de uma recompensa (regulamento vs1, 8.6 a 8.6.4 e 9.2): o brinde fica `disponivel` e o
- * participante confirma com o endereço do perfil ou com outro (que pode virar o do perfil), a senha e o Turnstile. O
+ * participante confirma com o endereço do perfil ou com outro (que vira o do perfil), a senha e o Turnstile. O
  * prazo de postagem conta da confirmação. Monta o formulário campo a campo para `confirmarResgateAcao`; o serviço
  * confere que a concessão é do participante e está `disponivel`.
  */
@@ -21,9 +21,8 @@ export interface EnderecoDoResgate {
 export interface EntradaConfirmarResgate {
   /** O id da concessão (nulo enquanto a `cartela` não o trouxer). */
   readonly id: number | null
-  /** Sem endereço: o do perfil. */
+  /** Sem endereço: o do perfil. Com ele, o serviço o grava também como o do perfil (decisão de 05/11). */
   readonly endereco?: EnderecoDoResgate
-  readonly salvar_no_perfil?: boolean
   readonly senha: string
   readonly turnstile: string
 }
@@ -67,7 +66,6 @@ export async function confirmarResgate(entrada: EntradaConfirmarResgate): Promis
       ['uf', e.uf],
     ]
     for (const [campo, valor] of campos) form.set(campo, valor)
-    if (entrada.salvar_no_perfil === true) form.set('salvar_no_perfil', 'sim')
   }
   form.set('senha', entrada.senha)
   form.set('cf-turnstile-response', entrada.turnstile)

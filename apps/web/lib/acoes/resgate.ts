@@ -12,8 +12,8 @@ import { limpar, participante } from '@/lib/servicos'
  *
  * - `id`: o id da concessão (`faixas[].brinde.id` da cartela ou dos prêmios, ou o `id` do histórico), só dígitos;
  * - `usar_endereco_do_perfil` = `sim`: confirma com o endereço do perfil (nenhum campo de endereço vai);
- * - senão, `cep`, `logradouro`, `numero`, `complemento` (opcional), `bairro`, `cidade` e `uf`, e
- *   `salvar_no_perfil` = `sim` para gravá-lo também como o endereço do perfil;
+ * - senão, `cep`, `logradouro`, `numero`, `complemento` (opcional), `bairro`, `cidade` e `uf` (o serviço o grava
+ *   também como o endereço do perfil);
  * - `senha` (conferida de novo pelo Auth) e o token do Turnstile (`cf-turnstile-response`, ação `resgate`).
  *
  * Aceito: `{ id, protocolo, status: 'solicitado', confirmado_em, prazo_postagem_ate, endereco_salvo, email }` (e-mail
@@ -40,7 +40,6 @@ export async function confirmarResgateAcao(form: FormData) {
             cidade: textoDoForm(form, 'cidade', 100),
             uf: textoDoForm(form, 'uf', 2),
           },
-          salvar_no_perfil: form.get('salvar_no_perfil') === 'sim',
         }),
     senha: textoDoForm(form, 'senha', 72),
     turnstile: textoDoForm(form, 'cf-turnstile-response', 4096),

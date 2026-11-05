@@ -60,7 +60,8 @@ export const confirmar = servico({
       p_id: dados.id,
       p_endereco_enc: endereco === undefined ? null : cifrarEndereco(ajuda.cripto(), uid, endereco),
       p_endereco_hash: endereco === undefined ? null : hashDoEndereco(ajuda.sinais(), endereco),
-      p_salvar_no_perfil: dados.salvar_no_perfil ?? false,
+      // O endereço informado sempre vira o do perfil (decisão de 05/11); sem ele, vale o do perfil e nada muda.
+      p_salvar_no_perfil: endereco !== undefined,
     })
     if (!r.ok) return r
     const lido = CONFIRMADO.safeParse(r.dados)
