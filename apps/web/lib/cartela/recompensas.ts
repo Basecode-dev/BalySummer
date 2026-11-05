@@ -160,5 +160,6 @@ export function progressoAteAFaixa(pontos: number, faixa: number): number {
  */
 export function emailDaResposta(dados: object): string | null {
   const email: unknown = Reflect.get(dados, 'email')
-  return typeof email === 'string' && /^[^@\s]{0,3}\*+@[^@\s]*\*+[^@\s]*$/.test(email) ? email : null
+  // Até 3 letras do nome e asteriscos; o domínio pode vir aberto (`a***@gmail.com`, o `mascararEmail` do core) ou não.
+  return typeof email === 'string' && /^[^@\s*]{0,3}\*+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null
 }
