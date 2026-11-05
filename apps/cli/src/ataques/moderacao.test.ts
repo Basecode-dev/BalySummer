@@ -47,6 +47,7 @@ describe('fases do Dia 5 pelos serviços: cobertura do §6 sem id repetido', () 
       'MOD-gestao-e-aal1-nao-moderam',
       'MOD-sessao-da-equipe-com-mais-de-8h',
       'MOD-url-da-foto-depois-de-61s',
+      'MOD-foto-ausente-nao-conta-como-vista',
       'PAINEL-funcoes-sql-direto-com-jwt-da-gestao',
     ]
     for (const id of esperados) expect(ids).toContain(id)

@@ -25,6 +25,7 @@ import {
   REGEX_CAMINHO_DA_FOTO,
   respostaFicha,
   respostaFoto,
+  respostaFotoVista,
   respostaVer,
 } from './sql.ts'
 import { ehSinal, gravidadeDoSinal, parametrosSeguros } from './textos.ts'
@@ -45,11 +46,13 @@ export const ERROS_DO_VER = [
   'cupom_nao_encontrado',
 ] as const satisfies readonly CodigoErro[]
 // `cupom_ja_decidido`: o banco recusa a foto e a ficha de cupom já decidido (P-091; contrato v1.5, M5 e M16).
+// `foto_indisponivel` (P-171): o arquivo não está no Storage; Storage fora continua `servico_pausado`.
 export const ERROS_DA_FOTO = [
   'reserva_expirada',
   'conflito_interesse',
   'cupom_nao_encontrado',
   'cupom_ja_decidido',
+  'foto_indisponivel',
 ] as const satisfies readonly CodigoErro[]
 export const ERROS_DA_FICHA = [
   'reserva_expirada',
@@ -156,8 +159,12 @@ export const ver = servico({
 })
 
 /**
- * M5: o banco confere a reserva, registra a visão em `photo_views` e devolve o caminho; o serviço confere que é o da
- * foto pedida e assina por 60 s. `expira_em` é calculado antes da assinatura: nunca promete mais do que a URL vale.
+ * M5 (P-171: a vista só depois da URL). 1) O banco confere a reserva e devolve o caminho (`receipt_photo_path`, sem
+ * gravar nada); o serviço confere que é o da foto pedida. 2) Assina por 60 s: arquivo ausente do Storage →
+ * `foto_indisponivel`; Storage fora → `servico_pausado`; nos dois, a vista **não** é gravada e decidir continua
+ * recusado (`foto_nao_vista`). 3) Só então grava a vista (`receipt_photo_view`, que confere tudo de novo); se ela
+ * recusar (reserva vencida no meio), a URL não sai. `expira_em` é calculado antes da assinatura: nunca promete mais
+ * do que a URL vale.
  */
 export function criarFoto(fotos: AssinadorDeFotos): Servico<SaidaFoto, (typeof ERROS_DA_FOTO)[number]> {
   return servico({
@@ -168,7 +175,8 @@ export function criarFoto(fotos: AssinadorDeFotos): Servico<SaidaFoto, (typeof E
     papeis: PAPEIS,
     registrarAcesso: 'moderacao.foto',
     executar: async ({ id, foto_id }, ajuda) => {
-      const r = await ajuda.sql.chamar(F.foto, { p_id: id, p_foto_id: foto_id }, COM_ATOR)
+      const args = { p_id: id, p_foto_id: foto_id }
+      const r = await ajuda.sql.chamar(F.foto, args, COM_ATOR)
       if (!r.ok) return r
       const lido = respostaFoto.safeParse(r.dados)
       const caminho = lido.success ? lido.data.path : ''
@@ -178,9 +186,16 @@ export function criarFoto(fotos: AssinadorDeFotos): Servico<SaidaFoto, (typeof E
         return falha('erro_interno')
       }
       const expira_em = new Date(Date.now() + VALIDADE_DA_URL_DA_FOTO_S * 1000).toISOString()
-      const url = await fotos.urlDeLeitura(caminho)
-      if (url === null) return falha('servico_pausado')
-      return ok<SaidaFoto>({ url, expira_em })
+      const assinada = await fotos.urlDeLeitura(caminho)
+      if (!assinada.ok) {
+        // Sem caminho nem protocolo no registro: só o motivo (o cupom já está no registro de acesso do auditor).
+        ajuda.registrar(`foto ${assinada.motivo} no Storage`)
+        return falha(assinada.motivo === 'ausente' ? 'foto_indisponivel' : 'servico_pausado')
+      }
+      const vista = await ajuda.sql.chamar(F.fotoVista, args, COM_ATOR)
+      if (!vista.ok) return vista
+      if (!respostaFotoVista.safeParse(vista.dados).success) return falha('erro_interno')
+      return ok<SaidaFoto>({ url: assinada.url, expira_em })
     },
   })
 }

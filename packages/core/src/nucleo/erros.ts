@@ -111,6 +111,8 @@ export type CodigoModeracao =
   | 'correcao_zera'
   | 'conta_nao_aprovavel'
   | 'conta_impedida'
+  /** P-171: o arquivo da foto não está no Storage (a vista não é gravada); o auditor libera o cupom e avisa */
+  | 'foto_indisponivel'
 
 export type CodigoLogisticaCatalogo =
   | 'resgate_nao_encontrado'

@@ -278,10 +278,12 @@ export const moderacaoFoto: ExplicacaoDoPasso = {
   quem: 'auditor',
   site: 'O auditor abre a foto do cupom.',
   dentro:
-    'O serviço "moderacao foto" (função receipt_photo_view) gera um endereço de leitura que vale 60 segundos e ' +
-    'registra em photo_views que a foto foi vista. A CLI nunca imprime o endereço.',
+    'O serviço "moderacao foto" pega o caminho da foto (função receipt_photo_path), gera um endereço de leitura que ' +
+    'vale 60 segundos e só então registra em photo_views que a foto foi vista (função receipt_photo_view). A CLI ' +
+    'nunca imprime o endereço.',
   protecao:
-    'Decidir sem ter visto a foto é recusado; o endereço expira em 60 segundos (o ataque "moderacao" prova com 61).',
+    'Decidir sem ter visto a foto é recusado; se o endereço não puder ser gerado (arquivo ausente ou armazenamento ' +
+    'fora do ar), a foto não conta como vista; o endereço expira em 60 segundos (o ataque "moderacao" prova com 61).',
   conferir: '✓ com "foto vista (URL de 60 s não impressa)".',
 }
 

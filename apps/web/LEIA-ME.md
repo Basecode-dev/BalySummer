@@ -28,8 +28,16 @@ Da raiz, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` e `pnpm test` já co
 
 **Vercel:** Root Directory `apps/web`, região `gru1` (`vercel.json`), build `next build`. Variáveis só de servidor
 (nunca `NEXT_PUBLIC_`): `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`,
-`APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`, `TURNSTILE_SECRET_KEY`, `SIGNALS_HMAC_KEY`, `TURNSTILE_HOSTNAMES`; públicas:
+`APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`, `TURNSTILE_SECRET_KEY`, `SIGNALS_HMAC_KEY`, `TURNSTILE_HOSTNAMES`,
+`CRON_SECRET` (≥ 32 caracteres, ex.: `openssl rand -hex 32`; a Vercel o manda às rotas de cron); públicas:
 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (a real); e `NEXT_TELEMETRY_DISABLED=1`.
+
+**Cron (P-137, `vercel.json`):** `GET /api/cron/limpar-fotos` a cada 15 min (originais do `cupons-upload` 3 h depois
+da emissão e fotos órfãs 25 h depois, até 1.000 por execução) e `GET /api/cron/limpar-pendentes` a cada 30 min
+(cadastros não confirmados há mais de 24 h, até 100 por execução). Só com `Authorization: Bearer <CRON_SECRET>`
+(conferido em tempo constante); sem o segredo, 503 (nada roda); resposta só com contagens. O Vercel Cron só chama o
+deploy de produção. No dev, sem `CRON_SECRET` no arquivo de ambiente as rotas respondem 503; com ele, chamar a rota
+**apaga de verdade** no projeto de desenvolvimento (o mesmo que `pnpm cli job … --confirmar`).
 
 ## Estrutura
 
@@ -40,6 +48,7 @@ app/layout.tsx           pt-BR, fontes locais (next/font/local), "Pular para o c
 app/(site)/page.tsx      /  (placeholder estático da base; a frente site substitui)
 app/app/page.tsx         /app (placeholder dinâmico; a frente participante substitui)
 app/admin/(painel)/page.tsx  /admin (placeholder dinâmico; a frente painel substitui)
+app/api/cron/*/route.ts  só do Vercel Cron (limpar-fotos, limpar-pendentes): Bearer CRON_SECRET → lib/servicos/cron.ts
 lib/servicos/**          a porta para o @baly/core (server-only): ver o contrato abaixo
 lib/dados/{participante,equipe}.ts   sementes com cache() do React (lerResumo, lerEu); cada frente acrescenta as suas
 lib/cabecalhos.ts        CSPs e cabeçalhos (puro: o next.config e a borda montam daqui)

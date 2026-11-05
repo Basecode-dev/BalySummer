@@ -13,9 +13,11 @@ import m from './moderacao.module.css'
 
 /**
  * A foto do cupom (M5): ao abrir (e a cada troca de foto ou nova exibição) pede a URL de 60 s pela `moderacao foto`,
- * que registra a visualização (`photo_views`), e põe a URL **só** no `src` de um `<img referrerPolicy="no-referrer">`
- * direto do Storage: sem `next/image`, sem passar a imagem pelo servidor, sem botão de baixar, sem guardar a URL.
- * Zoom e giro na própria tela, com botões. A decisão só libera depois de a primeira foto carregar (`foto_nao_vista`).
+ * que registra a visualização (`photo_views`) só depois de assinar a URL (P-171), e põe a URL **só** no `src` de um
+ * `<img referrerPolicy="no-referrer">` direto do Storage: sem `next/image`, sem passar a imagem pelo servidor, sem
+ * botão de baixar, sem guardar a URL. Zoom e giro na própria tela, com botões. A decisão só libera depois de a
+ * primeira foto carregar (`foto_nao_vista`). Arquivo ausente do Storage (`foto_indisponivel`): aviso fixo, sem
+ * "tentar de novo" (não adianta); o auditor libera o cupom e avisa a equipe técnica.
  */
 export interface PropsFotoCupom {
   readonly id: number
@@ -27,6 +29,8 @@ export interface PropsFotoCupom {
 }
 
 const ENCERRAM = new Set(['reserva_expirada', 'conflito_interesse', 'cupom_nao_encontrado', 'cupom_ja_decidido'])
+/** P-171: o arquivo não está no Storage. Pedir de novo não muda nada: fica o aviso e o "Liberar" do cupom. */
+const SEM_ARQUIVO = 'foto_indisponivel'
 
 export function FotoCupom({ id, protocolo, fotos, aoVer, aoEncerrar }: PropsFotoCupom) {
   const executar = useAcao()
@@ -82,6 +86,8 @@ export function FotoCupom({ id, protocolo, fotos, aoVer, aoEncerrar }: PropsFoto
         {url === null ? (
           falha === null ? (
             <Carregando visivel rotulo={rotulosDoPainel.carregando_foto} />
+          ) : falha.erro === SEM_ARQUIVO ? (
+            <Alerta tipo="erro">{falha.mensagem}</Alerta>
           ) : (
             <span>{falha.mensagem}</span>
           )
@@ -147,7 +153,7 @@ export function FotoCupom({ id, protocolo, fotos, aoVer, aoEncerrar }: PropsFoto
         >
           {rotulosDoPainel.ajustar}
         </Botao>
-        {falha !== null && !ENCERRAM.has(falha.erro) ? (
+        {falha !== null && !ENCERRAM.has(falha.erro) && falha.erro !== SEM_ARQUIVO ? (
           <Botao pequeno variante="texto" onClick={() => void pedir()}>
             {rotulosDoPainel.tentar_de_novo}
           </Botao>

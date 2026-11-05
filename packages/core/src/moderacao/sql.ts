@@ -13,7 +13,10 @@ export const FUNCOES_SQL_DA_MODERACAO = {
   proximo: 'claim_next_receipt',
   abrir: 'claim_receipt',
   ver: 'receipt_for_review',
-  foto: 'receipt_photo_view',
+  /** P-171: o caminho para o servidor assinar, sem gravar a vista (migração `foto_vista_depois_da_url`). */
+  foto: 'receipt_photo_path',
+  /** P-171: grava a vista em `photo_views`, só depois da URL assinada. */
+  fotoVista: 'receipt_photo_view',
   /** "leitura da ficha (nome: B)" na S-06: nome proposto aqui. */
   ficha: 'participant_sheet_for_review',
   motivos: 'rejection_reasons_staff',
@@ -90,6 +93,9 @@ export const respostaVer = z.object({
 
 /** O caminho volta **só ao serviço**, que assina a URL de 60 s; ele nunca sai daqui. */
 export const respostaFoto = z.object({ bucket: z.string().optional(), path: z.string().max(200) })
+
+/** `receipt_photo_view`: só `{ok: true}` (a recusa devolvida já virou falha no `chamar`). */
+export const respostaFotoVista = z.object({ ok: z.literal(true) })
 
 const situacao = z.enum(SITUACOES_DA_CONTA)
 
