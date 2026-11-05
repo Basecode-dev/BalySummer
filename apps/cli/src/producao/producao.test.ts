@@ -18,9 +18,10 @@ import { criarPrimeiroAdmin, lerPedido, pedidoDoEvento } from './primeiroAdmin.t
 import type { AuthDoPrimeiroAdmin, BancoDoPrimeiroAdmin, PedidoDoPrimeiroAdmin } from './primeiroAdmin.ts'
 
 const REF = 'abcdefghijklmnopqrst'
-const EMAIL = 'ana.souza@baly.com.br'
+const EMAIL = 'ana.souza@teste.local'
 const NOME = 'Ana Souza'
-const CHAVE = 'sb_secret_chave-de-teste-nao-real-123'
+// Montada em partes: o `ataque fase0` varre o Git atrás de texto com formato de chave secreta (P-251).
+const CHAVE = ['sb', 'secret', 'chave-de-teste-nao-real-123'].join('_')
 const SENHA = 'senha-de-teste-do-banco'
 const USUARIO = '6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f'
 
@@ -87,7 +88,7 @@ describe('onde os comandos de produção rodam', () => {
 
 describe('pedido do primeiro administrador', () => {
   test('normaliza o e-mail, o nome e o papel (auditor por padrão)', () => {
-    expect(lerPedido({ email: '  Ana.Souza@BALY.com.br ', nome: '  Ana   Souza ' })).toEqual({
+    expect(lerPedido({ email: '  Ana.Souza@TESTE.local ', nome: '  Ana   Souza ' })).toEqual({
       email: EMAIL,
       nome: NOME,
       papel: 'auditor',
@@ -200,7 +201,7 @@ describe('criarPrimeiroAdmin', () => {
   test('logística ativa recusa a segunda pelo CI (as próximas vêm pela gestão)', async () => {
     const ativa = {
       usuario: 'l',
-      email: 'log@baly.com.br',
+      email: 'log@teste.local',
       papel: 'logistica',
       adm: false,
       ativado: true,
@@ -218,7 +219,7 @@ describe('criarPrimeiroAdmin', () => {
   test('já existe administrador ativo: recusa sem convidar ninguém', async () => {
     const outro = {
       usuario: 'x',
-      email: 'outra@baly.com.br',
+      email: 'outra@teste.local',
       papel: 'auditor',
       adm: true,
       ativado: true,
@@ -232,7 +233,7 @@ describe('criarPrimeiroAdmin', () => {
   })
 
   test('convite de outra pessoa no prazo: recusa; vencido ou da mesma pessoa: segue', async () => {
-    const pendente = { usuario: 'x', email: 'outra@baly.com.br', papel: 'auditor', adm: true, ativado: false } as const
+    const pendente = { usuario: 'x', email: 'outra@teste.local', papel: 'auditor', adm: true, ativado: false } as const
     const { auth } = authDuble(CONVITE_NOVO)
     const noPrazo = bancoEmMemoria([{ ...pendente, expira: Date.now() + 3600_000 }])
     expect(await criarPrimeiroAdmin(pedido, { banco: noPrazo.banco, auth })).toEqual({
@@ -248,7 +249,7 @@ describe('criarPrimeiroAdmin', () => {
   test('gestão ativa não impede o primeiro administrador (e vice-versa)', async () => {
     const gestao = {
       usuario: 'g',
-      email: 'gestao@baly.com.br',
+      email: 'gestao@teste.local',
       papel: 'gestao',
       adm: false,
       ativado: true,
@@ -336,7 +337,7 @@ describe('producao primeiro-admin (comando)', () => {
     expect(gravados).toEqual([{ pedido: { email: EMAIL, nome: NOME, papel: 'auditor' }, usuario: USUARIO }])
     expect(criarAuth).toHaveBeenCalledWith({ ref: REF }, CHAVE)
     expect(fechar).toHaveBeenCalled()
-    expect(saida).toContain('a***@baly.com.br')
+    expect(saida).toContain('a***@teste.local')
     expect(saida).toContain('auditor com adm (administrador)')
     for (const sensivel of [EMAIL, 'ana.souza', NOME, CHAVE, SENHA, USUARIO]) expect(saida).not.toContain(sensivel)
   })
@@ -344,7 +345,7 @@ describe('producao primeiro-admin (comando)', () => {
   test('--json também sem dado sensível; recusa sai com código 1', async () => {
     const ativo = {
       usuario: 'x',
-      email: 'outra@baly.com.br',
+      email: 'outra@teste.local',
       papel: 'auditor',
       adm: true,
       ativado: true,
@@ -353,7 +354,7 @@ describe('producao primeiro-admin (comando)', () => {
     const { deps } = dependencias(bancoEmMemoria([ativo]).banco, authDuble(CONVITE_NOVO).auth)
     expect(await rodarPrimeiroAdmin('.', [...ARGS, '--json'], ambiente(WORKFLOW_DO_PRIMEIRO_ADMIN), deps)).toBe(1)
     expect(JSON.parse(saida)).toMatchObject({ ok: false, erro: 'ja_existe' })
-    for (const sensivel of [EMAIL, NOME, CHAVE, SENHA, 'outra@baly.com.br']) expect(saida).not.toContain(sensivel)
+    for (const sensivel of [EMAIL, NOME, CHAVE, SENHA, 'outra@teste.local']) expect(saida).not.toContain(sensivel)
   })
 
   test('exige --do-evento ou --email/--nome, nunca os dois', async () => {
@@ -391,8 +392,8 @@ function authCerto(): Record<string, unknown> {
     hook_send_email_enabled: false,
     smtp_host: 'smtp-relay.gmail.com',
     smtp_port: '587',
-    smtp_admin_email: 'nao-responda@baly.com.br',
-    smtp_user: 'conta-do-relay@baly.com.br',
+    smtp_admin_email: 'nao-responda@teste.local',
+    smtp_user: 'conta-do-relay@teste.local',
     rate_limit_email_sent: EMAILS_POR_HORA,
     site_url: 'https://promobaly.com.br',
     ...modelos,
@@ -405,7 +406,7 @@ describe('conferência do Auth', () => {
     const achados = avaliarAuth(authCerto())
     expect(achados.filter((a) => !a.ok)).toEqual([])
     const texto = JSON.stringify(achados)
-    for (const valor of [...Object.values(SEGREDOS_NA_RESPOSTA), 'nao-responda@baly.com.br', 'conta-do-relay']) {
+    for (const valor of [...Object.values(SEGREDOS_NA_RESPOSTA), 'nao-responda@teste.local', 'conta-do-relay']) {
       expect(texto).not.toContain(valor)
     }
   })

@@ -89,6 +89,12 @@ describe('recompensas com as palavras do front do colega', () => {
 describe('e-mail da confirmação de entrega (decisão do responsável)', () => {
   test('só o e-mail mascarado do serviço; sem o campo, ou aberto, nada', () => {
     expect(emailDaResposta({ email: 'a***@g***.com' })).toBe('a***@g***.com')
+    // O formato que o serviço devolve (`mascararEmail` do core): só o começo do nome aparece, o domínio fica.
+    expect(emailDaResposta({ email: 'p***@teste.local' })).toBe('p***@teste.local')
+    expect(emailDaResposta({ email: 'a***@gmail.com' })).toBe('a***@gmail.com')
+    expect(emailDaResposta({ email: 'ana***@gmail.com' })).toBe('ana***@gmail.com')
+    expect(emailDaResposta({ email: 'anas***@gmail.com' })).toBeNull()
+    expect(emailDaResposta({ email: '***@' })).toBeNull()
     expect(emailDaResposta({ resumo: 'x' })).toBeNull()
     expect(emailDaResposta({ email: 'ana@gmail.com' })).toBeNull()
     expect(emailDaResposta({ email: 12 })).toBeNull()
