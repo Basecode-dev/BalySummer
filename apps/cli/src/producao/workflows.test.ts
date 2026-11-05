@@ -47,14 +47,15 @@ describe.each([
     expect(texto).not.toContain('secrets: inherit')
   })
 
-  test('todo job usa o environment producao, só na main, e confere o alvo antes de tudo', () => {
+  test('todo job usa o environment producao, só na main, e confere o alvo e quem disparou antes de tudo', () => {
     const blocos = jobs(texto)
     expect([...blocos.keys()]).toEqual(nomesDosJobs)
     for (const [nome, bloco] of blocos) {
       expect(bloco, nome).toMatch(/\n {4}environment: producao\n/)
-      expect(bloco, nome).toMatch(/\n {4}if: github\.ref == 'refs\/heads\/main'\n/)
+      expect(bloco, nome).toMatch(/\n {4}if: github\.ref == 'refs\/heads\/main'( && inputs\.acao == 'aplicar')?\n/)
       const primeiroPasso = bloco.slice(bloco.indexOf('steps:'))
       expect(primeiroPasso, nome).toMatch(/^steps:\n {6}- name: Conferir o alvo/)
+      expect(bloco, nome).toContain(`[[ " $RESPONSAVEIS " != *" $GITHUB_TRIGGERING_ACTOR "* ]]`)
       expect(bloco, nome).toContain('[ "$BALY_REF_PRODUCAO" = "$REF_DESENVOLVIMENTO" ]')
       expect(bloco, nome).toContain('[[ "$BALY_REF_PRODUCAO" =~ ^[a-z]{20}$ ]]')
     }
@@ -62,6 +63,12 @@ describe.each([
 
   test('o ref recusado é o do dev, igual ao do código', () => {
     expect(texto).toContain(`\n  REF_DESENVOLVIMENTO: ${REF_DESENVOLVIMENTO}\n`)
+  })
+
+  test('só roda quem é dono do .github/ no CODEOWNERS', () => {
+    const donos = /^\/\.github\/\s+(.+)$/m.exec(ler('.github/CODEOWNERS'))?.[1]?.trim().split(/\s+/) ?? []
+    expect(donos.length).toBeGreaterThan(0)
+    expect(texto).toContain(`\n  RESPONSAVEIS: ${donos.map((d) => d.replace(/^@/, '')).join(' ')}\n`)
   })
 
   test('Actions fixadas por SHA completo e só as que o CI já usa', () => {
@@ -92,6 +99,16 @@ describe.each([
 })
 
 describe('producao.yml', () => {
+  test('duas rodadas: a entrada acao começa em plano, e só aplicar roda o job que grava', () => {
+    expect(PRODUCAO).toMatch(
+      /\n {6}acao:\n(?: {8}.+\n)* {8}options:\n {10}- plano\n {10}- aplicar\n {8}default: plano\n/,
+    )
+    expect(jobs(PRODUCAO).get('plano')).toMatch(/\n {4}if: github\.ref == 'refs\/heads\/main'\n/)
+    expect(jobs(PRODUCAO).get('aplicar')).toMatch(
+      /\n {4}if: github\.ref == 'refs\/heads\/main' && inputs\.acao == 'aplicar'\n/,
+    )
+  })
+
   test('o plano só lê: dry-run e config diff, sem push', () => {
     const plano = jobs(PRODUCAO).get('plano') ?? ''
     expect(plano).toContain('pnpm supabase db push --linked --dry-run')

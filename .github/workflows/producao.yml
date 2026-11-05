@@ -1,12 +1,22 @@
 name: Produção
 
 # Banco e Auth do projeto de produção (D37: projeto novo na organização da Baly, sa-east-1, alterado só por aqui;
-# nenhuma credencial de produção existe nas máquinas da equipe). Roda só à mão (Actions → Produção → Run workflow) e só
-# na main. Os dois jobs usam o environment `producao`, que exige a aprovação do responsável: "Plano" (só leitura)
-# mostra as migrações pendentes e o `config diff`; "Aplicar" só começa depois de uma segunda aprovação, com o plano à
-# vista no registro. Roteiro, segredos e variáveis do environment (só os nomes): specs/PRODUCAO.md.
+# nenhuma credencial de produção existe nas máquinas da equipe). Roda só à mão (Actions → Produção → Run workflow), só
+# na main e só por quem está em RESPONSAVEIS. Em duas rodadas: `plano` (só leitura: migrações pendentes e `config
+# diff`) e, depois de conferir o registro, `aplicar`. Os jobs usam o environment `producao`: com o plano do GitHub que
+# o permite, ele guarda os segredos, aceita só a main e pede a aprovação do responsável em cada job (specs/PRODUCAO.md,
+# passo b). Roteiro, segredos e variáveis (só os nomes): specs/PRODUCAO.md.
 on:
   workflow_dispatch:
+    inputs:
+      acao:
+        description: plano = só mostra (dry-run e config diff); aplicar = db push, config push, ajustes e conferência
+        required: true
+        type: choice
+        options:
+          - plano
+          - aplicar
+        default: plano
 
 # Token mínimo: só leitura do código. Os segredos do environment entram só nos passos que os usam.
 permissions:
@@ -23,6 +33,9 @@ defaults:
     shell: bash
 
 env:
+  # Quem pode rodar (login do GitHub, separados por espaço): o mesmo dono do .github/ no CODEOWNERS. Vale em qualquer
+  # plano do GitHub; o revisor obrigatório do environment só existe em repositório privado no Enterprise Cloud.
+  RESPONSAVEIS: jay15963
   # O projeto de desenvolvimento (BalySummer) nunca é alvo daqui. O teste apps/cli/src/producao/workflows.test.ts
   # confere este valor contra o REF_DESENVOLVIMENTO do código.
   REF_DESENVOLVIMENTO: secupwrdwffdslkfnkja
@@ -44,6 +57,10 @@ jobs:
         run: |
           if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
             echo '::error::O workflow de produção só roda na main.'
+            exit 1
+          fi
+          if [[ " $RESPONSAVEIS " != *" $GITHUB_TRIGGERING_ACTOR "* ]]; then
+            echo '::error::Só quem está em RESPONSAVEIS (o dono do .github/ no CODEOWNERS) roda a produção.'
             exit 1
           fi
           if ! [[ "$BALY_REF_PRODUCAO" =~ ^[a-z]{20}$ ]]; then
@@ -112,7 +129,7 @@ jobs:
   aplicar:
     name: Aplicar (db push, config push, ajustes e conferência)
     needs: plano
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.acao == 'aplicar'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: producao
@@ -123,6 +140,10 @@ jobs:
         run: |
           if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
             echo '::error::O workflow de produção só roda na main.'
+            exit 1
+          fi
+          if [[ " $RESPONSAVEIS " != *" $GITHUB_TRIGGERING_ACTOR "* ]]; then
+            echo '::error::Só quem está em RESPONSAVEIS (o dono do .github/ no CODEOWNERS) roda a produção.'
             exit 1
           fi
           if ! [[ "$BALY_REF_PRODUCAO" =~ ^[a-z]{20}$ ]]; then

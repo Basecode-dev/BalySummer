@@ -3,7 +3,8 @@ name: Produção · primeiro administrador
 # Convida o primeiro de cada cargo do projeto de produção (P-185): o administrador (auditor com admin_roles.adm, que só
 # se liga no banco: S-09), a primeira gestão e a primeira logística. Até a tela de usuários e convites existir (P-197),
 # é o único jeito de ter equipe na produção (a CLI nunca roda contra ela, D37). Só à mão, só na main, com a aprovação
-# do responsável no environment `producao`, e só depois de o workflow "Produção" ter rodado verde (este confere antes).
+# do responsável no environment `producao` (onde o plano do GitHub permitir) e só por quem está em RESPONSAVEIS, e só
+# depois de o workflow "Produção" ter rodado verde (este confere antes).
 # Recusa se o cargo já estiver ocupado (conta ativada ou convite de outra pessoa no prazo). A pessoa aceita em
 # /admin/convite com o código do e-mail (10 minutos) e cadastra o autenticador. Roteiro: specs/PRODUCAO.md.
 #
@@ -42,6 +43,7 @@ defaults:
     shell: bash
 
 env:
+  RESPONSAVEIS: jay15963
   REF_DESENVOLVIMENTO: secupwrdwffdslkfnkja
   SUPABASE_TELEMETRY_DISABLED: '1'
 
@@ -59,6 +61,10 @@ jobs:
         run: |
           if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
             echo '::error::O workflow de produção só roda na main.'
+            exit 1
+          fi
+          if [[ " $RESPONSAVEIS " != *" $GITHUB_TRIGGERING_ACTOR "* ]]; then
+            echo '::error::Só quem está em RESPONSAVEIS (o dono do .github/ no CODEOWNERS) roda a produção.'
             exit 1
           fi
           if ! [[ "$BALY_REF_PRODUCAO" =~ ^[a-z]{20}$ ]]; then
