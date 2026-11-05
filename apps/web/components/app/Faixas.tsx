@@ -12,7 +12,8 @@ const ANTES_DA_POSTAGEM = new Set(['aguardando_endereco', 'solicitado', 'aprovad
 /**
  * As faixas de brindes (regulamento 8.2): cada faixa com "Faixa atingida" ou "Faltam N", pelo acumulado (até o teto).
  * Com a `cartela` da S-09, cada faixa traz o nome do brinde e, quando concedido, o estado do envio e o prazo de
- * postagem. Sem nenhuma faixa ativa no banco, mostra as 8 faixas do regulamento, só com os pontos.
+ * postagem; com a especificação (brindes_especificacao), o que vem no brinde e a foto (bucket público, `alt` vazio: o
+ * nome ao lado já diz o brinde). Sem nenhuma faixa ativa no banco, mostra as 8 faixas do regulamento, só com os pontos.
  */
 export function Faixas({
   acumulado,
@@ -45,6 +46,19 @@ export function Faixas({
                   {' '}
                   · {preencher(r.faixa_pontos, { n: f.pontos })}
                 </span>
+              )}
+              {f.descricao === null ? null : <span className={estilos.faixaDescricao}>{f.descricao}</span>}
+              {f.imagem_url === null ? null : (
+                <img
+                  className={estilos.faixaFoto}
+                  src={f.imagem_url}
+                  width={56}
+                  height={56}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                />
               )}
               {f.brinde === null ? null : (
                 <span className={classes(estilos.bloco, estilos.mini)}>

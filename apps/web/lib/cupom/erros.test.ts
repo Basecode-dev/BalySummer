@@ -40,10 +40,22 @@ describe('link do suporte (F6)', () => {
     expect(linkDoSuporte('https://wa.me/554800000000', '123.456.789-00')).toBe('https://wa.me/554800000000')
   })
 
-  test.each([null, 'http://wa.me/1', 'javascript:alert(1)', 'https://u:s@exemplo.test', 'texto'])(
-    '%s → sem link',
-    (url) => {
-      expect(linkDoSuporte(url)).toBeNull()
-    },
-  )
+  test('brindes_especificacao: mailto também vale, com o protocolo no assunto', () => {
+    expect(linkDoSuporte('mailto:atendimento@baly.com.br')).toBe('mailto:atendimento@baly.com.br')
+    expect(linkDoSuporte('mailto:atendimento@baly.com.br', 'BALY-2026-000123')).toBe(
+      'mailto:atendimento@baly.com.br?subject=Protocolo+BALY-2026-000123',
+    )
+  })
+
+  test.each([
+    null,
+    'http://wa.me/1',
+    'javascript:alert(1)',
+    'https://u:s@exemplo.test',
+    'texto',
+    'data:text/html,x',
+    'mailto:sem-arroba',
+  ])('%s → sem link', (url) => {
+    expect(linkDoSuporte(url)).toBeNull()
+  })
 })

@@ -7,6 +7,7 @@ import { Alerta } from '@/components/ui/Alerta'
 import { Botao } from '@/components/ui/Botao'
 import { Campo } from '@/components/ui/Campo'
 import { classes } from '@/components/ui/classes'
+import { DESCRICAO_DO_PREMIO_MAXIMA } from '@baly/core/resgate/esquemas'
 import type { SaidaEstoqueListar } from '@baly/core/resgate/esquemas'
 import { apagarPremio, ativarPremio, criarPremio, editarPremio } from '@/lib/acoes/gestao'
 import { numero, reais } from '@/lib/equipe/datas'
@@ -14,6 +15,7 @@ import { releDepoisDaFalha } from '@/lib/equipe/premios'
 import { preencher, rotulosDoPainel, rotulosDosPremios } from '@/lib/mensagens'
 import { useAvisos } from './Avisos'
 import { Folha } from './Folha'
+import { FotoDoBrinde } from './FotoDoBrinde'
 import estilos from './painel.module.css'
 import { erroDoCampo, useAcao } from './useAcao'
 import type { FalhaDaAcao } from './useAcao'
@@ -26,14 +28,28 @@ import type { FalhaDaAcao } from './useAcao'
  * acumulado (a tela avisa antes; com `restantes`, oferece continuar); a pontuação só muda com a faixa desativada
  * (`faixa_ativa`) e sem resgate; apagar só o nunca usado. Faixa que já concedeu brindes (`faixa_com_brindes`): o texto
  * do serviço e a lista relida. O formulário de criar gera um `idem` ao abrir (P-130). Na edição, só os campos que
- * mudaram vão para o servidor.
+ * mudaram vão para o servidor. brindes_especificacao: na edição, a descrição do brinde (texto simples, até 600
+ * caracteres, vazio tira; muda mesmo com brindes concedidos) e a foto (comprimida aqui, enviada direto ao Storage pela
+ * URL assinada e tratada no servidor sem decodificar); a lista mostra a miniatura e o começo da descrição.
  */
 type Item = SaidaEstoqueListar[number]
 type Aberta =
   { readonly tipo: 'criar'; readonly idem: string } | { readonly tipo: 'editar'; readonly item: Item } | null
 type Confirmacao = { readonly tipo: 'ativar' | 'desativar' | 'apagar'; readonly item: Item } | null
 
-export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueListar; readonly podeEditar: boolean }) {
+export interface PropsPremios {
+  readonly itens: SaidaEstoqueListar
+  readonly podeEditar: boolean
+  /** Origem do Supabase do projeto (a mesma da CSP): o PUT da foto do brinde só sai para ela. */
+  readonly origemSupabase?: string | null
+}
+
+/** Como o servidor vai guardar (CR e CRLF viram LF; espaços e quebras nas pontas saem): para saber se mudou. */
+function descricaoNormalizada(texto: string): string {
+  return texto.replace(/\r\n?/g, '\n').replace(/^[ \n]+|[ \n]+$/g, '')
+}
+
+export function Premios({ itens, podeEditar, origemSupabase = null }: PropsPremios) {
   const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
@@ -42,6 +58,7 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
   const [pendente, setPendente] = useState<{ readonly item: Item; readonly restantes: number } | null>(null)
+  const [descricao, setDescricao] = useState('')
   // As faixas ativas primeiro, cada grupo da menor para a maior.
   const ordenados = [...itens].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.faixa_pontos - b.faixa_pontos)
 
@@ -57,7 +74,18 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
       const agora = form.get(chave)
       if (typeof agora === 'string' && agora.trim() !== '' && agora.trim() !== antes) saida.set(chave, agora)
     }
+    // A descrição vai também vazia (tira a descrição), mas só quando mudou.
+    const agora = form.get('descricao')
+    if (typeof agora === 'string' && descricaoNormalizada(agora) !== (item.descricao ?? '')) {
+      saida.set('descricao', agora)
+    }
     return saida
+  }
+
+  function abrirEdicao(item: Item) {
+    setFalha(null)
+    setDescricao(item.descricao ?? '')
+    setAberta({ tipo: 'editar', item })
   }
 
   /** O texto que o serviço devolveu; se a lista ficou velha (idem já usado, faixa com brindes), relê a lista. */
@@ -136,6 +164,9 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
 
   const editando = aberta?.tipo === 'editar' ? aberta.item : null
   const valorAtual = editando?.valor_mercado ?? null
+  // A lista relida (depois de trocar a foto) traz a versão nova do item aberto.
+  const editandoAtual = editando === null ? null : (itens.find((i) => i.premio_id === editando.premio_id) ?? editando)
+  const erroDescricao = erroDoCampo(falha, 'descricao')
 
   return (
     <>
@@ -195,9 +226,23 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
                         <b>{numero(item.faixa_pontos)} pts</b>
                       </td>
                       <td className={estilos.quebra}>
+                        {item.imagem_url === null ? null : (
+                          <img
+                            className={estilos.miniatura}
+                            src={item.imagem_url}
+                            width={40}
+                            height={40}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                          />
+                        )}
                         <b>{item.nome}</b>
                         <br />
                         <span className={estilos.suave}>{item.modelo}</span>
+                        {item.descricao === null ? null : (
+                          <span className={estilos.descricaoCurta}>{item.descricao}</span>
+                        )}
                       </td>
                       <td className={estilos.dir}>{item.valor_mercado === null ? '—' : reais(item.valor_mercado)}</td>
                       <td className={estilos.dir}>{numero(item.disponivel)}</td>
@@ -218,8 +263,7 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
                               pequeno
                               variante="contorno"
                               onClick={() => {
-                                setFalha(null)
-                                setAberta({ tipo: 'editar', item })
+                                abrirEdicao(item)
                               }}
                             >
                               {rotulosDosPremios.editar}
@@ -330,11 +374,55 @@ export function Premios({ itens, podeEditar }: { readonly itens: SaidaEstoqueLis
                   erro={erroDoCampo(falha, 'estoque_inicial')}
                 />
               ) : null}
+              {editando === null ? null : (
+                <div className={estilos.campo}>
+                  <label htmlFor="campo-descricao-premio">{rotulosDosPremios.descricao}</label>
+                  <p id="campo-descricao-premio-dica" className={estilos.mini}>
+                    {rotulosDosPremios.dica_descricao}
+                  </p>
+                  <textarea
+                    id="campo-descricao-premio"
+                    name="descricao"
+                    className={estilos.entrada}
+                    maxLength={DESCRICAO_DO_PREMIO_MAXIMA}
+                    value={descricao}
+                    onChange={(e) => {
+                      setDescricao(e.target.value)
+                    }}
+                    aria-invalid={erroDescricao === null ? undefined : true}
+                    aria-describedby={
+                      erroDescricao === null
+                        ? 'campo-descricao-premio-dica'
+                        : 'campo-descricao-premio-dica campo-descricao-premio-erro'
+                    }
+                  />
+                  <span className={estilos.contagem}>
+                    {descricaoNormalizada(descricao).length}/{DESCRICAO_DO_PREMIO_MAXIMA}
+                  </span>
+                  {erroDescricao === null ? null : (
+                    <p id="campo-descricao-premio-erro" className={estilos.erroDoCampo}>
+                      {erroDescricao}
+                    </p>
+                  )}
+                </div>
+              )}
               {editando === null ? <p className={estilos.peq}>{rotulosDosPremios.nasce_inativo}</p> : null}
               <Botao type="submit" carregando={enviando}>
                 {editando === null ? rotulosDosPremios.criar : rotulosDosPremios.salvar}
               </Botao>
             </form>
+            {editandoAtual === null ? null : (
+              <FotoDoBrinde
+                key={editandoAtual.premio_id}
+                premioId={editandoAtual.premio_id}
+                nome={editandoAtual.nome}
+                imagemUrl={editandoAtual.imagem_url}
+                origemSupabase={origemSupabase}
+                aoMudar={() => {
+                  router.refresh()
+                }}
+              />
+            )}
           </Folha>
 
           <Folha

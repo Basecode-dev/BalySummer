@@ -2,12 +2,16 @@
  * Ataques ao painel da gestão (S-08 S08-04; P-109): papéis errados contra os serviços (`admin painel`, `auditoria
  * listar`, `alerta visto`, `admin config listar` e `definir`) e as funções SQL chamadas direto na API com o JWT `aal2`
  * da própria gestão; e as faixas (faixas-adm, S-09): só o administrador (auditor com `admin_roles.adm`) ativa,
- * desativa, edita e apaga. Os pedidos que alterariam algo usam um alvo que não existe (alerta 999999999, parâmetro
- * inexistente, faixa 999999999): mesmo que uma proteção falhasse, nada mudaria no banco compartilhado.
- * `pnpm cli ataque painel`.
+ * desativa, edita e apaga; e a especificação dos brindes (brindes_especificacao): descrição, foto e canal de
+ * atendimento só pelo administrador, canal só `https://` ou `mailto:`. Os pedidos que alterariam algo usam um alvo que
+ * não existe (alerta 999999999, parâmetro inexistente, faixa 999999999, upload nunca emitido) ou regravam o mesmo valor
+ * (o canal): mesmo que uma proteção falhasse, nada mudaria no banco compartilhado. `pnpm cli ataque painel`.
  */
+import { admin } from '@baly/core/admin'
+import { criarDbAdmin } from '@baly/core/db'
+import { criarLeiturasPublicas, criarLeitorPublico } from '@baly/core/leituras'
 import { alertaVisto, auditoriaListar, configDefinir, configListar, painel } from '@baly/core/painel'
-import { premios } from '@baly/core/resgate'
+import { criarArmazemDeImagensDoPremio, criarServicosDaImagemDoPremio, premios } from '@baly/core/resgate'
 import { erroDe, PalcoComEquipe, resultado, todasRecusadas } from './equipe.ts'
 import type { CenarioNoPalco, FaseComPalco, Participante, RespostaRest } from './palco.ts'
 
@@ -104,6 +108,113 @@ const faixaSoAdministrador: CenarioNoPalco<PalcoComEquipe> = {
   },
 }
 
+// ── brindes_especificacao: descrição, foto e canal de atendimento, só o administrador ─────────────────────────
+
+/** Um upload que nunca foi emitido: se a conferência do administrador falhasse, a resposta seria `foto_invalida`. */
+const UPLOAD_INEXISTENTE = '00000000-0000-4000-8000-00000000a7a0'
+
+/** O canal atual, como o site público lê (`regras`): o ataque só regrava o mesmo valor (nada muda no banco). */
+async function canalAtual(palco: PalcoComEquipe): Promise<string | null> {
+  const leituras = criarLeiturasPublicas(criarLeitorPublico(palco.env))
+  const r = await leituras.regras(palco.deps, { entrada: {}, ctx: palco.participante('p').ctx })
+  if (!r.ok) throw new Error(`regras: ${r.erro}`)
+  return r.dados.suporte_url
+}
+
+/** Na ordem: descrição, URL de upload da foto, processar a foto, remover a foto e o canal (com o valor atual). */
+function chamarEspecificacao(palco: PalcoComEquipe, p: Participante, canal: string | null) {
+  const id = FAIXA_INEXISTENTE
+  const imagens = criarServicosDaImagemDoPremio({
+    imagens: criarArmazemDeImagensDoPremio(criarDbAdmin(palco.env).storage),
+  })
+  return Promise.all([
+    palco.chamar(premios.editar)(p, { id, descricao: 'Descrição do ataque' }),
+    palco.chamar(imagens.pedirUploadImagem)(p, { id }),
+    palco.chamar(imagens.processarImagem)(p, { upload_id: UPLOAD_INEXISTENTE }),
+    palco.chamar(imagens.removerImagem)(p, { id }),
+    palco.chamar(admin.canalAtendimento)(p, { url: canal }),
+  ])
+}
+
+const especificacaoSoAdministrador: CenarioNoPalco<PalcoComEquipe> = {
+  id: 'PAINEL-especificacao-so-administrador',
+  ataque:
+    'O auditor sem a marca e a gestão (aal2) editam a descrição, pedem URL, processam e removem a foto de uma faixa e ' +
+    'trocam o canal de atendimento',
+  async executar(palco) {
+    const canal = await canalAtual(palco)
+    const [auditor, gestao, adm] = await Promise.all([
+      chamarEspecificacao(palco, palco.membro('auditor'), canal),
+      chamarEspecificacao(palco, palco.membro('gestao'), canal),
+      chamarEspecificacao(palco, palco.membro('adm'), canal),
+    ])
+    const lista = (r: readonly { readonly ok: boolean; readonly erro?: string }[]) => r.map(erroDe).join(', ')
+    // Controle: o administrador passa da conferência e para no alvo (faixa e upload inexistentes; o canal regravado
+    // com o mesmo valor volta `aceito` sem mudar nada), então a recusa dos outros é mesmo a da marca.
+    const [editar, pedir, processar, remover, canalAdm] = adm
+    const controle =
+      erroDe(editar) === 'premio_indisponivel' &&
+      erroDe(pedir) === 'premio_indisponivel' &&
+      erroDe(processar) === 'foto_invalida' &&
+      erroDe(remover) === 'premio_indisponivel' &&
+      canalAdm.ok &&
+      !canalAdm.dados.alterado
+    return resultado(
+      todasRecusadas(auditor, ['sem_permissao']) && todasRecusadas(gestao, ['sem_permissao']) && controle,
+      `auditor sem a marca → ${lista(auditor)}; gestão → ${lista(gestao)}; administrador (controle) → ${lista(adm)}`,
+    )
+  },
+}
+
+const canalSoHttpsOuMailto: CenarioNoPalco<PalcoComEquipe> = {
+  id: 'PAINEL-canal-javascript-recusado',
+  ataque: 'O administrador (aal2) põe javascript:, data:, http: ou usuário antes do host no canal de atendimento',
+  async executar(palco) {
+    const adm = palco.membro('adm')
+    const hostis = [
+      'javascript:alert(document.cookie)',
+      'JaVaScRiPt:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'http://wa.me/5548999999999',
+      'https://wa.me@evil.example.com/x',
+      `https://wa.me/${'5'.repeat(287)}`,
+    ]
+    const r = await Promise.all(hostis.map((url) => palco.chamar(admin.canalAtendimento)(adm, { url })))
+    const recusado = r.every((x) => !x.ok && x.erro === 'entrada_invalida' && x.campos?.url === 'canal_invalido')
+    return resultado(recusado, r.map((x) => `${erroDe(x)}${x.ok ? '' : ` (${x.campos?.url ?? '-'})`}`).join(', '))
+  },
+}
+
+const especificacaoDireto: CenarioNoPalco<PalcoComEquipe> = {
+  id: 'PAINEL-especificacao-sql-direto-com-jwt-do-administrador',
+  ataque:
+    'O administrador (aal2) chama direto na API as funções da descrição, da foto e do canal, com o próprio ' +
+    'p_user_id e p_session_id',
+  async executar(palco) {
+    const a = palco.membro('adm')
+    const sessao = { p_user_id: a.uid, p_session_id: a.sid }
+    const pedidos: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
+      ['update_reward', { p_id: FAIXA_INEXISTENTE, p_descricao: 'x' }],
+      ['issue_reward_upload', { p_id: FAIXA_INEXISTENTE }],
+      ['claim_reward_upload', { p_upload_id: UPLOAD_INEXISTENTE }],
+      [
+        'set_reward_image',
+        { p_upload_id: UPLOAD_INEXISTENTE, p_bytes: 1, p_largura: 1, p_altura: 1, p_sha256: '0'.repeat(64) },
+      ],
+      ['reject_reward_upload', { p_upload_id: UPLOAD_INEXISTENTE, p_motivo: 'erro_interno' }],
+      ['remove_reward_image', { p_id: FAIXA_INEXISTENTE }],
+      ['set_support_url', { p_url: 'javascript:alert(1)' }],
+    ]
+    const r = await Promise.all(
+      pedidos.map(([f, args]) => palco.rest(`/rest/v1/rpc/${f}`, a.token, { corpo: { ...sessao, ...args } })),
+    )
+    return resultado(
+      r.every(semExecute),
+      pedidos.map(([f], i) => `${f} → HTTP ${String(r[i]?.status)} ${r[i]?.codigo ?? ''}`).join('; '),
+    )
+  },
+}
+
 export const fasePainel: FaseComPalco<PalcoComEquipe> = {
   criar: (ctx) => new PalcoComEquipe(ctx),
   async preparar(palco) {
@@ -123,6 +234,9 @@ export const fasePainel: FaseComPalco<PalcoComEquipe> = {
     leituraSoLe,
     chamadaDireta,
     faixaSoAdministrador,
+    especificacaoSoAdministrador,
+    canalSoHttpsOuMailto,
+    especificacaoDireto,
   ],
   desmontar: (palco) => palco.desmontar(),
 }

@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { arquivoDeAmbiente, EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
 import { comandosDaEquipe } from './comandos/admin.ts'
+import { comandosDoCanal } from './comandos/adminCanal.ts'
 import { comandosDosImpedidos } from './comandos/adminImpedidos.ts'
 import { limparPendentesComando } from './comandos/adminJob.ts'
 import { ataque, ataqueMatriz } from './comandos/ataque.ts'
@@ -115,6 +116,9 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // Frente R2 (S-09): endereço de entrega no perfil e CPFs impedidos (administrador)
   'conta endereco': comandosDoEnderecoDaConta.endereco,
   'admin impedidos': comandosDosImpedidos.impedidos,
+  // brindes_especificacao: foto da faixa e canal de atendimento (administrador)
+  'premios imagem': comandosDosPremios.imagem,
+  'admin canal': comandosDoCanal.canal,
 }
 
 function ajuda(): string {

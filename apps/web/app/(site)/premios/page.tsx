@@ -1,20 +1,24 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { PERIODO, REGRAS_DOS_BRINDES, tituloDaPagina } from '@/components/site/conteudo'
+import { lerEspecificacoesDosBrindes } from '@/components/site/dadosPublicos'
 import { Faixas } from '@/components/site/Faixas'
 import { Fileira } from '@/components/site/Fileira'
 import estilos from '@/components/site/site.module.css'
 
 /**
- * Brindes por faixa (S2, versão do regulamento oficial: cláusula 8, 9 e Anexo II). Estática; sem estoque e sem
- * "esgotado" (o direito ao brinde não depende disso no regulamento). Nada lido do banco: o conteúdo é o do PDF.
+ * Brindes por faixa (S2, versão do regulamento oficial: cláusula 8, 9 e Anexo II). Estática (revalidada a cada 60 s
+ * pelo layout); sem estoque e sem "esgotado" (o direito ao brinde não depende disso no regulamento). Os nomes e as
+ * regras são os do PDF; do banco vêm só a descrição e a foto de cada faixa, cadastradas pelo administrador
+ * (brindes_especificacao), pela leitura pública (sem cookie nem cabeçalho).
  */
 export const metadata: Metadata = {
   title: tituloDaPagina('Brindes'),
   description: 'As 8 faixas de pontos e os brindes da campanha, como no regulamento oficial.',
 }
 
-export default function Premios() {
+export default async function Premios() {
+  const especificacoes = await lerEspecificacoesDosBrindes()
   return (
     <main id="conteudo">
       <section className={estilos.faixaTopo} aria-labelledby="titulo-premios">
@@ -35,7 +39,7 @@ export default function Premios() {
           <h2 id="titulo-faixas" className="sr-only">
             As 8 faixas
           </h2>
-          <Faixas comFoto />
+          <Faixas comFoto especificacoes={especificacoes} />
           <p className={estilos.subtitulo}>Imagens meramente ilustrativas.</p>
         </div>
       </section>

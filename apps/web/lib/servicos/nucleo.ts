@@ -10,6 +10,8 @@ import { criarAssinadorDeFotos, criarServicosDaModeracao } from '@baly/core/mode
 import type { ServicosDaModeracao } from '@baly/core/moderacao'
 import { dependenciasPadrao, hashesDoContextoPadrao } from '@baly/core/nucleo'
 import type { Dependencias, RegistroDeFalha } from '@baly/core/nucleo'
+import { criarArmazemDeImagensDoPremio, criarServicosDaImagemDoPremio } from '@baly/core/resgate'
+import type { ServicosDaImagemDoPremio } from '@baly/core/resgate'
 import { origemSupabasePermitida } from '../cabecalhos.ts'
 
 /**
@@ -25,6 +27,8 @@ export interface Nucleo {
   readonly cupom: ServicosDoCupom
   /** Os serviços da moderação, com o Storage (URL de leitura de 60 s). */
   readonly moderacao: ServicosDaModeracao
+  /** Foto do brinde (só o administrador): URL de upload, tratamento sem decodificar e bucket público. */
+  readonly premios: ServicosDaImagemDoPremio
   /** `endereco cep` com o cache curto por CEP: um por instância, nunca um por requisição. */
   readonly cep: ReturnType<typeof criarConsultarCep>
   /** Leituras públicas (catálogo, regras, prêmios): chave publicável, sem sessão. */
@@ -53,6 +57,7 @@ export function nucleo(): Nucleo {
     deps,
     cupom: criarServicosDoCupom({ fotos: criarArmazemDeFotos(storage), hashes: hashesDoContextoPadrao() }),
     moderacao: criarServicosDaModeracao({ fotos: criarAssinadorDeFotos(storage) }),
+    premios: criarServicosDaImagemDoPremio({ imagens: criarArmazemDeImagensDoPremio(storage) }),
     cep: criarConsultarCep(),
     publicas: criarLeiturasPublicas(criarLeitorPublico(env)),
   }

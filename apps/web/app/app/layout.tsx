@@ -9,20 +9,24 @@ import { ProvedorDeToast } from '@/components/app/Toast'
 import estilos from '@/components/app/app.module.css'
 import { Alerta } from '@/components/ui/Alerta'
 import { LinkBotao } from '@/components/ui/Botao'
-import { lerResumo } from '@/lib/dados/participante'
+import { lerRegras, lerResumo } from '@/lib/dados/participante'
 import { rotulosDoParticipante as r } from '@/lib/mensagens'
+import { urlDeAtendimento } from '@/lib/validacao/url'
 
 export const metadata: Metadata = { robots: { index: false, follow: false } }
 
 /**
  * Moldura de `/app` (A1): dinâmica (cookie `HttpOnly` do participante, CSP com nonce da borda). `conta.resumo` dá o
  * primeiro nome, as iniciais, o contador do sino e os termos pendentes; sessão recusada → `/entrar` (`exigirSessao`).
- * Outro erro do resumo não derruba a área: a moldura aparece sem o nome e a página mostra o próprio erro.
+ * Outro erro do resumo não derruba a área: a moldura aparece sem o nome e a página mostra o próprio erro. O rodapé
+ * mostra "Atendimento" só quando o `regras` traz o canal (brindes_especificacao; leitura pública, a mesma do site).
  */
 export default async function LayoutDoParticipante({ children }: { readonly children: ReactNode }) {
   await connection()
-  const resumo = await lerResumo()
+  const [resumo, regras] = await Promise.all([lerResumo(), lerRegras()])
   const dados = resumo.ok ? resumo.dados : null
+  // brindes_especificacao: o canal de atendimento definido pelo administrador (https:// ou mailto:); sem ele, nada.
+  const atendimento = urlDeAtendimento(regras.ok ? regras.dados.suporte_url : null)
 
   return (
     <ProvedorDeToast>
@@ -68,6 +72,11 @@ export default async function LayoutDoParticipante({ children }: { readonly chil
           <div className={estilos.rodapeDentro}>
             <span>{r.rodape}</span>
             <a href="/regulamento">{r.regulamento}</a>
+            {atendimento === null ? null : (
+              <a href={atendimento} rel="noopener noreferrer">
+                {r.atendimento}
+              </a>
+            )}
           </div>
         </footer>
         <NavegacaoAbas />

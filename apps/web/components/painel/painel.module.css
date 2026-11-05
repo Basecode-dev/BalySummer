@@ -474,6 +474,38 @@ textarea.entrada {
   font-variant-numeric: tabular-nums;
 }
 
+/* ── brindes_especificacao: foto e descrição da faixa (bucket público; texto simples com quebras de linha) ───── */
+.fotoDoBrinde {
+  width: 160px;
+  height: 160px;
+  border: 1px solid var(--cor-linha);
+  border-radius: var(--raio-controle);
+  background: #fff;
+  object-fit: contain;
+}
+
+.miniatura {
+  float: left;
+  width: 40px;
+  height: 40px;
+  margin: 0 var(--espaco-2) 0 0;
+  border-radius: var(--raio-controle);
+  background: #fff;
+  object-fit: contain;
+}
+
+.descricaoCurta {
+  display: -webkit-box;
+  max-width: 36ch;
+  overflow: hidden;
+  font-size: var(--texto-mini);
+  color: var(--cor-suave);
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .ferramentas {
   display: flex;
   flex-wrap: wrap;

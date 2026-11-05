@@ -25,12 +25,17 @@ export const lerResumo = cache(async () =>
   exigirSessao(await (await participante()).chamar(conta.resumo, {}), 'participante'),
 )
 
-/** A faixa com o rótulo do status do brinde já pronto (o texto mora no core; o cliente não importa o serviço). */
+/**
+ * A faixa com o rótulo do status do brinde já pronto (o texto mora no core; o cliente não importa o serviço), com a
+ * descrição e a URL pública da foto do brinde (brindes_especificacao).
+ */
 function faixaComRotulo(f: FaixaDoParticipante) {
   return {
     id: f.id,
     nome: f.nome,
     faixa_pontos: f.faixa_pontos,
+    descricao: f.descricao,
+    imagem_url: f.imagem_url,
     atingida: f.atingida,
     brinde: f.brinde === null ? null : { ...f.brinde, rotulo: rotuloDoResgate(f.brinde.status) },
   }

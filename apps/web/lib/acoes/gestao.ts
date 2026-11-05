@@ -2,7 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { estoque, premios } from '@baly/core/resgate'
-import { equipe, limpar } from '@/lib/servicos'
+import type { ServicosDaImagemDoPremio } from '@baly/core/resgate'
+import { mensagem } from '@/lib/mensagens'
+import { equipe, limpar, nucleo } from '@/lib/servicos'
+import type { RespostaFalha } from '@/lib/servicos'
 import { comoInteiro, comoTexto, decimal, inteiro, opcional, texto } from '@/lib/equipe/formulario'
 
 /**
@@ -14,6 +17,21 @@ import { comoInteiro, comoTexto, decimal, inteiro, opcional, texto } from '@/lib
 function releitura(): void {
   revalidatePath('/admin/catalogo')
   revalidatePath('/admin/estoque')
+  // brindes_especificacao: a página pública dos brindes (estática) mostra a descrição e a foto de cada faixa.
+  revalidatePath('/premios')
+}
+
+/** Os serviços da foto do brinde (Storage); sem ambiente, `null` e a ação responde `erro_interno`. */
+function servicosDaImagem(): ServicosDaImagemDoPremio | null {
+  try {
+    return nucleo().premios
+  } catch {
+    return null
+  }
+}
+
+function falhaInterna(): RespostaFalha {
+  return { ok: false, erro: 'erro_interno', mensagem: mensagem('erro_interno') }
 }
 
 function idemDe(form: FormData): { idem?: string } {
@@ -39,7 +57,11 @@ export async function criarPremio(form: FormData) {
   return limpar(r)
 }
 
-/** G6: só os campos que mudaram (a tela manda só esses; vazio não vai). `faixa_pontos` só sem resgate. */
+/**
+ * G6: só os campos que mudaram (a tela manda só esses; vazio não vai). `faixa_pontos` só sem resgate. A descrição
+ * (brindes_especificacao) vai sempre que a tela a manda, **mesmo vazia** (vazio tira a descrição); o serviço normaliza
+ * e recusa HTML ou mais de 600 caracteres (`descricao_invalida`).
+ */
 export async function editarPremio(id: unknown, form: FormData) {
   const nome = opcional(form, 'nome')
   const faixa = opcional(form, 'faixa_pontos')
@@ -55,7 +77,37 @@ export async function editarPremio(id: unknown, form: FormData) {
     ...(modelo === undefined ? {} : { modelo }),
     ...(valor === undefined ? {} : { valor_mercado: decimal(form, 'valor_mercado') }),
     ...(ordem === undefined ? {} : { ordem: comoInteiro(ordem) }),
+    ...(form.has('descricao') ? { descricao: texto(form, 'descricao') } : {}),
   })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/**
+ * Foto do brinde, passo 1 (só o administrador): a URL de upload assinada do caminho que o banco decide. Volta ao
+ * navegador (é para o PUT direto, sem cookie), como no cupom; o caminho nunca sai.
+ */
+export async function pedirUploadImagemPremio(id: unknown) {
+  const servicos = servicosDaImagem()
+  if (servicos === null) return limpar(falhaInterna())
+  return limpar(await (await equipe()).chamar(servicos.pedirUploadImagem, { id: comoInteiro(id) }))
+}
+
+/** Passo 2: o servidor trata a foto que o navegador enviou (sem decodificar) e troca a foto da faixa. */
+export async function processarImagemPremio(uploadId: unknown) {
+  const servicos = servicosDaImagem()
+  if (servicos === null) return limpar(falhaInterna())
+  // Só o texto (o Zod do serviço exige um UUID): nada de caminho, bucket ou tamanho do cliente.
+  const r = await (await equipe()).chamar(servicos.processarImagem, { upload_id: comoTexto(uploadId) })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** Tira a foto da faixa (o arquivo sai do bucket público). */
+export async function removerImagemPremio(id: unknown) {
+  const servicos = servicosDaImagem()
+  if (servicos === null) return limpar(falhaInterna())
+  const r = await (await equipe()).chamar(servicos.removerImagem, { id: comoInteiro(id) })
   if (r.ok) releitura()
   return limpar(r)
 }
