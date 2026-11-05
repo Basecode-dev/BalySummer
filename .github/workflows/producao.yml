@@ -1,0 +1,210 @@
+name: Produção
+
+# Banco e Auth do projeto de produção (D37: projeto novo na organização da Baly, sa-east-1, alterado só por aqui;
+# nenhuma credencial de produção existe nas máquinas da equipe). Roda só à mão (Actions → Produção → Run workflow) e só
+# na main. Os dois jobs usam o environment `producao`, que exige a aprovação do responsável: "Plano" (só leitura)
+# mostra as migrações pendentes e o `config diff`; "Aplicar" só começa depois de uma segunda aprovação, com o plano à
+# vista no registro. Roteiro, segredos e variáveis do environment (só os nomes): specs/PRODUCAO.md.
+on:
+  workflow_dispatch:
+
+# Token mínimo: só leitura do código. Os segredos do environment entram só nos passos que os usam.
+permissions:
+  contents: read
+
+# Um de cada vez, junto com o workflow do primeiro administrador, e nunca cancelado no meio de um push.
+concurrency:
+  group: producao
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # bash com -e e pipefail: um erro antes de um `| tee` também reprova o passo.
+    shell: bash
+
+env:
+  # O projeto de desenvolvimento (BalySummer) nunca é alvo daqui. O teste apps/cli/src/producao/workflows.test.ts
+  # confere este valor contra o REF_DESENVOLVIMENTO do código.
+  REF_DESENVOLVIMENTO: secupwrdwffdslkfnkja
+  # Marcador do `project_id` de [remotes.producao] no supabase/config.toml (o mesmo teste confere).
+  MARCADOR_DO_REF: trocadopeloworkflowx
+  SUPABASE_TELEMETRY_DISABLED: '1'
+
+jobs:
+  plano:
+    name: Plano (só leitura)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: producao
+    env:
+      BALY_REF_PRODUCAO: ${{ vars.REF_PRODUCAO }}
+    steps:
+      - name: Conferir o alvo (main e projeto de produção, nunca o dev)
+        run: |
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            echo '::error::O workflow de produção só roda na main.'
+            exit 1
+          fi
+          if ! [[ "$BALY_REF_PRODUCAO" =~ ^[a-z]{20}$ ]]; then
+            echo '::error::A variável REF_PRODUCAO do environment producao está vazia ou fora do formato (20 letras).'
+            exit 1
+          fi
+          if [ "$BALY_REF_PRODUCAO" = "$REF_DESENVOLVIMENTO" ]; then
+            echo '::error::REF_PRODUCAO é o projeto de desenvolvimento (BalySummer): recusado (D37).'
+            exit 1
+          fi
+          echo 'Alvo conferido: projeto de produção, na main.'
+
+      # Toda Action é fixada pelo SHA completo do commit, as mesmas do ci.yml (skill dependencias-seguras §3).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Instalar dependências (lockfile congelado)
+        run: pnpm install --frozen-lockfile
+
+      # O bloco [remotes.producao] do config.toml casa com o projeto só aqui, no runner: o marcador vira o ref.
+      - name: Ligar o bloco [remotes.producao] ao ref da produção (só neste runner)
+        run: |
+          if [ "$(grep -c "^project_id = \"$MARCADOR_DO_REF\"\$" supabase/config.toml)" != '1' ]; then
+            echo '::error::O marcador do [remotes.producao] não está no supabase/config.toml.'
+            exit 1
+          fi
+          sed -i "s/^project_id = \"$MARCADOR_DO_REF\"\$/project_id = \"$BALY_REF_PRODUCAO\"/" supabase/config.toml
+
+      - name: Ligar a Supabase CLI ao projeto de produção
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm supabase link --project-ref "$BALY_REF_PRODUCAO"
+
+      - name: Migrações que seriam aplicadas (--dry-run)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm supabase db push --linked --dry-run
+
+      # Só leitura. Os campos secretos aparecem como "set/differs", nunca com o valor.
+      - name: Diferenças de configuração (config diff)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_ADMIN_EMAIL }}
+          SMTP_SENDER_NAME: ${{ vars.SMTP_SENDER_NAME }}
+          BALY_SITE_URL: ${{ vars.BALY_SITE_URL }}
+        run: |
+          pnpm supabase config diff --project-ref "$BALY_REF_PRODUCAO" 2>&1 | tee "$RUNNER_TEMP/config-diff.txt"
+          if ! grep -q 'remotes\.producao' "$RUNNER_TEMP/config-diff.txt"; then
+            echo '::error::O config diff não usou o bloco [remotes.producao]: nada será aplicado.'
+            exit 1
+          fi
+
+  aplicar:
+    name: Aplicar (db push, config push, ajustes e conferência)
+    needs: plano
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: producao
+    env:
+      BALY_REF_PRODUCAO: ${{ vars.REF_PRODUCAO }}
+    steps:
+      - name: Conferir o alvo (main e projeto de produção, nunca o dev)
+        run: |
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            echo '::error::O workflow de produção só roda na main.'
+            exit 1
+          fi
+          if ! [[ "$BALY_REF_PRODUCAO" =~ ^[a-z]{20}$ ]]; then
+            echo '::error::A variável REF_PRODUCAO do environment producao está vazia ou fora do formato (20 letras).'
+            exit 1
+          fi
+          if [ "$BALY_REF_PRODUCAO" = "$REF_DESENVOLVIMENTO" ]; then
+            echo '::error::REF_PRODUCAO é o projeto de desenvolvimento (BalySummer): recusado (D37).'
+            exit 1
+          fi
+          echo 'Alvo conferido: projeto de produção, na main.'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Instalar dependências (lockfile congelado)
+        run: pnpm install --frozen-lockfile
+
+      - name: Ligar o bloco [remotes.producao] ao ref da produção (só neste runner)
+        run: |
+          if [ "$(grep -c "^project_id = \"$MARCADOR_DO_REF\"\$" supabase/config.toml)" != '1' ]; then
+            echo '::error::O marcador do [remotes.producao] não está no supabase/config.toml.'
+            exit 1
+          fi
+          sed -i "s/^project_id = \"$MARCADOR_DO_REF\"\$/project_id = \"$BALY_REF_PRODUCAO\"/" supabase/config.toml
+
+      - name: Ligar a Supabase CLI ao projeto de produção
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm supabase link --project-ref "$BALY_REF_PRODUCAO"
+
+      # Nunca --include-seed (dados de teste) nem --include-all; `db reset` e pgTAP nunca rodam na produção.
+      - name: Migrações (--dry-run impresso antes, depois db push)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          pnpm supabase db push --linked --dry-run
+          pnpm supabase db push --linked --yes
+
+      - name: Configuração do Auth, da API e do Storage (config diff e config push)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_ADMIN_EMAIL }}
+          SMTP_SENDER_NAME: ${{ vars.SMTP_SENDER_NAME }}
+          BALY_SITE_URL: ${{ vars.BALY_SITE_URL }}
+        run: |
+          pnpm supabase config diff --project-ref "$BALY_REF_PRODUCAO" 2>&1 | tee "$RUNNER_TEMP/config-diff.txt"
+          if ! grep -q 'remotes\.producao' "$RUNNER_TEMP/config-diff.txt"; then
+            echo '::error::O config diff não usou o bloco [remotes.producao]: nada foi aplicado.'
+            exit 1
+          fi
+          pnpm supabase config push --project-ref "$BALY_REF_PRODUCAO" --yes
+
+      # Tira o schema `tests` (P-122) e liga no Auth o encaminhamento de IP e a senha vazada (fora do config.toml).
+      - name: Ajustes que os pushes não fazem
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm cli producao ajustar
+
+      - name: Linter do banco
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm supabase db lint --linked --schema public,private --fail-on warning
+
+      # Só leitura: migrações iguais às do repositório, sem schema tests, invariantes da D34 e o Auth como esperado.
+      - name: Conferência da produção
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm cli producao conferir

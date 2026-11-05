@@ -21,6 +21,7 @@ import { comandosDaAuditoria } from './comandos/auditoria.ts'
 import { comandosDaConfig } from './comandos/config.ts'
 import { comandosDoPainel } from './comandos/painel.ts'
 import { comandosDosPremios } from './comandos/premios.ts'
+import { comandosDaProducao } from './comandos/producao.ts'
 import { produtos } from './comandos/produtos.ts'
 import { comandosDoResgate } from './comandos/resgate.ts'
 import { seed } from './comandos/seed.ts'
@@ -115,6 +116,10 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // Frente R2 (S-09): endereço de entrega no perfil e CPFs impedidos (administrador)
   'conta endereco': comandosDoEnderecoDaConta.endereco,
   'admin impedidos': comandosDosImpedidos.impedidos,
+  // Frente de produção (D37, P-122, P-185): só rodam nos workflows de produção do GitHub Actions
+  'producao conferir': comandosDaProducao.conferir,
+  'producao ajustar': comandosDaProducao.ajustar,
+  'producao primeiro-admin': comandosDaProducao.primeiroAdmin,
 }
 
 function ajuda(): string {
