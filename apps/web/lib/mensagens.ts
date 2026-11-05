@@ -35,7 +35,8 @@ export const rotulosDoPainel = {
   mfa_dica:
     'O painel exige um código do aplicativo autenticador (Google Authenticator, Microsoft Authenticator ou outro) a cada entrada.',
   mfa_gerar_qr: 'Mostrar o QR code',
-  mfa_escaneie: 'Escaneie o QR code no aplicativo e digite o código de 6 números que aparecer.',
+  mfa_escaneie:
+    'Abra o aplicativo autenticador, toque em + e em "Ler código QR" e aponte para o QR acima. Não use a câmera comum do celular: ela só mostra um texto longo, que não serve aqui. O aplicativo passa a mostrar "Baly Energia Boa - Painel" com 6 números que mudam a cada 30 segundos: digite os números abaixo.',
   mfa_confirmar: 'Confirmar e entrar',
   mfa_novo_qr: 'Gerar outro QR code',
   mfa_aviso: 'O QR code aparece uma vez só. Não fotografe nem compartilhe: ele dá acesso ao seu código.',
