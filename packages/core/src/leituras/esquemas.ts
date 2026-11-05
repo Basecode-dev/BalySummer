@@ -14,8 +14,12 @@ import { decodificarCursor } from './cursor.ts'
 export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornado'] as const
 export type StatusCupom = (typeof STATUS_DO_CUPOM)[number]
 
-/** Estados atuais do banco (DECISOES §4, S8): sem estado de conferência; S-09: o brinde que espera o endereço. */
+/**
+ * Estados do banco (DECISOES §4, S8): sem estado de conferência. resgate_confirmado (regulamento 8.6): o brinde nasce
+ * `disponivel` e espera o participante confirmar o resgate; `aguardando_endereco` é legado (S-09), não é mais gravado.
+ */
 export const STATUS_DO_RESGATE = [
+  'disponivel',
   'aguardando_endereco',
   'solicitado',
   'aprovado',
@@ -151,9 +155,16 @@ export const saidaPremiosPublico = z.array(premioPublico)
 
 /** O brinde concedido ao participante numa faixa (S-09): o último, mesmo cancelado. */
 export const brindeDaFaixa = z.object({
+  /**
+   * resgate_confirmado: o id da concessão, para `resgate confirmar` quando o status é `disponivel`. Nulo só num banco
+   * ainda sem a migração.
+   */
+  id: z.int().positive().nullable(),
   protocolo: texto(40),
   status: statusDoResgate,
-  /** Postagem até esta data (regulamento 9.2). */
+  /** Quando o participante confirmou o resgate; nulo enquanto `disponivel`. */
+  confirmado_em: ts.nullable(),
+  /** Postagem até esta data: confirmação + 30 dias (regulamento 4.4 e 9.2); nulo enquanto `disponivel`. */
   prazo_postagem_ate: ts.nullable(),
 })
 
@@ -244,6 +255,8 @@ export const itemHistoricoResgate = z.object({
   eventos: z.array(z.object({ status: statusDoResgate, em: ts })),
   rastreio: texto(60).nullable(),
   cancelado: z.boolean(),
+  /** resgate_confirmado: quando o participante confirmou o resgate; nulo enquanto `disponivel` (e no resgate antigo). */
+  confirmado_em: ts.nullable(),
   prazo_postagem_ate: ts.nullable(),
 })
 export const saidaHistoricoResgates = z.object({

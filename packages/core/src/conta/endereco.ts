@@ -9,10 +9,11 @@ import { entradaVazia } from './esquemas.ts'
 import { reautenticar } from './reautenticacao.ts'
 
 /**
- * Endereço de entrega no perfil (S-09; regulamento 9.6: "manter atualizado na plataforma"). Os brindes por faixa são
- * concedidos sem pedido; o que espera o endereço (`aguardando_endereco`) é liberado quando o participante o cadastra.
- * O endereço é cifrado e o HMAC calculado só aqui, com a AAD do dono (`redemptions.endereco_enc:<uid>`), a mesma das
- * concessões: o banco copia a cifra para cada brinde sem decifrar. Para o participante, só o resumo mascarado.
+ * Endereço de entrega no perfil (S-09; regulamento 9.6.1: "manter atualizado na plataforma"). Desde a resgate_confirmado
+ * (regulamento 8.6.1), ele só pré-preenche o resgate: cada brinde `disponivel` vai para a logística quando o participante
+ * confirma o resgate (`resgate.confirmar`), com o endereço do perfil ou outro. O endereço é cifrado e o HMAC calculado
+ * só aqui, com a AAD do dono (`redemptions.endereco_enc:<uid>`), a mesma das concessões: o banco copia a cifra para o
+ * brinde confirmado sem decifrar. Para o participante, só o resumo mascarado.
  */
 
 /** Trocas de endereço por participante por hora (contadas aqui: a recusa lançada desfaria o contador do banco). */
@@ -53,8 +54,8 @@ const GRAVADO = z.object({
 /**
  * `conta endereco definir` (S-09), na ordem: (1) Turnstile `endereco`, validado pelo serviço; (2) a senha de novo,
  * conferida pelo Auth com o e-mail da conta (bloqueio de 5 erros em 15 min); (3) endereço cifrado e HMAC aqui; (4)
- * `set_profile_address`, que trava o perfil, grava e libera os brindes que esperavam. Conta bloqueada →
- * `conta_restrita`. A senha nunca sai; o endereço volta só como resumo mascarado.
+ * `set_profile_address`, que trava o perfil e grava (nenhum brinde muda: `brindes_liberados` e `brindes_atualizados`
+ * vêm sempre 0). Conta bloqueada → `conta_restrita`. A senha nunca sai; o endereço volta só como resumo mascarado.
  */
 export const definirEndereco = servico({
   nome: 'conta.definirEndereco',

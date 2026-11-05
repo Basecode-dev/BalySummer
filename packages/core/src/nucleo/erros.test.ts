@@ -4,12 +4,13 @@ import type { CodigoErro } from './erros.ts'
 import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
 
 /**
- * Os 115 códigos do CONTRATO-TELAS §1.3 (11 comuns + 104 por domínio), na ordem das tabelas. `cep_invalido` (código de
+ * Os 117 códigos do CONTRATO-TELAS §1.3 (11 comuns + 106 por domínio), na ordem das tabelas. `cep_invalido` (código de
  * campo do `endereco cep`) entrou por pedido da frente U ao coordenador em 25/10, `idem_reutilizado` (P-130,
  * `estoque repor` e `premios criar`) pelo coordenador no Dia 6, e a S-09 acrescentou `cadastro_encerrado` e
  * `limite_campanha` (frente R1) e `resgate_desativado`, `faixa_ativa`, `cpf_ja_impedido` e `impedido_nao_encontrado`
  * (frente R2) e `faixa_com_brindes` (faixas-adm), a P-171 `foto_indisponivel` (moderação) e a brindes_especificacao
- * `descricao_invalida` e `canal_invalido`, para o §1.3 da próxima versão.
+ * `descricao_invalida` e `canal_invalido` e a resgate_confirmado `resgate_ja_confirmado` e `resgate_indisponivel`, para o
+ * §1.3 da próxima versão.
  */
 const DO_CONTRATO = [
   // comuns
@@ -134,6 +135,9 @@ const DO_CONTRATO = [
   // brindes_especificacao (04/11): descrição da faixa e canal de atendimento, só o administrador
   'descricao_invalida',
   'canal_invalido',
+  // resgate_confirmado (05/11): o participante confirma o resgate de cada brinde disponível
+  'resgate_ja_confirmado',
+  'resgate_indisponivel',
 ] as const satisfies readonly CodigoErro[]
 
 /** Códigos que o §4.3 e o §4.5 das DECISOES tiraram do contrato: não podem voltar sem decisão. */
@@ -151,9 +155,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 115 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(115)
-    expect(new Set(DO_CONTRATO).size).toBe(115)
+  test('são exatamente os 117 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(117)
+    expect(new Set(DO_CONTRATO).size).toBe(117)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

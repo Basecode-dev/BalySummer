@@ -147,6 +147,9 @@ export const mensagens = {
   // ── brindes_especificacao (04/11): descrição e foto das faixas e canal de atendimento, só o administrador ─────
   descricao_invalida: 'Descrição: texto simples, até 600 caracteres, sem os sinais < e >.',
   canal_invalido: 'Informe um link https:// (ex.: https://wa.me/55…) ou mailto:, com até 300 caracteres.',
+  // ── resgate_confirmado (05/11): confirmação do resgate de cada brinde disponível (regulamento 8.6.1) ───────────
+  resgate_ja_confirmado: 'Este resgate já foi confirmado. Acompanhe o andamento no histórico de resgates.',
+  resgate_indisponivel: 'Este brinde não está mais disponível para resgate. Fale com o atendimento da campanha.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

@@ -104,9 +104,12 @@ function faixaDoBanco(id: number, faixa: number, brinde: Record<string, unknown>
   }
 }
 
+// resgate_confirmado: o brinde confirmado pelo participante (id para a tela de resgate, confirmação e prazo dela).
 const BRINDE_DO_BANCO = {
+  id: 41,
   protocolo: 'BALY-2026-000041',
-  status: 'aguardando_endereco',
+  status: 'solicitado',
+  confirmado_em: '2026-10-26T14:00:00.5+00:00',
   prazo_postagem_ate: '2026-11-25T14:00:00.5+00:00',
 }
 
@@ -131,7 +134,7 @@ const CARTELA_DO_BANCO = {
     },
     { tipo: 'cupom', status: 'em_analise', loja: null, cnpj: CNPJ, em: '2026-10-24T10:00:00+00:00', pontos: 6 },
     { tipo: 'cupom', status: 'reprovado', loja: null, cnpj: CNPJ, em: '2026-10-23T10:00:00+00:00', pontos: 0 },
-    { tipo: 'brinde', status: 'aguardando_endereco', nome: 'Faixa 30', em: '2026-10-22T10:00:00+00:00', pontos: 0 },
+    { tipo: 'brinde', status: 'disponivel', nome: 'Faixa 30', em: '2026-10-22T10:00:00+00:00', pontos: 0 },
   ],
   ...INTERNOS,
 }
@@ -143,6 +146,7 @@ function resgateDoBanco(id: number, extra: Record<string, unknown> = {}) {
     origem: 'faixa',
     premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml', imagem_path: null },
     faixa_pontos: 30,
+    confirmado_em: '2026-10-25T14:00:00.123456+00:00',
     prazo_postagem_ate: '2026-11-24T14:00:00.123456+00:00',
     em: '2026-10-25T14:00:00.123456+00:00',
     status: 'enviado',
@@ -455,8 +459,10 @@ describe('S05-02 premios listar logado (S-09: as faixas do participante)', () =>
           imagem_url: null,
           atingida: true,
           brinde: {
+            id: 41,
             protocolo: 'BALY-2026-000041',
-            status: 'aguardando_endereco',
+            status: 'solicitado',
+            confirmado_em: '2026-10-26T14:00:00.500Z',
             prazo_postagem_ate: '2026-11-25T14:00:00.500Z',
           },
         },
@@ -486,6 +492,32 @@ describe('S05-02 premios listar logado (S-09: as faixas do participante)', () =>
       erro: 'erro_interno',
     })
   })
+
+  test('resgate_confirmado: brinde disponível com o id para confirmar, sem confirmação nem prazo', async () => {
+    const disponivel = {
+      id: 42,
+      protocolo: 'BALY-2026-000042',
+      status: 'disponivel',
+      confirmado_em: null,
+      prazo_postagem_ate: null,
+    }
+    const { deps } = dublesDoCupom({ premios_logado: okSql([faixaDoBanco(1, 30, disponivel)]) })
+    const r = await premiosLogado(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(r).toMatchObject({ ok: true, dados: [{ brinde: disponivel }] })
+  })
+
+  test('banco ainda sem a resgate_confirmado (sem id nem confirmação): nulos, nada inventado', async () => {
+    const antigo = {
+      protocolo: 'BALY-2026-000043',
+      status: 'solicitado',
+      prazo_postagem_ate: '2026-11-25T14:00:00+00:00',
+    }
+    const { deps } = dublesDoCupom({ premios_logado: okSql([faixaDoBanco(1, 30, antigo)]) })
+    expect(await premiosLogado(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toMatchObject({
+      ok: true,
+      dados: [{ brinde: { id: null, confirmado_em: null, status: 'solicitado' } }],
+    })
+  })
 })
 
 describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
@@ -509,8 +541,10 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
             imagem_url: null,
             atingida: true,
             brinde: {
+              id: 41,
               protocolo: 'BALY-2026-000041',
-              status: 'aguardando_endereco',
+              status: 'solicitado',
+              confirmado_em: '2026-10-26T14:00:00.500Z',
               prazo_postagem_ate: '2026-11-25T14:00:00.500Z',
             },
           },
@@ -544,7 +578,7 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
           },
           {
             tipo: 'brinde',
-            status: 'aguardando_endereco',
+            status: 'disponivel',
             rotulo: 'Faixa 30',
             em: '2026-10-22T10:00:00.000Z',
             pontos: 0,
@@ -553,7 +587,9 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
       },
     })
     expect(argsDe(rpc, 'cartela')).toEqual({ p_user_id: usuario, p_session_id: sessao })
-    expect(JSON.stringify(r)).not.toMatch(/disponivel|usados|saldo|estado|esgotado/)
+    // Nenhum campo de estoque nem de saldo (`disponivel` também é status do brinde desde a resgate_confirmado: só a
+    // chave conta).
+    expect(JSON.stringify(r)).not.toMatch(/"(disponivel|usados|saldo|estado)":|esgotado/)
     semInternos(r)
   })
 
@@ -767,6 +803,7 @@ describe('S05-05 historico resgates', () => {
             ],
             rastreio: 'BR123456789',
             cancelado: false,
+            confirmado_em: '2026-10-25T14:00:00.123Z',
             prazo_postagem_ate: '2026-11-24T14:00:00.123Z',
           },
           {
@@ -783,6 +820,7 @@ describe('S05-05 historico resgates', () => {
             ],
             rastreio: null,
             cancelado: true,
+            confirmado_em: '2026-10-25T14:00:00.123Z',
             prazo_postagem_ate: '2026-11-24T14:00:00.123Z',
           },
         ],

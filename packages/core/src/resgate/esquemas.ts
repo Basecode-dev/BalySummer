@@ -11,8 +11,13 @@ import { UFS } from '../endereco/esquemas.ts'
 /** As 27 UFs vêm do endereço (frente U, `@baly/core/endereco/esquemas`): uma lista só para o CEP e o resgate (P-092). */
 export { UFS }
 
-/** S-09: o brinde da faixa nasce `aguardando_endereco` quando o perfil ainda não tem endereço de entrega. */
+/**
+ * resgate_confirmado (regulamento novo, 8.6): o brinde da faixa nasce `disponivel` e só vai para a logística quando o
+ * participante confirma o resgate (`solicitado`). `aguardando_endereco` é legado (S-09): o banco não o grava mais (a
+ * migração resgate_confirmado converteu os que havia); fica no tipo até as telas deixarem de citá-lo.
+ */
 export const STATUS_DO_RESGATE = [
+  'disponivel',
   'aguardando_endereco',
   'solicitado',
   'aprovado',
@@ -22,6 +27,10 @@ export const STATUS_DO_RESGATE = [
   'cancelado',
 ] as const
 export type StatusDoResgate = (typeof STATUS_DO_RESGATE)[number]
+
+/** O que a logística filtra (L1): só o resgate confirmado entra na fila dela (resgate_confirmado). */
+export const STATUS_DA_LOGISTICA = ['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
+export type StatusDaLogistica = (typeof STATUS_DA_LOGISTICA)[number]
 
 /** Motivos do ajuste de estoque (G8): lista fechada, nada de texto livre na auditoria. */
 export const MOTIVOS_DO_AJUSTE = ['avaria', 'contagem', 'devolucao_fornecedor', 'correcao'] as const
@@ -86,9 +95,12 @@ export const saidaDefinirEndereco = z.object({
   /** Mascarado: sem o número completo, o CEP completo nem o complemento. */
   resumo: z.string(),
   atualizado_em: ts,
-  /** Brindes que esperavam o endereço e passaram a `solicitado`. */
+  /**
+   * Sempre 0 desde a resgate_confirmado: o endereço do perfil só pré-preenche o resgate e não libera brinde (o
+   * participante confirma cada resgate em `resgate.confirmar`). Fica na resposta porque a tela ainda o lê.
+   */
   brindes_liberados: z.int().min(0),
-  /** Brindes ainda não conferidos pela logística que receberam o endereço novo. */
+  /** Sempre 0 desde a resgate_confirmado: o endereço de cada brinde é o confirmado no resgate. */
   brindes_atualizados: z.int().min(0),
 })
 export type SaidaDefinirEndereco = z.output<typeof saidaDefinirEndereco>
@@ -101,6 +113,37 @@ export const saidaEnderecoDoPerfil = z.object({
 })
 export type SaidaEnderecoDoPerfil = z.output<typeof saidaEnderecoDoPerfil>
 
+/**
+ * `resgate confirmar` (regulamento 8.6.1; Turnstile `resgate`, separado pelo pipeline): a concessão `disponivel` do
+ * próprio participante, pelo id que a cartela, os prêmios e o histórico mostram. Sem `endereco`, vale o do perfil;
+ * `salvar_no_perfil` grava o informado como o endereço do perfil. A senha vai de novo (conferida pelo Auth).
+ */
+export const entradaConfirmarResgate = z
+  .strictObject({
+    id,
+    endereco: esquemaEndereco.optional(),
+    salvar_no_perfil: z.boolean().optional(),
+    senha: z.string().min(1).max(72),
+  })
+  .refine((e) => e.salvar_no_perfil !== true || e.endereco !== undefined, {
+    path: ['endereco'],
+    error: 'endereco_incompleto',
+  })
+
+export const saidaConfirmarResgate = z.object({
+  id,
+  protocolo: z.string(),
+  status: z.literal('solicitado'),
+  confirmado_em: ts,
+  /** Postagem até esta data: confirmação + 30 dias (regulamento 4.4 e 9.2). */
+  prazo_postagem_ate: ts,
+  /** O endereço informado virou o do perfil. */
+  endereco_salvo: z.boolean(),
+  /** Para onde vai o e-mail de confirmação, mascarado (`a***@teste.local`). */
+  email: z.string(),
+})
+export type SaidaConfirmarResgate = z.output<typeof saidaConfirmarResgate>
+
 // ── Logística (L1 a L5) e sinalização (U4) ──────────────────────────────────────────────────────────────────────
 
 export const esquemaProtocoloResgate = z.string().regex(/^BALY-2026-\d{6,12}$/)
@@ -108,7 +151,7 @@ export const esquemaProtocoloResgate = z.string().regex(/^BALY-2026-\d{6,12}$/)
 export const ORIGENS_DO_RESGATE = ['faixa', 'pedido'] as const
 
 export const entradaLogisticaListar = z.strictObject({
-  status: z.enum(STATUS_DO_RESGATE).optional(),
+  status: z.enum(STATUS_DA_LOGISTICA).optional(),
   protocolo: esquemaProtocoloResgate.optional(),
   cursor: esquemaCursor.optional(),
   limite: esquemaLimite.optional(),

@@ -24,6 +24,8 @@ export function rotuloDoCupom(status: StatusCupom, corrigido: boolean): string {
  * endereço pede o cadastro, e `cancelado` não fala de pontos (o brinde não debita), nem do motivo interno.
  */
 export const ROTULOS_DO_RESGATE: Readonly<Record<StatusResgate, string>> = {
+  /** resgate_confirmado (regulamento 8.6.1): sem a confirmação, o brinde não é enviado. */
+  disponivel: 'Disponível: confirme o resgate para receber',
   aguardando_endereco: 'Cadastre o endereço de entrega no seu perfil',
   solicitado: 'Solicitado ✓ · Aprovado em andamento',
   aprovado: 'Aprovado',
@@ -39,6 +41,7 @@ export function rotuloDoResgate(status: StatusResgate): string {
 
 /** Cada etapa da linha do tempo do resgate, com os nomes do protótipo (`STATUS_R`, l. 772) e `cancelado`. */
 export const ETAPAS_DO_RESGATE: Readonly<Record<StatusResgate, string>> = {
+  disponivel: 'Disponível',
   aguardando_endereco: 'Aguardando endereço',
   solicitado: 'Solicitado',
   aprovado: 'Aprovado',
