@@ -1,128 +1,103 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
+import { cx } from '@/components/app/colega'
+import { diaMes, diaMesAno, diaRelativo } from '@/components/app/datas'
 import { Icone } from '@/components/app/Icone'
-import app from '@/components/app/app.module.css'
-import { Alerta } from '@/components/ui/Alerta'
-import { classes } from '@/components/ui/classes'
-import { formatarData } from '@/lib/cupom/formatos'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
-import estilos from './premios.module.css'
+import { etapasDaEntrega, seloDaRecompensa } from '@/lib/cartela/recompensas'
 
 /**
- * Brindes concedidos (S-09; regulamento 8.7, 9.2, 9.3 e 9.9): cada brinde com a faixa, o protocolo, o estado, a linha
- * do tempo (as etapas feitas, com data, e as que faltam), o rastreio como texto (nunca um link montado com ele) e o
- * prazo de postagem. Cancelado sem o motivo interno. Server Component: nada aqui roda no aparelho.
+ * A aba "Recompensas" do `app-historico.html` do colega (S-09; regulamento 9.2, 9.3 e 9.9): cada brinde com a faixa,
+ * o protocolo, o rastreio como texto (nunca um link montado com ele), o prazo ("entrega até", a data de postagem do
+ * sistema) e a linha do tempo de 5 etapas; esperando o endereço, "Confirmar entrega". Cancelado sem o motivo interno.
+ * Server Component: nada aqui roda no aparelho.
  */
-
-export interface EtapaDoBrinde {
-  readonly status: string
-  readonly rotulo: string
-  readonly em?: string
-}
 
 export interface BrindeNaLista {
   readonly id: number
   readonly protocolo: string
-  /** `imagem_url`: foto pública do brinde (brindes_especificacao), montada pelo servidor. */
-  readonly premio: { readonly nome: string; readonly modelo: string; readonly imagem_url?: string | null }
+  readonly premio: { readonly nome: string }
   readonly faixa_pontos: number
   readonly em: string
   readonly status: string
-  readonly rotulo: string
-  readonly eventos: readonly EtapaDoBrinde[]
-  readonly restantes: readonly EtapaDoBrinde[]
+  readonly eventos: readonly { readonly status: string; readonly em: string }[]
   readonly rastreio: string | null
-  readonly cancelado: boolean
   readonly prazo_postagem_ate: string | null
 }
 
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
 const ANTES_DA_POSTAGEM = new Set(['aguardando_endereco', 'solicitado', 'aprovado', 'separado'])
 
-function classeDoStatus(status: string): string | undefined {
-  if (status === 'entregue') return app.statusOk
-  if (status === 'cancelado') return app.statusNeutro
-  if (status === 'aguardando_endereco') return app.statusErro
-  if (status === 'enviado') return app.statusInfo
-  return app.statusAnalise
-}
-
 function Brinde({ brinde }: { readonly brinde: BrindeNaLista }) {
-  const foto = brinde.premio.imagem_url ?? null
+  const titulo = `${brinde.premio.nome} · faixa de ${String(brinde.faixa_pontos)} pontos`
+  if (brinde.status === 'aguardando_endereco') {
+    return (
+      <article className={cx('cartao linha entre')} style={g('12px')}>
+        <div>
+          <b>{titulo}</b>
+          <p className={cx('peq suave')}>
+            Desbloqueada {diaRelativo(brinde.em) === 'hoje' ? 'hoje' : `em ${diaMes(brinde.em)}`} · falta confirmar o
+            endereço
+          </p>
+        </div>
+        <Link className={cx('botao botao--destaque botao--peq')} href="/app/brindes">
+          Confirmar entrega
+        </Link>
+      </article>
+    )
+  }
+  const selo = seloDaRecompensa(brinde.status, true)
+  const etapas = etapasDaEntrega(brinde.status, brinde.em, brinde.eventos)
   return (
-    <li className={app.cartao}>
-      {foto === null ? null : (
-        <img
-          className={estilos.foto}
-          src={foto}
-          width={48}
-          height={48}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-        />
-      )}
-      <div className={classes(app.linha, app.entre)}>
-        <b>
-          {brinde.premio.nome}{' '}
-          <span className={app.suave}>· {preencher(r.brinde_faixa, { n: brinde.faixa_pontos })}</span>
-        </b>
-        <span className={classes(app.status, classeDoStatus(brinde.status))}>{brinde.rotulo}</span>
+    <article className={cx('cartao pilha')} style={g('14px')}>
+      <div className={cx('linha entre')}>
+        <b>{titulo}</b>
+        <span className={cx('status', selo.classe)}>{selo.rotulo}</span>
       </div>
-      <p className={classes(app.peq, app.suave)}>
-        <span className={app.mono}>{brinde.protocolo}</span> ·{' '}
-        {preencher(r.brinde_concedido, { data: formatarData(brinde.em) })}
-        {brinde.prazo_postagem_ate !== null && ANTES_DA_POSTAGEM.has(brinde.status) ? (
-          <> · {preencher(r.brinde_prazo, { data: formatarData(brinde.prazo_postagem_ate) })}</>
-        ) : null}
+      <p className={cx('peq suave')}>
+        <span className={cx('mono')}>{brinde.protocolo}</span>
         {brinde.rastreio === null ? null : (
           <>
             {' '}
-            · {r.brinde_rastreio} <span className={app.mono}>{brinde.rastreio}</span>
+            · rastreio <span className={cx('mono')}>{brinde.rastreio}</span>
           </>
         )}
+        {brinde.prazo_postagem_ate !== null && ANTES_DA_POSTAGEM.has(brinde.status) ? (
+          <> · entrega até {diaMesAno(brinde.prazo_postagem_ate)}</>
+        ) : null}
       </p>
-      {brinde.status === 'aguardando_endereco' ? (
-        <Alerta tipo="atencao">
-          {r.aviso_endereco} <Link href="/app/perfil#endereco">{r.aviso_endereco_link}</Link>
-        </Alerta>
-      ) : null}
-      <ol className={estilos.tempo} aria-label={r.brinde_andamento}>
-        {brinde.eventos.map((e, i) => (
-          <li
-            key={`${e.status}-${String(i)}`}
-            className={classes(estilos.etapa, estilos.feita, e.status === 'cancelado' && estilos.cancelada)}
-          >
+      <ol className={cx('tempo')}>
+        {etapas.map((e) => (
+          <li key={e.rotulo} data-feito={e.feita ? '' : undefined}>
             {e.rotulo}
-            {e.em === undefined ? null : <small>{formatarData(e.em)}</small>}
-          </li>
-        ))}
-        {brinde.restantes.map((e) => (
-          <li key={e.status} className={estilos.etapa}>
-            {e.rotulo}
+            {e.em === null ? null : <small>{diaMes(e.em)}</small>}
           </li>
         ))}
       </ol>
-    </li>
+    </article>
   )
 }
 
 export function ListaDeBrindes({ brindes }: { readonly brindes: readonly BrindeNaLista[] }) {
   if (brindes.length === 0) {
     return (
-      <div className={classes(app.cartao, app.vazio)}>
-        <Icone nome="brinde" />
-        <p>{r.brindes_vazio}</p>
+      <div className={cx('cartao vazio')}>
+        <Icone nome="presente" />
+        <p>Nenhuma recompensa ainda.</p>
+        <Link className={cx('botao')} href="/app/brindes">
+          Ver recompensas
+        </Link>
       </div>
     )
   }
   return (
     <>
-      <ul className={app.pilha}>
-        {brindes.map((b) => (
-          <Brinde key={b.id} brinde={b} />
-        ))}
-      </ul>
-      <p className={classes(app.mini, app.suave)}>{r.brinde_problema}</p>
+      {brindes.map((b) => (
+        <Brinde key={b.id} brinde={b} />
+      ))}
+      <p className={cx('mini suave')}>
+        Problema com a entrega (extravio, avaria ou não recebimento)? Fale com o atendimento informando o protocolo.
+      </p>
     </>
   )
 }

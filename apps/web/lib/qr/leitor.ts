@@ -35,6 +35,22 @@ export async function criarDetector(formato: FormatoDoLeitor): Promise<Detector 
   }
 }
 
+/**
+ * Um detector para os dois documentos de uma vez (o passo 1 do colega tem uma câmera só): o QR do cupom (NFC-e) e o
+ * código de barras do DANFE (NF-e), o que o navegador souber ler. Nenhum dos dois → `null`.
+ */
+export async function criarDetectorDeChave(): Promise<Detector | null> {
+  const Nativo = construtorNativo()
+  if (Nativo === null) return null
+  try {
+    const suportados = await Nativo.getSupportedFormats()
+    const formatos = (['qr_code', 'code_128'] as const).filter((f) => suportados.includes(f))
+    return formatos.length === 0 ? null : new Nativo({ formats: [...formatos] })
+  } catch {
+    return null
+  }
+}
+
 /** Lê o código de uma foto (o arquivo fica no aparelho). Nada lido → `null`. */
 export async function lerDaImagem(imagem: Blob, detector: Detector): Promise<string | null> {
   let bitmap: ImageBitmap | null = null

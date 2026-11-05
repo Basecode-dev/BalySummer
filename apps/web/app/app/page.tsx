@@ -1,131 +1,184 @@
+import type { CSSProperties } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { connection } from 'next/server'
 import { Atividade } from '@/components/app/Atividade'
 import { Cartela } from '@/components/app/Cartela'
-import { Faixas } from '@/components/app/Faixas'
-import estilos from '@/components/app/app.module.css'
-import { Alerta } from '@/components/ui/Alerta'
-import { LinkBotao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
-import {
-  acumuladoNaCartela,
-  brindesAguardandoEndereco,
-  montarFaixas,
-  pontosDasFaixas,
-  proximaFaixa,
-} from '@/lib/cartela/faixas'
-import { formatarDia } from '@/lib/cupom/formatos'
-import { lerCartela, lerRegras, lerResumo } from '@/lib/dados/participante'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
+import { cx } from '@/components/app/colega'
+import { Icone } from '@/components/app/Icone'
+import { acumuladoNaCartela, montarFaixas, pontosDasFaixas, proximaFaixa } from '@/lib/cartela/faixas'
+import { imagemDaFaixa, progressoAteAFaixa } from '@/lib/cartela/recompensas'
+import { lerCartela, lerResumo } from '@/lib/dados/participante'
 
 export const metadata: Metadata = { title: 'Minha cartela' }
 
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
 /**
- * Início (A4 a A7, S-09): acumulado até o teto (regulamento 6.6), pontos perdidos pelo teto (6.9), em análise, a
- * próxima faixa, a cartela de selos, as faixas com o brinde de cada uma e a atividade recente. `conta.resumo` (o
- * mesmo do layout, pelo `cache()`) ∥ `cartela` ∥ `regras` (só para o período; se falhar, a frase some).
+ * Minha cartela (A4 a A7, S-09), portada 1:1 do `app.html` do colega. Os três estados dele vêm dos dados: "Com pontos"
+ * (pontos ou cupom em análise), "Sem cupons" (nada ainda) e "Cartela completa" (todas as faixas atingidas). O cartão
+ * "Recompensa desbloqueada!" aparece quando há brinde esperando o endereço. `conta.resumo` (o mesmo do layout, pelo
+ * `cache()`) ∥ `cartela`.
  */
 export default async function Inicio() {
   await connection()
-  const [resumo, cartela, regras] = await Promise.all([lerResumo(), lerCartela(), lerRegras()])
+  const [resumo, cartela] = await Promise.all([lerResumo(), lerCartela()])
+  const nome = resumo.ok ? resumo.dados.primeiro_nome : null
+
+  const cabeca = (
+    <div className={cx('cabeca')}>
+      <div>
+        <span className={cx('rotulo')}>Minha cartela</span>
+        <h1>{nome === null ? 'Minha cartela' : `Olá, ${nome}`}</h1>
+      </div>
+      <span className={cx('peq suave')}>Compras e cadastros de 03/11/2026 a 26/02/2027</span>
+    </div>
+  )
+
   if (!cartela.ok) {
-    return <Alerta tipo="erro">{cartela.mensagem}</Alerta>
+    return (
+      <>
+        {cabeca}
+        <div className={cx('aviso aviso--erro')} role="status">
+          <Icone nome="alerta" />
+          <div>{cartela.mensagem}</div>
+        </div>
+      </>
+    )
   }
+
   const { acumulado, teto, pontos_perdidos: perdidos, em_analise: emAnalise, faixas, atividade } = cartela.dados
   const pontos = acumuladoNaCartela(acumulado, teto)
   const lista = montarFaixas(pontos, faixas)
   const proxima = proximaFaixa(lista)
-  const aguardandoEndereco = brindesAguardandoEndereco(lista)
-  const largura = proxima === null ? 100 : Math.round((pontos / proxima.pontos) * 100)
+  const desbloqueadas = lista.filter((f) => f.atingida).length
+  const semCupons = pontos === 0 && emAnalise === 0
+  const todas = proxima === null
+  const liberada = [...faixas]
+    .sort((a, b) => b.faixa_pontos - a.faixa_pontos)
+    .find((f) => f.brinde?.status === 'aguardando_endereco')
+  const imagemLiberada = liberada === undefined ? null : imagemDaFaixa(liberada.faixa_pontos, liberada.imagem_url)
+
+  const faixaDaBarra =
+    proxima === null ? null : (
+      <div className={cx('pilha')} style={g('8px')}>
+        <div className={cx('linha entre peq')}>
+          <span>
+            {desbloqueadas === 0 ? 'Primeira faixa: ' : 'Próxima faixa: '}
+            {proxima.nome === null ? (
+              `${String(proxima.pontos)} pts`
+            ) : (
+              <>
+                <b>{proxima.nome}</b> ({proxima.pontos} pts)
+              </>
+            )}
+          </span>
+          <b>Faltam {proxima.faltam}</b>
+        </div>
+        <div
+          className={cx('barra')}
+          role="progressbar"
+          aria-valuenow={progressoAteAFaixa(pontos, proxima.pontos)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <span style={{ width: `${String(progressoAteAFaixa(pontos, proxima.pontos))}%` }} />
+        </div>
+      </div>
+    )
 
   return (
     <>
-      <div className={estilos.cabeca}>
-        <div>
-          <span className={estilos.rotulo}>{r.minha_cartela}</span>
-          <h1>{resumo.ok ? preencher(r.ola, { nome: resumo.dados.primeiro_nome }) : r.minha_cartela}</h1>
-        </div>
-        {regras.ok ? (
-          <span className={classes(estilos.peq, estilos.suave)}>
-            {preencher(r.periodo, {
-              inicio: formatarDia(regras.dados.compras_inicio),
-              fim: formatarDia(regras.dados.compras_fim),
-            })}
-          </span>
-        ) : null}
-      </div>
-
-      {aguardandoEndereco > 0 ? (
-        <Alerta tipo="atencao">
-          {r.aviso_endereco} <Link href="/app/perfil#endereco">{r.aviso_endereco_link}</Link>
-        </Alerta>
-      ) : null}
-
-      <div className={estilos.colunas}>
-        <div className={estilos.pilha}>
-          <section className={classes(estilos.cartao, estilos.cartaoGrande)} aria-labelledby="pontos-titulo">
-            <h2 id="pontos-titulo" className="sr-only">
-              {r.acumulados}
+      {cabeca}
+      <div className={cx('colunas')}>
+        <div className={cx('pilha')} style={g('20px')}>
+          <section className={cx('cartao cartao--grande pilha')} style={g('18px')} aria-labelledby="t-saldo">
+            <h2 id="t-saldo" className={cx('sr')}>
+              Pontos
             </h2>
-            <div className={classes(estilos.linha, estilos.entre)}>
-              <p className={classes(estilos.grande, 'num')}>
-                {pontos} <small>{r.acumulados}</small>
-              </p>
-              {emAnalise > 0 ? (
-                <span className={classes(estilos.status, estilos.statusAnalise)}>
-                  {preencher(r.em_analise, { n: emAnalise })}
-                </span>
-              ) : null}
-            </div>
-            <dl className={estilos.numeros}>
-              <div>
-                <dt>{r.pontos_em_analise}</dt>
-                <dd className="num">{emAnalise}</dd>
-              </div>
-              <div>
-                <dt>{preencher(r.ate_o_teto, { teto })}</dt>
-                <dd className="num">{teto - pontos}</dd>
-              </div>
-            </dl>
-            {proxima === null ? (
-              <Alerta tipo="ok">{pontos >= teto ? preencher(r.teto_atingido, { teto }) : r.faixa_todas}</Alerta>
+            {todas ? (
+              <>
+                <p className={cx('grande num')}>
+                  {pontos} <small>pontos</small>
+                </p>
+                <p className={cx('suave')}>validados na sua cartela</p>
+                <div className={cx('aviso aviso--ok')} role="status">
+                  <Icone nome="check" />
+                  <div>
+                    Você atingiu as {lista.length} faixas! Pontos acima de {teto} não geram recompensas adicionais.
+                    {perdidos > 0 ? (
+                      <p className={cx('mini')}>
+                        {perdidos} {perdidos === 1 ? 'ponto passou' : 'pontos passaram'} do limite de {teto} e não{' '}
+                        {perdidos === 1 ? 'conta' : 'contam'}.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </>
+            ) : semCupons ? (
+              <>
+                <p className={cx('grande num')}>
+                  0 <small>pontos</small>
+                </p>
+                <p className={cx('suave')}>validados na sua cartela</p>
+                {faixaDaBarra}
+              </>
             ) : (
-              <div className={estilos.pilha}>
-                <div className={classes(estilos.linha, estilos.entre, estilos.peq)}>
-                  <span>
-                    {preencher(r.faixa_proxima, { n: proxima.pontos })}
-                    {proxima.nome === null ? null : <b> · {proxima.nome}</b>}
-                  </span>
-                  <b>{preencher(r.faixa_faltam, { n: proxima.faltam })}</b>
+              <>
+                <div className={cx('linha entre')} style={{ alignItems: 'flex-end' }}>
+                  <p className={cx('grande num')}>
+                    {pontos} <small>pontos</small>
+                  </p>
+                  {emAnalise > 0 ? <span className={cx('status status--analise')}>+{emAnalise} em análise</span> : null}
                 </div>
-                <div
-                  className={estilos.barra}
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={proxima.pontos}
-                  aria-valuenow={pontos}
-                  aria-label={preencher(r.faixa_proxima, { n: proxima.pontos })}
-                >
-                  <span className={estilos.barraCheia} style={{ width: `${String(largura)}%` }} />
+                <p className={cx('suave')}>validados na sua cartela</p>
+                <div className={cx('numeros')}>
+                  <div>
+                    <b className={cx('num')}>{desbloqueadas}</b>
+                    <span>{desbloqueadas === 1 ? 'recompensa desbloqueada' : 'recompensas desbloqueadas'}</span>
+                  </div>
+                  <div>
+                    <b className={cx('num')}>{emAnalise}</b>
+                    <span>{emAnalise === 1 ? 'ponto em análise' : 'pontos em análise'}</span>
+                  </div>
+                  <div>
+                    <b className={cx('num')}>{Math.max(0, teto - pontos)}</b>
+                    <span>até completar {teto}</span>
+                  </div>
                 </div>
-              </div>
+                {faixaDaBarra}
+              </>
             )}
-            {perdidos > 0 ? (
-              <p className={classes(estilos.peq, estilos.suave)}>
-                {preencher(r.pontos_perdidos, { n: perdidos, teto })}
-              </p>
-            ) : null}
-            <LinkBotao href="/app/cupom" variante="destaque">
-              {r.enviar_nota}
-            </LinkBotao>
+            <Link className={cx('botao botao--destaque')} href="/app/cupom">
+              <Icone nome="mais" />
+              Cadastrar cupom
+            </Link>
           </section>
+
+          {liberada === undefined ? null : (
+            <section className={cx('cartao liberado')}>
+              {imagemLiberada === null ? (
+                <span />
+              ) : (
+                <img src={imagemLiberada} width={407} height={560} alt="" referrerPolicy="no-referrer" />
+              )}
+              <div>
+                <b>Recompensa desbloqueada!</b>
+                <p className={cx('peq suave')}>
+                  Você atingiu a faixa de {liberada.faixa_pontos} pontos: {liberada.nome}. Confirme o endereço para
+                  receber em casa, sem custo.
+                </p>
+              </div>
+              <Link className={cx('botao botao--destaque botao--peq')} href="/app/brindes">
+                Confirmar entrega
+              </Link>
+            </section>
+          )}
+
           <Cartela acumulado={pontos} emAnalise={emAnalise} teto={teto} faixas={pontosDasFaixas(faixas)} />
         </div>
-        <div className={estilos.pilha}>
-          <Faixas acumulado={pontos} faixas={faixas} comLinkParaBrindes />
-          <Atividade itens={atividade} />
-        </div>
+
+        <Atividade itens={atividade} />
       </div>
     </>
   )

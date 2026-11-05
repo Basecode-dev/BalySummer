@@ -1,12 +1,10 @@
-import estilos from '@/components/app/app.module.css'
-import { Carregando } from '@/components/ui/Carregando'
+import { cx } from '@/components/app/colega'
 
-/** Esqueleto enquanto a página de `/app` carrega (espaço reservado: sem salto de layout). */
+/** Enquanto a página de `/app` carrega: o aviso de carregamento no estilo do colega, dentro da moldura. */
 export default function CarregandoArea() {
   return (
-    <div className={estilos.pilha}>
-      <Carregando visivel />
-      <div className={estilos.esqueleto} />
-    </div>
+    <p className={cx('peq suave')} role="status">
+      Carregando…
+    </p>
   )
 }

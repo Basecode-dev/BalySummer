@@ -1,16 +1,14 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
-import { LinkBotao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
-import { formatarData } from '@/lib/cupom/formatos'
-import { rotulosDoParticipante as r } from '@/lib/mensagens'
+import { tituloDaAtividadeDoBrinde, tituloDaAtividadeDoCupom } from '@/lib/cartela/recompensas'
+import { cx } from './colega.ts'
+import { diaRelativo } from './datas.ts'
 import { Icone } from './Icone.tsx'
-import estilos from './app.module.css'
+import type { NomeDoIcone } from './Icone.tsx'
 
 export interface ItemDaAtividade {
   readonly tipo: 'cupom' | 'brinde'
   readonly status: string
-  /** Rótulo do status (do core). */
-  readonly situacao: string
   /** Loja (sem CPF), CNPJ formatado ou nome do brinde. */
   readonly rotulo: string
   readonly em: string
@@ -21,57 +19,63 @@ function pontosComSinal(n: number): string {
   return n > 0 ? `+${String(n)}` : String(n)
 }
 
-/** Atividade recente (A7): notas e brindes (sem pontos: não há débito), até 5, ou o convite para a primeira nota. */
+function icone(item: ItemDaAtividade): { readonly nome: NomeDoIcone; readonly classe: string } {
+  if (item.tipo === 'brinde') return { nome: 'presente', classe: 'item__ico item__ico--r' }
+  if (item.status === 'aprovado') return { nome: 'check', classe: 'item__ico' }
+  if (item.status === 'reprovado' || item.status === 'estornado')
+    return { nome: 'x', classe: 'item__ico item__ico--alerta' }
+  return { nome: 'recibo', classe: 'item__ico' }
+}
+
+/**
+ * Atividade recente do `app.html` do colega (A7): cupons e recompensas, até 5, ou o convite para o primeiro cupom.
+ * Só o dado que a `cartela` traz: "loja ou CNPJ · hoje" e "nome do brinde · hoje" (sem protocolo nem faixa).
+ */
 export function Atividade({ itens }: { readonly itens: readonly ItemDaAtividade[] }) {
   return (
-    <section className={estilos.cartao} aria-labelledby="atividade-titulo">
-      <div className={classes(estilos.linha, estilos.entre)}>
-        <h2 id="atividade-titulo">{r.atividade}</h2>
-        <Link className={estilos.peq} href="/app/historico">
-          {r.ver_historico}
+    <section className={cx('cartao pilha')} style={{ '--g': '4px' } as CSSProperties} aria-labelledby="t-ativ">
+      <div className={cx('linha entre')}>
+        <h2 id="t-ativ">Atividade recente</h2>
+        <Link className={cx('peq')} href="/app/historico">
+          Ver histórico
         </Link>
       </div>
       {itens.length === 0 ? (
-        <div className={estilos.vazio}>
-          <Icone nome="nota" />
-          <p>{r.atividade_vazia}</p>
-          <LinkBotao href="/app/cupom">{r.enviar_nota}</LinkBotao>
+        <div className={cx('vazio')}>
+          <Icone nome="recibo" />
+          <p>Cadastre seu primeiro cupom e comece a encher a cartela.</p>
+          <Link className={cx('botao')} href="/app/cupom">
+            Cadastrar cupom
+          </Link>
         </div>
       ) : (
-        <ul className={estilos.lista}>
+        <div className={cx('lista')}>
           {itens.map((a) => {
-            const reprovado = a.status === 'reprovado' || a.status === 'estornado' || a.status === 'cancelado'
-            const brinde = a.tipo === 'brinde'
+            const i = icone(a)
+            const titulo =
+              a.tipo === 'brinde' ? tituloDaAtividadeDoBrinde(a.status) : tituloDaAtividadeDoCupom(a.status)
             return (
-              <li key={`${a.tipo}-${a.em}-${a.rotulo}`} className={estilos.item}>
-                <span
-                  className={classes(
-                    estilos.itemIcone,
-                    reprovado && estilos.itemIconeAlerta,
-                    brinde && !reprovado && estilos.itemIconeBrinde,
-                  )}
-                >
-                  <Icone nome={brinde ? 'brinde' : reprovado ? 'alerta' : 'nota'} />
+              <div key={`${a.tipo}-${a.em}-${a.rotulo}`} className={cx('item')}>
+                <span className={cx(i.classe)}>
+                  <Icone nome={i.nome} />
                 </span>
                 <div>
-                  <b>{a.situacao}</b>
+                  <b>{titulo}</b>
                   <p>
-                    {a.rotulo} · <time dateTime={a.em}>{formatarData(a.em)}</time>
+                    {a.rotulo} · <time dateTime={a.em}>{diaRelativo(a.em)}</time>
                   </p>
                 </div>
-                {brinde ? (
-                  <span />
+                {a.tipo === 'brinde' ? (
+                  <span className={cx('pts')} />
                 ) : (
-                  <span
-                    className={classes(estilos.pontos, a.pontos > 0 && a.status === 'aprovado' && estilos.pontosMais)}
-                  >
-                    {pontosComSinal(a.pontos)}
+                  <span className={cx('pts', a.status === 'aprovado' && a.pontos > 0 && 'pts--mais')}>
+                    {a.status === 'reprovado' || a.status === 'estornado' ? '0' : pontosComSinal(a.pontos)}
                   </span>
                 )}
-              </li>
+              </div>
             )
           })}
-        </ul>
+        </div>
       )}
     </section>
   )

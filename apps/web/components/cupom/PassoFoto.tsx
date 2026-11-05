@@ -1,27 +1,25 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { Carregando } from '@/components/ui/Carregando'
-import { classes } from '@/components/ui/classes'
 import { pedirUploadAcao, processarFotoAcao } from '@/lib/acoes/cupom'
 import { formatarBytes, limiteDeBytes } from '@/lib/cupom/compressao'
 import { enviarFoto } from '@/lib/cupom/enviarFoto'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { prepararFoto } from '@/lib/cupom/prepararFoto'
-import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
-import estilos from './cupom.module.css'
+import { mensagem, rotulosDoParticipante as r } from '@/lib/mensagens'
 
 /**
- * Passo da foto (K7 a K10; também no reenvio K6). Sequência: comprimir no aparelho (JPEG, lado ≤ 2.000 px, ≤
- * `max_bytes`) → `cupom url` com o Turnstile (o único do cupom; reiniciado a cada uso) → **PUT direto** do navegador
- * na URL assinada (sem a chave do Supabase), só se ela for da origem do Supabase do projeto (`origemDoUpload`, que a
- * página recebe do servidor) → `cupom processar` só com o `foto_id`, disparado sem esperar. A URL de upload não é
- * guardada; a prévia é local (`blob:`), e a foto nunca volta do servidor.
+ * A foto do `app-cupom.html` do colega (K7 a K10; também no reenvio K6, com `variante="reenvio"`). Sequência:
+ * comprimir no aparelho (JPEG, lado ≤ 2.000 px, ≤ `max_bytes`) → `cupom url` com o Turnstile (o único do cupom, no
+ * lugar do quadro de exemplo; reiniciado a cada uso) → **PUT direto** do navegador na URL assinada (sem a chave do
+ * Supabase), só se ela for da origem do Supabase do projeto → `cupom processar` só com o `foto_id`, disparado sem
+ * esperar. A URL de upload não é guardada; a prévia é local (`blob:`), e a foto nunca volta do servidor. As recusas
+ * aparecem com os textos do mockup (foto grande, corrompida, tipo inválido, envio expirado, muitos envios).
  */
 
 export type ResultadoDoProcessar = Awaited<ReturnType<typeof processarFotoAcao>>
@@ -34,16 +32,27 @@ export interface FotoEnviada {
   readonly processamento: Promise<ResultadoDoProcessar>
 }
 
-export interface PropsPassoFoto {
-  readonly nonce: string | undefined
-  /** Origem do Supabase do projeto (`origemDoSupabase()` do servidor); `null` → a foto não sai. */
-  readonly origemDoUpload: string | null
-  readonly maxBytes: number | null
-  readonly foto: FotoEnviada | null
-  readonly erroInicial: string | null
-  readonly aoEnviar: (foto: FotoEnviada) => void
-  readonly aoDescartar: () => void
-  readonly aoSessaoEncerrada: () => void
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
+/** O texto do mockup para cada recusa da foto; outra, o texto do serviço. */
+export function textoDaFoto(erro: string, texto: string): string {
+  switch (erro) {
+    case 'foto_grande':
+      return 'A foto ficou grande demais. Tire outra.'
+    case 'foto_corrompida':
+      return 'Não conseguimos abrir a foto. Tire outra.'
+    case 'foto_tipo_invalido':
+      return 'Envie uma imagem (JPG ou PNG).'
+    case 'upload_expirado':
+      return 'O envio expirou. Envie a foto de novo.'
+    case 'limite_uploads':
+    case 'limite_excedido':
+      return 'Muitos envios em pouco tempo. Tente de novo em alguns minutos.'
+    case 'reenvio_mesma_foto':
+      return 'Envie uma foto nova do documento.'
+    default:
+      return texto
+  }
 }
 
 type Etapa = 'parado' | 'preparando' | 'enviando'
@@ -54,10 +63,23 @@ export function PassoFoto({
   maxBytes,
   foto,
   erroInicial,
+  variante = 'cupom',
   aoEnviar,
   aoDescartar,
   aoSessaoEncerrada,
-}: PropsPassoFoto) {
+}: {
+  readonly nonce: string | undefined
+  /** Origem do Supabase do projeto (`origemDoSupabase()` do servidor); `null` → a foto não sai. */
+  readonly origemDoUpload: string | null
+  readonly maxBytes: number | null
+  readonly foto: FotoEnviada | null
+  readonly erroInicial: string | null
+  /** `reenvio`: a "Nova foto" do complemento (prévia ao lado do "Foto recebida", sem o botão "Tirar outra foto"). */
+  readonly variante?: 'cupom' | 'reenvio'
+  readonly aoEnviar: (foto: FotoEnviada) => void
+  readonly aoDescartar: () => void
+  readonly aoSessaoEncerrada: () => void
+}) {
   const [token, setToken] = useState<string | null>(null)
   const [etapa, setEtapa] = useState<Etapa>('parado')
   const [erro, setErro] = useState<string | null>(erroInicial)
@@ -70,7 +92,7 @@ export function PassoFoto({
     setErro(erroInicial)
   }, [erroInicial])
 
-  // "Foto recebida" quando o processamento voltar; recusada → volta a pedir a foto, com o texto do contrato.
+  // "Foto recebida" quando o processamento voltar; recusada → volta a pedir a foto, com o texto do mockup.
   useEffect(() => {
     if (foto === null) {
       setRecebida(null)
@@ -88,7 +110,7 @@ export function PassoFoto({
         aoSessaoEncerrada()
         return
       }
-      setErro(resultado.mensagem)
+      setErro(textoDaFoto(resultado.erro, resultado.mensagem))
       aoDescartar()
     })
     return () => {
@@ -109,7 +131,7 @@ export function PassoFoto({
     try {
       let preparada = await prepararFoto(arquivo, limiteDeBytes(maxBytes))
       if (!preparada.ok) {
-        setErro(mensagem(preparada.erro))
+        setErro(textoDaFoto(preparada.erro, mensagem(preparada.erro)))
         return
       }
       setEtapa('enviando')
@@ -118,13 +140,13 @@ export function PassoFoto({
       turnstile.current?.reiniciar()
       if (!url.ok) {
         if (ehErroDeSessao(url.erro)) aoSessaoEncerrada()
-        else setErro(url.mensagem)
+        else setErro(textoDaFoto(url.erro, url.mensagem))
         return
       }
       if (preparada.blob.size > url.dados.max_bytes) {
         preparada = await prepararFoto(arquivo, limiteDeBytes(url.dados.max_bytes))
         if (!preparada.ok) {
-          setErro(mensagem(preparada.erro))
+          setErro(textoDaFoto(preparada.erro, mensagem(preparada.erro)))
           return
         }
       }
@@ -149,38 +171,52 @@ export function PassoFoto({
 
   const ocupado = etapa !== 'parado'
 
+  const previa =
+    foto === null ? null : (
+      <div className={cx('foto')}>
+        <img
+          src={foto.previa}
+          alt={variante === 'reenvio' ? 'Prévia da nova foto' : 'Prévia da foto'}
+          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+        />
+      </div>
+    )
+  const conferido =
+    foto === null ? null : (
+      <div className={cx('conferido')}>
+        {recebida === true ? <span>Foto recebida</span> : null}
+        <span>Localização removida</span>
+      </div>
+    )
+
   return (
-    <div className={estilos.painel}>
-      <p className={estilos.suave}>{r.foto_dica}</p>
-      <Turnstile ref={turnstile} acao="cupom_url" aoMudar={setToken} {...(nonce === undefined ? {} : { nonce })} />
-      <div className={estilos.linha}>
-        <Botao
-          disabled={token === null}
-          carregando={ocupado}
+    <>
+      <div className={cx('linha')}>
+        <button
+          className={cx('botao')}
+          type="button"
+          disabled={token === null || ocupado}
           onClick={() => {
             camera.current?.click()
           }}
         >
-          <span className={estilos.botaoIcone}>
-            <Icone nome="camera" />
-          </span>
-          {foto === null ? r.tirar_foto : r.tirar_outra}
-        </Botao>
-        <Botao
-          variante="contorno"
+          <Icone nome="camera" />
+          Tirar foto
+        </button>
+        <button
+          className={cx('botao botao--contorno')}
+          type="button"
           disabled={token === null || ocupado}
           onClick={() => {
             galeria.current?.click()
           }}
         >
-          <span className={estilos.botaoIcone}>
-            <Icone nome="galeria" />
-          </span>
-          {r.escolher_galeria}
-        </Botao>
+          <Icone nome="galeria" />
+          Escolher da galeria
+        </button>
         <input
           ref={camera}
-          className={estilos.arquivo}
+          className={cx('sr')}
           type="file"
           accept="image/*"
           capture="environment"
@@ -192,7 +228,7 @@ export function PassoFoto({
         />
         <input
           ref={galeria}
-          className={estilos.arquivo}
+          className={cx('sr')}
           type="file"
           accept="image/*"
           tabIndex={-1}
@@ -202,28 +238,43 @@ export function PassoFoto({
           }}
         />
       </div>
-      {token === null && !ocupado ? (
-        <p className={classes(estilos.mini, estilos.suave)}>{r.foto_aguarde_robo}</p>
+      <Turnstile ref={turnstile} acao="cupom_url" aoMudar={setToken} {...(nonce === undefined ? {} : { nonce })} />
+      {ocupado ? (
+        <p className={cx('peq suave')} role="status">
+          {etapa === 'preparando' ? r.foto_preparando : r.foto_enviando}
+        </p>
       ) : null}
-      {ocupado ? <Carregando visivel rotulo={etapa === 'preparando' ? r.foto_preparando : r.foto_enviando} /> : null}
-      {erro === null ? null : <Alerta tipo="erro">{erro}</Alerta>}
-
-      {foto === null ? null : (
-        <div className={estilos.foto}>
-          <img className={estilos.previa} src={foto.previa} alt={r.foto_previa} />
-          <div className={estilos.painel}>
-            <ul className={estilos.conferido}>
-              <li>
-                {preencher(r.foto_comprimida, { antes: formatarBytes(foto.antes), depois: formatarBytes(foto.depois) })}
-              </li>
-              <li>{r.foto_gps}</li>
-              {recebida === true ? <li>{r.foto_recebida}</li> : null}
-            </ul>
-            {recebida === null ? <Carregando visivel rotulo={r.foto_conferindo} /> : null}
+      {erro === null ? null : (
+        <div className={cx('aviso aviso--erro')} role="status">
+          <Icone nome="alerta" />
+          <div>{erro}</div>
+        </div>
+      )}
+      {foto === null ? null : variante === 'reenvio' ? (
+        <div className={cx('linha')} style={{ alignItems: 'flex-start', ...g('16px') }}>
+          {previa}
+          {conferido}
+        </div>
+      ) : (
+        <div className={cx('linha')} style={{ alignItems: 'flex-start', ...g('18px') }}>
+          {previa}
+          <div className={cx('pilha')} style={g('8px')}>
+            {conferido}
+            <p className={cx('mini suave')}>{recebida === null ? r.foto_conferindo : formatarBytes(foto.depois)}</p>
+            <button
+              className={cx('botao botao--contorno botao--peq')}
+              type="button"
+              style={{ justifySelf: 'start' }}
+              disabled={token === null || ocupado}
+              onClick={() => {
+                camera.current?.click()
+              }}
+            >
+              Tirar outra foto
+            </button>
           </div>
         </div>
       )}
-      <p className={classes(estilos.mini, estilos.suave)}>{r.foto_guarde}</p>
-    </div>
+    </>
   )
 }
