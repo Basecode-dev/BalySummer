@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import { STATUS_DO_RESGATE } from '@baly/core/resgate/esquemas'
+import { STATUS_DA_LOGISTICA } from '@baly/core/resgate/esquemas'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 import { px } from './colega.ts'
 import { SELO_DO_RESGATE } from './statusDoResgate.ts'
@@ -9,7 +9,8 @@ import { SELO_DO_RESGATE } from './statusDoResgate.ts'
 /**
  * As ferramentas da lista de entregas do colega (busca + situação), num formulário `GET`: o filtro vale no servidor
  * (`logistica listar`), só por protocolo e situação (a busca por nome não existe, por segurança). Trocar a situação
- * já busca; a busca vai no Enter. Nada de dado pessoal na URL.
+ * já busca; a busca vai no Enter. Nada de dado pessoal na URL. Só as situações da logística: o brinde `disponivel`
+ * (ainda não confirmado pelo participante) e o legado `aguardando_endereco` não chegam a ela.
  */
 export function FiltrosDaLogistica({
   status,
@@ -41,7 +42,7 @@ export function FiltrosDaLogistica({
         }}
       >
         <option value="todos">Todas as situações</option>
-        {STATUS_DO_RESGATE.map((s) => (
+        {STATUS_DA_LOGISTICA.map((s) => (
           <option key={s} value={s}>
             {SELO_DO_RESGATE[s].rotulo}
           </option>

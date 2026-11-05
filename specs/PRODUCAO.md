@@ -180,11 +180,18 @@ site estão em `apps/web/LEIA-ME.md`; a lista completa:
 | `TURNSTILE_HOSTNAMES` | `promobaly.com.br,www.promobaly.com.br` |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | site key do Turnstile (pública) |
 | `NEXT_TELEMETRY_DISABLED` | `1` |
+| `CRON_SECRET` | 32 bytes aleatórios em hexadecimal ou base64 (gerar, abaixo); a Vercel o manda às rotas de cron (fotos, pendentes e e-mails) |
+| `SMTP_USER` | a conta que autentica no relay (a mesma do GitHub, (a)5.2): e-mail do resgate |
+| `SMTP_PASS` | a senha de app dessa conta (a mesma do GitHub) |
+| `SMTP_ADMIN_EMAIL` | o endereço do remetente (o mesmo do GitHub) |
+| `SMTP_SENDER_NAME` | `Baly Energia Boa Sempre Volta` |
 
 **Nunca na Vercel:** `SUPABASE_DB_PASSWORD`, `SUPABASE_ACCESS_TOKEN`, a chave `ci-equipe`, `BALY_MODO`, `BALY_API_URL`,
-`BALY_PUBLISHABLE_KEY`, `BALY_SECRET_KEY`, `BALY_ENV_FILE`. Nenhum valor do dev é reaproveitado.
+`BALY_PUBLISHABLE_KEY`, `BALY_SECRET_KEY`, `BALY_ENV_FILE`. Nenhum valor do dev é reaproveitado. As quatro `SMTP_*`
+são as mesmas do GitHub: o Auth manda os códigos e o site manda a confirmação do resgate pelo mesmo remetente, que divide
+o limite diário do relay (P-214).
 
-**Gerar as três chaves** sem que o valor apareça na tela: no PowerShell, o comando abaixo copia para a área de
+**Gerar as três chaves (e o `CRON_SECRET`)** sem que o valor apareça na tela: no PowerShell, o comando abaixo copia para a área de
 transferência; cole direto no campo da Vercel **e** no gerenciador de senhas da Baly (sem cópia guardada, um CPF ou
 endereço cifrado nunca mais é lido). Para a `APP_ENCRYPTION_KEY`, troque `''` por `'v1:'`.
 
