@@ -1,16 +1,16 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { lerEspecificacoesDosBrindes } from '@/components/site/dadosPublicos'
+import { lerNomesDosBrindes } from '@/components/site/dadosPublicos'
 import { montarCartasDosPremios } from '@/components/site/especificacoes'
 import { cx } from '@/components/site/estilos'
 import { Fileira } from '@/components/site/Fileira'
 
 /**
  * Lista de prêmios: a `premios.html` do colega, com a mesma marcação, classes e textos (decisão do responsável:
- * igual ao colega, ao pé da letra). O que muda: as 8 faixas são dado do serviço, não texto fixo: o nome, a descrição e
- * a foto vêm do que o administrador cadastra (brindes_especificacao, pela leitura pública: sem cookie nem cabeçalho, a
- * página continua estática); sem cadastro, a faixa mostra o nome do Anexo II do regulamento e a arte do colega pela
- * pontuação. O "(modelo aleatório)" do mockup não entra (exemplo; o regulamento diz que a Promotora define a cor).
+ * igual ao colega, ao pé da letra); cada carta só com os pontos e o nome, como a dele. O nome é dado do serviço: o que
+ * o administrador cadastra (brindes_especificacao, pela leitura pública: sem cookie nem cabeçalho, a página continua
+ * estática); sem cadastro, o nome do Anexo II do regulamento. A foto e a descrição ficam só no `/app` (Recompensas). O
+ * "(modelo aleatório)" do mockup não entra (exemplo; o regulamento diz que a Promotora define a cor).
  */
 export const metadata: Metadata = {
   title: { absolute: 'Prêmios · Vai e Volta Baly' },
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 const CORES = ['carta--roxo', 'carta--laranja', 'carta--azul', 'carta--verde'] as const
 
 export default async function Premios() {
-  const cartas = montarCartasDosPremios(await lerEspecificacoesDosBrindes())
+  const cartas = montarCartasDosPremios(await lerNomesDosBrindes())
 
   return (
     <main id="conteudo" className={cx('pagina')}>
@@ -43,18 +43,7 @@ export default async function Premios() {
               <span className={cx('carta__pts')}>
                 <b>{carta.pontos}</b> pontos
               </span>
-              {carta.imagem === null ? null : (
-                <img
-                  className={cx('carta__foto')}
-                  src={carta.imagem}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  {...(carta.daFoto ? { referrerPolicy: 'no-referrer' as const } : {})}
-                />
-              )}
               <span className={cx('carta__nome')}>{carta.nome}</span>
-              {carta.descricao === null ? null : <span className={cx('carta__desc')}>{carta.descricao}</span>}
             </li>
           ))}
         </ul>

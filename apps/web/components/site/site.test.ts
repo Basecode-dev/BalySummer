@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import * as conteudo from './conteudo.ts'
-import { especificacoesPorPontos, montarCartasDosPremios } from './especificacoes.ts'
+import { montarCartasDosPremios, nomesPorPontos } from './especificacoes.ts'
 import { errosNaTela } from './respostas.ts'
 
 /** Peças puras do site: dados do regulamento, prêmios por faixa e onde cada erro aparece. */
@@ -92,75 +92,40 @@ describe('onde cada erro aparece', () => {
 })
 
 describe('prêmios por faixa (brindes_especificacao)', () => {
-  const FOTO = 'https://abcdefghij0123456789.supabase.co/storage/v1/object/public/premios/45/1b9d6bcd.jpg'
-
-  test('por pontos da faixa: a primeira de cada pontuação, só com nome, descrição ou foto', () => {
-    const mapa = especificacoesPorPontos([
-      { faixa_pontos: 45, nome: ' Kit Limão ', descricao: '01 FD Baly Limão\n+ 01 Energito', imagem_url: FOTO },
-      { faixa_pontos: 45, nome: 'outro', descricao: 'outra', imagem_url: null },
-      { faixa_pontos: 30, nome: '  ', descricao: null, imagem_url: null },
-      { faixa_pontos: 75, descricao: null, imagem_url: FOTO },
-      { faixa_pontos: 90, nome: 'Ioiô azul', descricao: '', imagem_url: null },
+  test('por pontos da faixa: a primeira de cada pontuação, só os nomes preenchidos', () => {
+    const mapa = nomesPorPontos([
+      { faixa_pontos: 45, nome: ' Kit Limão ' },
+      { faixa_pontos: 45, nome: 'outro' },
+      { faixa_pontos: 30, nome: '  ' },
+      { faixa_pontos: 75, nome: null },
+      { faixa_pontos: 60 },
+      { faixa_pontos: 90, nome: 'Ioiô azul' },
     ])
     expect([...mapa.entries()]).toEqual([
-      [45, { nome: 'Kit Limão', descricao: '01 FD Baly Limão\n+ 01 Energito', imagemUrl: FOTO }],
-      [75, { nome: null, descricao: null, imagemUrl: FOTO }],
-      [90, { nome: 'Ioiô azul', descricao: null, imagemUrl: null }],
+      [45, 'Kit Limão'],
+      [90, 'Ioiô azul'],
     ])
   })
 
-  test('foto fora do bucket público do Supabase é ignorada (a CSP também não a carregaria)', () => {
-    for (const url of [
-      'https://evil.example.com/premios/x.jpg',
-      'https://abcdefghij0123456789.supabase.co/storage/v1/object/sign/premios/x.jpg',
-      'https://abcdefghij0123456789.supabase.co/storage/v1/object/public/cupons/x.jpg',
-      'javascript:alert(1)',
-    ]) {
-      expect(especificacoesPorPontos([{ faixa_pontos: 30, descricao: 'Kit', imagem_url: url }]).get(30)).toEqual({
-        nome: null,
-        descricao: 'Kit',
-        imagemUrl: null,
-      })
-    }
-  })
-
-  test('sem cadastro: as 8 faixas com o nome do Anexo II e a arte do colega pela pontuação', () => {
+  test('sem cadastro: as 8 faixas com o nome do Anexo II (vs1), só pontos e nome', () => {
     const cartas = montarCartasDosPremios(new Map())
-    expect(cartas.map((c) => [c.pontos, c.nome, c.imagem, c.daFoto])).toStrictEqual([
-      [30, '01 ioiô BALY', '/img/premios/lista-ioios.webp', false],
-      [45, '01 FD BALY Limão + 01 Energito', '/img/premios/lista-energito.webp', false],
-      [60, '01 ioiô BALY', '/img/premios/lista-ioios.webp', false],
-      [75, '01 FD BALY + 01 Cooler', '/img/premios/lista-mini-cooler.webp', false],
-      [90, '01 ioiô BALY', '/img/premios/lista-ioios.webp', false],
-      [120, '01 ioiô BALY', '/img/premios/lista-ioios.webp', false],
-      [150, '01 ioiô BALY', '/img/premios/lista-ioios.webp', false],
-      [200, '01 Kit Caixa Baly Verão', '/img/premios/lista-frasqueira.webp', false],
+    expect(cartas).toStrictEqual([
+      { pontos: 30, nome: '01 ioiô BALY' },
+      { pontos: 45, nome: '01 FD BALY Limão + 01 Energito' },
+      { pontos: 60, nome: '01 ioiô BALY' },
+      { pontos: 75, nome: '01 FD BALY + 01 Cooler' },
+      { pontos: 90, nome: '01 ioiô BALY' },
+      { pontos: 120, nome: '01 ioiô BALY' },
+      { pontos: 150, nome: '01 ioiô BALY' },
+      { pontos: 200, nome: '01 Kit Caixa Baly Verão' },
     ])
-    expect(cartas.every((c) => c.descricao === null)).toBe(true)
     // O texto de exemplo do mockup ("modelo aleatório") não entra: o regulamento diz que a Promotora define a cor.
     expect(JSON.stringify(cartas).toLowerCase()).not.toContain('aleatóri')
   })
 
-  test('com cadastro: o nome, a descrição e a foto do administrador; o que faltar, do regulamento', () => {
-    const cartas = montarCartasDosPremios(
-      especificacoesPorPontos([
-        { faixa_pontos: 45, nome: 'Kit Limão', descricao: '6 latas + Energito', imagem_url: FOTO },
-        { faixa_pontos: 75, nome: null, descricao: 'Cooler azul', imagem_url: null },
-      ]),
-    )
-    expect(cartas[1]).toStrictEqual({
-      pontos: 45,
-      nome: 'Kit Limão',
-      descricao: '6 latas + Energito',
-      imagem: FOTO,
-      daFoto: true,
-    })
-    expect(cartas[3]).toStrictEqual({
-      pontos: 75,
-      nome: '01 FD BALY + 01 Cooler',
-      descricao: 'Cooler azul',
-      imagem: '/img/premios/lista-mini-cooler.webp',
-      daFoto: false,
-    })
+  test('com cadastro: o nome do administrador; sem nome na faixa, o do Anexo II', () => {
+    const cartas = montarCartasDosPremios(nomesPorPontos([{ faixa_pontos: 45, nome: 'Kit Limão' }]))
+    expect(cartas[1]).toStrictEqual({ pontos: 45, nome: 'Kit Limão' })
+    expect(cartas[3]).toStrictEqual({ pontos: 75, nome: '01 FD BALY + 01 Cooler' })
   })
 })
