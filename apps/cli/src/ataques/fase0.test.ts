@@ -45,6 +45,17 @@ describe('procurarCredenciais', () => {
     expect(procurarCredenciais('b', Buffer.from(chavePrivada), []).map((a) => a.oQue)).toEqual(['chave privada (PEM)'])
   })
 
+  test('ignora só o valor fictício conhecido que já está no histórico; outro valor no mesmo formato continua acusado', () => {
+    // O texto montado em partes para este arquivo não conter o valor (o histórico do Git é varrido inteiro).
+    const ficticio = ['sb', 'secret', 'chave-de-teste-nao-real-123'].join('_')
+    const outra = ['sb', 'secret', 'chave-de-teste-nao-real-124'].join('_')
+    expect(procurarCredenciais('a', Buffer.from(`const CHAVE = '${ficticio}'`), [])).toEqual([])
+    expect(procurarCredenciais('b', Buffer.from(outra), []).map((a) => a.oQue)).toEqual(['chave secreta do Supabase'])
+    expect(procurarCredenciais('c', Buffer.from(`${ficticio} e ${outra}`), []).map((a) => a.oQue)).toEqual([
+      'chave secreta do Supabase',
+    ])
+  })
+
   test('não acusa nada em conteúdo limpo, nem nos nomes das variáveis', () => {
     const limpo = Buffer.from('SUPABASE_SECRET_KEY=\nSUPABASE_DB_PASSWORD=\n# começa com sb_secret_')
     expect(procurarCredenciais('.env.example', limpo, segredos)).toEqual([])

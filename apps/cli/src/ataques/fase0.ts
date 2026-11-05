@@ -3,6 +3,7 @@
  * As conferências puras (`procurarCredenciais`, `conferirWorkflow`, `conferirPacote`, `conferirWorkspace`) também
  * rodam nos testes automáticos, para que uma regressão seja barrada em todo PR.
  */
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -29,6 +30,20 @@ export interface Achado {
 }
 
 /** Procura, num conteúdo, os valores reais das credenciais e textos com o formato de credenciais conhecidas. */
+/**
+ * Valores fictícios que já estão no histórico do Git com formato de credencial (SHA-256 do texto exato). Só os
+ * formatos conhecidos são perdoados, e só estes textos; o valor real de cada credencial do `.env.local` é sempre
+ * procurado. Um novo valor de teste deve ser montado em partes (`['sb', 'secret', '…'].join('_')`), nunca entrar aqui.
+ */
+const FICTICIOS_NO_HISTORICO: ReadonlySet<string> = new Set([
+  // `apps/cli/src/producao/producao.test.ts` até 05/11/2026 ("chave de teste não real"; P-251).
+  '09027b9b28c3ea99c866e11ebcb262963b87cbfe108b69c52245f1e6eddbcf57',
+])
+
+function ehFicticioConhecido(trecho: string): boolean {
+  return FICTICIOS_NO_HISTORICO.has(createHash('sha256').update(trecho).digest('hex'))
+}
+
 export function procurarCredenciais(onde: string, conteudo: Buffer, segredos: readonly SegredoPresente[]): Achado[] {
   const achados: Achado[] = []
   for (const { nome, trechos } of segredos) {
@@ -36,7 +51,8 @@ export function procurarCredenciais(onde: string, conteudo: Buffer, segredos: re
   }
   const texto = conteudo.toString('latin1')
   for (const [nome, padrao] of PADROES_DE_CREDENCIAL) {
-    if (padrao.test(texto)) achados.push({ onde, oQue: nome })
+    const todos = new RegExp(padrao.source, padrao.flags.includes('g') ? padrao.flags : `${padrao.flags}g`)
+    if ([...texto.matchAll(todos)].some(([trecho]) => !ehFicticioConhecido(trecho))) achados.push({ onde, oQue: nome })
   }
   return achados
 }
