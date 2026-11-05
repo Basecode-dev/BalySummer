@@ -218,6 +218,18 @@ const endereco: CenarioNoPalco<PalcoDosAcessos> = {
   },
 }
 
+const confirmacao: CenarioNoPalco<PalcoDosAcessos> = {
+  id: 'MARCO-CIVIL-confirmar-resgate',
+  ataque: 'Confirmar o resgate de um brinde pelo serviço (`resgate confirmar`) sem deixar a linha do Marco Civil',
+  async executar(palco) {
+    const p = palco.comIpNovo(palco.participante('p'))
+    const premio = await palco.criarPremio(FAIXA, 5)
+    palco.premios.push(premio)
+    const brinde = await palco.concederBrinde(p, premio)
+    return palco.conferir(p, 'resgate.confirmar', async () => [await palco.confirmarResgate(p, brinde)])
+  },
+}
+
 const decisao: CenarioNoPalco<PalcoDosAcessos> = {
   id: 'MARCO-CIVIL-decisao',
   ataque: 'Aprovar um cupom pelo serviço (`moderacao decidir`) sem deixar a linha do Marco Civil',
@@ -246,6 +258,6 @@ export const faseAcessos: FaseComPalco<PalcoDosAcessos> = {
     await palco.creditar([palco.participante('p')], FAIXA)
     await palco.adicionarMembro('aud', 'auditor')
   },
-  cenarios: [login, envio, endereco, decisao],
+  cenarios: [login, envio, endereco, confirmacao, decisao],
   desmontar: (palco) => palco.desmontar(),
 }

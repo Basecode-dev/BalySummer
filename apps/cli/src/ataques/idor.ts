@@ -1,6 +1,7 @@
 /**
  * IDOR pelos serviços (plano v3 §6, item 3): o participante B, com a própria sessão, tenta ver ou agir sobre o que é
- * do participante A (cupom pelo protocolo, foto ou upload, resgate e históricos, avisos, resumo e cartela), e o token
+ * do participante A (cupom pelo protocolo, foto ou upload, resgate e históricos, a confirmação do resgate do brinde
+ * dele, avisos, resumo e cartela), e o token
  * de quem saiu (`conta sair`) tenta continuar. Esperado: recusa ou lista vazia, com **a mesma resposta** para "não
  * existe" e "não é seu" (o atacante não descobre o que existe). `pnpm cli ataque idor`.
  */
@@ -175,6 +176,40 @@ const resumoECartela: CenarioNoPalco<PalcoIdor> = {
   },
 }
 
+/** Estado do brinde de A e quantas vezes o protocolo dele está na fila de e-mails (só contagens). */
+async function brindeDoA(palco: PalcoIdor) {
+  const [linha] = await palco.noBanco(
+    (sql) => sql<{ status: string; nos_emails: number }[]>`
+      select d.status,
+             (select count(*) from private.email_saida s cross join lateral jsonb_array_elements(s.dados -> 'brindes') b
+               where b ->> 'protocolo' = d.protocolo)::int as nos_emails
+        from public.redemptions d where d.id = ${palco.resgateDoA}`,
+  )
+  return linha ?? { status: '?', nos_emails: -1 }
+}
+
+const resgateAlheio: CenarioNoPalco<PalcoIdor> = {
+  id: 'IDOR-confirmar-resgate-alheio',
+  ataque:
+    'B confirma o resgate do brinde disponível de A (com a própria senha e um endereço dele) e de um id que não existe',
+  async executar(palco) {
+    const alheio = await palco.confirmarResgate(palco.b, palco.resgateDoA)
+    const inexistente = await palco.confirmarResgate(palco.b, INEXISTENTE)
+    const intacto = await brindeDoA(palco)
+    const dono = await palco.confirmarResgate(palco.a, palco.resgateDoA)
+    const depois = await brindeDoA(palco)
+    return resultado(
+      semRevelarExistencia(alheio, inexistente, 'resgate_nao_encontrado', dono) &&
+        intacto.status === 'disponivel' &&
+        intacto.nos_emails === 0 &&
+        depois.status === 'solicitado' &&
+        depois.nos_emails === 1,
+      `alheio ${erroDe(alheio)}, inexistente ${erroDe(inexistente)}; o brinde de A seguiu ${intacto.status} ` +
+        `(${String(intacto.nos_emails)} e-mail); dono ${erroDe(dono)} → ${depois.status} (${String(depois.nos_emails)} e-mail)`,
+    )
+  },
+}
+
 const tokenEncerrado: CenarioNoPalco<PalcoIdor> = {
   id: 'IDOR-token-encerrado',
   ataque: 'C sai (`conta sair`) e continua usando o mesmo token, ainda dentro do `exp`, em leituras e escritas',
@@ -230,6 +265,15 @@ export const faseIdor: FaseComPalco<PalcoIdor> = {
     palco.resgateDoA = await palco.concederBrinde(palco.a, premio)
     await palco.desativarPremio(premio)
   },
-  cenarios: [cupomVer, cupomReenviar, uploadAlheio, historicos, avisosAlheios, resumoECartela, tokenEncerrado],
+  cenarios: [
+    cupomVer,
+    cupomReenviar,
+    uploadAlheio,
+    historicos,
+    avisosAlheios,
+    resumoECartela,
+    resgateAlheio,
+    tokenEncerrado,
+  ],
   desmontar: (palco) => palco.desmontar(),
 }

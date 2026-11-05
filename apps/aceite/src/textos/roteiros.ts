@@ -128,47 +128,51 @@ const faixaAtingida: ExplicacaoDoPasso = {
   comando: 'premios listar',
   titulo: 'A participante vê a faixa atingida',
   quem: 'participante',
-  site: 'Na cartela, a faixa de 9 pontos aparece atingida, com o brinde esperando o endereço de entrega.',
+  site: 'Na cartela, a faixa de 9 pontos aparece atingida, com o brinde disponível para confirmar o resgate.',
   dentro:
     'Na aprovação do cupom, a função private.aprovar_cupom creditou os pontos (até o teto de 200) e concedeu o brinde ' +
-    'da faixa, sem descontar pontos e uma vez só por faixa. Sem endereço no perfil, ele nasce "aguardando endereço", ' +
-    'com prazo de postagem de 30 dias.',
+    'da faixa, sem descontar pontos e uma vez só por faixa. Pelo regulamento novo (8.6), ele nasce "disponível": sem ' +
+    'a confirmação da participante não há envio nem prazo de postagem.',
   protecao: 'Cada pessoa só vê as próprias faixas; o estoque nunca aparece (o brinde é garantido, regulamento 8.2.1).',
-  conferir: '✓ com "faixa atingida; BALY-2026-… esperando o endereço, com prazo de postagem".',
+  conferir: '✓ com "faixa atingida; BALY-2026-… disponível para confirmar (sem prazo ainda)".',
 }
 
 const enderecoVazio: ExplicacaoDoPasso = {
   comando: 'conta endereco',
   titulo: 'O perfil ainda sem endereço',
   quem: 'participante',
-  site: 'No perfil, o campo "Endereço de entrega" está vazio.',
+  site: 'No perfil, o campo "Endereço de entrega" está vazio: o endereço é pedido só no resgate.',
   dentro: 'O serviço "conta endereco" lê o endereço cifrado do perfil; não há nenhum.',
   protecao: 'O endereço só volta mascarado, e só para a própria pessoa.',
   conferir: '✓ com "nenhum endereço de entrega no perfil ainda".',
 }
 
-const enderecoDefinir: ExplicacaoDoPasso = {
-  comando: 'conta endereco',
-  titulo: 'Cadastrar o endereço de entrega',
+const resgateConfirmar: ExplicacaoDoPasso = {
+  comando: 'brindes confirmar',
+  titulo: 'Confirmar o resgate do brinde',
   quem: 'participante',
-  site: 'A participante digita o endereço (aqui um endereço fictício no CEP da Praça da Sé) e confirma com a senha de novo.',
+  site:
+    'A participante seleciona o brinde, digita o endereço de entrega (aqui um endereço fictício no CEP da Praça da Sé) ' +
+    'e confirma com a senha de novo.',
   dentro:
-    'O serviço "conta endereco definir" confere o anti-robô e a senha de novo, cifra o endereço no servidor e chama ' +
-    'a função set_profile_address, que trava o perfil, grava o endereço e libera os brindes que esperavam: eles ' +
-    'passam a "solicitado", com o endereço.',
+    'O serviço "resgate confirmar" confere o anti-robô e a senha de novo, cifra o endereço no servidor e chama a ' +
+    'função confirm_redemption, que trava o perfil e o brinde, aceita só o brinde disponível da própria pessoa (uma ' +
+    'vez), grava a confirmação, o prazo de postagem (30 dias dela, regulamento 9.2) e "solicitado", e põe o e-mail de ' +
+    'confirmação na fila de saída, na mesma transação.',
   protecao:
-    'Senha pedida de novo; endereço cifrado; o resumo volta mascarado (sem número, CEP completo nem complemento).',
-  conferir: '✓ com "endereço salvo (senha conferida de novo): 1 brinde(s) liberado(s)".',
+    'Senha pedida de novo; endereço cifrado; a fila do e-mail guarda só protocolo, brinde e prazo (o destinatário vem ' +
+    'do cadastro na hora do envio); a resposta traz o e-mail só mascarado.',
+  conferir: '✓ com "BALY-2026-… confirmado (senha de novo): solicitado, postagem em 30 dias, aviso para p***@…".',
 }
 
 const brindeSolicitado: ExplicacaoDoPasso = {
   comando: 'historico resgates',
-  titulo: 'O brinde liberado no histórico',
+  titulo: 'O resgate confirmado no histórico',
   quem: 'participante',
-  site: 'Em "Meus brindes", o brinde aparece solicitado, com a linha do tempo desde "aguardando endereço".',
+  site: 'Em "Meus brindes", o brinde aparece solicitado, com a linha do tempo desde "disponível".',
   dentro: 'O serviço "historico resgates" lê, com a sessão dela, os próprios brindes e os eventos de cada um.',
   protecao: 'Cada pessoa só vê os próprios brindes (RLS); o endereço não volta nesta tela.',
-  conferir: '✓ com "BALY-2026-… solicitado: aguardando endereço → solicitado".',
+  conferir: '✓ com "BALY-2026-… solicitado: disponível → solicitado".',
 }
 
 const logisticaConferir: ExplicacaoDoPasso = {
@@ -219,15 +223,16 @@ const ROTEIRO_3: Roteiro = {
   numero: '3',
   titulo: 'Brinde por faixa e logística',
   resumo:
-    'Ao atingir a faixa, o participante ganha o brinde sem pedir nem gastar pontos; cadastra o endereço e a logística ' +
-    'confere, separa e envia com rastreio.',
+    'Ao atingir a faixa, o participante ganha o brinde sem gastar pontos; confirma o resgate com o endereço e a ' +
+    'logística confere, separa e envia com rastreio.',
   historia: [
     'Um auditor de teste cadastra e ativa uma faixa de brinde de 9 pontos. Uma participante fictícia envia um cupom de ' +
       '9 pontos e o auditor o aprova: os pontos entram pela auditoria (nunca escritos direto) e o brinde da faixa é ' +
       'concedido na mesma hora, sem descontar pontos (regulamento oficial, cláusula 8).',
-    'A participante vê a faixa atingida, cadastra o endereço de entrega no perfil (com a senha de novo) e o brinde é ' +
-      'liberado. Uma pessoa de logística de teste entra com autenticador, confere, separa e envia com código de ' +
-      'rastreio. No fim, a participante vê o brinde "enviado" no histórico dela.',
+    'A participante vê a faixa atingida com o brinde disponível e confirma o resgate com o endereço de entrega (com ' +
+      'a senha de novo): o brinde passa a "solicitado" e o e-mail de confirmação entra na fila. Uma pessoa de ' +
+      'logística de teste entra com autenticador, confere, separa e envia com código de rastreio. No fim, a ' +
+      'participante vê o brinde "enviado" no histórico dela.',
   ],
   duracao: '1 a 2 minutos',
   preparacao:
@@ -246,7 +251,7 @@ const ROTEIRO_3: Roteiro = {
     cartela('✓ com "acumulado 9, em análise 0": os pontos entraram com a aprovação.'),
     faixaAtingida,
     enderecoVazio,
-    enderecoDefinir,
+    resgateConfirmar,
     brindeSolicitado,
     ...entradaDaEquipe('logistica'),
     logisticaConferir,

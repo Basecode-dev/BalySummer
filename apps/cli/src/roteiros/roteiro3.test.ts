@@ -25,19 +25,21 @@ import {
 
 const FOTO = 'cccccccc-0000-4000-8000-000000000003'
 const PROTOCOLO = 'BALY-2026-000009'
+const CONFIRMADO_EM = '2026-10-26T13:20:00.000Z'
+/** 30 dias depois da confirmação (regulamento 9.2). */
 const PRAZO = '2026-11-25T13:20:00.000Z'
 
 /**
- * A CLI depois da S-09 (frente R2): a aprovação concede o brinde da faixa, o endereço do perfil libera o brinde e a
- * logística avança, como o banco faria. O estado do brinde muda a cada passo do endereço e da logística.
+ * A CLI depois da resgate_confirmado: a aprovação concede o brinde da faixa (`disponivel`), o participante confirma o
+ * resgate com o endereço e a logística avança, como o banco faria. O estado do brinde muda a cada passo.
  */
 function padrao(): Record<string, Resposta> {
   let chave = ''
   let cpf = '***.***.***-**'
   let rastreio: string | null = null
-  let status = 'aguardando_endereco'
+  let status = 'disponivel'
   const eventos = () => {
-    const ordem = ['aguardando_endereco', 'solicitado', 'aprovado', 'separado', 'enviado']
+    const ordem = ['disponivel', 'solicitado', 'aprovado', 'separado', 'enviado']
     return ordem.slice(0, ordem.indexOf(status) + 1).map((s) => ({ status: s, em: '2026-10-25T13:20:00.000Z' }))
   }
   return {
@@ -84,17 +86,26 @@ function padrao(): Record<string, Resposta> {
           faixa_pontos: 4,
           imagem_url: null,
           atingida: true,
-          brinde: { protocolo: PROTOCOLO, status, prazo_postagem_ate: PRAZO },
+          brinde: {
+            id: 9,
+            protocolo: PROTOCOLO,
+            status,
+            confirmado_em: status === 'disponivel' ? null : CONFIRMADO_EM,
+            prazo_postagem_ate: status === 'disponivel' ? null : PRAZO,
+          },
         },
       ]),
-    'conta endereco': (c) => {
-      if (!c.args.includes('definir')) return okJson({ cadastrado: false, resumo: null, atualizado_em: null })
+    'conta endereco': () => okJson({ cadastrado: false, resumo: null, atualizado_em: null }),
+    'brindes confirmar': () => {
       status = 'solicitado'
       return okJson({
-        resumo: 'Rua S***, 1** · Centro · São Paulo/SP · CEP 01001-***',
-        atualizado_em: '2026-10-25T13:30:00.000Z',
-        brindes_liberados: 1,
-        brindes_atualizados: 0,
+        id: 9,
+        protocolo: PROTOCOLO,
+        status,
+        confirmado_em: CONFIRMADO_EM,
+        prazo_postagem_ate: PRAZO,
+        endereco_salvo: false,
+        email: 'p***@teste.local',
       })
     },
     'logistica conferir': () => {
@@ -154,7 +165,7 @@ const SEQUENCIA = [
   'cartela',
   'premios listar',
   'conta endereco',
-  'conta endereco',
+  'brindes confirmar',
   'historico resgates',
   'admin entrar',
   'admin mfa',
@@ -168,7 +179,7 @@ const SEQUENCIA = [
 const indice = (nome: string, vez = 1) => SEQUENCIA.flatMap((n, i) => (n === nome ? [i] : []))[vez - 1] ?? -1
 
 describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3 §8; S-09)', () => {
-  test('faixa ativa → aprovação concede o brinde → endereço libera → logística confere e avança → histórico', async () => {
+  test('faixa ativa → aprovação concede o brinde → participante confirma o resgate → logística → histórico', async () => {
     const { chamadas, resultado } = await rodar()
     // A limpeza desativa o prêmio de teste depois dos passos.
     expect(chamadas.map(nomeDoComando)).toEqual([...SEQUENCIA, 'premios desativar'])
@@ -191,26 +202,27 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     expect(valorDe(criar, '--nome')).toBe(nomeDoPremioDoRoteiro3(resultado.execucao))
     expect(valorDe(por('premios ativar'), '--id')).toBe('77')
     expect(por('premios listar')?.args).toContain('--logado')
+    expect(valorDe(por('brindes confirmar'), '--id')).toBe('9')
     expect(valorDe(por('logistica conferir'), '--id')).toBe('9')
     expect(valorDe(por('logistica avancar', 1), '--rastreio')).toBeUndefined()
     expect(valorDe(por('logistica avancar', 2), '--rastreio')).toBe(rastreioDoRoteiro3(resultado.execucao))
     expect(valorDe(por('premios desativar'), '--id')).toBe('77')
   })
 
-  test('conta endereco definir: senha só pela entrada padrão, Turnstile de teste e o endereço sintético completo', async () => {
+  test('brindes confirmar: senha só pela entrada padrão, Turnstile de teste e o endereço sintético completo', async () => {
     const { por, resultado } = await rodar()
     const ler = por('conta endereco', 1)
-    expect(ler?.args).not.toContain('definir')
+    expect(ler?.args).toEqual(['conta', 'endereco', '--json'])
     expect(ler?.entrada).toBeUndefined()
-    const definir = por('conta endereco', 2)
-    expect(definir?.args.slice(0, 3)).toEqual(['conta', 'endereco', 'definir'])
+    const confirmar = por('brindes confirmar', 1)
+    expect(confirmar?.args.slice(0, 2)).toEqual(['brindes', 'confirmar'])
     const { cep, numero, bairro, cidade, uf } = CONTRATO_DA_CLI_3.endereco
-    expect(valorDe(definir, '--turnstile')).toBe(TOKEN_DE_TESTE_TURNSTILE)
-    expect(valorDe(definir, '--logradouro')).toBe(logradouroDoRoteiro3(resultado.execucao))
+    expect(valorDe(confirmar, '--turnstile')).toBe(TOKEN_DE_TESTE_TURNSTILE)
+    expect(valorDe(confirmar, '--logradouro')).toBe(logradouroDoRoteiro3(resultado.execucao))
     const opcoes = { '--cep': cep, '--numero': numero, '--bairro': bairro, '--cidade': cidade, '--uf': uf }
-    for (const [opcao, valor] of Object.entries(opcoes)) expect(valorDe(definir, opcao)).toBe(valor)
-    expect(definir?.entrada).toMatch(/^[0-9a-f]{32}Aa1\n$/)
-    expect(definir?.args.join(' ')).not.toContain(definir?.entrada?.trimEnd() ?? '-')
+    for (const [opcao, valor] of Object.entries(opcoes)) expect(valorDe(confirmar, opcao)).toBe(valor)
+    expect(confirmar?.entrada).toMatch(/^[0-9a-f]{32}Aa1\n$/)
+    expect(confirmar?.args.join(' ')).not.toContain(confirmar?.entrada?.trimEnd() ?? '-')
   })
 
   test('três personas (participante, auditor e logística), cada uma com IP, aparelho e sessões próprios', async () => {
@@ -248,7 +260,7 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     )
   })
 
-  test('a faixa precisa aparecer atingida, com o brinde esperando o endereço', async () => {
+  test('a faixa precisa aparecer atingida, com o brinde disponível (sem prazo até a confirmação)', async () => {
     const semBrinde = await rodar({
       'premios listar': () => okJson([{ id: 77, atingida: true, brinde: null }]),
     })
@@ -262,37 +274,63 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     const jaSolicitado = await rodar({
       'premios listar': () =>
         okJson([
-          { id: 77, atingida: true, brinde: { protocolo: PROTOCOLO, status: 'solicitado', prazo_postagem_ate: PRAZO } },
+          {
+            id: 77,
+            atingida: true,
+            brinde: { id: 9, protocolo: PROTOCOLO, status: 'solicitado', prazo_postagem_ate: PRAZO },
+          },
         ]),
     })
     expect(jaSolicitado.resultado.passos[indice('premios listar')]?.evidencia).toBe(
-      'brinde "solicitado", esperado aguardando_endereco',
+      'brinde "solicitado", esperado disponivel',
+    )
+    const comPrazo = await rodar({
+      'premios listar': () =>
+        okJson([
+          {
+            id: 77,
+            atingida: true,
+            brinde: { id: 9, protocolo: PROTOCOLO, status: 'disponivel', prazo_postagem_ate: PRAZO },
+          },
+        ]),
+    })
+    expect(comPrazo.resultado.passos[indice('premios listar')]?.evidencia).toBe(
+      'o brinde disponível já tem prazo de postagem',
     )
   })
 
-  test('endereço recusado (senha incorreta ou conta restrita) reprova o passo e a logística não roda', async () => {
-    for (const erro of ['senha_incorreta', 'conta_restrita']) {
-      const { resultado, chamadas } = await rodar({
-        'conta endereco': (c) =>
-          c.args.includes('definir')
-            ? erroJson(erro)
-            : okJson({ cadastrado: false, resumo: null, atualizado_em: null }),
-      })
-      expect(resultado.passos[indice('conta endereco', 2)]).toMatchObject({ estado: 'falhou', codigo_erro: erro })
+  test('confirmação recusada (senha incorreta, já confirmado ou conta restrita) reprova e a logística não roda', async () => {
+    for (const erro of ['senha_incorreta', 'resgate_ja_confirmado', 'conta_restrita']) {
+      const { resultado, chamadas } = await rodar({ 'brindes confirmar': () => erroJson(erro) })
+      expect(resultado.passos[indice('brindes confirmar')]).toMatchObject({ estado: 'falhou', codigo_erro: erro })
       expect(chamadas.some((c) => nomeDoComando(c) === 'logistica conferir')).toBe(false)
       // Mesmo com a falha, o prêmio de teste sai da vitrine.
       expect(nomeDoComando(chamadas.at(-1) ?? { args: [] })).toBe('premios desativar')
     }
   })
 
-  test('endereço salvo sem liberar o brinde reprova o passo', async () => {
-    const { resultado } = await rodar({
-      'conta endereco': (c) =>
-        c.args.includes('definir')
-          ? okJson({ resumo: 'x', atualizado_em: '2026-10-25T13:30:00.000Z', brindes_liberados: 0 })
-          : okJson({ cadastrado: false, resumo: null, atualizado_em: null }),
+  test('confirmação com prazo fora dos 30 dias ou e-mail sem máscara reprova o passo', async () => {
+    const confirmado = {
+      id: 9,
+      protocolo: PROTOCOLO,
+      status: 'solicitado',
+      confirmado_em: CONFIRMADO_EM,
+      prazo_postagem_ate: PRAZO,
+      endereco_salvo: false,
+      email: 'p***@teste.local',
+    }
+    const prazoErrado = await rodar({
+      'brindes confirmar': () => okJson({ ...confirmado, prazo_postagem_ate: '2026-11-24T13:20:00.000Z' }),
     })
-    expect(resultado.passos[indice('conta endereco', 2)]?.evidencia).toBe('brindes_liberados 0, esperado ao menos 1')
+    expect(prazoErrado.resultado.passos[indice('brindes confirmar')]?.evidencia).toBe(
+      'o prazo de postagem não é de 30 dias da confirmação',
+    )
+    const emailAberto = await rodar({
+      'brindes confirmar': () => okJson({ ...confirmado, email: 'persona@teste.local' }),
+    })
+    expect(emailAberto.resultado.passos[indice('brindes confirmar')]?.evidencia).toBe(
+      'o e-mail do aviso não voltou mascarado',
+    )
   })
 
   test('conferência recusada (conta sinalizada) ou avanço sem rastreio reprova o passo', async () => {
@@ -316,7 +354,7 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
               id: 9,
               protocolo: PROTOCOLO,
               status: 'solicitado',
-              eventos: [{ status: 'aguardando_endereco' }, { status: 'solicitado' }],
+              eventos: [{ status: 'disponivel' }, { status: 'solicitado' }],
             },
           ],
           vez,
@@ -329,10 +367,10 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
   test('a saída de qualquer passo não pode trazer o endereço sintético', async () => {
     const respostas = padrao()
     let logradouro = ''
-    const endereco = respostas['conta endereco']
-    respostas['conta endereco'] = (c, vez) => {
+    const confirmar = respostas['brindes confirmar']
+    respostas['brindes confirmar'] = (c, vez) => {
       logradouro = valorDe(c, '--logradouro') ?? logradouro
-      return endereco === undefined ? erroJson('sem_resposta') : endereco(c, vez)
+      return confirmar === undefined ? erroJson('sem_resposta') : confirmar(c, vez)
     }
     respostas['logistica conferir'] = () => okJson({ id: 9, status: 'aprovado', endereco: { logradouro } })
     const cli = cliFalsa(respostas)

@@ -102,9 +102,10 @@ export const FASES: readonly FaseDeAtaque[] = [
   fase(
     'corridas',
     'Corridas pelos serviços',
-    'Dispara 24 pedidos de resgate simultâneos, grava o mesmo endereço em paralelo e cadastra o mesmo CPF duas vezes.',
+    'Dispara 24 pedidos de resgate simultâneos, confirma o resgate do mesmo brinde em paralelo e cadastra o mesmo CPF ' +
+      'duas vezes.',
     'É o caminho do site (anti-robô, senha de novo, endereço cifrado), não o banco direto. Esperado: nenhum resgate ' +
-      'pedido é gravado, o brinde que esperava o endereço é liberado uma vez só e o CPF fica com um só.',
+      'pedido é gravado, o brinde é confirmado uma vez só (com um e-mail só na fila) e o CPF fica com um só.',
     '2 a 4 minutos',
     true,
   ),
