@@ -58,3 +58,48 @@ comprimiu a foto.
 
 **O que fazer:** acionar o suporte da Supabase com o relato (rascunho em `revisoes/`, fora do Git); avaliar reduzir o
 prazo do código; bloquear faixas de IP no firewall, se o ataque tiver origem concentrada.
+
+## 5. Mudar o banco ou a configuração da produção
+
+**Quando:** entrou na `main` uma migração nova ou uma mudança no `supabase/config.toml` (Auth, e-mail, modelos,
+Storage, API).
+
+**O que fazer:** Actions → **Produção** → Run workflow na `main`, primeiro com a ação `plano` (só leitura: migrações
+pendentes e `config diff`); conferido o registro, de novo com `aplicar`. O último passo ("Conferência da produção")
+precisa terminar em "tudo certo". Roteiro completo e significado de cada item da conferência: `specs/PRODUCAO.md` (e).
+
+**Nunca:** mudar o Auth, o banco ou o Storage da produção pelo painel do Supabase (o próximo `config push` desfaz, e a
+mudança fica sem registro); rodar `supabase config push`, `db push` ou `db reset` contra a produção de uma máquina;
+pôr credencial da produção num computador da equipe ou deixar um agente de IA disparar ou aprovar esses workflows.
+
+## 6. Equipe da produção (convite, código vencido, troca de administrador)
+
+**Quando:** falta o primeiro administrador, a primeira gestão ou a primeira logística; ou o código do convite venceu.
+
+**O que fazer:** Actions → **Produção · primeiro administrador**, com o e-mail de trabalho, o nome e o papel. Código
+vencido (10 minutos): rodar de novo com o mesmo e-mail. O workflow recusa cargo já ocupado (conta ativa ou convite de
+outra pessoa no prazo). Os demais da equipe entram pela gestão, quando houver a tela (P-224). Trocar o administrador:
+a gestão revoga o papel do atual; só então o workflow aceita outro.
+
+**Nunca:** gravar papel ou `adm` direto no banco; compartilhar conta da equipe; mandar o código do convite por chat.
+
+## 7. Troca de segredo da produção
+
+**Quando:** suspeita de vazamento, saída de alguém com acesso, ou a validade venceu (token de gestão, senha de app).
+
+**O que fazer:** gerar o valor novo no serviço de origem (Supabase, Cloudflare, Google), trocar **nos dois lugares**
+onde ele existe (segredo do GitHub e, se for o caso, variável da Vercel, com Redeploy), rodar o workflow **Produção**
+com `aplicar` quando o segredo for do Auth (Turnstile, SMTP) e só então revogar o antigo. A lista de quem usa cada
+segredo está em `specs/PRODUCAO.md` (b) e (c). `APP_ENCRYPTION_KEY` e `CPF_HMAC_PEPPER` **não** se trocam assim: perder
+ou trocar sem migração deixa os dados cifrados ilegíveis (a rotação da chave de criptografia é `v1:…,v2:…`).
+
+## 8. Os códigos por e-mail não chegam
+
+**Quando:** participantes dizem que o código não chegou, sem pico de cadastros (para o pico, ver o item 2).
+
+**O que fazer:** no console do Google Workspace da Baly, **Relatórios → Pesquisa de registros de e-mail**, filtrar pelo
+remetente: rejeição pelo relay (autenticação, TLS, remetente fora do domínio) ou entrega no spam. Conferir SPF, DKIM e
+DMARC do domínio do remetente (`specs/PRODUCAO.md` (a)5). Se a senha de app foi revogada, trocar o `SMTP_PASS` (item 7).
+
+**Nunca:** trocar o SMTP pelo painel do Supabase (o próximo push desfaz) nem ligar o envio padrão da Supabase (só
+entrega para a própria equipe do projeto e tem limite de poucos e-mails por hora).
