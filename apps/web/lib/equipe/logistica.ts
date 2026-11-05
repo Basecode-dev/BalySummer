@@ -1,4 +1,4 @@
-import { STATUS_DO_RESGATE } from '@baly/core/resgate/esquemas'
+import { STATUS_DA_LOGISTICA } from '@baly/core/resgate/esquemas'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 
 /**
@@ -19,8 +19,9 @@ function um(valor: string | string[] | undefined): string | undefined {
   return typeof valor === 'string' ? valor.trim() : undefined
 }
 
+/** Só os estados da logística (resgate_confirmado: `disponivel` e o legado `aguardando_endereco` não são filtro dela). */
 function ehStatus(valor: string | undefined): valor is StatusDoResgate {
-  return valor !== undefined && (STATUS_DO_RESGATE as readonly string[]).includes(valor)
+  return valor !== undefined && (STATUS_DA_LOGISTICA as readonly string[]).includes(valor)
 }
 
 export function filtroDaLogistica(

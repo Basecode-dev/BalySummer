@@ -1,0 +1,44 @@
+/*
+ * Fontes do site: as mesmas declarações do front do colega (`hero.css`, linhas 7 a 12, e `app.css`, linhas 5 e 6),
+ * com os mesmos nomes de família, pesos, `font-display: swap` e arquivos (servidos pelo próprio site, licença OFL em
+ * `public/fonts/`). O CSS dele portado usa as fontes pelo nome; os tokens (`--fonte-montserrat`, `--fonte-fira-sans` e
+ * `--fonte-fira-letreiro`, que antes vinham do `next/font/local`) apontam para as mesmas famílias, para `/app` e
+ * `/admin` não mudarem.
+ *
+ * Annuario (licença web pendente) substituída por Fira Sans, gratuita (OFL), com visual próximo. Quando a Annuario
+ * licenciada chegar, basta trocar os arquivos e os nomes nestes @font-face.
+ */
+@font-face {
+  font-family: 'Fira Sans Extra Condensed';
+  src: url('/fonts/fira-sans-extra-condensed-900.woff2') format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fira Sans';
+  src: url('/fonts/fira-sans-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+/* Subtítulos e textos corridos: Montserrat Regular com -3% de espaçamento */
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/montserrat-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Montserrat';
+  src: url('/fonts/montserrat-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --fonte-montserrat: 'Montserrat';
+  --fonte-fira-sans: 'Fira Sans';
+  --fonte-fira-letreiro: 'Fira Sans Extra Condensed';
+}

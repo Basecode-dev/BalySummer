@@ -11,8 +11,13 @@ import { UFS } from '../endereco/esquemas.ts'
 /** As 27 UFs vêm do endereço (frente U, `@baly/core/endereco/esquemas`): uma lista só para o CEP e o resgate (P-092). */
 export { UFS }
 
-/** S-09: o brinde da faixa nasce `aguardando_endereco` quando o perfil ainda não tem endereço de entrega. */
+/**
+ * resgate_confirmado (regulamento novo, 8.6): o brinde da faixa nasce `disponivel` e só vai para a logística quando o
+ * participante confirma o resgate (`solicitado`). `aguardando_endereco` é legado (S-09): o banco não o grava mais (a
+ * migração resgate_confirmado converteu os que havia); fica no tipo até as telas deixarem de citá-lo.
+ */
 export const STATUS_DO_RESGATE = [
+  'disponivel',
   'aguardando_endereco',
   'solicitado',
   'aprovado',
@@ -22,6 +27,10 @@ export const STATUS_DO_RESGATE = [
   'cancelado',
 ] as const
 export type StatusDoResgate = (typeof STATUS_DO_RESGATE)[number]
+
+/** O que a logística filtra (L1): só o resgate confirmado entra na fila dela (resgate_confirmado). */
+export const STATUS_DA_LOGISTICA = ['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
+export type StatusDaLogistica = (typeof STATUS_DA_LOGISTICA)[number]
 
 /** Motivos do ajuste de estoque (G8): lista fechada, nada de texto livre na auditoria. */
 export const MOTIVOS_DO_AJUSTE = ['avaria', 'contagem', 'devolucao_fornecedor', 'correcao'] as const
@@ -86,9 +95,12 @@ export const saidaDefinirEndereco = z.object({
   /** Mascarado: sem o número completo, o CEP completo nem o complemento. */
   resumo: z.string(),
   atualizado_em: ts,
-  /** Brindes que esperavam o endereço e passaram a `solicitado`. */
+  /**
+   * Sempre 0 desde a resgate_confirmado: o endereço do perfil só pré-preenche o resgate e não libera brinde (o
+   * participante confirma cada resgate em `resgate.confirmar`). Fica na resposta porque a tela ainda o lê.
+   */
   brindes_liberados: z.int().min(0),
-  /** Brindes ainda não conferidos pela logística que receberam o endereço novo. */
+  /** Sempre 0 desde a resgate_confirmado: o endereço de cada brinde é o confirmado no resgate. */
   brindes_atualizados: z.int().min(0),
 })
 export type SaidaDefinirEndereco = z.output<typeof saidaDefinirEndereco>
@@ -101,6 +113,37 @@ export const saidaEnderecoDoPerfil = z.object({
 })
 export type SaidaEnderecoDoPerfil = z.output<typeof saidaEnderecoDoPerfil>
 
+/**
+ * `resgate confirmar` (regulamento 8.6.1; Turnstile `resgate`, separado pelo pipeline): a concessão `disponivel` do
+ * próprio participante, pelo id que a cartela, os prêmios e o histórico mostram. Sem `endereco`, vale o do perfil;
+ * `salvar_no_perfil` grava o informado como o endereço do perfil. A senha vai de novo (conferida pelo Auth).
+ */
+export const entradaConfirmarResgate = z
+  .strictObject({
+    id,
+    endereco: esquemaEndereco.optional(),
+    salvar_no_perfil: z.boolean().optional(),
+    senha: z.string().min(1).max(72),
+  })
+  .refine((e) => e.salvar_no_perfil !== true || e.endereco !== undefined, {
+    path: ['endereco'],
+    error: 'endereco_incompleto',
+  })
+
+export const saidaConfirmarResgate = z.object({
+  id,
+  protocolo: z.string(),
+  status: z.literal('solicitado'),
+  confirmado_em: ts,
+  /** Postagem até esta data: confirmação + 30 dias (regulamento 4.4 e 9.2). */
+  prazo_postagem_ate: ts,
+  /** O endereço informado virou o do perfil. */
+  endereco_salvo: z.boolean(),
+  /** Para onde vai o e-mail de confirmação, mascarado (`a***@teste.local`). */
+  email: z.string(),
+})
+export type SaidaConfirmarResgate = z.output<typeof saidaConfirmarResgate>
+
 // ── Logística (L1 a L5) e sinalização (U4) ──────────────────────────────────────────────────────────────────────
 
 export const esquemaProtocoloResgate = z.string().regex(/^BALY-2026-\d{6,12}$/)
@@ -108,7 +151,7 @@ export const esquemaProtocoloResgate = z.string().regex(/^BALY-2026-\d{6,12}$/)
 export const ORIGENS_DO_RESGATE = ['faixa', 'pedido'] as const
 
 export const entradaLogisticaListar = z.strictObject({
-  status: z.enum(STATUS_DO_RESGATE).optional(),
+  status: z.enum(STATUS_DA_LOGISTICA).optional(),
   protocolo: esquemaProtocoloResgate.optional(),
   cursor: esquemaCursor.optional(),
   limite: esquemaLimite.optional(),
@@ -237,6 +280,8 @@ export const saidaEstoqueListar = z.array(
     nome: z.string(),
     modelo: z.string(),
     faixa_pontos: z.int(),
+    /** brindes_especificacao: o que vem no brinde (texto simples) e a URL pública da foto, montada pelo servidor. */
+    descricao: z.string().nullable(),
     imagem_url: z.string().nullable(),
     estoque_total: z.int(),
     reservado: z.int(),
@@ -351,6 +396,27 @@ export const entradaCriarPremio = z.strictObject({
   idem,
 })
 
+/** brindes_especificacao: até 600 caracteres (o banco conta pontos de código; aqui, unidades UTF-16: mais estrito). */
+export const DESCRICAO_DO_PREMIO_MAXIMA = 600
+
+const DESCRICAO_INVALIDA = { error: 'descricao_invalida' } as const
+
+/**
+ * Descrição da faixa: texto simples. CR e CRLF viram LF; espaços e quebras de linha nas pontas saem; **vazio = tirar a
+ * descrição**. Recusa `<` e `>` (nada que pareça HTML) e caractere de controle além da quebra de linha. O banco confere
+ * de novo (`private.descricao_do_premio_valida`, também no CHECK da tabela). Puro: a tela pré-valida com o mesmo.
+ */
+export const esquemaDescricaoDoPremio = z
+  .string(DESCRICAO_INVALIDA)
+  .transform((texto) => texto.replace(/\r\n?/g, '\n').replace(/^[ \n]+|[ \n]+$/g, ''))
+  .pipe(
+    z
+      .string()
+      .max(DESCRICAO_DO_PREMIO_MAXIMA, DESCRICAO_INVALIDA)
+      .refine((texto) => !/[<>]/.test(texto), DESCRICAO_INVALIDA)
+      .refine((texto) => !/[^\P{Cc}\n]/u.test(texto), DESCRICAO_INVALIDA),
+  )
+
 export const entradaEditarPremio = z
   .strictObject({
     id,
@@ -359,8 +425,12 @@ export const entradaEditarPremio = z
     modelo: nomeDoPremio.optional(),
     valor_mercado: valorMercado.optional(),
     ordem: ordem.optional(),
+    /** Vazio tira a descrição; editável mesmo com brinde concedido (nome e modelo, não). */
+    descricao: esquemaDescricaoDoPremio.optional(),
   })
-  .refine((d) => [d.nome, d.faixa_pontos, d.modelo, d.valor_mercado, d.ordem].some((campo) => campo !== undefined))
+  .refine((d) =>
+    [d.nome, d.faixa_pontos, d.modelo, d.valor_mercado, d.ordem, d.descricao].some((campo) => campo !== undefined),
+  )
 
 export const saidaPremioId = z.object({ id })
 /** G5: o prêmio nasce inativo; `repetido` = o mesmo `idem` já tinha criado este prêmio (P-130). */
@@ -372,3 +442,40 @@ export const saidaPremioAtivo = z.object({
   retroativos: z.object({ concedidos: z.int().min(0), restantes: z.int().min(0) }),
 })
 export const saidaPremioApagado = z.object({ id, apagado: z.literal(true) })
+
+// ── Foto do brinde (brindes_especificacao) ─────────────────────────────────────────────────────────────────────
+
+/** Lado maior da foto do brinde: o navegador do administrador comprime até aqui; o servidor recusa acima. */
+export const PREMIO_FOTO_LADO_MAXIMO = 1600
+/** 1 MB: o mesmo limite dos buckets `premios-upload` e `premios` e da `set_reward_image`. */
+export const PREMIO_FOTO_MAX_BYTES = 1_048_576
+
+/** `premios imagem url`: a faixa; o caminho nasce no banco. */
+export const entradaPedirUploadImagem = z.strictObject({ id })
+
+export const saidaPedirUploadImagem = z.object({
+  upload_id: z.uuid(),
+  /** URL assinada de uso único (nunca registrada nem impressa); PUT direto do navegador, sem cookie. */
+  url_upload: z.url(),
+  max_bytes: z.int().positive(),
+  lado_maximo: z.int().positive(),
+  tipo: z.literal('image/jpeg'),
+  expira_em: ts,
+})
+export type SaidaPedirUploadImagem = z.output<typeof saidaPedirUploadImagem>
+
+/** `premios imagem processar`: só o `upload_id` devolvido pelo pedido. */
+export const entradaProcessarImagem = z.strictObject({ upload_id: z.uuid() })
+
+export const saidaProcessarImagem = z.object({
+  id,
+  /** URL pública da foto nova (bucket `premios`). */
+  imagem_url: z.string().nullable(),
+  bytes_final: z.int().positive(),
+  metadados_removidos: z.literal(true),
+})
+export type SaidaProcessarImagem = z.output<typeof saidaProcessarImagem>
+
+/** `premios imagem remover`: a faixa fica sem foto (`removida` falso: já estava sem). */
+export const saidaRemoverImagem = z.object({ id, removida: z.boolean() })
+export type SaidaRemoverImagem = z.output<typeof saidaRemoverImagem>

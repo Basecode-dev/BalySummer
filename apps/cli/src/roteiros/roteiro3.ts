@@ -1,5 +1,6 @@
 /**
- * Roteiro 3 · Brinde por faixa (plano v3 §8; S-09, que substitui o resgate pedido da S-07; S-07: L3, L4; S-05: H4),
+ * Roteiro 3 · Brinde por faixa (plano v3 §8; S-09, que substitui o resgate pedido da S-07, e a resgate_confirmado do
+ * regulamento novo de 05/11; S-07: L3, L4; S-05: H4),
  * pela própria CLI, em caixa-preta:
  *
  * 1. participante: `conta criar` → `conta confirmar` → cupom em passos → `cupom enviar` (9 pontos);
@@ -7,9 +8,11 @@
  *    os pontos do cupom, 1 unidade) → `premios ativar` (o prêmio nasce inativo; ativar concede, em lote, a quem já
  *    tem os pontos) → `moderacao abrir` → `ver` → `foto` → `decidir --aprovar` (a aprovação credita e concede o brinde
  *    da faixa, sem débito);
- * 3. participante: `cartela` (acumulado 9) → `premios listar --logado` (faixa atingida, brinde esperando o endereço)
- *    → `conta endereco` (nenhum) → `conta endereco definir` (senha de novo pela entrada padrão, Turnstile de teste,
- *    endereço sintético: o brinde é liberado) → `historico resgates` (solicitado);
+ * 3. participante: `cartela` (acumulado 9) → `premios listar --logado` (faixa atingida, brinde `disponivel`, sem
+ *    prazo) → `conta endereco` (nenhum: o endereço é pedido só no resgate) → `brindes confirmar` (resgate_confirmado,
+ *    regulamento 8.6.1: senha de novo pela entrada padrão, Turnstile de teste, endereço sintético; volta `solicitado`,
+ *    o prazo de 30 dias da confirmação e o e-mail mascarado do aviso na fila) → `historico resgates` (disponível →
+ *    solicitado);
  * 4. logística de teste: `admin entrar` (TOTP) → `logistica conferir` (`solicitado` → `aprovado`) →
  *    `logistica avancar` (→ `separado`) → `logistica avancar --rastreio` (→ `enviado`);
  * 5. participante: `historico resgates` (enviado, com o rastreio) → `conta sair`;
@@ -63,6 +66,7 @@ export const CONTRATO_DA_CLI_3 = {
     premiosDesativar: ['premios', 'desativar'],
     premiosLogado: ['premios', 'listar'],
     endereco: ['conta', 'endereco'],
+    confirmar: ['brindes', 'confirmar'],
     conferir: ['logistica', 'conferir'],
     avancar: ['logistica', 'avancar'],
     historicoResgates: ['historico', 'resgates'],
@@ -128,7 +132,10 @@ function passoAtivarPremio(a: Ator): DefinicaoDoPasso {
   }
 }
 
-/** A faixa de teste na lista logada (`dados` é uma lista): atingida e com o brinde esperando o endereço (S-09). */
+/**
+ * A faixa de teste na lista logada (`dados` é uma lista): atingida e com o brinde `disponivel` (resgate_confirmado:
+ * sem confirmação não há envio nem prazo); guarda o protocolo e o id da concessão, para confirmar.
+ */
 function passoFaixaAtingida(p: Ator): DefinicaoDoPasso {
   const achar = (d: Record<string, unknown>, m: Memoria) =>
     objeto(lista(d.dados).find((f) => objeto(f)?.id === m.premio))
@@ -141,15 +148,19 @@ function passoFaixaAtingida(p: Ator): DefinicaoDoPasso {
         if (faixa === null) return falhou(`a faixa de teste ${lido(m, 'premio')} não está na lista logada`)
         const brinde = objeto(faixa.brinde)
         if (faixa.atingida !== true || brinde === null) return falhou('a faixa não aparece atingida com o brinde')
-        if (brinde.status !== 'aguardando_endereco') {
-          return falhou(`brinde ${JSON.stringify(brinde.status ?? null)}, esperado aguardando_endereco`)
+        if (brinde.status !== 'disponivel') {
+          return falhou(`brinde ${JSON.stringify(brinde.status ?? null)}, esperado disponivel`)
         }
-        if (!PROTOCOLO_DO_RESGATE.test(texto(brinde.protocolo) ?? '') || texto(brinde.prazo_postagem_ate) === null) {
-          return falhou('protocolo ou prazo de postagem do brinde fora do contrato')
+        if (!PROTOCOLO_DO_RESGATE.test(texto(brinde.protocolo) ?? '') || inteiroPositivo(brinde.id) === null) {
+          return falhou('protocolo ou id do brinde fora do contrato')
         }
-        return certo(`faixa atingida; ${String(brinde.protocolo)} esperando o endereço, com prazo de postagem`)
+        if (brinde.prazo_postagem_ate !== null) return falhou('o brinde disponível já tem prazo de postagem')
+        return certo(`faixa atingida; ${String(brinde.protocolo)} disponível para confirmar (sem prazo ainda)`)
       }),
-    guardar: (d, m) => ({ protocolo_resgate: texto(objeto(achar(d, m)?.brinde)?.protocolo) ?? '' }),
+    guardar: (d, m) => {
+      const brinde = objeto(achar(d, m)?.brinde)
+      return { protocolo_resgate: texto(brinde?.protocolo) ?? '', resgate: inteiroPositivo(brinde?.id) ?? 0 }
+    },
   }
 }
 
@@ -166,34 +177,45 @@ function passoSemEndereco(p: Ator): DefinicaoDoPasso {
   }
 }
 
-function passoDefinirEndereco(p: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+/** Confirma o resgate (regulamento 8.6.1) com o endereço sintético; a senha vai de novo, só pela entrada padrão. */
+function passoConfirmarResgate(p: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
   const { cep, numero, bairro, cidade, uf } = CONTRATO_DA_CLI_3.endereco
   return {
-    comando: 'conta endereco',
-    chamada: {
+    comando: 'brindes confirmar',
+    chamada: (m) => ({
       args: json(
-        CONTRATO_DA_CLI_3.comandos.endereco,
-        'definir',
-        ...['--cep', cep, '--numero', numero, '--logradouro', logradouroDoRoteiro3(e.execucao)],
-        ...['--bairro', bairro, '--cidade', cidade, '--uf', uf, '--turnstile', e.turnstile],
+        CONTRATO_DA_CLI_3.comandos.confirmar,
+        ...['--id', lido(m, 'resgate'), '--cep', cep, '--numero', numero],
+        ...['--logradouro', logradouroDoRoteiro3(e.execucao), '--bairro', bairro, '--cidade', cidade, '--uf', uf],
+        ...['--turnstile', e.turnstile],
       ),
-      // Reautenticação (S-09, como no resgate da S-07): a senha vai de novo, só pela entrada padrão.
       entrada: `${p.persona.senha}\n`,
       env: p.env,
-    },
-    verificar: (r) =>
+    }),
+    verificar: (r, m) =>
       exigirSucesso(r, (d) => {
-        const liberados = inteiro(d.brindes_liberados)
-        if (liberados === null || liberados < 1) {
-          return falhou(`brindes_liberados ${JSON.stringify(d.brindes_liberados ?? null)}, esperado ao menos 1`)
+        if (d.status !== 'solicitado' || d.protocolo !== m.protocolo_resgate || d.id !== m.resgate) {
+          return falhou(
+            `status ${JSON.stringify(d.status ?? null)}, esperado solicitado do ${lido(m, 'protocolo_resgate')}`,
+          )
         }
-        if (texto(d.resumo) === null) return falhou('o resumo mascarado do endereço não voltou')
-        return certo(`endereço salvo (senha conferida de novo): ${String(liberados)} brinde(s) liberado(s)`)
+        const prazo = Date.parse(texto(d.prazo_postagem_ate) ?? '')
+        const confirmado = Date.parse(texto(d.confirmado_em) ?? '')
+        const dias = (prazo - confirmado) / 86_400_000
+        if (!Number.isFinite(dias) || Math.abs(dias - 30) > 0.01) {
+          return falhou('o prazo de postagem não é de 30 dias da confirmação')
+        }
+        const email = texto(d.email) ?? ''
+        if (!/^[^@\s]\*\*\*@/.test(email) || email === p.persona.email)
+          return falhou('o e-mail do aviso não voltou mascarado')
+        return certo(
+          `${lido(m, 'protocolo_resgate')} confirmado (senha de novo): solicitado, postagem em 30 dias, aviso para ${email}`,
+        )
       }),
   }
 }
 
-/** O brinde liberado no histórico: `solicitado`, com a linha do tempo desde `aguardando_endereco`; guarda o id. */
+/** O brinde confirmado no histórico: `solicitado`, com a linha do tempo desde `disponivel`. */
 function passoBrindeSolicitado(p: Ator): DefinicaoDoPasso {
   const achar = (d: Record<string, unknown>, m: Memoria) =>
     objeto(lista(d.itens).find((i) => objeto(i)?.protocolo === m.protocolo_resgate))
@@ -208,12 +230,12 @@ function passoBrindeSolicitado(p: Ator): DefinicaoDoPasso {
           return falhou(`status ${JSON.stringify(item.status ?? null)}, esperado solicitado`)
         }
         const etapas = lista(item.eventos).map((ev) => objeto(ev)?.status)
-        if (etapas[0] !== 'aguardando_endereco' || etapas.at(-1) !== 'solicitado') {
-          return falhou(`linha do tempo ${JSON.stringify(etapas)}, esperado de aguardando_endereco a solicitado`)
+        if (etapas[0] !== 'disponivel' || etapas.at(-1) !== 'solicitado') {
+          return falhou(`linha do tempo ${JSON.stringify(etapas)}, esperado de disponivel a solicitado`)
         }
-        return certo(`${lido(m, 'protocolo_resgate')} solicitado: aguardando endereço → solicitado`)
+        if (item.id !== m.resgate) return falhou('o id do histórico não é o da concessão confirmada')
+        return certo(`${lido(m, 'protocolo_resgate')} solicitado: disponível → solicitado`)
       }),
-    guardar: (d, m) => ({ resgate: inteiroPositivo(achar(d, m)?.id) ?? 0 }),
   }
 }
 
@@ -294,7 +316,7 @@ export function passosDoRoteiro3(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoCartela(p, (m) => Number(m.pontos)),
     passoFaixaAtingida(p),
     passoSemEndereco(p),
-    passoDefinirEndereco(p, e),
+    passoConfirmarResgate(p, e),
     passoBrindeSolicitado(p),
     ...passosDeEntrada(l, e.turnstile),
     passoConferir(l),

@@ -1,69 +1,92 @@
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { ProvedorDeAvisos } from '@/components/painel/Avisos'
+import { px } from '@/components/painel/colega'
+import { Icone } from '@/components/app/Icone'
 import { MenuPainel } from '@/components/painel/MenuPainel'
-import estilos from '@/components/painel/painel.module.css'
 import { BotaoSair, FimDaSessao } from '@/components/painel/SessaoDaEquipe'
-import { Alerta } from '@/components/ui/Alerta'
-import { lerEu, lerFila } from '@/lib/dados/equipe'
+import { lerEu, lerFila, lerPainel } from '@/lib/dados/equipe'
 import { itensDoMenu } from '@/lib/equipe/telas'
+import type { Tela } from '@baly/core/admin'
 import { rotulosDoPainel } from '@/lib/mensagens'
 
 /**
- * Moldura do painel (Q6): `equipe.eu` ∥ `moderacao.fila`, dinâmica, com a sessão do cookie `HttpOnly` da **equipe**.
- * Sem sessão completa (senha + TOTP, até 8 h), `/admin/entrar`. O menu tem **só** as telas que o servidor mandou;
- * quem barra cada leitura e cada ação é o serviço (página fora das telas responde `sem_permissao`).
+ * Moldura do painel (Q6), portada 1:1 do `admin.html` do colega: `equipe.eu` ∥ `moderacao.fila` ∥ `admin painel`,
+ * dinâmica, com a sessão do cookie `HttpOnly` da **equipe**. Sem sessão completa (senha + TOTP, até 8 h),
+ * `/admin/entrar`. O menu tem **só** as telas que o servidor mandou; quem barra cada leitura e cada ação é o serviço
+ * (página fora das telas responde `sem_permissao`). Contadores: a fila (auditor); entregas com endereço confirmado e
+ * alertas não vistos (o painel da gestão, para quem o lê).
  */
 const PAPEIS: Readonly<Record<string, string>> = {
-  auditor: 'Auditoria',
+  auditor: 'Auditor',
   logistica: 'Logística',
   gestao: 'Gestão',
   leitura: 'Leitura',
 }
 
+function iniciais(nome: string): string {
+  // Só as letras de cada palavra ("[teste] Ana Ribeiro" → "AR"; nada de colchete ou número no avatar).
+  const partes = nome
+    .split(/\s+/)
+    .map((p) => p.replace(/[^\p{L}]/gu, ''))
+    .filter((p) => p !== '')
+  const [primeira, ...resto] = partes
+  const ultima = resto.at(-1)
+  return `${primeira?.[0] ?? ''}${ultima?.[0] ?? ''}`.toUpperCase()
+}
+
 export default async function LayoutDoPainel({ children }: { readonly children: ReactNode }) {
-  // A fila só conta para quem tem a moderação; para os outros, o serviço recusa antes de registrar acesso.
-  const [eu, fila] = await Promise.all([lerEu(), lerFila()])
+  const eu = await lerEu()
 
   if (!eu.ok) {
     return (
-      <main id="conteudo" className={estilos.acesso}>
-        <div className={estilos.acessoCartao}>
-          <Alerta tipo="erro">{eu.mensagem}</Alerta>
-          <BotaoSair />
-        </div>
-      </main>
+      <div className={px('raiz')}>
+        <main className={px('acesso-painel')} id="conteudo">
+          <div className={px('acesso-painel__cartao')}>
+            <div className={px('aviso aviso--erro')} role="status">
+              <Icone nome="alerta" />
+              <div>{eu.mensagem}</div>
+            </div>
+            <BotaoSair />
+          </div>
+        </main>
+      </div>
     )
   }
 
-  const itens = itensDoMenu(eu.dados.telas)
   // Telas vazias: MFA pendente (sessão `aal1`) ou convite ainda não ativado.
   if (eu.dados.telas.length === 0) redirect('/admin/entrar')
+  const telas = eu.dados.telas
+  // A fila só conta para quem tem a moderação; o painel, para quem tem o dashboard (o serviço recusa os outros).
+  const [fila, painel] = await Promise.all([
+    telas.includes('moderacao') ? lerFila() : null,
+    telas.includes('dashboard') ? lerPainel() : null,
+  ])
+  const contadores: Partial<Record<Tela, number>> = {}
+  if (fila?.ok === true) contadores.moderacao = fila.dados.total
+  if (painel?.ok === true) {
+    contadores.resgates = painel.dados.resgates.solicitado + painel.dados.resgates.aprovado
+    if (painel.dados.alertas_nao_vistos > 0) contadores.auditoria = painel.dados.alertas_nao_vistos
+  }
 
   const papel = eu.dados.papeis[0]
+  const nome = eu.dados.nome === '' ? rotulosDoPainel.sem_nome : eu.dados.nome
   const pe = (
     <>
-      <p className={estilos.pessoa}>
-        <b>{eu.dados.nome === '' ? rotulosDoPainel.sem_nome : eu.dados.nome}</b>
-        <small>
-          {papel === undefined ? '' : (PAPEIS[papel] ?? papel)}
-          {eu.dados.mfa_ativo ? ` · ${rotulosDoPainel.mfa_ativo}` : ''}
-        </small>
-      </p>
-      <FimDaSessao expiraEm={eu.dados.sessao_expira_em} />
+      <div className={px('pessoa')}>
+        <span className={px('avatar')}>{iniciais(nome)}</span>
+        <span>
+          <b>{nome}</b>
+          <small>{papel === undefined ? '' : (PAPEIS[papel] ?? papel)}</small>
+          <FimDaSessao expiraEm={eu.dados.sessao_expira_em} />
+        </span>
+      </div>
       <BotaoSair />
     </>
   )
 
   return (
-    <ProvedorDeAvisos>
-      <MenuPainel
-        itens={itens}
-        contadorDaFila={fila.ok && eu.dados.telas.includes('moderacao') ? fila.dados.total : null}
-        pe={pe}
-      >
-        {children}
-      </MenuPainel>
-    </ProvedorDeAvisos>
+    <MenuPainel itens={itensDoMenu(telas)} contadores={contadores} pe={pe}>
+      {children}
+    </MenuPainel>
   )
 }

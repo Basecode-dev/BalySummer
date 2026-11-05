@@ -6,7 +6,7 @@
 -- ativas do banco são desativadas dentro da transação (desfeita no fim) para só as deste arquivo valerem.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(111);
+select plan(116);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -145,12 +145,12 @@ select is(pg_temp.aprovar('a1', current_setting('t.c1')::bigint),
   jsonb_build_object('ok', true, 'id', current_setting('t.c1')::bigint, 'status', 'aprovado', 'pontos_creditados', 50, 'corrigido', false),
   'P1 aprovado com 50 pontos: a resposta da decisão não muda de forma');
 select results_eq(
-  $$ select w.nome, d.origem, d.status, d.pontos, d.entrega, d.endereco_enc is null, d.prazo_postagem_ate = now() + interval '30 days'
+  $$ select w.nome, d.origem, d.status, d.pontos, d.entrega, d.endereco_enc is null, d.prazo_postagem_ate is null, d.confirmado_em is null
        from public.redemptions d join public.reward_products w on w.id = d.reward_product_id
       where d.user_id = pg_temp.u(1) order by w.faixa_pontos $$,
-  $$ values ('Faixa T30', 'faixa', 'aguardando_endereco', 30, 'casa', true, true),
-            ('Faixa T45', 'faixa', 'aguardando_endereco', 45, 'casa', true, true) $$,
-  'as duas faixas cruzadas de uma vez viram concessões (cumulativas), esperando o endereço, com postagem em 30 dias');
+  $$ values ('Faixa T30', 'faixa', 'disponivel', 30, 'casa', true, true, true),
+            ('Faixa T45', 'faixa', 'disponivel', 45, 'casa', true, true, true) $$,
+  'as duas faixas cruzadas de uma vez viram concessões (cumulativas) disponíveis, sem endereço nem prazo até a confirmação (resgate_confirmado)');
 select results_eq(
   $$ select b.saldo, b.acumulado, b.resgatado,
             (select count(*)::integer from public.points_ledger l where l.user_id = b.user_id and l.tipo = 'debito_resgate')
@@ -166,10 +166,10 @@ select results_eq(
   $$ select (select count(*)::integer from public.notifications n where n.user_id = pg_temp.u(1) and n.tipo = 'brinde_concedido'),
             (select count(*)::integer from public.audit_log a where a.acao = 'brinde_concedido' and a.actor = pg_temp.u(20) and a.at = now()),
             (select count(*)::integer from public.redemption_events e join public.redemptions d on d.id = e.redemption_id
-              where d.user_id = pg_temp.u(1) and e.status = 'aguardando_endereco' and e.por = pg_temp.u(20)) $$,
+              where d.user_id = pg_temp.u(1) and e.status = 'disponivel' and e.por = pg_temp.u(20)) $$,
   $$ values (2, 2, 2) $$, 'um aviso, uma auditoria e um evento por concessão');
 select ok((select texto from public.notifications n where n.user_id = pg_temp.u(1) and n.tipo = 'brinde_concedido' order by id limit 1)
-            ~ 'Cadastre o endereço', 'o aviso pede o endereço de entrega');
+            ~ 'confirme o resgate', 'o aviso pede a confirmação do resgate');
 select is((select dados from public.audit_log a where a.acao = 'cupom_aprovado' and a.entidade_id = current_setting('t.c1')),
   '{"pontos": 50, "creditados": 50, "brindes": 2, "risco": 0, "pagina": null, "corrigido": false}'::jsonb,
   'a auditoria da aprovação traz o crédito e as concessões');
@@ -180,8 +180,8 @@ select is(pg_temp.aprovar('a2', current_setting('t.c2')::bigint) ->> 'pontos_cre
 select results_eq(
   $$ select d.status, d.endereco_enc, d.endereco_hash from public.redemptions d
       where d.user_id = pg_temp.u(2) and d.reward_product_id = pg_temp.w('T30') $$,
-  $$ values ('solicitado', pg_temp.cifra('end-p2'), pg_temp.h('end-p2')) $$,
-  'com endereço no perfil, a concessão nasce solicitada, com a cifra e o hash copiados');
+  $$ values ('disponivel', null::text, null::text) $$,
+  'mesmo com endereço no perfil, a concessão nasce disponível: sem confirmação não há envio (8.6.2)');
 select is((select count(*)::integer from public.redemptions d where d.user_id = pg_temp.u(2)), 1, 'P2 (35 pontos) não recebe a faixa de 45');
 select results_eq(
   $$ select w.disponivel, (select count(*)::integer from public.audit_log a
@@ -194,8 +194,8 @@ select pg_temp.aprovar('a1', current_setting('t.c3')::bigint);
 select is((select count(*)::integer from public.redemptions d where d.user_id = pg_temp.u(1)), 2,
   'P1 com 70 pontos: nenhuma faixa repetida e a inativa (60) não concede');
 select throws_ok(
-  $$ insert into public.redemptions (user_id, reward_product_id, pontos, status, entrega, idempotency_key, origem, prazo_postagem_ate)
-     values (pg_temp.u(1), pg_temp.w('T45'), 45, 'aguardando_endereco', 'casa', gen_random_uuid(), 'faixa', now()) $$,
+  $$ insert into public.redemptions (user_id, reward_product_id, pontos, status, entrega, idempotency_key, origem)
+     values (pg_temp.u(1), pg_temp.w('T45'), 45, 'disponivel', 'casa', gen_random_uuid(), 'faixa') $$,
   '23505', null, 'o índice único barra a segunda concessão da mesma faixa');
 
 -- Cancelamento da concessão: sem pontos a devolver; a cancelada não volta sozinha na aprovação seguinte.
@@ -205,7 +205,7 @@ $$;
 select set_config('t.b1_30', (pg_temp.brinde('p1', 'T30')).id::text, true);
 select is(pg_temp.cancelar(current_setting('t.b1_30')::bigint),
   jsonb_build_object('ok', true, 'id', current_setting('t.b1_30')::bigint, 'status', 'cancelado', 'pontos_devolvidos', 0),
-  'a logística cancela a concessão que espera o endereço: nenhum ponto a devolver');
+  'a logística cancela a concessão ainda disponível: nenhum ponto a devolver');
 select results_eq(
   $$ select (select count(*)::integer from public.points_ledger l where l.user_id = pg_temp.u(1) and l.tipo = 'devolucao_resgate'),
             (select reservado from public.reward_products where id = pg_temp.w('T30')),
@@ -237,22 +237,29 @@ select throws_ok($$ select public.set_profile_address(pg_temp.uid('p1'), pg_temp
 select throws_ok($$ select public.set_profile_address(pg_temp.uid('p5'), pg_temp.sid('p5'), pg_temp.cifra('b'), pg_temp.h('b')) $$,
   '42501', 'account_blocked', 'conta bloqueada não grava endereço');
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a')) - 'atualizado_em',
-  '{"ok": true, "brindes_liberados": 1, "brindes_atualizados": 0}'::jsonb,
-  'P1 cadastra o endereço: o brinde que esperava (45) é liberado; o cancelado não');
+  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb,
+  'P1 cadastra o endereço: só o perfil muda (resgate_confirmado: o brinde espera a confirmação do resgate)');
+select results_eq(
+  $$ select (pg_temp.brinde('p1', 'T45')).status, (pg_temp.brinde('p1', 'T45')).endereco_enc, (pg_temp.brinde('p1', 'T30')).status $$,
+  $$ values ('disponivel', null::text, 'cancelado') $$,
+  'o endereço do perfil não libera nem endereça a concessão');
+-- Confirmar o resgate com o endereço do perfil (8.6.1; mais casos em 031_resgate_confirmado).
+select is(public.confirm_redemption(pg_temp.uid('p1'), pg_temp.sid('p1'), (pg_temp.brinde('p1', 'T45')).id, null, null, false) ->> 'status',
+  'solicitado', 'P1 confirma o resgate da faixa de 45 com o endereço do perfil');
 select results_eq(
   $$ select (pg_temp.brinde('p1', 'T45')).status, (pg_temp.brinde('p1', 'T45')).endereco_enc, (pg_temp.brinde('p1', 'T45')).endereco_hash,
-            (pg_temp.brinde('p1', 'T30')).status $$,
-  $$ values ('solicitado', pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a'), 'cancelado') $$,
-  'a concessão liberada passa a solicitada, com a cifra e o hash do perfil');
+            (pg_temp.brinde('p1', 'T45')).prazo_postagem_ate = now() + interval '30 days' $$,
+  $$ values ('solicitado', pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a'), true) $$,
+  'a concessão confirmada passa a solicitada, com a cifra e o hash do perfil e a postagem em 30 dias da confirmação (9.2)');
 select results_eq(
   $$ select e.status, e.por from public.redemption_events e where e.redemption_id = (pg_temp.brinde('p1', 'T45')).id order by e.id $$,
-  $$ values ('aguardando_endereco', pg_temp.u(20)), ('solicitado', pg_temp.u(1)) $$,
+  $$ values ('disponivel', pg_temp.u(20)), ('solicitado', pg_temp.u(1)) $$,
   'a linha do tempo ganha o "solicitado" do participante');
 select results_eq(
   $$ select p.endereco_enc, p.endereco_hash, p.endereco_em = now() from public.profiles p where p.id = pg_temp.u(1) $$,
   $$ values (pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a'), true) $$, 'o perfil guarda a cifra, o hash e a data');
 select is((select dados from public.audit_log a where a.acao = 'endereco_definido' and a.actor = pg_temp.u(1)),
-  '{"brindes_liberados": 1, "brindes_atualizados": 0}'::jsonb, 'auditoria sem o endereço');
+  '{}'::jsonb, 'auditoria sem o endereço');
 select is(public.profile_address(pg_temp.uid('p1'), pg_temp.sid('p1')),
   jsonb_build_object('endereco_enc', pg_temp.cifra('end-p1-a'), 'atualizado_em', now()), 'conta endereco: a cifra só para o serviço');
 select is(public.profile_address(pg_temp.uid('p3'), pg_temp.sid('p3')),
@@ -260,15 +267,17 @@ select is(public.profile_address(pg_temp.uid('p3'), pg_temp.sid('p3')),
 select throws_ok($$ select public.profile_address(pg_temp.uid('p1'), pg_temp.sid('p2')) $$, '28000', 'not_authenticated',
   'ler o endereço com a sessão de outra pessoa');
 
--- Trocar o endereço: o que a logística já conferiu não muda; o solicitado recebe o novo.
+-- Trocar o endereço do perfil: nenhum resgate muda (o endereço de cada brinde é o confirmado no resgate).
 select is(public.release_redemption(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p1', 'T45')).id) ->> 'status', 'aprovado',
   'a logística confere a concessão (solicitado → aprovado)');
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-b'), pg_temp.h('end-p1-b')) - 'atualizado_em',
   '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb, 'P1 troca o endereço');
 select is((pg_temp.brinde('p1', 'T45')).endereco_enc, pg_temp.cifra('end-p1-a'), 'a concessão aprovada fica com o endereço de antes');
+select is(public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'T30')).id, null, null, false) ->> 'status',
+  'solicitado', 'P2 confirma o resgate com o endereço do perfil');
 select is(public.set_profile_address(pg_temp.uid('p2'), pg_temp.sid('p2'), pg_temp.cifra('end-p2-b'), pg_temp.h('end-p2-b')) ->> 'brindes_atualizados',
-  '1', 'P2 troca o endereço com a concessão ainda solicitada');
-select is((pg_temp.brinde('p2', 'T30')).endereco_enc, pg_temp.cifra('end-p2-b'), 'a concessão solicitada recebe o endereço novo');
+  '0', 'P2 troca o endereço do perfil depois de confirmar');
+select is((pg_temp.brinde('p2', 'T30')).endereco_enc, pg_temp.cifra('end-p2'), 'o resgate confirmado fica com o endereço confirmado');
 
 -- =====================================================================================================================
 -- Teto de 200 pontos por CPF no crédito (6.6, 6.9)
@@ -317,7 +326,7 @@ select is(pg_temp.ativar('adm'),
   'ativar concede retroativamente em lote: 2 de 3 (lote de 2), 1 fica para a próxima chamada');
 select results_eq(
   $$ select n, (select count(*)::integer from public.redemptions d
-                 where d.user_id = pg_temp.u(n) and d.reward_product_id = pg_temp.w('T90000') and d.status = 'aguardando_endereco')
+                 where d.user_id = pg_temp.u(n) and d.reward_product_id = pg_temp.w('T90000') and d.status = 'disponivel')
        from unnest(array[6, 7, 8, 9, 10]) as n order by n $$,
   $$ values (6, 1), (7, 1), (8, 0), (9, 0), (10, 0) $$, 'R1 e R2 recebem; R3 no próximo lote; sinalizado e impedido ficam de fora');
 select is(pg_temp.ativar('adm') -> 'retroativos', '{"concedidos": 1, "restantes": 0}'::jsonb, 'a segunda chamada conclui o lote');
@@ -346,27 +355,24 @@ create function pg_temp.lista(p_status text, p_protocolo text default null) retu
   select public.redemptions_for_logistics(pg_temp.uid('l'), pg_temp.sid('l'), p_status, p_protocolo, null, 200);
 $$;
 select set_config('t.r1', (pg_temp.brinde('p6', 'T90000')).protocolo, true);
-select ok((select bool_and(x ->> 'status' = 'aguardando_endereco') and count(*) > 0
-             from jsonb_array_elements(pg_temp.lista('aguardando_endereco') -> 'itens') as x),
-  'a logística filtra os brindes que esperam o endereço');
+select throws_ok($$ select pg_temp.lista('disponivel') $$, '22023', 'invalid_input',
+  'disponivel não é estado da logística (resgate_confirmado): o filtro é recusado');
+select is(pg_temp.lista(null, current_setting('t.r1')) -> 'itens', '[]'::jsonb,
+  'a concessão ainda não confirmada não entra na fila da logística');
 select results_eq(
   $$ select x ->> 'origem', x ->> 'prazo_postagem_ate' is not null, (x ->> 'atrasado')::boolean
-       from jsonb_array_elements(pg_temp.lista(null, current_setting('t.r1')) -> 'itens') as x $$,
-  $$ values ('faixa', true, false) $$, 'cada item traz a origem, o prazo de postagem e se está atrasado');
-update public.redemptions set prazo_postagem_ate = now() - interval '1 day'
- where id in ((pg_temp.brinde('p6', 'T90000')).id, (pg_temp.brinde('p2', 'T30')).id);
-select results_eq(
-  $$ select (x ->> 'atrasado')::boolean from jsonb_array_elements(pg_temp.lista(null, current_setting('t.r1')) -> 'itens') as x
-     union all
-     select (x ->> 'atrasado')::boolean
        from jsonb_array_elements(pg_temp.lista(null, (pg_temp.brinde('p2', 'T30')).protocolo) -> 'itens') as x $$,
-  $$ values (false), (true) $$, 'prazo vencido: atrasado só quando depende da logística (o que espera o endereço, não)');
+  $$ values ('faixa', true, false) $$, 'cada item traz a origem, o prazo de postagem e se está atrasado');
+update public.redemptions set prazo_postagem_ate = now() - interval '1 day' where id = (pg_temp.brinde('p2', 'T30')).id;
 select results_eq(
-  $$ select d ->> 'endereco_enc', d ->> 'origem', (d ->> 'atrasado')::boolean, d ->> 'status'
-       from (select public.redemption_detail_logistics(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p6', 'T90000')).id, null, 20) as d) x $$,
-  $$ values (null::text, 'faixa', false, 'aguardando_endereco') $$, 'o detalhe do brinde sem endereço vem sem cifra');
+  $$ select (x ->> 'atrasado')::boolean
+       from jsonb_array_elements(pg_temp.lista(null, (pg_temp.brinde('p2', 'T30')).protocolo) -> 'itens') as x $$,
+  $$ values (true) $$, 'prazo vencido no resgate confirmado: atrasado');
+select is(private.postagem_atrasada('disponivel', null), false, 'a concessão disponível não atrasa (o prazo conta da confirmação)');
+select throws_ok($$ select public.redemption_detail_logistics(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p6', 'T90000')).id, null, 20) $$,
+  'P0002', 'redemption_not_found', 'o detalhe da concessão não confirmada não existe para a logística');
 select throws_ok($$ select public.release_redemption(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p6', 'T90000')).id) $$,
-  'P0001', 'not_in_review', 'sem endereço, a logística não confere');
+  'P0001', 'not_in_review', 'sem confirmação, a logística não confere');
 
 -- =====================================================================================================================
 -- Leituras do participante pelas faixas
@@ -384,7 +390,7 @@ select results_eq(
             f ? 'disponivel' or f ? 'estado'
        from jsonb_array_elements(current_setting('t.cartela')::jsonb -> 'faixas') as f
       where f ->> 'nome' like 'Faixa T%' order by (f ->> 'faixa_pontos')::integer $$,
-  $$ values ('Faixa T30', true, 'cancelado', true, false), ('Faixa T45', true, 'aprovado', true, false) $$,
+  $$ values ('Faixa T30', true, 'cancelado', false, false), ('Faixa T45', true, 'aprovado', true, false) $$,
   'as faixas ativas, com atingida e o brinde de cada uma; nada de estoque');
 select is(current_setting('t.cartela')::jsonb -> 'proxima_faixa', 'null'::jsonb, 'P1 já passou de todas as faixas ativas');
 select is(public.cartela(pg_temp.uid('p2'), pg_temp.sid('p2')) -> 'proxima_faixa',
@@ -403,8 +409,8 @@ select results_eq(
   $$ select h ->> 'origem', (h ->> 'faixa_pontos')::integer, h ->> 'status', h ->> 'prazo_postagem_ate' is not null, h ? 'pontos',
             (select array_agg(e ->> 'status' order by j) from jsonb_array_elements(h -> 'eventos') with ordinality as y (e, j))
        from jsonb_array_elements(current_setting('t.hist')::jsonb -> 'itens') as h order by (h ->> 'faixa_pontos')::integer $$,
-  $$ values ('faixa', 30, 'cancelado', true, false, array['aguardando_endereco', 'cancelado']),
-            ('faixa', 45, 'aprovado', true, false, array['aguardando_endereco', 'solicitado', 'aprovado']) $$,
+  $$ values ('faixa', 30, 'cancelado', false, false, array['disponivel', 'cancelado']),
+            ('faixa', 45, 'aprovado', true, false, array['disponivel', 'solicitado', 'aprovado']) $$,
   'historico resgates: as concessões, com a faixa, o prazo e a linha do tempo (sem custo em pontos)');
 select ok(current_setting('t.hist') !~ '"(endereco_enc|endereco_hash|idempotency_key|cancelado_motivo)"',
   'o histórico não traz endereço nem motivo interno');
@@ -478,10 +484,10 @@ select is(private.audit_alvo('staff_impedidos', current_setting('t.imp1')::jsonb
 -- =====================================================================================================================
 select is(private.lgpd_dados_titular(pg_temp.u(1)) -> 'perfil' ->> 'endereco_enc', pg_temp.cifra('end-p1-b'),
   'a exportação traz o endereço do perfil (cifrado: o serviço decifra)');
-select private.conceder_brinde(pg_temp.u(11), pg_temp.w('T60'), 'Faixa T60', 61, null, null, pg_temp.u(20));
+select private.conceder_brinde(pg_temp.u(11), pg_temp.w('T60'), 'Faixa T60', 61, pg_temp.u(20));
 select set_config('t.lz', public.lgpd_request_create(pg_temp.uid('p11'), pg_temp.sid('p11'), 'exclusao') ->> 'protocolo', true);
 select throws_ok($$ select public.lgpd_anonymize(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.lz')) $$,
-  'P0001', 'redemption_pending', 'brinde esperando o endereço conta como em andamento');
+  'P0001', 'redemption_pending', 'brinde disponível (sem confirmação) conta como em andamento');
 select public.set_profile_address(pg_temp.uid('p12'), pg_temp.sid('p12'), pg_temp.cifra('end-pw'), pg_temp.h('end-pw'));
 select set_config('t.lw', public.lgpd_request_create(pg_temp.uid('p12'), pg_temp.sid('p12'), 'exclusao') ->> 'protocolo', true);
 select is(public.lgpd_anonymize(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.lw')) ->> 'repetido', 'false', 'anonimização de PW');

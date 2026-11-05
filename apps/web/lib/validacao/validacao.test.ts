@@ -22,7 +22,7 @@ import {
 import { cpfValido } from './cpf.ts'
 import { dataBrParaDia, hojeEmSaoPaulo, nascidoAte } from './datas.ts'
 import { marcado, texto } from './formulario.ts'
-import { urlHttps } from './url.ts'
+import { urlDeAtendimento, urlHttps } from './url.ts'
 
 /**
  * A pré-validação da tela é um espelho dos esquemas do servidor (`packages/core/src/conta/esquemas.ts`): os mesmos
@@ -258,5 +258,24 @@ describe('peças puras', () => {
     expect(urlHttps('https://usuario:senha@baly.com.br')).toBeNull()
     expect(urlHttps('')).toBeNull()
     expect(urlHttps(null)).toBeNull()
+  })
+
+  test('canal de atendimento (brindes_especificacao): https ou mailto, pela regra do servidor', () => {
+    expect(urlDeAtendimento(' https://wa.me/554800000000 ')).toBe('https://wa.me/554800000000')
+    expect(urlDeAtendimento('mailto:atendimento@baly.com.br')).toBe('mailto:atendimento@baly.com.br')
+    for (const ruim of [
+      'javascript:alert(1)',
+      'http://baly.com.br',
+      'data:text/html,oi',
+      '/atendimento',
+      'https://usuario:senha@baly.com.br',
+      'mailto:',
+      `https://wa.me/${'5'.repeat(287)}`,
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(urlDeAtendimento(ruim)).toBeNull()
+    }
   })
 })

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { admin } from '@baly/core/admin'
-import { estoque, logistica, premios } from '@baly/core/resgate'
+import { alertaVisto } from '@baly/core/painel'
+import { estoque, logistica, premios, produtosEquipe } from '@baly/core/resgate'
 
 /**
  * Ações da moderação, da logística, dos prêmios e do estoque com `@/lib/servicos` dublado: cada uma monta a entrada
@@ -19,10 +20,16 @@ const d = vi.hoisted(() => {
     motivos: { nome: 'moderacao.motivos' },
     decidir: { nome: 'moderacao.decidir' },
   }
+  const premios = {
+    pedirUploadImagem: { nome: 'premios.pedirUploadImagem' },
+    processarImagem: { nome: 'premios.processarImagem' },
+    removerImagem: { nome: 'premios.removerImagem' },
+  }
   return {
     chamadas,
     estado,
     moderacao,
+    premios,
     revalidatePath: vi.fn(),
     chamador: (area: string) => ({
       chamar: (servico: unknown, entrada: unknown) => {
@@ -38,7 +45,7 @@ vi.mock('@/lib/servicos', async () => {
   return {
     equipe: () => Promise.resolve(d.chamador('equipe')),
     participante: () => Promise.resolve(d.chamador('participante')),
-    nucleo: () => ({ moderacao: d.moderacao }),
+    nucleo: () => ({ moderacao: d.moderacao, premios: d.premios }),
     limpar,
   }
 })
@@ -48,6 +55,7 @@ const moderacaoAcoes = await import('./moderacao.ts')
 const logisticaAcoes = await import('./logistica.ts')
 const gestaoAcoes = await import('./gestao.ts')
 const impedidosAcoes = await import('./impedidos.ts')
+const atendimentoAcoes = await import('./atendimento.ts')
 
 function formulario(campos: Record<string, string>): FormData {
   const f = new FormData()
@@ -243,6 +251,53 @@ describe('prêmios e estoque', () => {
     const r = await gestaoAcoes.criarPremio(formulario({}))
     expect(r).toEqual({ ok: true, dados: { id: 1, ativo: false, repetido: false } })
   })
+
+  test('brindes_especificacao: a descrição vai quando a tela manda, mesmo vazia (tira); e a página pública é relida', async () => {
+    await gestaoAcoes.editarPremio('3', formulario({ descricao: '01 FD Baly Limão\n+ 01 Energito' }))
+    await gestaoAcoes.editarPremio('3', formulario({ descricao: '' }))
+    await gestaoAcoes.editarPremio('3', formulario({ nome: 'Só o nome' }))
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([
+      { id: 3, descricao: '01 FD Baly Limão\n+ 01 Energito' },
+      { id: 3, descricao: '' },
+      { id: 3, nome: 'Só o nome' },
+    ])
+    expect(d.revalidatePath).toHaveBeenCalledWith('/premios')
+  })
+
+  test('brindes_especificacao: foto do brinde campo a campo (id e upload_id), com os serviços do núcleo', async () => {
+    d.estado.resposta = {
+      ok: true,
+      dados: { upload_id: 'u-1', url_upload: 'https://x.supabase.co/storage/v1/object/upload/sign/p?token=eyJ' },
+    }
+    const pedido = await gestaoAcoes.pedirUploadImagemPremio('9')
+    await gestaoAcoes.processarImagemPremio({ upload_id: 'x', path: '9/a.jpg' })
+    await gestaoAcoes.processarImagemPremio('1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed')
+    await gestaoAcoes.removerImagemPremio(9)
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: d.premios.pedirUploadImagem, entrada: { id: 9 } },
+      { area: 'equipe', servico: d.premios.processarImagem, entrada: { upload_id: '' } },
+      {
+        area: 'equipe',
+        servico: d.premios.processarImagem,
+        entrada: { upload_id: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed' },
+      },
+      { area: 'equipe', servico: d.premios.removerImagem, entrada: { id: 9 } },
+    ])
+    // A URL de upload assinada volta ao navegador (é para o PUT), como no cupom.
+    expect(pedido).toMatchObject({ ok: true, dados: { upload_id: 'u-1' } })
+  })
+
+  test('brindes_especificacao: canal de atendimento só com o texto (ou nulo); relê o site inteiro', async () => {
+    await atendimentoAcoes.definirCanalAtendimento(' https://wa.me/55 ')
+    await atendimentoAcoes.definirCanalAtendimento(null)
+    await atendimentoAcoes.definirCanalAtendimento({ url: 'javascript:alert(1)' })
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: admin.canalAtendimento, entrada: { url: ' https://wa.me/55 ' } },
+      { area: 'equipe', servico: admin.canalAtendimento, entrada: { url: null } },
+      { area: 'equipe', servico: admin.canalAtendimento, entrada: { url: '' } },
+    ])
+    expect(d.revalidatePath).toHaveBeenCalledWith('/', 'layout')
+  })
 })
 
 describe('CPFs impedidos (S-09, só o administrador)', () => {
@@ -290,5 +345,46 @@ describe('faixas (S-09): ativar devolve os retroativos', () => {
     d.estado.resposta = recusa
     expect(await acao()).toEqual(recusa)
     expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe('produtos participantes (G1 a G3, aba do catálogo)', () => {
+  test('mudar pontos: só o SKU e os pontos do formulário; nada mais do cliente passa', async () => {
+    await gestaoAcoes.mudarPontosDoProduto('trad_473', formulario({ pontos: '3', sku: 'outro', p_actor: 'x' }))
+    expect(ultima()).toEqual({
+      area: 'equipe',
+      servico: produtosEquipe.pontos,
+      entrada: { sku: 'trad_473', pontos: 3 },
+    })
+    expect(d.revalidatePath).toHaveBeenCalledWith('/admin/catalogo')
+  })
+
+  test('ativar e desativar: o serviço certo pelo booleano fechado (qualquer outra coisa desativa)', async () => {
+    await gestaoAcoes.ativarProduto('trad_473', true)
+    await gestaoAcoes.ativarProduto('trad_473', 'true')
+    expect(d.chamadas.map((c) => c.servico)).toEqual([produtosEquipe.ativar, produtosEquipe.desativar])
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([{ sku: 'trad_473' }, { sku: 'trad_473' }])
+  })
+
+  test('histórico: só o SKU (texto); objeto vira vazio e o Zod recusa', async () => {
+    await gestaoAcoes.historicoDoProduto('trad_473')
+    await gestaoAcoes.historicoDoProduto({ sku: 'x' })
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([{ sku: 'trad_473' }, { sku: '' }])
+  })
+
+  test('recusa: devolvida como veio, sem revalidar', async () => {
+    d.estado.resposta = { ok: false, erro: 'sem_permissao', mensagem: 'Seu acesso não permite esta ação.' }
+    const r = await gestaoAcoes.mudarPontosDoProduto('trad_473', formulario({ pontos: '2' }))
+    expect(r).toEqual({ ok: false, erro: 'sem_permissao', mensagem: 'Seu acesso não permite esta ação.' })
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe('alertas (U3)', () => {
+  test('marcar como visto: só o id (inteiro); quem marcou é o servidor que diz', async () => {
+    d.estado.resposta = { ok: true, dados: { id: 5, visto_em: '2026-11-04T12:00:00.000Z' } }
+    await gestaoAcoes.marcarAlertaVisto('5')
+    expect(ultima()).toEqual({ area: 'equipe', servico: alertaVisto, entrada: { id: 5 } })
+    expect(d.revalidatePath).toHaveBeenCalledWith('/admin/auditoria')
   })
 })

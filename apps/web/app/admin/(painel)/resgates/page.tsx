@@ -1,34 +1,29 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import estilos from '@/components/painel/painel.module.css'
-import { CLASSE_DO_STATUS } from '@/components/painel/statusDoResgate'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao, LinkBotao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
-import { STATUS_DO_RESGATE } from '@baly/core/resgate/esquemas'
-import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
+import { Aviso } from '@/components/painel/Aviso'
+import { px } from '@/components/painel/colega'
+import { FiltrosDaLogistica } from '@/components/painel/FiltrosDaLogistica'
+import { acaoDoResgate, seloDoResgate } from '@/components/painel/statusDoResgate'
+import { diaMes, diaMesHora } from '@/components/app/datas'
 import { lerEu, lerLogistica } from '@/lib/dados/equipe'
-import { data, dataHora } from '@/lib/equipe/datas'
-import { ehLogistica } from '@/lib/equipe/papeis'
-import { rotulosDaLogistica, rotulosDoPainel } from '@/lib/mensagens'
 import { filtroDaLogistica, urlDaLogistica } from '@/lib/equipe/logistica'
+import { ehLogistica } from '@/lib/equipe/papeis'
 
-export const metadata: Metadata = { title: 'Resgates' }
+export const metadata: Metadata = { title: 'Entregas' }
 
 /**
- * L1: a lista da logística (logística e gestão), por cursor, com filtro de status (inclusive os brindes que esperam
- * o endereço) e de protocolo, a origem, o prazo de postagem e o atraso (S-09). **Sem endereço.** A
- * logística abre o detalhe (leitura auditada, `prefetch={false}`) e, em `solicitado`, o botão é "Conferir"; para a
- * gestão a lista é só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal).
+ * L1, portada 1:1 do `admin-resgates.html` do colega: a lista da logística (logística e gestão), por cursor, com o
+ * filtro de situação e de protocolo, o prazo de postagem ("postar até") e o atraso (S-09). **Sem endereço.** A
+ * logística abre o detalhe (leitura auditada, `prefetch={false}`) pelo botão do próximo passo; para a gestão a lista é
+ * só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal).
  */
-export default async function Resgates({
+export default async function Entregas({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const [busca, eu] = await Promise.all([searchParams, lerEu()])
-  const papeis = eu.ok ? eu.dados.papeis : []
-  const logistica = ehLogistica(papeis)
+  const logistica = ehLogistica(eu.ok ? eu.dados.papeis : [])
   const filtro = filtroDaLogistica(busca, logistica)
   const lista = await lerLogistica({
     ...(filtro.status === undefined ? {} : { status: filtro.status }),
@@ -38,123 +33,101 @@ export default async function Resgates({
 
   return (
     <>
-      <div className={estilos.cabeca}>
+      <div className={px('cabeca')}>
         <div>
-          <span className={estilos.rotulo}>{rotulosDaLogistica.rotulo}</span>
-          <h1>{rotulosDaLogistica.titulo}</h1>
+          <span className={px('rotulo')}>Logística</span>
+          <h1>Entregas das recompensas</h1>
         </div>
+        <div className={px('linha')} />
       </div>
-
-      <form className={estilos.ferramentas} method="get" action="/admin/resgates">
-        <div className={estilos.campo}>
-          <label htmlFor="filtro-status">{rotulosDaLogistica.status}</label>
-          <select id="filtro-status" name="status" className={estilos.entrada} defaultValue={filtro.status ?? 'todos'}>
-            <option value="todos">{rotulosDaLogistica.todos}</option>
-            {STATUS_DO_RESGATE.map((s: StatusDoResgate) => (
-              <option key={s} value={s}>
-                {rotulosDaLogistica.estados[s]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className={estilos.campo}>
-          <label htmlFor="filtro-protocolo">{rotulosDaLogistica.protocolo}</label>
-          <input
-            id="filtro-protocolo"
-            name="protocolo"
-            className={estilos.entrada}
-            placeholder="BALY-2026-000123"
-            autoComplete="off"
-            defaultValue={filtro.protocolo ?? ''}
-          />
-        </div>
-        <Botao type="submit" variante="contorno">
-          {rotulosDaLogistica.filtrar}
-        </Botao>
-      </form>
-
+      <FiltrosDaLogistica status={filtro.status} protocolo={filtro.protocolo} />
       {!lista.ok ? (
-        <Alerta tipo="erro">{lista.mensagem}</Alerta>
+        <Aviso tipo="erro">{lista.mensagem}</Aviso>
       ) : (
-        <section className={estilos.cartao}>
-          {lista.dados.itens.length === 0 ? (
-            <p className={estilos.vazio}>{rotulosDaLogistica.vazio}</p>
-          ) : (
-            <div className={estilos.rolagem}>
-              <table className={estilos.tabela}>
+        <>
+          <div className={px('cartao tabela-cartao')}>
+            <div className={px('rolagem')}>
+              <table className={px('tabela')}>
                 <thead>
                   <tr>
-                    <th scope="col">{rotulosDaLogistica.protocolo}</th>
-                    <th scope="col">{rotulosDaLogistica.participante}</th>
-                    <th scope="col">{rotulosDaLogistica.premio}</th>
-                    <th scope="col">{rotulosDaLogistica.origem}</th>
-                    <th scope="col">{rotulosDaLogistica.data}</th>
-                    <th scope="col">{rotulosDaLogistica.postagem_ate}</th>
-                    <th scope="col">{rotulosDaLogistica.status}</th>
-                    {logistica ? <th scope="col">{rotulosDoPainel.acoes}</th> : null}
+                    <th>Protocolo</th>
+                    <th>Participante</th>
+                    <th>Recompensa (faixa)</th>
+                    <th>Desbloqueio</th>
+                    <th>Situação</th>
+                    <th>Rastreio</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {lista.dados.itens.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        {logistica ? (
-                          <Link href={`/admin/resgates/${String(r.id)}`} prefetch={false}>
-                            {r.protocolo}
-                          </Link>
-                        ) : (
-                          r.protocolo
-                        )}
+                  {lista.dados.itens.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className={px('suave')}>
+                        Nenhuma entrega nesta situação.
                       </td>
-                      <td>{r.participante}</td>
-                      <td className={estilos.quebra}>{r.premio.modelo}</td>
-                      <td>{rotulosDaLogistica.origens[r.origem]}</td>
-                      <td>{dataHora(r.em)}</td>
-                      <td>
-                        {r.prazo_postagem_ate === null ? '—' : data(r.prazo_postagem_ate)}
-                        {r.atrasado ? (
-                          <>
-                            {' '}
-                            <span className={classes(estilos.status, estilos.statusErro)}>
-                              {rotulosDaLogistica.atrasado}
-                            </span>
-                          </>
-                        ) : null}
-                      </td>
-                      <td>
-                        <span className={classes(estilos.status, CLASSE_DO_STATUS[r.status])}>
-                          {rotulosDaLogistica.estados[r.status]}
-                        </span>
-                      </td>
-                      {logistica ? (
-                        <td>
-                          {r.status === 'entregue' || r.status === 'cancelado' ? null : (
-                            <LinkBotao
-                              href={`/admin/resgates/${String(r.id)}`}
-                              pequeno
-                              variante="contorno"
-                              prefetch={false}
-                            >
-                              {r.status === 'solicitado' ? rotulosDaLogistica.conferir : rotulosDaLogistica.abrir}
-                            </LinkBotao>
-                          )}
-                        </td>
-                      ) : null}
                     </tr>
-                  ))}
+                  ) : (
+                    lista.dados.itens.map((r) => {
+                      const selo = seloDoResgate(r.status)
+                      const acao = acaoDoResgate(r.status)
+                      return (
+                        <tr key={r.id}>
+                          <td className={px('mono')}>{r.protocolo}</td>
+                          <td>{r.participante}</td>
+                          <td>{r.premio.modelo}</td>
+                          <td className={px('num')}>
+                            {diaMesHora(r.em)}
+                            {r.prazo_postagem_ate === null ? null : (
+                              <>
+                                <br />
+                                <span className={px('mini suave')}>postar até {diaMes(r.prazo_postagem_ate)}</span>
+                              </>
+                            )}
+                          </td>
+                          <td>
+                            <span className={px('status', selo.classe)}>{selo.rotulo}</span>
+                            {r.atrasado ? (
+                              <>
+                                {' '}
+                                <span className={px('status status--erro')}>Atrasada</span>
+                              </>
+                            ) : null}
+                          </td>
+                          <td className={px('mono')}>{r.rastreio ?? '—'}</td>
+                          <td className={px('dir')}>
+                            {logistica ? (
+                              <Link
+                                className={px('botao botao--peq', !acao.destaque && 'botao--contorno')}
+                                href={`/admin/resgates/${String(r.id)}`}
+                                prefetch={false}
+                              >
+                                {acao.rotulo}
+                              </Link>
+                            ) : null}
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
-          )}
+          </div>
           {lista.dados.proximo_cursor === null ? null : (
-            <div>
-              <LinkBotao href={urlDaLogistica(filtro, lista.dados.proximo_cursor)} variante="contorno" pequeno>
-                {rotulosDaLogistica.proximos}
-              </LinkBotao>
-            </div>
+            <Link
+              className={px('botao botao--contorno')}
+              href={urlDaLogistica(filtro, lista.dados.proximo_cursor)}
+              style={{ justifySelf: 'center' }}
+            >
+              Carregar mais
+            </Link>
           )}
-        </section>
+        </>
       )}
+      <p className={px('mini suave')}>
+        Prazo de entrega: até 90 dias corridos a partir do desbloqueio, sem custo de frete. Entregas podem ser
+        agrupadas, respeitando o prazo de cada recompensa.
+      </p>
     </>
   )
 }

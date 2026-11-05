@@ -35,7 +35,8 @@ export const rotulosDoPainel = {
   mfa_dica:
     'O painel exige um código do aplicativo autenticador (Google Authenticator, Microsoft Authenticator ou outro) a cada entrada.',
   mfa_gerar_qr: 'Mostrar o QR code',
-  mfa_escaneie: 'Escaneie o QR code no aplicativo e digite o código de 6 números que aparecer.',
+  mfa_escaneie:
+    'Abra o aplicativo autenticador, toque em + e em "Ler código QR" e aponte para o QR acima. Não use a câmera comum do celular: ela só mostra um texto longo, que não serve aqui. O aplicativo passa a mostrar "Baly Energia Boa - Painel" com 6 números que mudam a cada 30 segundos: digite os números abaixo.',
   mfa_confirmar: 'Confirmar e entrar',
   mfa_novo_qr: 'Gerar outro QR code',
   mfa_aviso: 'O QR code aparece uma vez só. Não fotografe nem compartilhe: ele dá acesso ao seu código.',
@@ -223,6 +224,41 @@ export const rotulosDosPremios = {
   continuar_concessao: 'Continuar a concessão',
   ok_desativar: 'Prêmio desativado.',
   ok_apagar: 'Prêmio apagado.',
+  // brindes_especificacao: descrição e foto de cada faixa (só o administrador)
+  descricao: 'Descrição do brinde',
+  dica_descricao:
+    'O que vem no brinde, em texto simples (até 600 caracteres, sem os sinais < e >). Aparece no site e para o participante. Pode mudar mesmo com brindes concedidos; deixe vazio para tirar.',
+  foto: 'Foto do brinde',
+  dica_foto:
+    'JPG ou PNG. A foto é reduzida no seu navegador (lado maior até 1.600 px) e o servidor tira os metadados. Aparece no site e para o participante.',
+  sem_foto: 'Sem foto: o site mostra a arte do regulamento.',
+  escolher_foto: 'Escolher foto',
+  enviar_foto: 'Enviar foto',
+  enviando_foto: 'Enviando a foto…',
+  remover_foto: 'Remover foto',
+  confirmar_remover_foto: 'A foto sai do site e do painel do participante. A gestão recebe um alerta.',
+  ok_foto: 'Foto do brinde atualizada.',
+  ok_foto_removida: 'Foto do brinde removida.',
+  foto_nao_enviada: 'Não foi possível enviar a foto. Tente de novo.',
+  foto_miniatura: 'Foto de {nome}',
+} as const
+
+/** brindes_especificacao: o canal de atendimento (`suporte_url`), só o administrador. */
+export const rotulosDoAtendimento = {
+  rotulo: 'Administração',
+  titulo: 'Canal de atendimento',
+  explicacao:
+    'O link "Atendimento" aparece no rodapé do site e na área do participante quando houver um canal. Use um link https:// (por exemplo, o WhatsApp: https://wa.me/55…) ou um e-mail (mailto:). A troca vai para a auditoria e gera alerta à gestão.',
+  atual: 'Canal atual',
+  nenhum: 'Nenhum canal definido: o link não aparece.',
+  campo: 'Link do canal',
+  dica_campo: 'Só https:// ou mailto:, até 300 caracteres.',
+  salvar: 'Salvar canal',
+  remover: 'Remover canal',
+  ok_salvo: 'Canal de atendimento salvo.',
+  ok_igual: 'Nada mudou: o canal já era este.',
+  ok_removido: 'Canal removido: o link não aparece mais.',
+  so_administrador: 'Só o administrador altera o canal de atendimento.',
 } as const
 
 export const rotulosDaLogistica = {
@@ -240,6 +276,8 @@ export const rotulosDaLogistica = {
   abrir: 'Abrir',
   proximos: 'Ver os próximos',
   estados: {
+    // resgate_confirmado: a concessão ainda não confirmada pelo participante (não entra na fila da logística).
+    disponivel: 'Disponível (sem confirmação)',
     aguardando_endereco: 'Aguardando endereço',
     solicitado: 'Solicitado',
     aprovado: 'Aprovado',

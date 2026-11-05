@@ -10,6 +10,7 @@ import {
   ehAmbienteDeDesenvolvimento,
   EnvInvalidoError,
   lerChaveSinais,
+  lerConfigSmtp,
   lerHostnamesTurnstile,
   lerSegredoTurnstile,
   modoDoAmbiente,
@@ -284,5 +285,45 @@ describe('arquivoDeAmbiente', () => {
 
   test('trata BALY_ENV_FILE vazio como ausente', () => {
     expect(arquivoDeAmbiente(raiz, { BALY_ENV_FILE: '  ' }).explicito).toBe(false)
+  })
+})
+
+describe('SMTP do e-mail do resgate (resgate_confirmado): os nomes do SMTP do Auth', () => {
+  const SMTP = {
+    SMTP_USER: 'relay@baly.test',
+    SMTP_PASS: 'senha-de-app-ficticia',
+    SMTP_ADMIN_EMAIL: 'naoresponda@baly.test',
+    SMTP_SENDER_NAME: 'Baly Energia Boa Sempre Volta',
+  }
+
+  test('nenhuma das quatro → ausente (dev e testes: nada é enviado)', () => {
+    expect(lerConfigSmtp({})).toEqual({ estado: 'ausente' })
+    expect(lerConfigSmtp({ SMTP_USER: '  ' })).toEqual({ estado: 'ausente' })
+  })
+
+  test('as quatro → o relay do Google Workspace, porta 587', () => {
+    expect(lerConfigSmtp(SMTP)).toEqual({
+      estado: 'ok',
+      config: {
+        host: 'smtp-relay.gmail.com',
+        porta: 587,
+        usuario: SMTP.SMTP_USER,
+        senha: SMTP.SMTP_PASS,
+        remetente: SMTP.SMTP_ADMIN_EMAIL,
+        remetenteNome: SMTP.SMTP_SENDER_NAME,
+      },
+    })
+  })
+
+  test('pela metade ou fora do formato → invalido, só com os nomes (nunca os valores)', () => {
+    const metade = lerConfigSmtp({ SMTP_USER: SMTP.SMTP_USER, SMTP_PASS: SMTP.SMTP_PASS })
+    expect(metade).toEqual({ estado: 'invalido', variaveis: ['SMTP_ADMIN_EMAIL', 'SMTP_SENDER_NAME'] })
+    const errado = lerConfigSmtp({ ...SMTP, SMTP_SENDER_NAME: 'Baly <x@y>', SMTP_ADMIN_EMAIL: 'a@b.c\r\nBcc: z@w' })
+    expect(errado).toEqual({ estado: 'invalido', variaveis: ['SMTP_ADMIN_EMAIL', 'SMTP_SENDER_NAME'] })
+    expect(JSON.stringify(errado)).not.toContain(SMTP.SMTP_PASS)
+  })
+
+  test('a senha de app é segredo (varredura de vazamento); o resto não', () => {
+    expect(segredosPresentes(SMTP)).toEqual([{ nome: 'SMTP_PASS', trechos: [SMTP.SMTP_PASS] }])
   })
 })

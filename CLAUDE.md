@@ -31,7 +31,10 @@ em **Node 24** na Vercel (`gru1`, Skew Protection, Observability Plus) · **pnpm
 `apps/cli`, depois `apps/web`) · Supabase (`sa-east-1`, **Postgres 17**, chaves `sb_publishable_`/`sb_secret_`,
 GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígitos, CAPTCHA, TOTP na equipe), Storage,
 `pg_cron` · **Dev:** `BalySummer` (Free) · **Produção:** projeto novo na org da Baly (Pro), só pelo CI (D37) ·
-**E-mail:** Resend como SMTP do Auth para os códigos (muda a D31; na semana, sem e-mail real) · Turnstile · Web Push · Sentry · Zod · CSS puro com tokens (sem Tailwind; fontes OFL do colega: Montserrat e Fira
+**E-mail:** SMTP do Google Workspace da Baly (relay) como SMTP do Auth para os códigos (decisão de 04/11, no lugar do
+Resend; no dev, sem e-mail real) · Turnstile da Cloudflare (gratuito e sem limite de desafios; a Baly cria a conta e o
+widget de promobaly.com.br; a mesma chave secreta vai no serviço e no CAPTCHA do Supabase Auth, que só aceita Turnstile ou
+hCaptcha; reCAPTCHA descartado por custo: 10 mil verificações grátis por mês) · Web Push · Sentry · Zod · CSS puro com tokens (sem Tailwind; fontes OFL do colega: Montserrat e Fira
 Sans) · `BarcodeDetector` nativo (QR no navegador)
 · foto tratada em TypeScript puro, **sem decodificar imagem no servidor** (S1) · Vitest, pgTAP, Playwright, k6.
 
@@ -154,7 +157,8 @@ Sans) · `BarcodeDetector` nativo (QR no navegador)
   sem Observability Plus; `proxy.ts` só com `matcher` restrito; CSP com nonce desliga o cache estático; teste de carga
   e OWASP CRS do firewall só no Enterprise.
 - **E-mail:** o relay do Google aceita **10 mil mensagens por remetente a cada 24 h**, e o 1º dia pode gerar de 14 mil
-  a 28 mil códigos (daí a recomendação do Resend); domínio novo precisa de **2 a 4 semanas de aquecimento**.
+  a 28 mil códigos: com o relay do Google da Baly (decisão de 04/11), dia de pico de mídia passa do limite e precisa de
+  plano antes da mídia (P-214); domínio novo precisa de **2 a 4 semanas de aquecimento**.
 - **Agente de IA:** as regras de `deny` do `.claude/settings.json` evitam acidentes, mas **não seguram subprocesso**
   (`node -e`, `grep -r`); rodando a CLI, o agente tem o poder das credenciais do dev. A barreira real: o dev só tem
   dado sintético e não há credencial de produção na máquina.

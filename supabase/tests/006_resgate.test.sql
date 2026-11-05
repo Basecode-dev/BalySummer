@@ -55,17 +55,22 @@ insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, e
   ('Prêmio desativado', 30, 'Modelo C', 9.90, 10, false);
 select set_config('t.w' || row_number() over (order by id), id::text, true)
   from public.reward_products where created_at = now();
--- Brinde da faixa como a aprovação o concede (private.conceder_brinde), com o endereço do perfil já cifrado pelo
--- servidor (nasce solicitado), reservando a unidade.
+-- Brinde da faixa como a aprovação o concede (private.conceder_brinde: nasce `disponivel`), reservando a unidade, e
+-- o resgate confirmado como o `confirm_redemption` grava (resgate_confirmado; testado no 031), com o endereço já
+-- cifrado pelo servidor. A confirmação vai direto na tabela: a conta bloqueada (BLK) não confirmaria pela função.
 create function pg_temp.conceder(p text, p_w text) returns bigint language plpgsql as $$
 declare
   v_w  public.reward_products;
   v_id bigint;
 begin
   select * into v_w from public.reward_products w where w.id = current_setting(p_w)::bigint;
-  v_id := private.conceder_brinde(pg_temp.uid(p), v_w.id, v_w.nome, v_w.faixa_pontos, 'v1:aXY=:ZW5kZXJlY28=:dGFn', repeat('a', 64),
-                                  pg_temp.uid('aud'));
+  v_id := private.conceder_brinde(pg_temp.uid(p), v_w.id, v_w.nome, v_w.faixa_pontos, pg_temp.uid('aud'));
   update public.reward_products w set reservado = w.reservado + 1 where w.id = v_w.id;
+  update public.redemptions d
+     set status = 'solicitado', endereco_enc = 'v1:aXY=:ZW5kZXJlY28=:dGFn', endereco_hash = repeat('a', 64),
+         confirmado_em = now(), prazo_postagem_ate = now() + interval '30 days'
+   where d.id = v_id;
+  insert into public.redemption_events (redemption_id, user_id, status, por) values (v_id, pg_temp.uid(p), 'solicitado', pg_temp.uid(p));
   return v_id;
 end
 $$;
@@ -108,7 +113,8 @@ select results_eq(
 select results_eq(
   $$ select tipo, valor from public.points_ledger order by id $$,
   $$ values ('credito_cupom', 100) $$, 'o extrato de P1 só tem o crédito do cupom');
-select results_eq($$ select status from public.redemption_events $$, $$ values ('solicitado') $$, 'a linha do tempo começa em "solicitado"');
+select results_eq($$ select status from public.redemption_events order by id $$, $$ values ('disponivel'), ('solicitado') $$,
+  'a linha do tempo começa em "disponivel" e segue com a confirmação ("solicitado")');
 select throws_ok($$ select disponivel from public.reward_products $$, '42501', null, 'P1 não vê o estoque (S-09: só interno)');
 select throws_ok($$ select endereco_enc from public.redemptions $$, '42501', null, 'P1 não lê o endereço cifrado pela API');
 select throws_ok($$ select idempotency_key from public.redemptions $$, '42501', null, 'P1 não lê a chave de idempotência');
@@ -199,8 +205,8 @@ select is((pg_temp.repor('ges', 't.w2', 1) ->> 'estoque_total')::integer, 7, 'a 
 -- =====================================================================================================================
 select results_eq(
   $$ select status from public.redemption_events where redemption_id = current_setting('t.red1')::bigint order by id $$,
-  $$ values ('solicitado'), ('aprovado'), ('separado'), ('enviado'), ('entregue') $$,
-  'a linha do tempo do brinde de P1 tem os 5 passos, na ordem');
+  $$ values ('disponivel'), ('solicitado'), ('aprovado'), ('separado'), ('enviado'), ('entregue') $$,
+  'a linha do tempo do brinde de P1 tem os 6 passos, na ordem');
 select results_eq(
   $$ select estoque_total, reservado, entregue from public.reward_products where id = current_setting('t.w1')::bigint $$,
   $$ values (2, 2, 1) $$,
@@ -226,7 +232,7 @@ select is(
 select set_config('request.jwt.claims',
   '{"sub":"aaaaaaaa-0000-4000-8000-0000000000e1","role":"authenticated","aal":"aal1"}', true);
 set local role authenticated;
-select is((select count(*) from public.redemption_events), 5::bigint, 'P1 vê os 5 eventos do próprio brinde');
+select is((select count(*) from public.redemption_events), 6::bigint, 'P1 vê os 6 eventos do próprio brinde');
 select throws_ok($$ select por from public.redemption_events $$, '42501', null, 'P1 não vê quem da equipe mexeu no resgate');
 reset role;
 select throws_ok($$ select pg_temp.conceder('p1', 't.w1') $$, '23505', null,

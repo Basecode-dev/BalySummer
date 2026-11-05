@@ -5,23 +5,23 @@ import { startTransition, useActionState, useEffect, useRef, useState } from 're
 import type { SubmitEvent } from 'react'
 import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { Campo } from '@/components/ui/Campo'
 import { entrar } from '@/lib/acoes/conta'
-import { formatarEspera } from '@/lib/formatos/tempo'
-import { mensagem, preencher, rotulosDoSite } from '@/lib/mensagens'
+import { mensagem, rotulosDoSite } from '@/lib/mensagens'
 import { validarEmail } from '@/lib/validacao/cadastro'
 import { tomarAviso } from './avisos.ts'
+import { CampoDoSite } from './CampoDoSite.tsx'
 import { CampoSenha } from './CampoSenha.tsx'
+import { relogio } from './relogio.ts'
 import { errosNaTela } from './respostas.ts'
 import { useSegundosAte } from './useContagem.ts'
-import estilos from './acesso.module.css'
+import { ax } from './estilos.ts'
 
 /**
- * Entrar (CONTRATO-TELAS E1; guia do front §6.4): só e-mail e senha, Turnstile, "Esqueci minha senha". A mesma
- * mensagem para qualquer falha de credencial; bloqueio com contagem pelo `aguarde_s`. Em `ok`, a ação grava a sessão
- * (cookies `HttpOnly`) e leva a `/app`.
+ * Entrar (CONTRATO-TELAS E1; guia do front §6.4), com a marcação da `entrar.html` do colega: só e-mail e senha,
+ * "Esqueci a senha", Turnstile (no lugar da caixa "Verificação anti-robô" do mockup) e o botão laranja. Os estados do
+ * mockup ("Dados incorretos", "Acesso bloqueado") são os reais: o aviso acima do formulário, com o texto do serviço
+ * (a mesma mensagem para qualquer falha de credencial) e, no bloqueio, a contagem pelo `aguarde_s`. Em `ok`, a ação
+ * grava a sessão (cookies `HttpOnly`) e leva a `/app`.
  */
 export function FormEntrar() {
   const turnstile = useRef<TurnstileControle>(null)
@@ -44,7 +44,7 @@ export function FormEntrar() {
     if (estado.ok) return
     const naTela = errosNaTela(estado, ['email', 'senha'])
     setErros(naTela.campos)
-    setAlerta(naTela.alerta)
+    setAlerta(estado.erro === 'entrada_invalida' && Object.keys(naTela.campos).length > 0 ? null : naTela.alerta)
     setAviso(null)
     setBloqueadoAte(
       estado.erro === 'acesso_bloqueado' && estado.aguarde_s !== undefined
@@ -63,7 +63,7 @@ export function FormEntrar() {
     }
     if (locais.email !== undefined || locais.senha !== undefined) {
       setErros(locais)
-      setAlerta(mensagem('entrada_invalida'))
+      setAlerta(null)
       return
     }
     setAlerta(null)
@@ -74,49 +74,70 @@ export function FormEntrar() {
   }
 
   return (
-    <form className={estilos.formulario} onSubmit={aoEnviar} noValidate>
-      {aviso === null ? null : <Alerta tipo="ok">{aviso}</Alerta>}
-      {alerta === null ? null : (
-        <Alerta tipo="erro">
-          {alerta}
-          {segundos > 0 ? ` ${preencher(rotulosDoSite.aguarde_o_bloqueio, { tempo: formatarEspera(segundos) })}` : null}
-        </Alerta>
+    <>
+      {aviso === null ? null : (
+        <div className={ax('aviso aviso--ok')} role="status">
+          {aviso}
+        </div>
       )}
-      <Campo
-        rotulo="E-mail"
-        nome="email"
-        tipo="email"
-        autoComplete="email"
-        value={email}
-        onChange={(e) => {
-          setEmail(e.target.value)
-          if (erros.email !== undefined) setErros((v) => ({ ...v, email: undefined }))
-        }}
-        erro={erros.email ?? null}
-        maxLength={254}
-      />
-      <CampoSenha
-        rotulo="Senha"
-        nome="senha"
-        autoComplete="current-password"
-        valor={senha}
-        aoMudar={(v) => {
-          setSenha(v)
-          if (erros.senha !== undefined) setErros((e) => ({ ...e, senha: undefined }))
-        }}
-        erro={erros.senha}
-      />
-      <Link className={estilos.linkDireita} href="/recuperar-senha">
-        Esqueci minha senha
-      </Link>
-      <p className={estilos.aviso}>{mensagem('acesso_bloqueado')}</p>
-      <Turnstile acao="entrar" ref={turnstile} />
-      <Botao type="submit" variante="destaque" bloco carregando={pendente} disabled={segundos > 0}>
-        {pendente ? rotulosDoSite.enviando : 'Entrar'}
-      </Botao>
-      <p className={estilos.rodapeDoFormulario}>
-        Ainda não tem conta? <Link href="/cadastro">Cadastre-se</Link>
-      </p>
-    </form>
+      {alerta === null ? null : (
+        <div className={ax('aviso aviso--erro')} role="alert">
+          <span>
+            {alerta}
+            {segundos > 0 ? (
+              <>
+                {' '}
+                Tente de novo em <b>{relogio(segundos)}</b>.
+              </>
+            ) : null}
+          </span>
+        </div>
+      )}
+      <form className={ax('formulario')} onSubmit={aoEnviar} noValidate>
+        <CampoDoSite
+          rotulo="E-mail"
+          nome="email"
+          tipo="email"
+          autoComplete="email"
+          placeholder="voce@email.com"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value)
+            if (erros.email !== undefined) setErros((v) => ({ ...v, email: undefined }))
+          }}
+          erro={erros.email}
+          maxLength={254}
+        />
+        <CampoSenha
+          rotulo="Senha"
+          nome="senha"
+          autoComplete="current-password"
+          placeholder=""
+          valor={senha}
+          aoMudar={(v) => {
+            setSenha(v)
+            if (erros.senha !== undefined) setErros((e) => ({ ...e, senha: undefined }))
+          }}
+          erro={erros.senha}
+        />
+        <Link className={ax('formulario__link')} href="/recuperar-senha">
+          Esqueci a senha
+        </Link>
+        <div className={ax('turnstile')}>
+          <Turnstile acao="entrar" ref={turnstile} />
+        </div>
+        <button
+          className={ax('botao botao--laranja botao--grande')}
+          type="submit"
+          disabled={pendente || segundos > 0}
+          aria-busy={pendente ? true : undefined}
+        >
+          {pendente ? rotulosDoSite.enviando : 'Entrar'}
+        </button>
+        <p className={ax('formulario__rodape')}>
+          Ainda não participa? <Link href="/cadastro">Criar conta</Link>
+        </p>
+      </form>
+    </>
   )
 }

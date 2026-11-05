@@ -28,18 +28,37 @@ Da raiz, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` e `pnpm test` já co
 
 **Vercel:** Root Directory `apps/web`, região `gru1` (`vercel.json`), build `next build`. Variáveis só de servidor
 (nunca `NEXT_PUBLIC_`): `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`,
-`APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`, `TURNSTILE_SECRET_KEY`, `SIGNALS_HMAC_KEY`, `TURNSTILE_HOSTNAMES`; públicas:
+`APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`, `TURNSTILE_SECRET_KEY`, `SIGNALS_HMAC_KEY`, `TURNSTILE_HOSTNAMES`,
+`CRON_SECRET` (≥ 32 caracteres, ex.: `openssl rand -hex 32`; a Vercel o manda às rotas de cron), e as do e-mail de
+confirmação do resgate (resgate_confirmado), com os **mesmos nomes e valores do SMTP do Auth** (`supabase/config.toml`,
+[auth.email.smtp]; relay `smtp-relay.gmail.com`, porta 587, STARTTLS obrigatório, fixos no código): `SMTP_USER` (conta
+do Google Workspace que autentica), `SMTP_PASS` (senha de app), `SMTP_ADMIN_EMAIL` (remetente) e `SMTP_SENDER_NAME`;
+públicas:
 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (a real); e `NEXT_TELEMETRY_DISABLED=1`.
+
+**Cron (P-137, `vercel.json`):** `GET /api/cron/limpar-fotos` a cada 15 min (originais do `cupons-upload` 3 h depois
+da emissão e fotos órfãs 25 h depois, até 1.000 por execução) e `GET /api/cron/limpar-pendentes` a cada 30 min
+(cadastros não confirmados há mais de 24 h, até 100 por execução) e `GET /api/cron/enviar-emails` a cada 5 min (a fila
+`private.email_saida` dos e-mails de confirmação do resgate, até 20 por execução: no máximo ~5.800 por dia, abaixo do
+limite de ~10 mil por remetente do relay, que também leva os códigos do Auth, P-214; sem as quatro `SMTP_*`, responde
+`situacao: smtp_nao_configurado` e a fila fica como está; com alguma faltando, 500 e só os nomes no registro). Só com `Authorization: Bearer <CRON_SECRET>`
+(conferido em tempo constante); sem o segredo, 503 (nada roda); resposta só com contagens. O Vercel Cron só chama o
+deploy de produção. No dev, sem `CRON_SECRET` no arquivo de ambiente as rotas respondem 503; com ele, chamar a rota
+**apaga de verdade** no projeto de desenvolvimento (o mesmo que `pnpm cli job … --confirmar`). As `SMTP_*` não entram
+no dev (fora da lista de `scripts/ambiente.ts`): lá a rota de e-mail só responde `smtp_nao_configurado`; para ver a
+fila, `pnpm cli job emails` (só contagens) e `pnpm cli job emails --enviar-fake` (transporte falso, nada sai).
 
 ## Estrutura
 
 ```
 proxy.ts                 só /app e /admin: CSP com nonce, renovação da sessão (conta.renovar), GET sem sessão → login
 next.config.ts           CSP fixa das páginas públicas, cabeçalhos globais, /img sem script, images.unoptimized
-app/layout.tsx           pt-BR, fontes locais (next/font/local), "Pular para o conteúdo"; tokens.css; not-found; global-error
-app/(site)/page.tsx      /  (placeholder estático da base; a frente site substitui)
+app/layout.tsx           pt-BR, fontes (app/fontes.css: @font-face com os nomes do colega), "Pular para o conteúdo"; tokens.css; not-found; global-error
+app/(site)/              início, regulamento e prêmios, com o cabeçalho e o rodapé do colega (components/site/paginas.module.css)
+app/(acesso)/            cadastro, verificar, entrar e recuperar-senha: a tela dividida do colega, sem o cabeçalho do site
 app/app/page.tsx         /app (placeholder dinâmico; a frente participante substitui)
 app/admin/(painel)/page.tsx  /admin (placeholder dinâmico; a frente painel substitui)
+app/api/cron/*/route.ts  só do Vercel Cron (limpar-fotos, limpar-pendentes, enviar-emails): Bearer CRON_SECRET → lib/servicos/cron.ts
 lib/servicos/**          a porta para o @baly/core (server-only): ver o contrato abaixo
 lib/dados/{participante,equipe}.ts   sementes com cache() do React (lerResumo, lerEu); cada frente acrescenta as suas
 lib/cabecalhos.ts        CSPs e cabeçalhos (puro: o next.config e a borda montam daqui)
@@ -53,7 +72,8 @@ scripts/dev.ts           dev | build | start | typegen com o ambiente do dev
 ```
 
 Fora daqui (decisão do coordenador): sem Tailwind (CSS puro com tokens), sem `sharp` (`ignoredOptionalDependencies`),
-sem `next/image` para foto de cupom, nenhum pacote além de `next`, `react` e `react-dom`.
+sem `next/image` para foto de cupom, nenhum pacote além de `next`, `react` e `react-dom` (o `nodemailer` do e-mail do
+resgate é dependência do `@baly/core`, carregado só por `@baly/core/email/smtp` no job do cron).
 
 ## Contrato de `lib/servicos` (para as frentes site, participante e painel)
 

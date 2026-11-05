@@ -16,6 +16,11 @@ import type { z } from 'zod'
  */
 
 const NOME_PADRAO_DO_FATOR = 'Vai de Baly'
+/**
+ * Nome que o aplicativo autenticador mostra para a conta (o `issuer` da URI `otpauth://`). Sem ele, o Auth usa o
+ * endereço do site (no dev, "localhost:3000"), o que confunde quem cadastra.
+ */
+export const EMISSOR_DO_TOTP = 'Baly Energia Boa - Painel'
 
 type Iniciado = z.infer<typeof saidaMfaIniciar>
 type Confirmado = z.infer<typeof saidaMfaConfirmar>
@@ -29,7 +34,7 @@ async function iniciar(nomeFator: string | undefined, ajuda: AjudaComSessao): Pr
 
   const { data, error } = await ajuda
     .mfa()
-    .enroll({ factorType: 'totp', friendlyName: nomeFator ?? NOME_PADRAO_DO_FATOR })
+    .enroll({ factorType: 'totp', friendlyName: nomeFator ?? NOME_PADRAO_DO_FATOR, issuer: EMISSOR_DO_TOTP })
   if (error !== null) {
     const tipo = tipoDoErroDoMfa(error)
     if (tipo === 'fator') return falha('fator_ja_cadastrado')

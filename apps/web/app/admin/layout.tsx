@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
  * própria moldura: `(acesso)` (entrar, MFA, convite) e `(painel)` (com a sessão completa da equipe).
  */
 export const metadata: Metadata = {
-  title: { default: 'Painel', template: '%s · Painel Vai de Baly' },
+  title: { default: 'Painel', template: '%s · Painel Vai e Volta' },
   robots: { index: false, follow: false },
 }
 

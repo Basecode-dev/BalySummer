@@ -81,10 +81,15 @@ declare
   v_disp integer;
 begin
   select * into v_w from public.reward_products r where r.id = pg_temp.w(p_w);
-  v_id := private.conceder_brinde(pg_temp.uid(p), v_w.id, v_w.nome, v_w.faixa_pontos, 'v1:aXY=:ZW5kZXJlY28=:dGFn',
-                                  coalesce(p_hash, pg_temp.h('end-' || p)), pg_temp.u(21));
+  v_id := private.conceder_brinde(pg_temp.uid(p), v_w.id, v_w.nome, v_w.faixa_pontos, pg_temp.u(21));
   update public.reward_products r set reservado = r.reservado + 1 where r.id = v_w.id returning r.disponivel into v_disp;
   perform private.alertar_estoque_concessao(pg_temp.u(21), v_w.id, v_disp + 1, v_disp, v_w.estoque_total);
+  -- O resgate confirmado como o `confirm_redemption` grava (resgate_confirmado; testado no 031).
+  update public.redemptions d
+     set status = 'solicitado', endereco_enc = 'v1:aXY=:ZW5kZXJlY28=:dGFn', endereco_hash = coalesce(p_hash, pg_temp.h('end-' || p)),
+         confirmado_em = now(), prazo_postagem_ate = now() + interval '30 days'
+   where d.id = v_id;
+  insert into public.redemption_events (redemption_id, user_id, status, por) values (v_id, pg_temp.uid(p), 'solicitado', pg_temp.uid(p));
   return (select jsonb_build_object('id', d.id, 'protocolo', d.protocolo, 'status', d.status, 'pontos', d.pontos)
             from public.redemptions d where d.id = v_id);
 end $$;
@@ -113,8 +118,8 @@ select results_eq(
   $$ select r ->> 'status', (r ->> 'pontos')::integer, r ->> 'protocolo' = 'BALY-2026-' || lpad(r ->> 'id', 6, '0'),
             (select count(*)::integer from public.redemption_events e where e.redemption_id = (r ->> 'id')::bigint)
        from (select current_setting('t.r1')::jsonb as r) x $$,
-  $$ values ('solicitado', 30, true, 1) $$,
-  'P1 recebe o brinde de 30: nasce solicitado (há endereço), com protocolo e linha do tempo');
+  $$ values ('solicitado', 30, true, 2) $$,
+  'P1 recebe o brinde de 30 (disponível) e confirma o resgate: solicitado, com protocolo e linha do tempo');
 select results_eq(
   $$ select b.saldo, b.acumulado, b.resgatado, (select count(*)::integer from public.points_ledger l where l.user_id = b.user_id and l.tipo = 'debito_resgate')
        from public.balances b where b.user_id = pg_temp.u(1) $$,
@@ -183,7 +188,8 @@ select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, 'P
 select throws_ok($$ select pg_temp.avancar('l', '999999999') $$, 'P0002', 'redemption_not_found', 'resgate inexistente');
 select results_eq(
   $$ select status from public.redemption_events where redemption_id = current_setting('t.id1')::bigint order by id $$,
-  $$ values ('solicitado'), ('aprovado'), ('separado'), ('enviado'), ('entregue') $$, 'a linha do tempo tem os 5 passos, na ordem');
+  $$ values ('disponivel'), ('solicitado'), ('aprovado'), ('separado'), ('enviado'), ('entregue') $$,
+  'a linha do tempo tem os 6 passos, na ordem');
 select is((select texto from public.notifications where user_id = pg_temp.u(1) and tipo = 'resgate_enviado'),
   'BALY-2026-' || lpad(current_setting('t.id1'), 6, '0') || ' · AB123456789BR', 'o aviso de envio traz o protocolo e o rastreio');
 
@@ -276,7 +282,7 @@ select set_config('t.det', public.redemption_detail_logistics(pg_temp.uid('l'), 
 select results_eq(
   $$ select d ->> 'endereco_enc', (d -> 'participante' ->> 'id')::uuid, d -> 'participante' ->> 'nome', (d ->> 'enderecos_outras_contas')::integer,
             (select array_agg(c ->> 'pontos' order by c ->> 'id') from jsonb_array_elements(d -> 'cupons_aprovados' -> 'itens') as c),
-            d -> 'eventos' -> 1 ->> 'por'
+            d -> 'eventos' -> 2 ->> 'por'
        from (select current_setting('t.det')::jsonb as d) x $$,
   $$ values ('v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.u(1), 'Paula Um', 1, array['100'], 'Lia Logística') $$,
   'detalhe: endereço cifrado e o id (AAD) só para o serviço, só os cupons aprovados do dono, outra conta com o mesmo endereço');

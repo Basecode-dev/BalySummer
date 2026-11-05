@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(137);
+select plan(138);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -317,8 +317,12 @@ select throws_ok($$ select public.receipt_photo_view(pg_temp.uid('a1'), pg_temp.
 select throws_ok(format($$ select public.receipt_photo_view(pg_temp.uid('a1'), pg_temp.sid('a1'), %s, %L) $$,
                         current_setting('t.c_abrir'), pg_temp.foto_id((select id from conf where nome = 'p1'))),
   'P0002', 'photo_not_found', 'foto de outro cupom não serve');
-select is(pg_temp.ver('a1', current_setting('t.c_abrir')::bigint) - 'path', '{"ok": true, "bucket": "cupons"}'::jsonb,
-  'a URL da foto sai do caminho, só para o servidor assinar (60 s)');
+-- P-171: o caminho sai da receipt_photo_path (sem gravar a vista); a vista, da receipt_photo_view, depois da assinatura.
+select is(public.receipt_photo_path(pg_temp.uid('a1'), pg_temp.sid('a1'), current_setting('t.c_abrir')::bigint,
+                                    pg_temp.foto_id(current_setting('t.c_abrir')::bigint)) - 'path',
+  '{"ok": true, "bucket": "cupons"}'::jsonb, 'a URL da foto sai do caminho, só para o servidor assinar (60 s)');
+select is(pg_temp.ver('a1', current_setting('t.c_abrir')::bigint), '{"ok": true}'::jsonb,
+  'a vista é registrada depois da URL assinada e não devolve o caminho');
 select is((select count(*)::integer from private.photo_views where receipt_id = current_setting('t.c_abrir')::bigint
             and staff_id = pg_temp.u(1)), 1, 'cada URL emitida tem linha em photo_views');
 select throws_ok(format($$ update private.photo_views set staff_id = pg_temp.u(2) where receipt_id = %s $$, current_setting('t.c_abrir')),

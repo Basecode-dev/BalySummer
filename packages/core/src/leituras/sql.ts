@@ -43,9 +43,23 @@ export const respostaFaixa = z.object({
   nome: texto(80),
   modelo: texto(80),
   faixa_pontos: z.int().positive(),
+  /**
+   * brindes_especificacao: até 600 caracteres no banco (pontos de código; um emoji são 2 unidades aqui). Ausentes no
+   * banco ainda sem a migração (o código pode subir antes do `db push`): tratados como nulos.
+   */
+  descricao: texto(1200).nullish(),
+  /** Caminho no bucket público `premios`; o serviço monta a URL e o caminho não sai na resposta. */
+  imagem_path: z.string().max(80).nullish(),
   atingida: z.boolean(),
   brinde: z
-    .object({ protocolo: texto(40), status: z.enum(STATUS_DO_RESGATE), prazo_postagem_ate: tsDoBanco.nullable() })
+    .object({
+      /** resgate_confirmado: ausentes no banco ainda sem a migração (tratados como nulos). */
+      id: z.int().positive().nullish(),
+      protocolo: texto(40),
+      status: z.enum(STATUS_DO_RESGATE),
+      confirmado_em: tsDoBanco.nullish(),
+      prazo_postagem_ate: tsDoBanco.nullable(),
+    })
     .nullable(),
 })
 
@@ -117,12 +131,14 @@ export const respostaResgate = z.object({
   id: z.int().positive(),
   protocolo: texto(40),
   origem: z.enum(['faixa', 'pedido']),
-  premio: z.object({ nome: texto(80), modelo: texto(80) }),
+  premio: z.object({ nome: texto(80), modelo: texto(80), imagem_path: z.string().max(80).nullish() }),
   faixa_pontos: z.int().positive(),
   em: tsDoBanco,
   status: z.enum(STATUS_DO_RESGATE),
   eventos: z.array(z.object({ status: z.enum(STATUS_DO_RESGATE), em: tsDoBanco })).max(20),
   rastreio: z.string().max(60).nullable(),
+  /** resgate_confirmado: ausente no banco ainda sem a migração (tratado como nulo). */
+  confirmado_em: tsDoBanco.nullish(),
   prazo_postagem_ate: tsDoBanco.nullable(),
 })
 export const respostaHistoricoResgates = z.object({ itens: z.array(respostaResgate).max(200) })
@@ -134,8 +150,13 @@ export const respostaPremiosLogado = z.array(respostaFaixa).max(50)
 
 /** Colunas pedidas a `products` (o GRANT de `anon` não tem `qtd_alerta`). */
 export const COLUNAS_DOS_PRODUTOS = 'sku, nome, embalagem, pontos, acelerador, ativo, ordem'
-/** Colunas pedidas a `reward_products` (o GRANT de `anon` não tem estoque, estado nem `valor_mercado`; S-09). */
-export const COLUNAS_DOS_PREMIOS = 'id, nome, modelo, faixa_pontos, ativo'
+/**
+ * Colunas pedidas a `reward_products` (o GRANT de `anon` não tem estoque, estado nem `valor_mercado`; S-09), com a
+ * descrição e o caminho da foto (brindes_especificacao).
+ */
+export const COLUNAS_DOS_PREMIOS = 'id, nome, modelo, faixa_pontos, ativo, descricao, imagem_path'
+/** As de antes da brindes_especificacao, para o banco que ainda não recebeu a migração. */
+export const COLUNAS_DOS_PREMIOS_SEM_ESPECIFICACAO = 'id, nome, modelo, faixa_pontos, ativo'
 
 export const respostaProdutos = z
   .array(
@@ -159,6 +180,8 @@ export const respostaPremiosPublicos = z
       modelo: texto(80),
       faixa_pontos: z.int().positive(),
       ativo: z.boolean(),
+      descricao: texto(1200).nullish(),
+      imagem_path: z.string().max(80).nullish(),
     }),
   )
   .max(200)

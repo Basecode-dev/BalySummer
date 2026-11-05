@@ -1,0 +1,111 @@
+name: Produção · primeiro administrador
+
+# Convida o primeiro de cada cargo do projeto de produção (P-185): o administrador (auditor com admin_roles.adm, que só
+# se liga no banco: S-09), a primeira gestão e a primeira logística. Até a tela de usuários e convites existir (P-197),
+# é o único jeito de ter equipe na produção (a CLI nunca roda contra ela, D37). Só à mão, só na main, com a aprovação
+# do responsável no environment `producao` (onde o plano do GitHub permitir) e só por quem está em RESPONSAVEIS, e só
+# depois de o workflow "Produção" ter rodado verde (este confere antes).
+# Recusa se o cargo já estiver ocupado (conta ativada ou convite de outra pessoa no prazo). A pessoa aceita em
+# /admin/convite com o código do e-mail (10 minutos) e cadastra o autenticador. Roteiro: specs/PRODUCAO.md.
+#
+# O e-mail e o nome ficam nas entradas da execução (visíveis a quem tem acesso ao repositório): use o e-mail de
+# trabalho. O comando os lê do arquivo do evento, então nenhum dos dois aparece no registro dos passos.
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: E-mail de trabalho da pessoa (recebe o convite com o código)
+        required: true
+        type: string
+      nome:
+        description: Nome completo (de 3 a 120 letras)
+        required: true
+        type: string
+      papel:
+        description: auditor = administrador (faixas e CPFs impedidos); gestao ou logistica = o primeiro de cada cargo
+        required: true
+        type: choice
+        options:
+          - auditor
+          - gestao
+          - logistica
+        default: auditor
+
+permissions:
+  contents: read
+
+concurrency:
+  group: producao
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RESPONSAVEIS: jay15963
+  REF_DESENVOLVIMENTO: secupwrdwffdslkfnkja
+  SUPABASE_TELEMETRY_DISABLED: '1'
+
+jobs:
+  convidar:
+    name: Convidar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: producao
+    env:
+      BALY_REF_PRODUCAO: ${{ vars.REF_PRODUCAO }}
+    steps:
+      - name: Conferir o alvo (main e projeto de produção, nunca o dev)
+        run: |
+          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
+            echo '::error::O workflow de produção só roda na main.'
+            exit 1
+          fi
+          if [[ " $RESPONSAVEIS " != *" $GITHUB_TRIGGERING_ACTOR "* ]]; then
+            echo '::error::Só quem está em RESPONSAVEIS (o dono do .github/ no CODEOWNERS) roda a produção.'
+            exit 1
+          fi
+          if ! [[ "$BALY_REF_PRODUCAO" =~ ^[a-z]{20}$ ]]; then
+            echo '::error::A variável REF_PRODUCAO do environment producao está vazia ou fora do formato (20 letras).'
+            exit 1
+          fi
+          if [ "$BALY_REF_PRODUCAO" = "$REF_DESENVOLVIMENTO" ]; then
+            echo '::error::REF_PRODUCAO é o projeto de desenvolvimento (BalySummer): recusado (D37).'
+            exit 1
+          fi
+          echo 'Alvo conferido: projeto de produção, na main.'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Instalar dependências (lockfile congelado)
+        run: pnpm install --frozen-lockfile
+
+      - name: Ligar a Supabase CLI ao projeto de produção
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm supabase link --project-ref "$BALY_REF_PRODUCAO"
+
+      # Sem a produção pronta (migrações, SMTP do relay, modelos em português), o convite não sairia: para aqui.
+      - name: Conferir a produção antes de convidar
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm cli producao conferir
+
+      - name: Convidar (e-mail e nome lidos do evento, nunca impressos)
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm cli producao primeiro-admin --do-evento

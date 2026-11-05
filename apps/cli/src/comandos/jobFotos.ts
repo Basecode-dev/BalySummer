@@ -2,7 +2,8 @@
  * `pnpm cli job limpar-fotos` (frente U; P-061; skill `upload-foto-cupom` §6): apaga do Storage os originais já
  * processados ou vencidos e as fotos órfãs que o **banco** lista (`storage_cleanup_candidates`), e marca o que saiu
  * (`storage_cleanup_done`). Apaga em massa: exige `--confirmar` (e a confirmação do responsável no chat), ou
- * `--ensaiar` para só contar por motivo. Na integração vira um cron; na semana, roda à mão.
+ * `--ensaiar` para só contar por motivo. Na produção roda pelo Vercel Cron a cada 15 min
+ * (`apps/web/app/api/cron/limpar-fotos`, P-137); aqui, à mão.
  *
  * A saída tem só números: nenhum caminho de foto, bucket ou URL, nem no `--json`.
  */

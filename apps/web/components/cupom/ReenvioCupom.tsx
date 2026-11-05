@@ -1,43 +1,49 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState, useTransition } from 'react'
+import type { CSSProperties } from 'react'
+import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao, LinkBotao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
+import { useToast } from '@/components/app/Toast'
 import { reenviarCupomAcao } from '@/lib/acoes/cupom'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
-import { contagem } from '@/lib/cupom/formatos'
-import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
-import { useToast } from '@/components/app/Toast'
-import { PassoFoto } from './PassoFoto.tsx'
+import { mensagem } from '@/lib/mensagens'
+import { PassoFoto, textoDaFoto } from './PassoFoto.tsx'
 import type { FotoEnviada } from './PassoFoto.tsx'
-import estilos from './cupom.module.css'
+import { gruposPorPontos, nomeDoProduto, pontosPorUnidade, rotuloDoGrupo } from './PassoItens.tsx'
 
 /**
- * Reenvio da foto (K6): só uma foto nova; a chave, os itens e os pontos do primeiro envio ficam congelados (vêm do
- * `cupom ver`, só para mostrar). O `idem` é deste reenvio e se repete se a pessoa tentar de novo depois de uma falha.
+ * O complemento do `app-cupom-reenviar.html` do colega (K6): só uma foto nova; a chave, os itens e os pontos do
+ * primeiro envio ficam congelados (vêm do `cupom ver`, só para mostrar, agrupados pelos pontos do catálogo). O `idem` é
+ * deste reenvio e se repete se a pessoa tentar de novo depois de uma falha. Sucesso → toast e histórico.
  */
 
-export interface CupomParaReenvio {
-  readonly protocolo: string
-  readonly itens: readonly {
-    readonly sku: string
-    readonly nome: string
-    readonly embalagem: string
-    readonly qtd: number
-  }[]
+export interface ItemDoPrimeiroEnvio {
+  readonly sku: string
+  readonly nome: string
+  readonly embalagem: string
+  readonly qtd: number
+  /** Pontos por unidade no catálogo (só para agrupar e mostrar; o total é o do cupom). */
+  readonly pontos: number
+  readonly ordem: number
 }
 
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
 export function ReenvioCupom({
-  cupom,
+  protocolo,
+  itens,
+  pontos,
   maxBytes,
   maxCuponsDia,
   nonce,
   origemDoUpload,
 }: {
-  readonly cupom: CupomParaReenvio
+  readonly protocolo: string
+  readonly itens: readonly ItemDoPrimeiroEnvio[]
+  readonly pontos: number
   readonly maxBytes: number | null
   readonly maxCuponsDia: number | null
   readonly nonce: string | undefined
@@ -50,7 +56,6 @@ export function ReenvioCupom({
   const [foto, setFoto] = useState<FotoEnviada | null>(null)
   const [erroDaFoto, setErroDaFoto] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
-  const [pontosEnviados, setPontosEnviados] = useState<number | null>(null)
   const [pendente, iniciar] = useTransition()
 
   useEffect(() => {
@@ -79,16 +84,13 @@ export function ReenvioCupom({
         if (ehErroDeSessao(processada.erro)) sessaoEncerrada()
         else {
           setFoto(null)
-          setErroDaFoto(processada.mensagem)
+          setErroDaFoto(textoDaFoto(processada.erro, processada.mensagem))
         }
         return
       }
-      const resposta = await reenviarCupomAcao({ protocolo: cupom.protocolo, fotos: [atual.foto_id], idem })
+      const resposta = await reenviarCupomAcao({ protocolo, fotos: [atual.foto_id], idem })
       if (resposta.ok) {
-        // A ação revalida `/app`: esta página volta do servidor já sem o reenvio. O toast e a ida ao histórico
-        // garantem a resposta à pessoa.
-        setPontosEnviados(resposta.dados.pontos)
-        mostrar(preencher(r.reenvio_sucesso, { n: resposta.dados.pontos }))
+        mostrar(`Foto enviada. Seus ${String(resposta.dados.pontos)} pontos voltaram para análise.`)
         router.push('/app/historico')
         return
       }
@@ -96,9 +98,18 @@ export function ReenvioCupom({
         sessaoEncerrada()
         return
       }
+      if (resposta.erro === 'reenvio_mesma_foto') {
+        setFoto(null)
+        setErro('Envie uma foto nova do documento.')
+        return
+      }
+      if (resposta.erro === 'reenvio_nao_permitido') {
+        setErro('Este documento não aceita complemento.')
+        return
+      }
       if (passoDoErro(resposta.erro) === 'foto') {
         setFoto(null)
-        setErroDaFoto(resposta.mensagem)
+        setErroDaFoto(textoDaFoto(resposta.erro, resposta.mensagem))
         return
       }
       setErro(
@@ -109,71 +120,71 @@ export function ReenvioCupom({
     })
   }
 
-  if (pontosEnviados !== null) {
-    return (
-      <div className={estilos.assistente}>
-        <section className={estilos.sucesso}>
-          <span className={estilos.sucessoIcone}>
-            <Icone nome="ok" />
-          </span>
-          <h2>{preencher(r.reenvio_sucesso, { n: pontosEnviados })}</h2>
-          <p>
-            {r.protocolo} <b className={estilos.mono}>{cupom.protocolo}</b>
-          </p>
-          <LinkBotao href="/app/historico">{r.voltar_historico}</LinkBotao>
+  return (
+    <>
+      <div className={cx('colunas')}>
+        <section className={cx('cartao pilha')} style={g('14px')}>
+          <h2>Nova foto</h2>
+          <PassoFoto
+            nonce={nonce}
+            origemDoUpload={origemDoUpload}
+            maxBytes={maxBytes}
+            foto={foto}
+            erroInicial={erroDaFoto}
+            variante="reenvio"
+            aoEnviar={(nova) => {
+              setErroDaFoto(null)
+              setErro(null)
+              setFoto(nova)
+            }}
+            aoDescartar={descartarFoto}
+            aoSessaoEncerrada={sessaoEncerrada}
+          />
+        </section>
+        <section className={cx('cartao pilha')} style={g('6px')}>
+          <h2>Produtos do primeiro envio</h2>
+          <p className={cx('peq suave')}>Não podem ser alterados no complemento.</p>
+          {gruposPorPontos(itens).map((grupo) => (
+            <div key={grupo.pontos} className={cx('grupo-pts')}>
+              <h3>
+                <i>{rotuloDoGrupo(grupo.pontos)}</i>
+              </h3>
+              {grupo.produtos.map((item) => (
+                <div key={item.sku} className={cx('produto')}>
+                  <div>
+                    <b>{nomeDoProduto(item)}</b>
+                    <p className={cx('mini suave')}>{pontosPorUnidade(item.pontos)}</p>
+                  </div>
+                  <b className={cx('num')}>{item.qtd} un.</b>
+                </div>
+              ))}
+            </div>
+          ))}
+          <div className={cx('linha entre')} style={{ paddingTop: '12px', borderTop: '1px solid var(--linha)' }}>
+            <b>Total</b>
+            <b className={cx('num')}>{pontos} pontos</b>
+          </div>
         </section>
       </div>
-    )
-  }
-
-  return (
-    <div className={estilos.assistente}>
-      <section className={estilos.painel} aria-labelledby="reenvio-foto">
-        <h2 id="reenvio-foto">{r.foto_titulo}</h2>
-        <PassoFoto
-          nonce={nonce}
-          origemDoUpload={origemDoUpload}
-          maxBytes={maxBytes}
-          foto={foto}
-          erroInicial={erroDaFoto}
-          aoEnviar={setFoto}
-          aoDescartar={descartarFoto}
-          aoSessaoEncerrada={sessaoEncerrada}
-        />
-      </section>
-      <section className={estilos.painel} aria-labelledby="reenvio-itens">
-        <h2 id="reenvio-itens">{r.reenvio_itens}</h2>
-        <p className={classes(estilos.peq, estilos.suave)}>{r.reenvio_itens_dica}</p>
-        <ul className={estilos.itensRevisao}>
-          {cupom.itens.map((item) => (
-            <li key={item.sku}>
-              <span className={estilos.qtdRevisao}>{item.qtd}×</span>
-              <span>
-                {item.nome} {item.embalagem}
-              </span>
-              <span />
-            </li>
-          ))}
-        </ul>
-        <div className={estilos.totalRevisao}>
-          <span>
-            {contagem(
-              cupom.itens.reduce((soma, item) => soma + item.qtd, 0),
-              r.itens_unidade,
-              r.itens_unidades,
-            )}
-          </span>
+      {erro === null ? null : (
+        <div className={cx('aviso aviso--erro')} role="status">
+          <Icone nome="alerta" />
+          <div>{erro}</div>
         </div>
-      </section>
-      {erro === null ? null : <Alerta tipo="erro">{erro}</Alerta>}
-      <div className={estilos.acoes}>
-        <LinkBotao href="/app/historico" variante="contorno">
-          {r.cancelar}
-        </LinkBotao>
-        <Botao variante="destaque" carregando={pendente} disabled={foto === null} onClick={enviar}>
-          {pendente ? r.enviando : r.reenvio_enviar}
-        </Botao>
+      )}
+      <div className={cx('acoes')}>
+        <Link className={cx('botao botao--contorno')} href="/app/historico">
+          Cancelar
+        </Link>
+        <button
+          className={cx('botao botao--destaque')}
+          type="button"
+          disabled={pendente || foto === null}
+          onClick={enviar}
+        >
+          {pendente ? 'Enviando…' : 'Enviar foto'}
+        </button>
       </div>
-    </div>
+    </>
   )
 }

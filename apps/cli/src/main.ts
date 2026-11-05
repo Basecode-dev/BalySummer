@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { arquivoDeAmbiente, EnvInvalidoError } from '@baly/core/config'
 import type { Comando } from './comando.ts'
 import { comandosDaEquipe } from './comandos/admin.ts'
+import { comandosDoCanal } from './comandos/adminCanal.ts'
 import { comandosDosImpedidos } from './comandos/adminImpedidos.ts'
 import { limparPendentesComando } from './comandos/adminJob.ts'
 import { ataque, ataqueMatriz } from './comandos/ataque.ts'
@@ -11,6 +12,7 @@ import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { comandosDoEnderecoDaConta } from './comandos/contaEndereco.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
 import { comandosDoEndereco } from './comandos/endereco.ts'
+import { emailsComando } from './comandos/jobEmails.ts'
 import { limparFotosComando } from './comandos/jobFotos.ts'
 import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
@@ -21,6 +23,7 @@ import { comandosDaAuditoria } from './comandos/auditoria.ts'
 import { comandosDaConfig } from './comandos/config.ts'
 import { comandosDoPainel } from './comandos/painel.ts'
 import { comandosDosPremios } from './comandos/premios.ts'
+import { comandosDaProducao } from './comandos/producao.ts'
 import { produtos } from './comandos/produtos.ts'
 import { comandosDoResgate } from './comandos/resgate.ts'
 import { seed } from './comandos/seed.ts'
@@ -115,6 +118,16 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // Frente R2 (S-09): endereço de entrega no perfil e CPFs impedidos (administrador)
   'conta endereco': comandosDoEnderecoDaConta.endereco,
   'admin impedidos': comandosDosImpedidos.impedidos,
+  // brindes_especificacao: foto da faixa e canal de atendimento (administrador)
+  'premios imagem': comandosDosPremios.imagem,
+  'admin canal': comandosDoCanal.canal,
+  // Frente de produção (D37, P-122, P-185): só rodam nos workflows de produção do GitHub Actions
+  'producao conferir': comandosDaProducao.conferir,
+  'producao ajustar': comandosDaProducao.ajustar,
+  'producao primeiro-admin': comandosDaProducao.primeiroAdmin,
+  // resgate_confirmado: o participante confirma o resgate de cada brinde disponível; fila dos e-mails do resgate
+  'brindes confirmar': comandosDoResgate.confirmar,
+  'job emails': emailsComando,
 }
 
 function ajuda(): string {

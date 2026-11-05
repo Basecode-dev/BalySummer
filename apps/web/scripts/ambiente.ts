@@ -33,6 +33,8 @@ export const VARIAVEIS_DO_SITE = [
   'TURNSTILE_HOSTNAMES',
   'SIGNALS_HMAC_KEY',
   'NEXT_PUBLIC_TURNSTILE_SITE_KEY',
+  // P-137: o segredo das rotas do Vercel Cron (`lib/servicos/cron.ts`); sem ele, as rotas respondem 503.
+  'CRON_SECRET',
 ] as const
 
 /**

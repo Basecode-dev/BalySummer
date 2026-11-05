@@ -1,31 +1,30 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import type { CSSProperties } from 'react'
 import type { SaidaChecarChave, SaidaEnvio } from '@baly/core/cupom/esquemas'
+import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao, LinkBotao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
+import { useToast } from '@/components/app/Toast'
 import { enviarCupomAcao } from '@/lib/acoes/cupom'
 import { itensDoEnvio, limitarQuantidade, somarItens } from '@/lib/cupom/catalogo'
 import type { Produto, Quantidades } from '@/lib/cupom/catalogo'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
-import { contagem } from '@/lib/cupom/formatos'
-import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
-import { PassoChave } from './PassoChave.tsx'
-import type { TipoDeNota } from './PassoChave.tsx'
-import { PassoFoto } from './PassoFoto.tsx'
+import { mensagem } from '@/lib/mensagens'
+import { estadoDaRecusa, PassoChave } from './PassoChave.tsx'
+import type { EstadoDaChave } from './PassoChave.tsx'
+import { PassoFoto, textoDaFoto } from './PassoFoto.tsx'
 import type { FotoEnviada } from './PassoFoto.tsx'
-import { PassoItens } from './PassoItens.tsx'
-import { Passos } from './Passos.tsx'
-import { Selinhos } from './Selinhos.tsx'
-import estilos from './cupom.module.css'
+import { nomeDoProduto, PassoItens } from './PassoItens.tsx'
 
 /**
- * O assistente do cupom (K1 a K14): tipo de nota e chave → foto → produtos → revisão → envio. Recebe do servidor o
- * catálogo e as regras já lidas. O `idem` nasce ao abrir o assistente e é reaproveitado se o envio for repetido depois
- * de uma falha; "Enviar outra nota" zera tudo, com um `idem` novo.
+ * O cupom em 4 passos do `app-cupom.html` do colega (K1 a K14): cupom → foto → produtos → revisão → "Seus N pontos
+ * estão em análise". Recebe do servidor o catálogo e as regras já lidas. O `idem` nasce ao abrir o assistente e é
+ * reaproveitado se o envio for repetido depois de uma falha; "Cadastrar outro cupom" zera tudo, com um `idem` novo.
+ * Recusa do envio: chave → volta ao passo 1 com o estado do mockup; foto → passo 2; o resto fica na revisão, nos
+ * avisos do mockup (muitos envios, já utilizado, produto fora da lista, conta suspensa, serviço pausado).
  */
 
 export interface RegrasDoAssistente {
@@ -33,13 +32,38 @@ export interface RegrasDoAssistente {
   readonly foto_max_bytes: number | null
 }
 
-type Passo = 'chave' | 'foto' | 'itens' | 'revisao' | 'sucesso'
-
-const NUMERO_DO_PASSO: Readonly<Record<Passo, number>> = { chave: 1, foto: 2, itens: 3, revisao: 4, sucesso: 5 }
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 function novoIdem(): string {
   return crypto.randomUUID()
 }
+
+/** O aviso do mockup para cada recusa que fica na revisão; outra, o texto do serviço. */
+function avisoDaRevisao(erro: string, texto: string): { readonly texto: string; readonly alerta: boolean } {
+  switch (erro) {
+    case 'limite_excedido':
+      return { texto: 'Muitos envios em pouco tempo. Tente de novo em alguns minutos.', alerta: false }
+    case 'chave_ja_usada':
+      return {
+        texto: 'Este documento fiscal já foi utilizado no programa. Cada documento vale uma única vez.',
+        alerta: false,
+      }
+    case 'produto_inativo':
+    case 'itens_invalidos':
+      return { texto: 'Um produto marcado não participa do programa. Revise os itens.', alerta: false }
+    case 'conta_restrita':
+      return { texto: 'Sua participação está em análise. Fale com o atendimento para mais informações.', alerta: false }
+    case 'servico_pausado':
+      return {
+        texto: 'Estamos com instabilidade. Tente de novo em alguns minutos; o prazo de cadastro não será prejudicado.',
+        alerta: true,
+      }
+    default:
+      return { texto, alerta: false }
+  }
+}
+
+const PASSOS = ['Cupom', 'Foto', 'Produtos', 'Revisão'] as const
 
 export function AssistenteCupom({
   catalogo,
@@ -54,25 +78,30 @@ export function AssistenteCupom({
   readonly origemDoUpload: string | null
 }) {
   const router = useRouter()
+  const { mostrar } = useToast()
   const [idem, setIdem] = useState(novoIdem)
-  const [passo, setPasso] = useState<Passo>('chave')
-  const [tipo, setTipo] = useState<TipoDeNota | null>(null)
+  const [passo, setPasso] = useState(1)
   const [nota, setNota] = useState<SaidaChecarChave | null>(null)
+  const [estadoDaChave, setEstadoDaChave] = useState<EstadoDaChave | null>(null)
   const [foto, setFoto] = useState<FotoEnviada | null>(null)
+  const [erroDaFoto, setErroDaFoto] = useState<string | null>(null)
   const [qtds, setQtds] = useState<Quantidades>({})
-  const [erros, setErros] = useState<Partial<Record<Passo, string>>>({})
+  const [aviso, setAviso] = useState<{ readonly texto: string; readonly alerta: boolean } | null>(null)
   const [enviado, setEnviado] = useState<SaidaEnvio | null>(null)
   const [pendente, iniciar] = useTransition()
-  const titulo = useRef<HTMLHeadingElement>(null)
+  const caixa = useRef<HTMLDivElement>(null)
   const primeiraVez = useRef(true)
 
-  // A cada passo, o foco vai para o título (o leitor de tela anuncia onde a pessoa está).
+  // A cada passo, o foco vai para o título (o leitor de tela anuncia onde a pessoa está), como no mockup.
   useEffect(() => {
     if (primeiraVez.current) {
       primeiraVez.current = false
       return
     }
-    titulo.current?.focus()
+    const el = caixa.current
+    if (el === null) return
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView()
+    el.querySelector<HTMLElement>('section:not([hidden]) h2')?.focus({ preventScroll: true })
   }, [passo])
 
   // A prévia é local (`blob:`): liberada ao trocar de foto e ao sair.
@@ -91,20 +120,21 @@ export function AssistenteCupom({
     setFoto(null)
   }, [])
 
-  function irPara(destino: Passo, erro?: string): void {
-    setErros(erro === undefined ? {} : { [destino]: erro })
-    setPasso(destino)
+  function ir(n: number): void {
+    setAviso(null)
+    setPasso(n)
   }
 
   function recomecar(): void {
     setIdem(novoIdem())
-    setTipo(null)
     setNota(null)
+    setEstadoDaChave(null)
     setFoto(null)
+    setErroDaFoto(null)
     setQtds({})
-    setErros({})
+    setAviso(null)
     setEnviado(null)
-    setPasso('chave')
+    setPasso(1)
   }
 
   const itens = itensDoEnvio(catalogo, qtds)
@@ -113,7 +143,7 @@ export function AssistenteCupom({
   function enviar(): void {
     const atual = foto
     if (nota === null || atual === null || itens.length === 0) return
-    setErros({})
+    setAviso(null)
     iniciar(async () => {
       const processada = await atual.processamento
       if (!processada.ok) {
@@ -122,13 +152,14 @@ export function AssistenteCupom({
           return
         }
         setFoto(null)
-        irPara('foto', processada.mensagem)
+        setErroDaFoto(textoDaFoto(processada.erro, processada.mensagem))
+        setPasso(2)
         return
       }
       const resposta = await enviarCupomAcao({ chave: nota.chave, fotos: [atual.foto_id], itens, idem })
       if (resposta.ok) {
         setEnviado(resposta.dados)
-        setPasso('sucesso')
+        setPasso(5)
         return
       }
       if (ehErroDeSessao(resposta.erro)) {
@@ -140,230 +171,255 @@ export function AssistenteCupom({
           ? mensagem('limite_diario', { n: regras.max_cupons_dia })
           : resposta.mensagem
       const destino = passoDoErro(resposta.erro)
-      if (destino === 'chave') setNota(null)
-      if (destino === 'foto') setFoto(null)
       if (resposta.erro === 'produto_inativo') router.refresh()
-      irPara(destino, texto)
+      if (destino === 'chave' && resposta.erro !== 'chave_ja_usada') {
+        setNota(null)
+        setEstadoDaChave(estadoDaRecusa(resposta.erro, texto))
+        setPasso(1)
+        return
+      }
+      if (destino === 'foto') {
+        setFoto(null)
+        setErroDaFoto(textoDaFoto(resposta.erro, texto))
+        setPasso(2)
+        return
+      }
+      setAviso(avisoDaRevisao(resposta.erro, texto))
     })
   }
 
-  if (passo === 'sucesso' && enviado !== null) {
-    return (
-      <div className={estilos.assistente}>
-        <section className={estilos.sucesso} aria-labelledby="cupom-passo">
-          <span className={estilos.sucessoIcone}>
-            <Icone nome="ok" />
-          </span>
-          <h2 id="cupom-passo" ref={titulo} tabIndex={-1}>
-            {r.sucesso_titulo}
-          </h2>
-          <p className={estilos.suave}>{preencher(r.sucesso_texto, { n: enviado.pontos })}</p>
-          <p>
-            {r.protocolo} <b className={estilos.mono}>{enviado.protocolo}</b>
-          </p>
-          <Selinhos quantidade={enviado.pontos} />
-          <div className={estilos.linha}>
-            <LinkBotao href="/app">{r.ver_cartela}</LinkBotao>
-            <Botao variante="contorno" onClick={recomecar}>
-              {r.enviar_outra}
-            </Botao>
-          </div>
-        </section>
-      </div>
-    )
-  }
-
-  const numero = NUMERO_DO_PASSO[passo]
+  const loja = nota === null ? '' : `${nota.loja ?? `CNPJ ${nota.cnpj}`} · ${nota.uf}`
 
   return (
-    <div className={estilos.assistente}>
-      <Passos atual={numero} />
+    <div ref={caixa} className={cx('cartao cartao--grande pilha')} style={g('22px')}>
+      <ol className={cx('passos')}>
+        {PASSOS.map((rotulo, i) => (
+          <li
+            key={rotulo}
+            aria-current={passo === i + 1 ? 'step' : undefined}
+            data-feito={i + 1 < passo ? '' : undefined}
+          >
+            <span>{rotulo}</span>
+          </li>
+        ))}
+      </ol>
 
-      {passo === 'chave' ? (
-        <section className={estilos.painel} aria-labelledby="cupom-passo">
-          {tipo === null ? null : (
-            <h2 id="cupom-passo" ref={titulo} tabIndex={-1}>
-              {tipo === 'nfce' ? r.chave_titulo_nfce : r.chave_titulo_nfe}
-            </h2>
-          )}
-          {nota === null ? (
-            <fieldset className={estilos.opcoes}>
-              <legend id={tipo === null ? 'cupom-passo' : undefined}>{r.tipo_titulo}</legend>
-              {(['nfce', 'nfe'] as const).map((opcao) => (
-                <label key={opcao} className={estilos.opcao}>
-                  <input
-                    type="radio"
-                    name="tipo"
-                    value={opcao}
-                    checked={tipo === opcao}
-                    onChange={() => {
-                      setErros({})
-                      setTipo(opcao)
-                    }}
-                  />
-                  <span>
-                    <b>{opcao === 'nfce' ? r.tipo_nfce : r.tipo_nfe}</b>
-                    <span className={classes(estilos.peq, estilos.suave)}>
-                      {opcao === 'nfce' ? r.tipo_nfce_dica : r.tipo_nfe_dica}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          ) : null}
-          {tipo === null ? null : (
-            <PassoChave
-              tipo={tipo}
-              encontrada={nota}
-              erroInicial={erros.chave ?? null}
-              aoEncontrar={(dados) => {
-                setErros({})
-                setNota(dados)
-              }}
-              aoLimpar={() => {
-                setNota(null)
-              }}
-              aoSessaoEncerrada={sessaoEncerrada}
-            />
-          )}
-          <div className={estilos.acoes}>
-            <span />
-            <Botao
-              disabled={nota === null}
-              onClick={() => {
-                irPara('foto')
-              }}
-            >
-              {r.continuar}
-            </Botao>
-          </div>
-        </section>
-      ) : null}
+      <section className={cx('pilha')} style={g('16px')} hidden={passo !== 1} aria-label="Passo 1: cupom">
+        <h2 tabIndex={-1}>Leia o QR code do cupom fiscal</h2>
+        <p className={cx('suave peq')}>
+          Valem cupons e notas fiscais eletrônicas de lojas físicas ou on-line, com compra entre 03/11/2026 a
+          26/02/2027. Cada documento vale uma única vez.
+        </p>
+        {passo === 1 ? (
+          <PassoChave
+            encontrada={nota}
+            estadoInicial={estadoDaChave}
+            aoEncontrar={(dados) => {
+              setEstadoDaChave(null)
+              setNota(dados)
+            }}
+            aoLimpar={() => {
+              setNota(null)
+              setEstadoDaChave(null)
+            }}
+            aoSessaoEncerrada={sessaoEncerrada}
+          />
+        ) : null}
+        <div className={cx('acoes')}>
+          <span />
+          <button
+            className={cx('botao')}
+            type="button"
+            disabled={nota === null}
+            onClick={() => {
+              ir(2)
+            }}
+          >
+            Continuar
+          </button>
+        </div>
+      </section>
 
-      {passo === 'foto' ? (
-        <section className={estilos.painel} aria-labelledby="cupom-passo">
-          <h2 id="cupom-passo" ref={titulo} tabIndex={-1}>
-            {r.foto_titulo}
-          </h2>
+      <section className={cx('pilha')} style={g('16px')} hidden={passo !== 2} aria-label="Passo 2: foto">
+        <h2 tabIndex={-1}>Foto do cupom</h2>
+        <p className={cx('suave')}>
+          Envie uma imagem legível do documento inteiro, com loja, data, produtos e quantidades visíveis. Se o cupom for
+          comprido, envie até 3 fotos.
+        </p>
+        {passo === 2 ? (
           <PassoFoto
             nonce={nonce}
             origemDoUpload={origemDoUpload}
             maxBytes={regras.foto_max_bytes}
             foto={foto}
-            erroInicial={erros.foto ?? null}
-            aoEnviar={setFoto}
+            erroInicial={erroDaFoto}
+            aoEnviar={(nova) => {
+              setErroDaFoto(null)
+              setFoto(nova)
+            }}
             aoDescartar={descartarFoto}
             aoSessaoEncerrada={sessaoEncerrada}
           />
-          <div className={estilos.acoes}>
-            <Botao
-              variante="contorno"
-              onClick={() => {
-                irPara('chave')
-              }}
-            >
-              {r.voltar}
-            </Botao>
-            <Botao
-              disabled={foto === null}
-              onClick={() => {
-                irPara('itens')
-              }}
-            >
-              {r.continuar}
-            </Botao>
-          </div>
-        </section>
-      ) : null}
-
-      {passo === 'itens' ? (
-        <section className={estilos.painel} aria-labelledby="cupom-passo">
-          <h2 id="cupom-passo" ref={titulo} tabIndex={-1}>
-            {r.itens_titulo}
-          </h2>
-          {erros.itens === undefined ? null : <Alerta tipo="erro">{erros.itens}</Alerta>}
-          <PassoItens
-            catalogo={catalogo}
-            quantidades={qtds}
-            aoMudar={(sku, qtd) => {
-              setQtds((atuais) => ({ ...atuais, [sku]: limitarQuantidade(qtd) }))
+        ) : null}
+        <div className={cx('acoes')}>
+          <button
+            className={cx('botao botao--contorno')}
+            type="button"
+            onClick={() => {
+              ir(1)
             }}
-          />
-          <div className={estilos.acoes}>
-            <Botao
-              variante="contorno"
-              onClick={() => {
-                irPara('foto')
-              }}
-            >
-              {r.voltar}
-            </Botao>
-            <Botao
-              disabled={itens.length === 0}
-              onClick={() => {
-                irPara('revisao')
-              }}
-            >
-              {r.revisar}
-            </Botao>
-          </div>
-        </section>
-      ) : null}
+          >
+            Voltar
+          </button>
+          <button
+            className={cx('botao')}
+            type="button"
+            disabled={foto === null}
+            onClick={() => {
+              ir(3)
+            }}
+          >
+            Continuar
+          </button>
+        </div>
+      </section>
 
-      {passo === 'revisao' && nota !== null ? (
-        <section className={estilos.painel} aria-labelledby="cupom-passo">
-          <h2 id="cupom-passo" ref={titulo} tabIndex={-1}>
-            {r.revisao_titulo}
-          </h2>
-          <dl className={estilos.dados}>
-            <dt>{nota.loja === null ? r.dado_cnpj : r.dado_loja}</dt>
-            <dd>{nota.loja ?? nota.cnpj}</dd>
-            <dt>{r.dado_uf}</dt>
-            <dd>{nota.cidade === null ? nota.uf : `${nota.cidade}/${nota.uf}`}</dd>
-            <dt>{r.dado_emissao}</dt>
-            <dd>{nota.emissao}</dd>
-            <dt>{r.dado_tipo}</dt>
-            <dd>{nota.modelo === 65 ? r.modelo_65 : r.modelo_55}</dd>
-            <dt>{r.revisao_foto}</dt>
-            <dd>{foto === null ? '—' : '✓'}</dd>
-          </dl>
-          <ul className={estilos.itensRevisao}>
-            {itens.map((item) => {
-              const produto = catalogo.find((p) => p.sku === item.sku)
-              if (produto === undefined) return null
-              return (
-                <li key={item.sku}>
-                  <span className={estilos.qtdRevisao}>{item.qtd}×</span>
-                  <span>
-                    {produto.nome} {produto.embalagem}
-                  </span>
-                  <span className={classes(estilos.mono, estilos.peq)}>{produto.pontos * item.qtd} pts</span>
-                </li>
-              )
-            })}
-          </ul>
-          <div className={estilos.totalRevisao}>
-            <span>{contagem(soma.unidades, r.itens_unidade, r.itens_unidades)}</span>
-            <span>{preencher(r.itens_soma, { n: soma.pontos })}</span>
+      <section className={cx('pilha')} style={g('12px')} hidden={passo !== 3} aria-label="Passo 3: produtos">
+        <h2 tabIndex={-1}>Quais produtos Baly estão no cupom?</h2>
+        <p className={cx('suave')}>
+          Informe a quantidade de cada produto participante. “Sabores” são todos os sabores, exceto Tradicional e Limão.
+          Versões com e sem açúcar contam igual. Os pontos são conferidos na análise.
+        </p>
+        <PassoItens
+          catalogo={catalogo}
+          quantidades={qtds}
+          aoMudar={(sku, qtd) => {
+            setQtds((atuais) => ({ ...atuais, [sku]: limitarQuantidade(qtd) }))
+          }}
+        />
+        <div className={cx('total')} aria-live="polite">
+          <span>
+            <b>{soma.unidades}</b> itens
+          </span>
+          <span>
+            Total: <b className={cx('num')}>{soma.pontos}</b> pontos
+          </span>
+        </div>
+        <p className={cx('mini suave')}>
+          Outros produtos do mesmo cupom não geram pontos. A lista completa está no{' '}
+          <a href="/regulamento">Anexo I do regulamento</a>.
+        </p>
+        <div className={cx('acoes')}>
+          <button
+            className={cx('botao botao--contorno')}
+            type="button"
+            onClick={() => {
+              ir(2)
+            }}
+          >
+            Voltar
+          </button>
+          <button
+            className={cx('botao')}
+            type="button"
+            onClick={() => {
+              if (itens.length === 0) {
+                mostrar('Informe a quantidade de pelo menos um produto.')
+                return
+              }
+              ir(4)
+            }}
+          >
+            Revisar
+          </button>
+        </div>
+      </section>
+
+      <section className={cx('pilha')} style={g('16px')} hidden={passo !== 4} aria-label="Passo 4: revisão">
+        <h2 tabIndex={-1}>Revise antes de enviar</h2>
+        <dl className={cx('dados')}>
+          <dt>Loja</dt>
+          <dd>{loja}</dd>
+          <dt>Compra</dt>
+          <dd>{nota?.emissao ?? ''}</dd>
+          <dt>Fotos</dt>
+          <dd>{foto === null ? '0 fotos' : '1 foto'}</dd>
+        </dl>
+        <div className={cx('lista')}>
+          {itens.map((item) => {
+            const produto = catalogo.find((p) => p.sku === item.sku)
+            if (produto === undefined) return null
+            return (
+              <div key={item.sku} className={cx('item')}>
+                <span className={cx('item__ico mini')}>{item.qtd}×</span>
+                <span>{nomeDoProduto(produto)}</span>
+                <span className={cx('pts')}>{produto.pontos * item.qtd} pts</span>
+              </div>
+            )
+          })}
+        </div>
+        <div className={cx('linha entre')}>
+          <b>Total</b>
+          <b className={cx('num')}>{soma.pontos} pontos</b>
+        </div>
+        {aviso === null ? null : (
+          <div className={cx('aviso', aviso.alerta ? 'aviso--alerta' : 'aviso--erro')} role="status">
+            <Icone nome="alerta" />
+            <div>{aviso.texto}</div>
           </div>
-          <p className={classes(estilos.peq, estilos.suave)}>{r.revisao_aviso}</p>
-          {erros.revisao === undefined ? null : <Alerta tipo="erro">{erros.revisao}</Alerta>}
-          <div className={estilos.acoes}>
-            <Botao
-              variante="contorno"
-              disabled={pendente}
-              onClick={() => {
-                irPara('itens')
-              }}
-            >
-              {r.voltar}
-            </Botao>
-            <Botao variante="destaque" carregando={pendente} disabled={foto === null} onClick={enviar}>
-              {pendente ? r.enviando : r.enviar}
-            </Botao>
+        )}
+        <div className={cx('acoes')}>
+          <button
+            className={cx('botao botao--contorno')}
+            type="button"
+            disabled={pendente}
+            onClick={() => {
+              ir(3)
+            }}
+          >
+            Voltar
+          </button>
+          <button
+            className={cx('botao botao--destaque')}
+            type="button"
+            disabled={pendente || foto === null}
+            onClick={enviar}
+          >
+            {pendente ? 'Enviando…' : 'Enviar cupom'}
+          </button>
+        </div>
+      </section>
+
+      {enviado === null ? null : (
+        <section
+          className={cx('pilha')}
+          style={{ ...g('16px'), justifyItems: 'center', textAlign: 'center' }}
+          hidden={passo !== 5}
+          aria-label="Cupom enviado"
+        >
+          <span className={cx('resultado__ico')} style={{ width: 64, height: 64 }}>
+            <Icone nome="check" />
+          </span>
+          <h2 tabIndex={-1}>Seus {enviado.pontos} pontos estão em análise</h2>
+          <p className={cx('suave')}>
+            Protocolo <b className={cx('mono')}>{enviado.protocolo}</b>. A análise leva até 5 dias úteis. Avisamos assim
+            que os pontos forem validados.
+          </p>
+          <div className={cx('selinhos')}>
+            {Array.from({ length: Math.min(enviado.pontos, 200) }, (_, i) => (
+              <i key={i} style={{ '--i': String(i) } as CSSProperties} />
+            ))}
+          </div>
+          <div className={cx('linha')} style={{ justifyContent: 'center' }}>
+            <Link className={cx('botao')} href="/app">
+              Ver minha cartela
+            </Link>
+            <button className={cx('botao botao--contorno')} type="button" onClick={recomecar}>
+              Cadastrar outro cupom
+            </button>
           </div>
         </section>
-      ) : null}
+      )}
     </div>
   )
 }

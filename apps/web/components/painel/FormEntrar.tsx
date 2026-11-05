@@ -3,24 +3,25 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
-import type { SubmitEvent } from 'react'
+import type { CSSProperties, SubmitEvent } from 'react'
 import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { Campo } from '@/components/ui/Campo'
 import { entrar, entrarTotp } from '@/lib/acoes/equipe'
-import { rotulosDoPainel } from '@/lib/mensagens'
-import estilos from './painel.module.css'
+import { Aviso } from './Aviso.tsx'
+import { Campo } from './Campo.tsx'
+import { px } from './colega.ts'
 import { erroDoCampo, tentar } from './useAcao'
 import type { FalhaDaAcao } from './useAcao'
 
 /**
- * `/admin/entrar` (Q1 e Q2). Passo 1: e-mail, senha e Turnstile (`admin_entrar`), com resposta única para quem não é
- * da equipe. Passo 2: o código do autenticador. Depois do TOTP, `/admin` leva à primeira tela de `eu.telas`; sem
- * autenticador cadastrado, `/admin/mfa`. O passo fica só na memória da página (recarregar volta ao passo 1).
+ * `/admin/entrar` (Q1 e Q2), portada 1:1 do `admin-entrar.html` do colega. Passo 1: e-mail, senha e Turnstile
+ * (`admin_entrar`, no lugar do quadro de exemplo), com resposta única para quem não é da equipe. Passo 2: o código do
+ * autenticador. Depois do TOTP, `/admin` leva à primeira tela de `eu.telas`; sem autenticador cadastrado,
+ * `/admin/mfa`. O passo fica só na memória da página (recarregar volta ao passo 1).
  */
 type Passo = 'senha' | 'totp'
+
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 export function FormEntrar({ nonce }: { readonly nonce: string | undefined }) {
   const router = useRouter()
@@ -68,65 +69,94 @@ export function FormEntrar({ nonce }: { readonly nonce: string | undefined }) {
 
   const mensagemGeral = falha !== null && falha.campos === undefined ? falha.mensagem : null
 
-  if (passo === 'totp') {
-    return (
-      <form className={estilos.pilha} onSubmit={(e) => void enviarTotp(e)} noValidate>
-        <h1>{rotulosDoPainel.codigo_do_autenticador}</h1>
-        <p className={estilos.suave}>{rotulosDoPainel.dica_totp}</p>
-        {mensagemGeral === null ? null : <Alerta tipo="erro">{mensagemGeral}</Alerta>}
-        <Campo
-          rotulo="Código de 6 números"
-          nome="totp"
-          autoComplete="one-time-code"
-          inputMode="numeric"
-          required
-          autoFocus
-          erro={erroDoCampo(falha, 'totp')}
-        />
-        <Botao type="submit" bloco carregando={enviando}>
-          {rotulosDoPainel.entrar_no_painel}
-        </Botao>
-        <Botao
-          variante="texto"
-          onClick={() => {
-            setFalha(null)
-            setPasso('senha')
-          }}
-        >
-          {rotulosDoPainel.voltar}
-        </Botao>
-      </form>
-    )
-  }
-
   return (
-    <form className={estilos.pilha} onSubmit={(e) => void enviarSenha(e)} noValidate>
-      <h1>{rotulosDoPainel.entrar_titulo}</h1>
-      <p className={estilos.suave}>{rotulosDoPainel.entrar_dica}</p>
-      {mensagemGeral === null ? null : <Alerta tipo="erro">{mensagemGeral}</Alerta>}
-      <Campo
-        rotulo="E-mail"
-        nome="email"
-        tipo="email"
-        autoComplete="username"
-        required
-        erro={erroDoCampo(falha, 'email')}
-      />
-      <Campo
-        rotulo="Senha"
-        nome="senha"
-        tipo="password"
-        autoComplete="current-password"
-        required
-        erro={erroDoCampo(falha, 'senha')}
-      />
-      <Turnstile acao="admin_entrar" {...(nonce === undefined ? {} : { nonce })} ref={turnstile} aoMudar={setToken} />
-      <Botao type="submit" bloco carregando={enviando} disabled={token === null}>
-        {rotulosDoPainel.continuar}
-      </Botao>
-      <p className={estilos.peq}>
-        <Link href="/recuperar-senha">{rotulosDoPainel.esqueci_a_senha}</Link>
-      </p>
-    </form>
+    <section className={px('cartao cartao--grande pilha')} style={g('18px')}>
+      <h1>Entrar no painel</h1>
+      <div className={px('pilha')} style={g('18px')}>
+        <ol className={px('passos')} style={{ '--n': '2' } as CSSProperties}>
+          <li aria-current={passo === 'senha' ? 'step' : undefined} data-feito={passo === 'totp' ? '' : undefined}>
+            <span>E-mail e senha</span>
+          </li>
+          <li aria-current={passo === 'totp' ? 'step' : undefined}>
+            <span>Autenticador</span>
+          </li>
+        </ol>
+        {passo === 'senha' ? (
+          <form className={px('pilha')} style={g('14px')} onSubmit={(e) => void enviarSenha(e)} noValidate>
+            {mensagemGeral === null ? null : <Aviso tipo="erro">{mensagemGeral}</Aviso>}
+            <Campo
+              id="email"
+              rotulo="E-mail"
+              name="email"
+              type="email"
+              placeholder="nome@baly.com.br"
+              autoComplete="username"
+              required
+              erro={erroDoCampo(falha, 'email')}
+            />
+            <Campo
+              id="senha"
+              rotulo="Senha"
+              name="senha"
+              type="password"
+              autoComplete="current-password"
+              required
+              erro={erroDoCampo(falha, 'senha')}
+            />
+            <Turnstile
+              acao="admin_entrar"
+              {...(nonce === undefined ? {} : { nonce })}
+              ref={turnstile}
+              aoMudar={setToken}
+            />
+            <button className={px('botao botao--bloco')} type="submit" disabled={enviando || token === null}>
+              Continuar
+            </button>
+            <Link className={px('peq')} href="/recuperar-senha">
+              Esqueci a senha
+            </Link>
+          </form>
+        ) : (
+          <form className={px('pilha')} style={g('14px')} onSubmit={(e) => void enviarTotp(e)} noValidate>
+            <h2 className={px('sr')}>Autenticador</h2>
+            <p className={px('suave')}>
+              Digite o código de 6 números do seu aplicativo autenticador. A sessão vale por até 8 horas.
+            </p>
+            <input
+              className={px('entrada codigo')}
+              name="totp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              aria-label="Código do autenticador"
+              aria-invalid={falha === null ? undefined : true}
+              required
+              autoFocus
+              onInput={(e) => {
+                e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '')
+              }}
+            />
+            {falha === null ? null : <Aviso tipo="erro">{erroDoCampo(falha, 'totp') ?? falha.mensagem}</Aviso>}
+            <button className={px('botao botao--bloco')} type="submit" disabled={enviando}>
+              Entrar
+            </button>
+            <div className={px('linha entre peq')}>
+              <button
+                className={px('botao botao--texto')}
+                type="button"
+                onClick={() => {
+                  setFalha(null)
+                  setPasso('senha')
+                }}
+              >
+                Voltar
+              </button>
+              <Link href="/admin/mfa">Primeiro acesso? Cadastrar autenticador</Link>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
   )
 }

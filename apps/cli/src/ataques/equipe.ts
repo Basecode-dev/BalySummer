@@ -175,13 +175,31 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
   }
 
   /**
-   * Um brinde da faixa, como a aprovação o concede (`private.conceder_brinde` e a reserva da unidade), sem endereço:
-   * nasce `aguardando_endereco`. Preparo de cenário (a concessão pela aprovação é provada no pgTAP 027). Devolve o id.
+   * `resgate confirmar` pelo serviço (resgate_confirmado): a senha da persona (reautenticação), o Turnstile de teste e
+   * um endereço sintético, para a concessão `id`.
+   */
+  confirmarResgate(p: Participante, id: number) {
+    const endereco = {
+      cep: '01001000',
+      logradouro: 'Rua de Teste',
+      numero: String(randomInt(1, 9999)),
+      bairro: 'Centro',
+      cidade: 'São Paulo',
+      uf: 'SP',
+    }
+    const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, id, endereco, senha: this.senhaDe(p) }
+    return this.registros.observar(() => resgate.confirmar(this.deps, { entrada, token: p.token, ctx: p.ctx }))
+  }
+
+  /**
+   * Um brinde da faixa, como a aprovação o concede (`private.conceder_brinde` e a reserva da unidade): nasce
+   * `disponivel` (resgate_confirmado). Preparo de cenário (a concessão pela aprovação é provada no pgTAP 027 e 031).
+   * Devolve o id.
    */
   async concederBrinde(p: Participante, premioId: number): Promise<number> {
     const [linha] = await this.noBanco(
       (sql) => sql<{ id: number }[]>`
-        select private.conceder_brinde(${p.uid}, w.id, w.nome, w.faixa_pontos, null, null, ${p.uid})::int as id
+        select private.conceder_brinde(${p.uid}, w.id, w.nome, w.faixa_pontos, ${p.uid})::int as id
           from public.reward_products w where w.id = ${premioId}`,
     )
     await this.noBanco((sql) => sql`update public.reward_products set reservado = reservado + 1 where id = ${premioId}`)

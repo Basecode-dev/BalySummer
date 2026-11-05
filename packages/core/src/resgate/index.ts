@@ -19,10 +19,15 @@ import {
   produtosPontos,
 } from './catalogo.ts'
 import { avancar, cancelar, conferir, listar, sinalizar, ver } from './logistica.ts'
+import { confirmar } from './confirmar.ts'
 import { pedir } from './pedir.ts'
 
-/** `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. */
-export const resgate = { pedir } as const
+/**
+ * `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. `confirmar` (resgate_confirmado,
+ * regulamento 8.6.1): o participante confirma o resgate de cada brinde disponível, com a senha e o Turnstile `resgate`.
+ */
+export const resgate = { pedir, confirmar } as const
+export { CONFIRMACOES_POR_HORA } from './confirmar.ts'
 
 export const logistica = { listar, ver, conferir, avancar, cancelar } as const
 
@@ -50,3 +55,26 @@ export const premios = {
 
 export * from './esquemas.ts'
 export { resumoDoEndereco } from './endereco.ts'
+
+/**
+ * Foto do brinde (brindes_especificacao): os três serviços precisam do Storage (URL de upload, tratamento sem
+ * decodificar e bucket público), então saem de uma fábrica, como os do cupom.
+ */
+export {
+  criarArmazemDeImagensDoPremio,
+  criarServicosDaImagemDoPremio,
+  ERROS_DO_PEDIR_IMAGEM,
+  ERROS_DO_PROCESSAR_IMAGEM,
+  ERROS_DO_REMOVER_IMAGEM,
+} from './imagemDoPremio.ts'
+export type {
+  ArmazemDeImagensDoPremio,
+  ArquivosDoBucketDePremios,
+  CodigoDoPedirImagem,
+  CodigoDoProcessarImagem,
+  CodigoDoRemoverImagem,
+  DownloadDaImagem,
+  ServicosDaImagemDoPremio,
+  StorageDosPremios,
+} from './imagemDoPremio.ts'
+export { BUCKET_PREMIOS, BUCKET_PREMIOS_UPLOAD, urlPublicaDaImagemDoPremio } from '../db/imagensPublicas.ts'

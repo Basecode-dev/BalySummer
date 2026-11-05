@@ -5,28 +5,26 @@ import { startTransition, useActionState, useEffect, useRef, useState } from 're
 import type { SubmitEvent } from 'react'
 import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { Campo } from '@/components/ui/Campo'
-import ui from '@/components/ui/ui.module.css'
-import { classes } from '@/components/ui/classes'
 import { recuperarSenha, redefinirSenha } from '@/lib/acoes/conta'
 import { normalizarCodigo } from '@/lib/formatos/mascaras'
 import { instanteDe } from '@/lib/formatos/tempo'
 import { mensagem, preencher, rotulosDoSite } from '@/lib/mensagens'
 import { validarCodigo, validarEmail, validarSenha } from '@/lib/validacao/cadastro'
 import { deixarAviso } from './avisos.ts'
+import { CampoDoSite } from './CampoDoSite.tsx'
 import { CampoSenha } from './CampoSenha.tsx'
 import { errosNaTela } from './respostas.ts'
 import { useSegundosAte } from './useContagem.ts'
-import estilos from './acesso.module.css'
+import { ax } from './estilos.ts'
 
 /**
- * Recuperar a senha em duas etapas na mesma página (CONTRATO-TELAS E2 e E3; guia do front §6.4):
+ * Recuperar a senha em duas etapas na mesma página (CONTRATO-TELAS E2 e E3; guia do front §6.4), com a marcação da
+ * `recuperar-senha.html` do colega (etapas "Pedir código" e "Nova senha"):
  * 1. e-mail + Turnstile → `recuperarSenha` (resposta sempre igual, exista a conta ou não);
- * 2. código + senha nova, sem Turnstile → `redefinirSenha`; o servidor encerra todas as sessões, a ação apaga os
- *    cookies deste navegador e a tela vai ao `/entrar` com a confirmação.
- * O e-mail fica no estado do componente entre as etapas, nunca na URL.
+ * 2. e-mail, código e senha nova, sem Turnstile → `redefinirSenha`; o servidor encerra todas as sessões, a ação apaga
+ *    os cookies deste navegador e a tela vai ao `/entrar` com a confirmação.
+ * Estados do mockup, agora reais: código incorreto/expirado embaixo do código; senha fraca embaixo da senha. O e-mail
+ * fica no estado do componente entre as etapas, nunca na URL.
  */
 type Erros = Partial<Record<'email' | 'codigo' | 'senha', string | undefined>>
 
@@ -57,7 +55,7 @@ export function FormRecuperar() {
     if (pedido.aguarde_s !== undefined) setReenviarEm(Date.now() + pedido.aguarde_s * 1000)
     const naTela = errosNaTela(pedido, ['email'])
     setErros(naTela.campos)
-    setAlerta(naTela.alerta)
+    setAlerta(pedido.erro === 'entrada_invalida' && naTela.alerta === pedido.mensagem ? null : naTela.alerta)
   }, [pedido])
 
   useEffect(() => {
@@ -67,9 +65,12 @@ export function FormRecuperar() {
       router.replace('/entrar')
       return
     }
-    const naTela = errosNaTela(troca, ['codigo', 'senha'], { codigo_incorreto: 'codigo', codigo_invalidado: 'codigo' })
+    const naTela = errosNaTela(troca, ['email', 'codigo', 'senha'], {
+      codigo_incorreto: 'codigo',
+      codigo_invalidado: 'codigo',
+    })
     setErros(naTela.campos)
-    setAlerta(naTela.alerta)
+    setAlerta(troca.erro === 'entrada_invalida' && naTela.alerta === troca.mensagem ? null : naTela.alerta)
   }, [troca, router])
 
   function aoPedir(evento: SubmitEvent<HTMLFormElement>) {
@@ -88,14 +89,16 @@ export function FormRecuperar() {
 
   function aoTrocar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
+    const erroDoEmail = validarEmail(email)
     const erroDoCodigo = validarCodigo(codigo)
     const erroDaSenha = validarSenha(senha)
-    if (erroDoCodigo !== null || erroDaSenha !== null) {
+    if (erroDoEmail !== null || erroDoCodigo !== null || erroDaSenha !== null) {
       setErros({
+        email: erroDoEmail === null ? undefined : mensagem(erroDoEmail),
         codigo: erroDoCodigo === null ? undefined : mensagem(erroDoCodigo),
         senha: erroDaSenha === null ? undefined : mensagem(erroDaSenha),
       })
-      setAlerta(mensagem('entrada_invalida'))
+      setAlerta(null)
       return
     }
     setAlerta(null)
@@ -113,98 +116,114 @@ export function FormRecuperar() {
     setAlerta(null)
   }
 
-  if (etapa === 'email') {
-    return (
-      <form className={estilos.formulario} onSubmit={aoPedir} noValidate>
-        {alerta === null ? null : <Alerta tipo="erro">{alerta}</Alerta>}
-        <Campo
-          rotulo="E-mail da conta"
-          nome="email"
-          tipo="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value)
-            if (erros.email !== undefined) setErros({})
-          }}
-          erro={erros.email ?? null}
-          maxLength={254}
-        />
-        <Turnstile acao="recuperar" ref={turnstile} />
-        <Botao type="submit" variante="destaque" bloco carregando={pedindo} disabled={segundos > 0}>
-          {segundos > 0 ? preencher(rotulosDoSite.reenviar_em, { s: segundos }) : 'Enviar código'}
-        </Botao>
-        <div className={estilos.acoesEmLinha}>
-          <Botao
-            variante="texto"
-            onClick={() => {
-              const erro = validarEmail(email)
-              if (erro === null) {
-                setEtapa('codigo')
-                setAlerta(null)
-              } else setErros({ email: mensagem(erro) })
-            }}
-          >
-            {rotulosDoSite.ja_tenho_codigo}
-          </Botao>
-        </div>
-      </form>
+  const aviso =
+    alerta === null ? null : (
+      <div className={ax('aviso aviso--erro')} role="alert">
+        {alerta}
+      </div>
     )
-  }
 
   return (
-    <form className={estilos.formulario} onSubmit={aoTrocar} noValidate>
-      <Alerta tipo="info">
-        {rotulosDoSite.recuperar_enviado} {rotulosDoSite.codigo_validade}
-      </Alerta>
-      {alerta === null ? null : <Alerta tipo="erro">{alerta}</Alerta>}
-      <input type="hidden" name="email" value={email} />
-      <p className={estilos.aviso}>E-mail: {email}</p>
-      <div className={ui.campo}>
-        <label htmlFor="campo-codigo" className={ui.rotulo}>
-          Código de 10 dígitos
-        </label>
-        <input
-          id="campo-codigo"
-          name="codigo"
-          className={classes(ui.entrada, estilos.codigo)}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          value={codigo}
-          onChange={(e) => {
-            setCodigo(normalizarCodigo(e.target.value))
-            if (erros.codigo !== undefined) setErros((v) => ({ ...v, codigo: undefined }))
-          }}
-          aria-invalid={erros.codigo === undefined ? undefined : true}
-          aria-describedby={erros.codigo === undefined ? undefined : 'campo-codigo-erro'}
-        />
-        {erros.codigo === undefined ? null : (
-          <p id="campo-codigo-erro" className={ui.erroDoCampo}>
-            {erros.codigo}
-          </p>
-        )}
-      </div>
-      <CampoSenha
-        rotulo="Senha nova"
-        nome="senha"
-        autoComplete="new-password"
-        valor={senha}
-        aoMudar={(v) => {
-          setSenha(v)
-          if (erros.senha !== undefined) setErros((e) => ({ ...e, senha: undefined }))
-        }}
-        erro={erros.senha}
-        comMedidor
-        dica={rotulosDoSite.regra_da_senha}
-      />
-      <Botao type="submit" variante="destaque" bloco carregando={trocando}>
-        {trocando ? rotulosDoSite.enviando : 'Redefinir senha'}
-      </Botao>
-      <div className={estilos.acoesEmLinha}>
-        <Botao variante="texto" onClick={voltarAoEmail}>
-          {rotulosDoSite.outro_codigo}
-        </Botao>
-      </div>
-    </form>
+    <div className={ax('comEtapas')}>
+      <ol className={ax('etapas')}>
+        <li className={ax(etapa === 'email' ? 'atual' : 'feita')} aria-current={etapa === 'email' ? 'step' : undefined}>
+          <span>1</span>Pedir código
+        </li>
+        <li className={ax(etapa === 'codigo' ? 'atual' : '')} aria-current={etapa === 'codigo' ? 'step' : undefined}>
+          <span>2</span>Nova senha
+        </li>
+      </ol>
+      {etapa === 'email' ? (
+        <form className={ax('formulario')} onSubmit={aoPedir} noValidate>
+          {aviso}
+          <CampoDoSite
+            rotulo="E-mail da conta"
+            nome="email"
+            tipo="email"
+            autoComplete="email"
+            placeholder="voce@email.com"
+            dica="Se houver uma conta com este e-mail, enviamos um código."
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (erros.email !== undefined) setErros({})
+            }}
+            erro={erros.email}
+            maxLength={254}
+          />
+          <div className={ax('turnstile')}>
+            <Turnstile acao="recuperar" ref={turnstile} />
+          </div>
+          <button
+            className={ax('botao botao--laranja botao--grande')}
+            type="submit"
+            disabled={pedindo || segundos > 0}
+            aria-busy={pedindo ? true : undefined}
+          >
+            {segundos > 0
+              ? preencher(rotulosDoSite.reenviar_em, { s: segundos })
+              : pedindo
+                ? rotulosDoSite.enviando
+                : 'Enviar código'}
+          </button>
+        </form>
+      ) : (
+        <form className={ax('formulario')} onSubmit={aoTrocar} noValidate>
+          {aviso}
+          <CampoDoSite
+            rotulo="E-mail"
+            nome="email"
+            tipo="email"
+            autoComplete="email"
+            placeholder=""
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (erros.email !== undefined) setErros((v) => ({ ...v, email: undefined }))
+            }}
+            erro={erros.email}
+            maxLength={254}
+          />
+          <CampoDoSite
+            rotulo="Código de 10 números"
+            nome="codigo"
+            codigo
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="0000000000"
+            value={codigo}
+            onChange={(e) => {
+              setCodigo(normalizarCodigo(e.target.value))
+              if (erros.codigo !== undefined) setErros((v) => ({ ...v, codigo: undefined }))
+            }}
+            erro={erros.codigo}
+          />
+          <CampoSenha
+            rotulo="Nova senha"
+            nome="senha"
+            autoComplete="new-password"
+            placeholder="Mínimo de 8 caracteres"
+            valor={senha}
+            aoMudar={(v) => {
+              setSenha(v)
+              if (erros.senha !== undefined) setErros((e) => ({ ...e, senha: undefined }))
+            }}
+            erro={erros.senha}
+            comMedidor
+          />
+          <button
+            className={ax('botao botao--laranja botao--grande')}
+            type="submit"
+            disabled={trocando}
+            aria-busy={trocando ? true : undefined}
+          >
+            {trocando ? rotulosDoSite.enviando : 'Salvar nova senha'}
+          </button>
+          <button className={ax('botao-texto')} type="button" onClick={voltarAoEmail}>
+            Voltar
+          </button>
+        </form>
+      )}
+    </div>
   )
 }

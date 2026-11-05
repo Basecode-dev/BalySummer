@@ -1,68 +1,58 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { PERIODO, REGRAS_DOS_BRINDES, tituloDaPagina } from '@/components/site/conteudo'
-import { Faixas } from '@/components/site/Faixas'
+import { lerNomesDosBrindes } from '@/components/site/dadosPublicos'
+import { montarCartasDosPremios } from '@/components/site/especificacoes'
+import { cx } from '@/components/site/estilos'
 import { Fileira } from '@/components/site/Fileira'
-import estilos from '@/components/site/site.module.css'
 
 /**
- * Brindes por faixa (S2, versão do regulamento oficial: cláusula 8, 9 e Anexo II). Estática; sem estoque e sem
- * "esgotado" (o direito ao brinde não depende disso no regulamento). Nada lido do banco: o conteúdo é o do PDF.
+ * Lista de prêmios: a `premios.html` do colega, com a mesma marcação, classes e textos (decisão do responsável:
+ * igual ao colega, ao pé da letra); cada carta só com os pontos e o nome, como a dele. O nome é dado do serviço: o que
+ * o administrador cadastra (brindes_especificacao, pela leitura pública: sem cookie nem cabeçalho, a página continua
+ * estática); sem cadastro, o nome do Anexo II do regulamento. A foto e a descrição ficam só no `/app` (Recompensas). O
+ * "(modelo aleatório)" do mockup não entra (exemplo; o regulamento diz que a Promotora define a cor).
  */
 export const metadata: Metadata = {
-  title: tituloDaPagina('Brindes'),
-  description: 'As 8 faixas de pontos e os brindes da campanha, como no regulamento oficial.',
+  title: { absolute: 'Prêmios · Vai e Volta Baly' },
 }
 
-export default function Premios() {
+const CORES = ['carta--roxo', 'carta--laranja', 'carta--azul', 'carta--verde'] as const
+
+export default async function Premios() {
+  const cartas = montarCartasDosPremios(await lerNomesDosBrindes())
+
   return (
-    <main id="conteudo">
-      <section className={estilos.faixaTopo} aria-labelledby="titulo-premios">
-        <div className={estilos.faixaTopoConteudo}>
-          <p className={estilos.rubrica}>Cláusula 8 e Anexo II do regulamento</p>
-          <h1 id="titulo-premios" className={estilos.letreiro}>
-            Brindes por faixa
-          </h1>
-          <p className={estilos.subtitulo}>
-            Os pontos servem para identificar as faixas atingidas. A cada faixa, o brinde é concedido automaticamente,
-            sem pedido de resgate e sem desconto dos pontos.
+    <main id="conteudo" className={cx('pagina')}>
+      <section className={cx('faixa-topo naCarga')}>
+        <div className={cx('faixa-topo__conteudo')}>
+          <div className={cx('letreiro')} data-anima="subir">
+            <span className={cx('letreiro__num')}>Nº 02</span>
+            <span className={cx('letreiro__rubrica')}>Recompensas por faixa</span>
+            <h1 className={cx('letreiro__titulo')}>Lista de prêmios</h1>
+          </div>
+          <p className={cx('subtitulo atraso-10')} data-anima="subir">
+            Cada faixa de pontos desbloqueia uma recompensa, sem descontar seus pontos. Chegando a 200, você leva as 8.
           </p>
         </div>
       </section>
-      <Fileira />
-      <section className={estilos.secaoCreme} aria-labelledby="titulo-faixas">
-        <div className={estilos.secaoConteudo}>
-          <h2 id="titulo-faixas" className="sr-only">
-            As 8 faixas
-          </h2>
-          <Faixas comFoto />
-          <p className={estilos.subtitulo}>Imagens meramente ilustrativas.</p>
-        </div>
-      </section>
-      <section className={estilos.secaoAzul} aria-labelledby="titulo-regras-brindes">
-        <div className={estilos.secaoConteudoEstreito}>
-          <h2 id="titulo-regras-brindes" className={estilos.letreiro}>
-            Como funcionam
-          </h2>
-          <ul className={estilos.listaDeRegras}>
-            {REGRAS_DOS_BRINDES.map((regra) => (
-              <li key={regra.clausula}>
-                {regra.texto} <span className={estilos.clausula}>(Cláusula {regra.clausula}.)</span>
-              </li>
-            ))}
-          </ul>
-          <p className={estilos.subtitulo}>
-            Compras e cadastros das notas fiscais de {PERIODO.inicio} a {PERIODO.fim}.
-          </p>
-          <p className={estilos.acoes}>
-            <Link className={estilos.botaoGrande} href="/cadastro">
-              Cadastre-se e comece a juntar
-            </Link>
-            <Link className={estilos.botaoGrandeClaro} href="/regulamento">
-              Ler o regulamento
-            </Link>
-          </p>
-        </div>
+      <Fileira naCarga atrasoNaCarga={false} />
+      <section className={cx('cartas')} data-grupo>
+        <ul className={cx('cartas__lista')}>
+          {cartas.map((carta, i) => (
+            <li key={carta.pontos} className={cx(`carta ${CORES[i % CORES.length] ?? ''}`)} data-anima="subir">
+              <span className={cx('carta__pts')}>
+                <b>{carta.pontos}</b> pontos
+              </span>
+              <span className={cx('carta__nome')}>{carta.nome}</span>
+            </li>
+          ))}
+        </ul>
+        <p className={cx('cartas__nota')} data-anima="subir">
+          Uma recompensa por faixa, por CPF. Entrega grátis em até 90 dias. Imagens meramente ilustrativas.
+        </p>
+        <Link className={cx('botao botao--azul cartas__cta')} data-anima="subir" href="/cadastro">
+          Cadastre-se e comece a juntar
+        </Link>
       </section>
     </main>
   )

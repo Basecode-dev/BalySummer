@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { vi } from 'vitest'
 import type { RespostaSql } from '../db/dbAdmin.ts'
+import { urlPublicaDaImagemDoPremio } from '../db/imagensPublicas.ts'
 import { ok } from '../nucleo/erros.ts'
 import type { Dependencias } from '../nucleo/servico.ts'
 import { criarVerificadorDeSessao } from '../nucleo/sessao.ts'
@@ -66,6 +67,9 @@ export function dublesDoCupom(respostas: Readonly<Record<string, RespostaDublada
       throw new Error('o dbUsuario não é usado pelos serviços do cupom')
     },
     falhou: vi.fn<NonNullable<Dependencias['falhou']>>(),
+    // brindes_especificacao: a URL pública da foto do brinde (leituras do participante).
+    urlDaImagemDoPremio: (caminho: string) =>
+      urlPublicaDaImagemDoPremio('https://abcdefghij0123456789.supabase.co', caminho),
   } satisfies Dependencias
   return { deps, ordem, usuario, sessao, rpc, getClaims }
 }

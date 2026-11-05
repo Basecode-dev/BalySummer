@@ -13,11 +13,15 @@ vi.mock('@/lib/acoes/gestao', () => ({
   editarPremio: vi.fn(),
   ativarPremio: vi.fn(),
   apagarPremio: vi.fn(),
+  pedirUploadImagemPremio: vi.fn(),
+  processarImagemPremio: vi.fn(),
+  removerImagemPremio: vi.fn(),
 }))
 
 const { Premios } = await import('./Premios.tsx')
 
 const base = {
+  descricao: null,
   imagem_url: null,
   estoque_total: 50,
   reservado: 0,
@@ -68,8 +72,20 @@ describe('prêmios por faixa', () => {
   test('com adm: criar, editar, ativar, desativar e apagar (o nunca usado) aparecem; a frase não', () => {
     const html = renderToStaticMarkup(<Premios itens={ITENS} podeEditar />)
     expect(html).not.toContain(FRASE)
-    for (const rotulo of ['Novo prêmio', 'Editar', 'Desativar', 'Ativar', 'Apagar']) expect(html).toContain(rotulo)
+    for (const rotulo of ['Criar prêmio', 'Editar', 'Desativar', 'Ativar', 'Apagar']) expect(html).toContain(rotulo)
     // "Apagar" só no prêmio nunca usado (o segundo).
     expect(html.match(/>Apagar</g)).toHaveLength(1)
+  })
+
+  test('brindes_especificacao: a lista mostra a miniatura e a descrição como texto (nada vira HTML)', () => {
+    const foto = 'https://abcdefghij0123456789.supabase.co/storage/v1/object/public/premios/1/x.jpg'
+    const comEspecificacao: SaidaEstoqueListar = [
+      { ...ITENS[0], descricao: '01 copo <b>Baly</b>\n+ 01 adesivo', imagem_url: foto } as SaidaEstoqueListar[number],
+    ]
+    const html = renderToStaticMarkup(<Premios itens={comEspecificacao} podeEditar={false} />)
+    expect(html).toContain(`src="${foto}"`)
+    expect(html).toMatch(/referrerpolicy="no-referrer"/i)
+    expect(html).toContain('01 copo &lt;b&gt;Baly&lt;/b&gt;')
+    expect(html).not.toContain('<b>Baly</b>')
   })
 })

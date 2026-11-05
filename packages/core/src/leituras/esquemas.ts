@@ -14,8 +14,12 @@ import { decodificarCursor } from './cursor.ts'
 export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornado'] as const
 export type StatusCupom = (typeof STATUS_DO_CUPOM)[number]
 
-/** Estados atuais do banco (DECISOES §4, S8): sem estado de conferência; S-09: o brinde que espera o endereço. */
+/**
+ * Estados do banco (DECISOES §4, S8): sem estado de conferência. resgate_confirmado (regulamento 8.6): o brinde nasce
+ * `disponivel` e espera o participante confirmar o resgate; `aguardando_endereco` é legado (S-09), não é mais gravado.
+ */
 export const STATUS_DO_RESGATE = [
+  'disponivel',
   'aguardando_endereco',
   'solicitado',
   'aprovado',
@@ -79,6 +83,29 @@ export const saidaCatalogo = z.array(produtoDoCatalogo)
 /** S-09: os modelos de documento que a chave aceita (NFC-e 65 e NF-e 55). */
 export const MODELOS_DO_DOCUMENTO = ['nfce', 'nfe'] as const
 
+/** Canal de atendimento (`suporte_url`, brindes_especificacao): até 300 caracteres. */
+export const CANAL_DE_ATENDIMENTO_MAXIMO = 300
+
+/**
+ * O mesmo formato de `private.canal_de_atendimento_valido` (um pouco mais estrito: recusa também espaço Unicode e
+ * controle C1): `https://host[:porta][/caminho]` sem usuário nem senha antes do host, ou `mailto:endereco[?assunto]`.
+ */
+const REGEX_CANAL_DE_ATENDIMENTO =
+  /^(?:https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?::[0-9]{1,5})?(?:[/?#][^\p{Cc}\s<>"'`]*)?|mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?:\?[^\p{Cc}\s<>"'`]*)?)$/u
+
+/**
+ * Canal aceito para o link "Atendimento" (site e app): só `https://` ou `mailto:`, até 300 caracteres. Nada de
+ * `javascript:`, `data:`, `http:` ou caminho relativo. Puro: a tela usa o mesmo antes de mostrar o link.
+ */
+export function canalDeAtendimentoValido(valor: string): boolean {
+  if (valor.length === 0 || valor.length > CANAL_DE_ATENDIMENTO_MAXIMO || !REGEX_CANAL_DE_ATENDIMENTO.test(valor)) {
+    return false
+  }
+  if (!URL.canParse(valor)) return false
+  const url = new URL(valor)
+  return (url.protocol === 'https:' || url.protocol === 'mailto:') && url.username === '' && url.password === ''
+}
+
 /**
  * S4 (`regras`): a lista fechada de `regras_publicas()`. `max_pontos_cupom` nulo = sem teto (a frase some). S-09:
  * `cadastro_fim` (instante do fim do cadastro, em UTC; a tela mostra 28/02/2027 23:59 em São Paulo),
@@ -96,11 +123,14 @@ export const saidaRegras = z.object({
   max_pontos_cpf: z.int().positive(),
   modelos_aceitos: z.array(z.enum(MODELOS_DO_DOCUMENTO)).min(1),
   idade_minima: z.int().positive(),
+  /**
+   * Canal de atendimento (https:// ou mailto:), nulo enquanto a Baly não confirmar. Valor fora da regra (o banco já
+   * barra; aqui é a segunda barreira) sai como nulo, e o link some: um canal estranho não derruba as regras do site.
+   */
   suporte_url: z
     .string()
-    .max(300)
-    .regex(/^https:\/\//)
-    .nullable(),
+    .nullable()
+    .transform((url) => (url !== null && canalDeAtendimentoValido(url) ? url : null)),
   termos: z.object({ regulamento: texto(40), privacidade: texto(40) }),
 })
 
@@ -113,15 +143,28 @@ export const premioPublico = z.object({
   nome: texto(80),
   modelo: texto(80),
   faixa_pontos: z.int().positive(),
+  /**
+   * O que vem no brinde (texto simples, com quebras de linha; brindes_especificacao). O banco conta até 600 caracteres
+   * (pontos de código); aqui, unidades UTF-16 (um emoji conta 2), daí a folga.
+   */
+  descricao: texto(1200).nullable(),
+  /** URL pública da foto (bucket `premios`), montada pelo servidor; nula sem foto. */
   imagem_url: imagemUrl,
 })
 export const saidaPremiosPublico = z.array(premioPublico)
 
 /** O brinde concedido ao participante numa faixa (S-09): o último, mesmo cancelado. */
 export const brindeDaFaixa = z.object({
+  /**
+   * resgate_confirmado: o id da concessão, para `resgate confirmar` quando o status é `disponivel`. Nulo só num banco
+   * ainda sem a migração.
+   */
+  id: z.int().positive().nullable(),
   protocolo: texto(40),
   status: statusDoResgate,
-  /** Postagem até esta data (regulamento 9.2). */
+  /** Quando o participante confirmou o resgate; nulo enquanto `disponivel`. */
+  confirmado_em: ts.nullable(),
+  /** Postagem até esta data: confirmação + 30 dias (regulamento 4.4 e 9.2); nulo enquanto `disponivel`. */
   prazo_postagem_ate: ts.nullable(),
 })
 
@@ -212,6 +255,8 @@ export const itemHistoricoResgate = z.object({
   eventos: z.array(z.object({ status: statusDoResgate, em: ts })),
   rastreio: texto(60).nullable(),
   cancelado: z.boolean(),
+  /** resgate_confirmado: quando o participante confirmou o resgate; nulo enquanto `disponivel` (e no resgate antigo). */
+  confirmado_em: ts.nullable(),
   prazo_postagem_ate: ts.nullable(),
 })
 export const saidaHistoricoResgates = z.object({

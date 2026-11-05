@@ -1,7 +1,8 @@
 /**
  * `pnpm cli job limpar-pendentes` (frente A; S-01, S01-16; P-070): apaga do Auth quem se cadastrou e não confirmou em
  * 24 h. Apaga em massa: exige `--confirmar` (e a confirmação do responsável no chat), ou `--ensaiar` para só contar.
- * Na integração vira um cron (de hora em hora); na semana, roda à mão. A saída tem só números.
+ * Na produção roda pelo Vercel Cron a cada 30 min (`apps/web/app/api/cron/limpar-pendentes`, P-137); aqui, à mão.
+ * A saída tem só números.
  */
 import { parseArgs } from 'node:util'
 import { carregarEnvApi } from '@baly/core/config'

@@ -26,6 +26,9 @@ export interface FaixaDoServidor {
   readonly id: number
   readonly nome: string
   readonly faixa_pontos: number
+  /** brindes_especificacao: o que vem no brinde (texto simples) e a URL pública da foto; nulos sem especificação. */
+  readonly descricao?: string | null
+  readonly imagem_url?: string | null
   readonly atingida: boolean
   readonly brinde: BrindeDaFaixa | null
 }
@@ -36,6 +39,9 @@ export interface FaixaNaTela {
   readonly pontos: number
   /** Nome do brinde (só com a lista do servidor; sem faixa ativa, `null`). */
   readonly nome: string | null
+  /** O que vem no brinde e a foto (só com a lista do servidor). */
+  readonly descricao: string | null
+  readonly imagem_url: string | null
   readonly atingida: boolean
   /** Pontos que faltam para a faixa (0 se atingida). */
   readonly faltam: number
@@ -61,6 +67,8 @@ export function montarFaixas(acumulado: number, doServidor?: readonly FaixaDoSer
         chave: `f${String(f.id)}`,
         pontos: f.faixa_pontos,
         nome: f.nome,
+        descricao: f.descricao ?? null,
+        imagem_url: f.imagem_url ?? null,
         atingida: f.atingida,
         faltam: f.atingida ? 0 : Math.max(0, f.faixa_pontos - total),
         brinde: f.brinde,
@@ -70,6 +78,8 @@ export function montarFaixas(acumulado: number, doServidor?: readonly FaixaDoSer
     chave: `p${String(pontos)}`,
     pontos,
     nome: null,
+    descricao: null,
+    imagem_url: null,
     atingida: total >= pontos,
     faltam: Math.max(0, pontos - total),
     brinde: null,

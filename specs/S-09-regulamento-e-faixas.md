@@ -20,6 +20,30 @@ Spec do coordenador, com as decisões do responsável de 04/11/2026 (respostas n
    (`/regulamento` serve o arquivo original); textos do site sobre a mecânica só repetem o que o PDF diz, sem acrescentar
    regra. Nenhum pedido de cláusula ou errata à Baly. O regulamento transcrito pelo colega não vai ao ar.
 
+## Decisões do responsável sobre o front (04/11, à noite)
+- **Front EXATAMENTE IGUAL ao do colega**, ao pé da letra: marcação, CSS, artes e **textos** dele (inclusive o nome
+  "Vai e Volta", as datas 03/11 a 26/02, "troque pontos por prêmios" e os prazos que ele escreveu), mesmo onde
+  divergem do regulamento oficial. Só sai o que é de demonstração do mockup (seletor "ESTADO DA TELA (MOCKUP)"); dados
+  de exemplo viram os reais; segurança sem mudar o visual.
+- **`/regulamento`**: visual e layout da página do colega; o texto das cláusulas é o do **PDF oficial, transcrito sem
+  mudar uma vírgula**, com o PDF para baixar. Um regulamento só no ar.
+- **Política de privacidade**: a seção 13 ("Proteção de dados pessoais") do regulamento do colega, palavra por palavra,
+  em `/regulamento#privacidade`.
+
+## Regulamento vs1 (05/11): o participante confirma o resgate
+A Baly mandou a vs1 (`2026_regulamento_Baly_Energia_Boa_vs1.pdf`, sha256 `92313a10…`), publicada sem alteração em
+`/regulamento` e para baixar. Muda a mecânica do brinde (8.1, 8.6.1, 8.6.2 e 9.2); o resto da S-09 continua valendo.
+- Ao atingir a faixa (inclusive na concessão retroativa), o brinde nasce **`disponivel`**, sem endereço e sem prazo.
+  Nada vai à logística sem a confirmação do participante; os pontos continuam sem débito.
+- **`resgate confirmar`** (`confirm_redemption`, migração `resgate_confirmado`): só a concessão `disponivel` do próprio
+  participante, uma vez; endereço do perfil ou outro (com "salvar no perfil"); senha de novo, Turnstile `resgate` e 20
+  por hora. Vira `solicitado`, grava `confirmado_em` e `prazo_postagem_ate` = confirmação + 30 dias, e põe o e-mail de
+  confirmação na fila `private.email_saida` na mesma transação (P-218; envio pelo relay do Google a cada 5 min).
+- `set_profile_address` não libera mais brinde nenhum. `aguardando_endereco` é legado: a migração converteu os que
+  havia para `disponivel` e o banco não o grava mais. A logística só vê do `solicitado` em diante.
+- Cadastro (9.6, decisão do responsável de 05/11): celular opcional; endereço só no resgate, nunca no cadastro.
+- Telas: a janela "Confirmar entrega" do `app-premios.html` do colega chama `confirmarResgateAcao`.
+
 ## Frente R1 · catálogo, período, NF-e, recusa no teto (B + U)
 Posse: migração `regulamento_oficial` + pgTAP; `packages/core/src/{nfce,cupom}` e `leituras` **só** o serviço `regras`;
 textos novos num bloco "R1" de `nucleo/mensagens.ts` e `MAPA_SQL`; CLI e roteiros/ataques que quebrarem por causa disto.
@@ -46,6 +70,8 @@ textos novos num bloco "R1" de `nucleo/mensagens.ts` e `MAPA_SQL`; CLI e roteiro
 6. `versao_regulamento = '2026-11-05'` (D13).
 
 ## Frente R2 · faixas automáticas, teto no crédito, endereço no perfil, impedidos (B + A, com M na aprovação)
+*(O status inicial `aguardando_endereco` e a liberação pelo endereço do perfil, abaixo, foram substituídos pela
+confirmação do resgate da vs1: ver a seção "Regulamento vs1".)*
 Posse: migração `brindes_por_faixa` + pgTAP; `private.aprovar_cupom` (e o caminho de "corrigir"); funções de resgate,
 logística, estoque, leituras do participante (`cartela`, `premiosLogado`, `historicoResgates`); `packages/core/src/{conta,
 resgate,admin}` e `leituras/logadas.ts`; textos num bloco "R2" de `mensagens.ts` e `MAPA_SQL`; CLI (`conta endereco`,

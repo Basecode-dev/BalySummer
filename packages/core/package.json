@@ -14,6 +14,8 @@
     "./cupom/esquemas": "./src/cupom/esquemas.ts",
     "./db": "./src/db/index.ts",
     "./diagnostico": "./src/diagnostico/index.ts",
+    "./email": "./src/email/index.ts",
+    "./email/smtp": "./src/email/smtp.ts",
     "./endereco": "./src/endereco/index.ts",
     "./endereco/esquemas": "./src/endereco/esquemas.ts",
     "./erros": "./src/nucleo/erros.ts",
@@ -34,6 +36,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "2.117.2",
+    "nodemailer": "10.2.1",
     "zod": "4.6.6"
   }
 }

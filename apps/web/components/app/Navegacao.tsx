@@ -2,34 +2,34 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { rotulosDoParticipante as r } from '@/lib/mensagens'
-import { classes } from '@/components/ui/classes'
+import { cx } from './colega.ts'
 import { Icone } from './Icone.tsx'
 import type { NomeDoIcone } from './Icone.tsx'
-import estilos from './app.module.css'
 
 /**
- * Navegação da área do participante: no computador, as abas no topo; no celular, a barra inferior com "Enviar nota"
- * no centro (alvos de 44 px, `safe-area-inset`). A página atual leva `aria-current="page"`.
+ * Navegação da área do participante, como no `app.html` do colega: no computador, os links do topo (Cartela,
+ * Recompensas, Histórico, Perfil); no celular, as abas de baixo, com "Cupom" no centro. A página atual leva
+ * `aria-current="page"` (o CSS do colega pinta por ele).
  */
 
+type Rota = '/app' | '/app/brindes' | '/app/cupom' | '/app/historico' | '/app/perfil'
+
 interface Destino {
-  readonly href: '/app' | '/app/cupom' | '/app/historico' | '/app/brindes' | '/app/perfil'
+  readonly href: Rota
   readonly rotulo: string
   readonly icone: NomeDoIcone
 }
 
-const DESTINOS: readonly Destino[] = [
-  { href: '/app', rotulo: r.nav_inicio, icone: 'inicio' },
-  { href: '/app/historico', rotulo: r.nav_notas, icone: 'historico' },
-  { href: '/app/cupom', rotulo: r.nav_cupom, icone: 'mais' },
-  { href: '/app/brindes', rotulo: r.nav_brindes, icone: 'brinde' },
-  { href: '/app/perfil', rotulo: r.nav_perfil, icone: 'perfil' },
+const TOPO: readonly Destino[] = [
+  { href: '/app', rotulo: 'Cartela', icone: 'cartela' },
+  { href: '/app/brindes', rotulo: 'Recompensas', icone: 'presente' },
+  { href: '/app/historico', rotulo: 'Histórico', icone: 'historico' },
+  { href: '/app/perfil', rotulo: 'Perfil', icone: 'perfil' },
 ]
 
-/** `/app` só na própria página; as outras valem também para as sub-rotas (ex.: o reenvio é de "Minhas notas"). */
-export function destinoAtivo(caminho: string, href: Destino['href']): boolean {
-  if (href === '/app') return caminho === '/app'
+/** `/app` vale para a cartela e para os termos (como no mockup); o reenvio de foto é do histórico. */
+export function destinoAtivo(caminho: string, href: Rota): boolean {
+  if (href === '/app') return caminho === '/app' || caminho === '/app/termos'
   if (href === '/app/historico' && caminho.startsWith('/app/cupom/reenviar')) return true
   if (href === '/app/cupom' && caminho.startsWith('/app/cupom/reenviar')) return false
   return caminho === href || caminho.startsWith(`${href}/`)
@@ -38,8 +38,8 @@ export function destinoAtivo(caminho: string, href: Destino['href']): boolean {
 export function NavegacaoTopo() {
   const caminho = usePathname()
   return (
-    <nav className={estilos.navTopo} aria-label={r.navegacao}>
-      {DESTINOS.filter((d) => d.href !== '/app/cupom').map((d) => (
+    <nav className={cx('topo__nav')} aria-label="Área do participante">
+      {TOPO.map((d) => (
         <Link key={d.href} href={d.href} aria-current={destinoAtivo(caminho, d.href) ? 'page' : undefined}>
           {d.rotulo}
         </Link>
@@ -50,28 +50,29 @@ export function NavegacaoTopo() {
 
 export function NavegacaoAbas() {
   const caminho = usePathname()
+  const [cartela, recompensas, historico, perfil] = TOPO
+  const antes = [cartela, recompensas].filter((d) => d !== undefined)
+  const depois = [historico, perfil].filter((d) => d !== undefined)
+  const aba = (d: Destino) => (
+    <Link key={d.href} href={d.href} aria-current={destinoAtivo(caminho, d.href) ? 'page' : undefined}>
+      <Icone nome={d.icone} />
+      {d.rotulo}
+    </Link>
+  )
   return (
-    <nav className={estilos.abas} aria-label={r.navegacao}>
-      {DESTINOS.map((d) => {
-        const cta = d.href === '/app/cupom'
-        return (
-          <Link
-            key={d.href}
-            href={d.href}
-            className={classes(estilos.aba, cta && estilos.abaCta)}
-            aria-current={destinoAtivo(caminho, d.href) ? 'page' : undefined}
-          >
-            {cta ? (
-              <span>
-                <Icone nome={d.icone} />
-              </span>
-            ) : (
-              <Icone nome={d.icone} />
-            )}
-            {d.rotulo}
-          </Link>
-        )
-      })}
+    <nav className={cx('abas')} aria-label="Área do participante">
+      {antes.map(aba)}
+      <Link
+        href="/app/cupom"
+        aria-current={destinoAtivo(caminho, '/app/cupom') ? 'page' : undefined}
+        className={cx('abas__cta')}
+      >
+        <span>
+          <Icone nome="mais" />
+        </span>
+        Cupom
+      </Link>
+      {depois.map(aba)}
     </nav>
   )
 }

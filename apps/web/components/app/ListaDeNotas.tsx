@@ -1,88 +1,90 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
+import type { CSSProperties } from 'react'
 import type { ItemHistoricoCupom } from '@baly/core/leituras/esquemas'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao, LinkBotao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
 import { maisCuponsAcao } from '@/lib/acoes/cupom'
-import { documentoDaChave, formatarChave } from '@/lib/cupom/chave'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
-import { comPontoFinal, contagem, formatarData } from '@/lib/cupom/formatos'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
+import { cx } from './colega.ts'
+import { diaRelativo } from './datas.ts'
 import { Icone } from './Icone.tsx'
-import estilos from './app.module.css'
 
 /**
- * Minhas notas (H2, H3): cada nota com loja (ou CNPJ), emissão, status, pontos e itens; reprovada com o motivo e,
- * quando permitido, "Enviar nova foto" (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor.
+ * A aba "Cupons" do `app-historico.html` do colega (H2, H3): cada cupom com a loja (ou o CNPJ), o estado, a compra
+ * (mês/ano: a chave só traz isso), quando foi enviado, os itens e o protocolo; recusado com o motivo e, quando o motivo
+ * permite, "Enviar nova foto" (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor.
  */
 
-export type NotaDaLista = ItemHistoricoCupom & { readonly rotulo: string }
+export type NotaDaLista = ItemHistoricoCupom
 
-const CLASSE_DO_STATUS: Readonly<Record<ItemHistoricoCupom['status'], string | undefined>> = {
-  em_analise: estilos.statusAnalise,
-  aprovado: estilos.statusOk,
-  reprovado: estilos.statusErro,
-  estornado: estilos.statusNeutro,
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
+function estado(nota: NotaDaLista): { readonly rotulo: string; readonly classe: string } {
+  switch (nota.status) {
+    case 'em_analise':
+      return { rotulo: 'Em análise', classe: 'status--analise' }
+    case 'aprovado':
+      return nota.corrigido
+        ? { rotulo: 'Validado com ajuste', classe: 'status--ok' }
+        : { rotulo: 'Validado', classe: 'status--ok' }
+    case 'reprovado':
+      return { rotulo: 'Recusado', classe: 'status--erro' }
+    case 'estornado':
+      return { rotulo: 'Estornado', classe: 'status--erro' }
+  }
+}
+
+function itens(nota: NotaDaLista): string {
+  const total = `${String(nota.qtd_total)} ${nota.qtd_total === 1 ? 'item' : 'itens'}`
+  if (!nota.corrigido) return total
+  const aprovados = nota.itens.reduce((soma, i) => soma + (i.qtd_aprovada ?? i.qtd), 0)
+  return `${total} (${String(aprovados)} participantes)`
 }
 
 function Nota({ nota }: { readonly nota: NotaDaLista }) {
-  const documento = documentoDaChave(nota.chave)
+  const e = estado(nota)
+  const zerado = nota.status === 'reprovado' || nota.status === 'estornado'
   return (
-    <li className={estilos.cartao}>
-      <details open={nota.status === 'reprovado'}>
-        <summary className={classes(estilos.linha, estilos.entre)}>
-          <span>
-            <b>{nota.loja ?? nota.cnpj}</b> <span className={estilos.suave}>· {nota.uf}</span>
-          </span>
-          <span className={classes(estilos.status, CLASSE_DO_STATUS[nota.status])}>{nota.rotulo}</span>
-        </summary>
-        <div className={estilos.pilha}>
-          <p className={classes(estilos.peq, estilos.suave)}>
-            {preencher(r.historico_emissao, { mes: nota.emissao })} ·{' '}
-            {preencher(r.historico_enviada, { data: formatarData(nota.enviado_em) })} ·{' '}
-            {contagem(nota.qtd_total, r.historico_item, r.historico_itens)} ·{' '}
-            <span className={estilos.mono}>{nota.protocolo}</span>
-            {documento === null ? null : <> · {documento === 'nfe' ? 'NF-e' : 'NFC-e'}</>}
-          </p>
-          <p className={classes(estilos.pontos, nota.status === 'aprovado' && estilos.pontosMais)}>
-            {nota.status === 'reprovado' || nota.status === 'estornado' ? '0' : `+${String(nota.pontos)}`} pts
-          </p>
-          {nota.status === 'em_analise' ? <p className={estilos.peq}>{r.historico_analise}</p> : null}
-          {nota.status === 'aprovado' ? <p className={estilos.peq}>{r.historico_aprovado}</p> : null}
-          {nota.status === 'reprovado' ? (
-            <Alerta tipo="erro">
-              {nota.motivo === null ? null : (
-                <p>{preencher(r.historico_motivo, { motivo: comPontoFinal(nota.motivo) })}</p>
-              )}
-              {nota.pode_reenviar ? (
-                <p>
-                  <LinkBotao href={`/app/cupom/reenviar/${nota.protocolo}`} pequeno>
-                    {r.historico_reenviar}
-                  </LinkBotao>
-                </p>
-              ) : null}
-            </Alerta>
-          ) : null}
-          <ul className={classes(estilos.lista, estilos.peq)}>
-            {nota.itens.map((item) => (
-              <li key={item.sku}>
-                {item.qtd}× {item.nome} {item.embalagem}
-                {nota.corrigido && item.qtd_aprovada !== null ? (
-                  <span className={estilos.suave}>
-                    {' '}
-                    · {preencher(r.historico_aprovada_qtd, { n: item.qtd_aprovada })}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          <p className={classes(estilos.mini, estilos.suave, estilos.mono)}>{formatarChave(nota.chave)}</p>
+    <article className={cx('cartao pilha')} style={g('8px')}>
+      <div className={cx('linha entre')}>
+        <b>
+          {nota.loja ?? `CNPJ ${nota.cnpj}`} · {nota.uf}
+        </b>
+        <span className={cx('status', e.classe)}>{e.rotulo}</span>
+      </div>
+      <p className={cx('peq suave')}>
+        Compra {nota.emissao} · enviado {diaRelativo(nota.enviado_em)} · {itens(nota)} ·{' '}
+        <span className={cx('mono')}>{nota.protocolo}</span>
+      </p>
+      <span className={cx('pts', nota.status === 'aprovado' && 'pts--mais')}>
+        {zerado ? '0' : `+${String(nota.pontos)}`} pts
+      </span>
+      {nota.status === 'reprovado' ? (
+        <div className={cx('aviso aviso--erro')}>
+          <Icone nome="alerta" />
+          <div className={cx('pilha')} style={g('8px')}>
+            {nota.motivo === null ? null : (
+              <span>
+                Motivo: <b>{nota.motivo}</b>
+              </span>
+            )}
+            {nota.pode_reenviar ? (
+              <div className={cx('linha')} style={g('8px')}>
+                <Link
+                  className={cx('botao botao--peq')}
+                  href={`/app/cupom/reenviar/${nota.protocolo}`}
+                  prefetch={false}
+                >
+                  Enviar nova foto
+                </Link>
+              </div>
+            ) : null}
+          </div>
         </div>
-      </details>
-    </li>
+      ) : null}
+    </article>
   )
 }
 
@@ -101,44 +103,52 @@ export function ListaDeNotas({
 
   if (notas.length === 0) {
     return (
-      <div className={classes(estilos.cartao, estilos.vazio)}>
-        <Icone nome="nota" />
-        <p>{r.historico_vazio}</p>
-        <LinkBotao href="/app/cupom">{r.enviar_nota}</LinkBotao>
+      <div className={cx('cartao vazio')}>
+        <Icone nome="recibo" />
+        <p>Nenhum cupom ainda.</p>
+        <Link className={cx('botao')} href="/app/cupom">
+          Cadastrar cupom
+        </Link>
       </div>
     )
   }
 
   return (
-    <div className={estilos.pilha}>
-      <ul className={estilos.pilha}>
-        {notas.map((n) => (
-          <Nota key={n.id} nota={n} />
-        ))}
-      </ul>
-      {erro === null ? null : <Alerta tipo="erro">{erro}</Alerta>}
+    <div className={cx('pilha')} style={g('12px')}>
+      {notas.map((n) => (
+        <Nota key={n.id} nota={n} />
+      ))}
+      {erro === null ? null : (
+        <div className={cx('aviso aviso--erro')} role="status">
+          <Icone nome="alerta" />
+          <div>{erro}</div>
+        </div>
+      )}
       {cursor === null ? null : (
-        <div>
-          <Botao
-            variante="contorno"
-            carregando={pendente}
-            onClick={() => {
-              iniciar(async () => {
-                const resposta = await maisCuponsAcao(cursor)
-                if (!resposta.ok) {
-                  if (ehErroDeSessao(resposta.erro)) router.replace('/entrar')
-                  else setErro(resposta.mensagem)
+        <button
+          className={cx('botao botao--contorno')}
+          type="button"
+          style={{ justifySelf: 'center' }}
+          disabled={pendente}
+          onClick={() => {
+            iniciar(async () => {
+              const r = await maisCuponsAcao(cursor)
+              if (!r.ok) {
+                if (ehErroDeSessao(r.erro)) {
+                  router.replace('/entrar')
                   return
                 }
-                setErro(null)
-                setNotas((atuais) => [...atuais, ...resposta.dados.itens])
-                setCursor(resposta.dados.proximo_cursor)
-              })
-            }}
-          >
-            {r.historico_mais}
-          </Botao>
-        </div>
+                setErro(r.mensagem)
+                return
+              }
+              setErro(null)
+              setNotas((atuais) => [...atuais, ...r.dados.itens])
+              setCursor(r.dados.proximo_cursor)
+            })
+          }}
+        >
+          Carregar mais
+        </button>
       )}
     </div>
   )

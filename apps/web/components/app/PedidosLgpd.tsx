@@ -2,19 +2,16 @@
 
 import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
+import type { CSSProperties } from 'react'
 import { pedirLgpdAcao } from '@/lib/acoes/perfil'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
-import { formatarData } from '@/lib/cupom/formatos'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
+import { cx } from './colega.ts'
+import { Icone } from './Icone.tsx'
 import { useToast } from './Toast.tsx'
-import estilos from './app.module.css'
 
 /**
- * Pedidos LGPD (F3, F4): só registram o pedido e mostram o prazo (o atendimento é da administração). Excluir pede
- * confirmação num diálogo nativo (foco preso, `Esc` fecha). Pedido repetido com outro aberto devolve o mesmo protocolo.
+ * "Seus dados (LGPD)" do `app-perfil.html` do colega (F3, F4): pedir os dados e pedir a exclusão (com a janela de
+ * confirmação dele) só registram o pedido; o toast traz o protocolo real. A tabela lista os pedidos (sem dado pessoal).
  */
 
 export interface PedidoLgpd {
@@ -28,7 +25,7 @@ export interface PedidoLgpd {
 export function PedidosLgpd({ pedidos }: { readonly pedidos: readonly PedidoLgpd[] }) {
   const router = useRouter()
   const { mostrar } = useToast()
-  const confirmar = useRef<HTMLDialogElement>(null)
+  const janela = useRef<HTMLDialogElement>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [pendente, iniciar] = useTransition()
 
@@ -36,9 +33,9 @@ export function PedidosLgpd({ pedidos }: { readonly pedidos: readonly PedidoLgpd
     setErro(null)
     iniciar(async () => {
       const resposta = await pedirLgpdAcao(tipo)
-      confirmar.current?.close()
+      janela.current?.close()
       if (resposta.ok) {
-        mostrar(preencher(r.ok_pedido_lgpd, { data: formatarData(resposta.dados.prazo_ate) }))
+        mostrar(`Pedido registrado. Protocolo ${resposta.dados.protocolo}.`)
         router.refresh()
         return
       }
@@ -48,111 +45,130 @@ export function PedidosLgpd({ pedidos }: { readonly pedidos: readonly PedidoLgpd
   }
 
   return (
-    <section className={estilos.cartao} aria-labelledby="lgpd-titulo">
-      <h2 id="lgpd-titulo">{r.lgpd_titulo}</h2>
-      <div className={classes(estilos.linha, estilos.entre)}>
+    <section className={cx('cartao pilha')} style={{ '--g': '14px' } as CSSProperties}>
+      <h2>Seus dados (LGPD)</h2>
+      <div className={cx('linha entre')}>
         <div>
-          <b>{r.lgpd_acesso}</b>
-          <p className={classes(estilos.peq, estilos.suave)}>{r.lgpd_acesso_dica}</p>
+          <b>Pedir meus dados</b>
+          <p className={cx('peq suave')}>Você recebe uma cópia dos dados que temos sobre você.</p>
         </div>
-        <Botao
-          variante="contorno"
-          pequeno
-          carregando={pendente}
+        <button
+          className={cx('botao botao--contorno botao--peq')}
+          type="button"
+          disabled={pendente}
           onClick={() => {
             pedir('acesso')
           }}
         >
-          {r.lgpd_pedir}
-        </Botao>
+          <Icone nome="documento" />
+          Pedir
+        </button>
       </div>
-      <hr className={estilos.separador} />
-      <div className={classes(estilos.linha, estilos.entre)}>
+      <hr />
+      <div className={cx('linha entre')}>
         <div>
-          <b>{r.lgpd_exclusao}</b>
-          <p className={classes(estilos.peq, estilos.suave)}>{r.lgpd_exclusao_dica}</p>
+          <b>Excluir minha conta</b>
+          <p className={cx('peq suave')}>A conta segue ativa até o atendimento.</p>
         </div>
-        <Botao
-          variante="contorno"
-          pequeno
-          disabled={pendente}
-          aria-haspopup="dialog"
+        <button
+          className={cx('botao botao--contorno botao--peq')}
+          type="button"
           onClick={() => {
-            confirmar.current?.showModal()
+            janela.current?.showModal()
           }}
         >
-          {r.lgpd_excluir}
-        </Botao>
+          <Icone nome="lixeira" />
+          Excluir
+        </button>
       </div>
-      {erro === null ? null : <Alerta tipo="erro">{erro}</Alerta>}
-      {pedidos.length === 0 ? null : (
-        <div className={estilos.rolagem}>
-          <table className={estilos.tabela}>
-            <thead>
-              <tr>
-                <th scope="col">{r.lgpd_protocolo}</th>
-                <th scope="col">{r.lgpd_tipo}</th>
-                <th scope="col">{r.lgpd_situacao}</th>
-                <th scope="col">{r.lgpd_prazo}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pedidos.map((p) => (
-                <tr key={p.protocolo}>
-                  <td className={estilos.mono}>{p.protocolo}</td>
-                  <td>{p.tipo === 'acesso' ? r.lgpd_tipo_acesso : r.lgpd_tipo_exclusao}</td>
-                  <td>
-                    <span
-                      className={classes(
-                        estilos.status,
-                        p.status === 'pendente' ? estilos.statusAnalise : estilos.statusOk,
-                      )}
-                    >
-                      {p.status === 'pendente' ? r.lgpd_pendente : r.lgpd_executado}
-                    </span>
-                  </td>
-                  <td>{formatarData(p.prazo_ate)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {erro === null ? null : (
+        <div className={cx('aviso aviso--erro')} role="status">
+          <Icone nome="alerta" />
+          <div>{erro}</div>
         </div>
       )}
-
-      <dialog ref={confirmar} className={estilos.janela} aria-labelledby="excluir-titulo">
-        <div className={estilos.janelaTopo}>
-          <h2 id="excluir-titulo">{r.lgpd_confirmar_titulo}</h2>
+      {pedidos.length === 0 ? null : (
+        <>
+          <hr />
+          <div className={cx('rolagem')}>
+            <table className={cx('tabela')}>
+              <thead>
+                <tr>
+                  <th>Protocolo</th>
+                  <th>Tipo</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pedidos.map((p) => (
+                  <tr key={p.protocolo}>
+                    <td className={cx('mono')}>{p.protocolo}</td>
+                    <td>{p.tipo === 'acesso' ? 'Acesso' : 'Exclusão'}</td>
+                    <td>
+                      {p.status === 'pendente' ? (
+                        <span className={cx('status status--analise')}>Em atendimento</span>
+                      ) : (
+                        <span className={cx('status status--ok')}>Atendido</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <p className={cx('mini suave')}>
+        Também pelo e-mail <a href="mailto:sac@baly.com.br">sac@baly.com.br</a>. Saiba mais no{' '}
+        <a href="/regulamento#privacidade">aviso de privacidade</a>.
+      </p>
+      <dialog
+        ref={janela}
+        className={cx('janela')}
+        id="excluir"
+        aria-labelledby="excluir-t"
+        onClick={(evento) => {
+          if (evento.target === janela.current) janela.current.close()
+        }}
+      >
+        <div className={cx('janela__topo')}>
+          <h2 id="excluir-t">Excluir minha conta</h2>
           <button
+            className={cx('fechar')}
             type="button"
-            className={estilos.fechar}
-            aria-label={r.fechar}
+            aria-label="Fechar"
             onClick={() => {
-              confirmar.current?.close()
+              janela.current?.close()
             }}
           >
             ×
           </button>
         </div>
-        <div className={estilos.janelaCorpo}>
-          <p>{r.lgpd_confirmar_texto}</p>
-          <div className={estilos.acoes}>
-            <Botao
-              variante="contorno"
+        <div className={cx('janela__corpo')}>
+          <p>
+            Vamos registrar o pedido de exclusão. A conta continua ativa até o atendimento. Pontos e recompensas ainda
+            não entregues serão perdidos.
+          </p>
+          <div className={cx('acoes')}>
+            <button
+              className={cx('botao botao--contorno')}
+              type="button"
               onClick={() => {
-                confirmar.current?.close()
+                janela.current?.close()
               }}
             >
-              {r.cancelar}
-            </Botao>
-            <Botao
-              variante="destaque"
-              carregando={pendente}
+              Cancelar
+            </button>
+            <button
+              className={cx('botao')}
+              type="button"
+              disabled={pendente}
               onClick={() => {
                 pedir('exclusao')
               }}
             >
-              {r.lgpd_confirmar}
-            </Botao>
+              Registrar pedido
+            </button>
           </div>
         </div>
       </dialog>

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { avisos, conta } from '@baly/core/conta'
 import { checarChave, enviarCupom, reenviarCupom } from '@baly/core/cupom'
 import { historicoCupons } from '@baly/core/leituras'
+import { resgate } from '@baly/core/resgate'
 import type * as ModuloLimpar from '@/lib/servicos/limpar'
 
 /**
@@ -45,6 +46,7 @@ const cupom = await import('./cupom.ts')
 const sessao = await import('./sessao.ts')
 const sino = await import('./avisos.ts')
 const perfil = await import('./perfil.ts')
+const resgateAcoes = await import('./resgate.ts')
 
 const OK = { ok: true, dados: {} }
 const RECUSA = { ok: false, erro: 'chave_ja_usada', mensagem: 'Cupom já utilizado.' }
@@ -315,5 +317,81 @@ describe('endereço de entrega (S-09)', () => {
     expect(ultimaChamada()).toEqual([CONSULTAR_CEP, { cep: '88703-105' }])
     await perfil.buscarCepAcao({ cep: '1' })
     expect(ultimaChamada()[1]).toEqual({ cep: '' })
+  })
+})
+
+describe('resgate: confirmar o resgate de um brinde disponível (resgate_confirmado)', () => {
+  function formulario(campos: Record<string, string>): FormData {
+    const form = new FormData()
+    for (const [nome, valor] of Object.entries({
+      id: '12',
+      senha: 'senha-de-teste',
+      'cf-turnstile-response': 'token-resgate',
+      ...campos,
+    }))
+      form.set(nome, valor)
+    return form
+  }
+  const ENDERECO = {
+    cep: '88703-105',
+    logradouro: 'Rua Sintética',
+    numero: '10',
+    bairro: 'Centro',
+    cidade: 'Tubarão',
+    uf: 'SC',
+  }
+
+  test('com o endereço do perfil: só o id, a senha e o Turnstile (campos a mais do cliente somem)', async () => {
+    await resgateAcoes.confirmarResgateAcao(
+      formulario({ usar_endereco_do_perfil: 'sim', user_id: 'outra-pessoa', status: 'solicitado', ...ENDERECO }),
+    )
+    expect(ultimaChamada()).toEqual([
+      resgate.confirmar,
+      { id: 12, senha: 'senha-de-teste', turnstile: 'token-resgate' },
+    ])
+  })
+
+  test('com outro endereço: campo a campo, com o salvar no perfil; complemento vazio não vai', async () => {
+    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: '  ', salvar_no_perfil: 'sim' }))
+    expect(ultimaChamada()).toEqual([
+      resgate.confirmar,
+      { id: 12, endereco: ENDERECO, salvar_no_perfil: true, senha: 'senha-de-teste', turnstile: 'token-resgate' },
+    ])
+    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: ' apto 2 ' }))
+    expect(ultimaChamada()[1]).toMatchObject({ endereco: { complemento: 'apto 2' }, salvar_no_perfil: false })
+  })
+
+  test('id que não é só dígitos vai como texto (o serviço recusa); nunca vira outro número', async () => {
+    await resgateAcoes.confirmarResgateAcao(formulario({ id: '12; drop', usar_endereco_do_perfil: 'sim' }))
+    expect(ultimaChamada()[1]).toMatchObject({ id: '12; drop' })
+  })
+
+  test('aceito revalida a moldura e não devolve a senha; recusado não revalida', async () => {
+    chamar.mockResolvedValueOnce({
+      ok: true,
+      dados: {
+        id: 12,
+        protocolo: 'BALY-2026-000012',
+        status: 'solicitado',
+        confirmado_em: 'x',
+        prazo_postagem_ate: 'y',
+        endereco_salvo: false,
+        email: 'p***@teste.local',
+      },
+    })
+    const r = await resgateAcoes.confirmarResgateAcao(formulario({ usar_endereco_do_perfil: 'sim' }))
+    expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
+    expect(JSON.stringify(r)).not.toContain('senha-de-teste')
+    revalidatePath.mockClear()
+    chamar.mockResolvedValueOnce({
+      ok: false,
+      erro: 'resgate_ja_confirmado',
+      mensagem: 'Este resgate já foi confirmado.',
+    })
+    expect(await resgateAcoes.confirmarResgateAcao(formulario({ usar_endereco_do_perfil: 'sim' }))).toMatchObject({
+      ok: false,
+      erro: 'resgate_ja_confirmado',
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 })

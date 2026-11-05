@@ -8,11 +8,34 @@ import { srcQrTotp } from './qrTotp.ts'
 import { itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
 
 describe('telas do menu (Q6: só o que o servidor mandou)', () => {
-  it('na ordem do servidor, só as telas que existem aqui', () => {
+  it('na ordem do servidor, só as telas que o site conhece', () => {
     const itens = itensDoMenu(['moderacao', 'estoque', 'catalogo', 'impedidos', 'tela_que_nao_existe'])
     expect(itens.map((i) => i.tela)).toEqual(['moderacao', 'estoque', 'catalogo', 'impedidos'])
     expect(itens[3]?.rota).toBe('/admin/impedidos')
     expect(itens[0]?.rota).toBe('/admin/moderacao')
+  })
+
+  it('gestão: o dashboard e as telas da gestão (rótulos do front do colega)', () => {
+    const itens = itensDoMenu(['dashboard', 'resgates', 'catalogo', 'auditoria', 'usuarios', 'lgpd'])
+    expect(itens.map((i) => i.rota)).toEqual([
+      '/admin',
+      '/admin/resgates',
+      '/admin/catalogo',
+      '/admin/auditoria',
+      '/admin/usuarios',
+      '/admin/lgpd',
+    ])
+    expect(itens.map((i) => i.rotulo)).toEqual([
+      'Dashboard',
+      'Entregas',
+      'Produtos e prêmios',
+      'Auditoria e alertas',
+      'Equipe',
+      'Pedidos LGPD',
+    ])
+    expect(primeiraRota(['dashboard', 'resgates'])).toBe('/admin')
+    expect(telaDoCaminho('/admin', itens)).toBe('dashboard')
+    expect(telaDoCaminho('/admin/auditoria', itens)).toBe('auditoria')
   })
 
   it('sem telas: nada no menu e nenhuma rota de entrada', () => {
@@ -147,7 +170,9 @@ describe('filtros da logística (L1)', () => {
     expect(filtroDaLogistica({}, false)).toEqual({})
     expect(filtroDaLogistica({ status: 'todos' }, true)).toEqual({})
     expect(filtroDaLogistica({ status: 'enviado' }, false)).toEqual({ status: 'enviado' })
-    expect(filtroDaLogistica({ status: 'aguardando_endereco' }, true)).toEqual({ status: 'aguardando_endereco' })
+    // resgate_confirmado: a concessão disponível (e o legado aguardando_endereco) não é estado da logística.
+    expect(filtroDaLogistica({ status: 'disponivel' }, true)).toEqual({})
+    expect(filtroDaLogistica({ status: 'aguardando_endereco' }, true)).toEqual({})
   })
 
   it('protocolo e cursor fora do formato são ignorados', () => {

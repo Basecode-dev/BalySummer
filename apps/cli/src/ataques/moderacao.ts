@@ -1,13 +1,13 @@
 /**
  * Ataques à moderação pelos serviços (plano v3 §6, itens 3, 8 e 9; S-06 S06-04): auditor no próprio cupom e no de
  * conta ligada, abrir sem motivo, aprovar sem `confere` quando a página é obrigatória, passar do teto de 90 decisões
- * por hora, a gestão e o auditor sem TOTP tentando moderar, a sessão da equipe com mais de 8 h e a URL de leitura da
- * foto depois de 61 s. `pnpm cli ataque moderacao`.
+ * por hora, a gestão e o auditor sem TOTP tentando moderar, a sessão da equipe com mais de 8 h, a URL de leitura da
+ * foto depois de 61 s e a foto sem arquivo no Storage contando como vista (P-171). `pnpm cli ataque moderacao`.
  *
  * Os cenários de C3 (foto, página e teto) vão em sequência sobre a mesma reserva do auditor; o último a libera.
  */
 import { setTimeout as esperar } from 'node:timers/promises'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { criarDbAdmin } from '@baly/core/db'
 import { enviarCupom } from '@baly/core/cupom'
 import { criarAssinadorDeFotos, criarServicosDaModeracao } from '@baly/core/moderacao'
@@ -48,6 +48,38 @@ export class PalcoDaModeracao extends PalcoComEquipe {
     const r = await this.chamar(enviarCupom)(p, entrada)
     if (!r.ok) throw new ErroDeUso(`cupom de ${p.rotulo} recusado no preparo: ${r.erro}`)
     return r.dados.id
+  }
+
+  /**
+   * P-171: cupom em análise com foto e upload registrados no banco, mas **sem o arquivo** no bucket `cupons` (como o
+   * C-1056 da semente). Gravado direto, como dado de teste do palco (o envio pelo serviço sempre grava o arquivo).
+   */
+  async cupomSemArquivo(p: Participante): Promise<number> {
+    const chave = gerarChave()
+    const upload = randomUUID()
+    const caminho = `${p.uid}/${upload}.jpg`
+    return this.noBanco(async (sql) => {
+      const [cupom] = await sql<{ id: string }[]>`
+        insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, status,
+                                     pontos_declarados)
+        values (${p.uid}, ${chave}, ${chave.slice(6, 20)}, 'SP', ${chave.slice(2, 6)}, ${chave.slice(22, 25)},
+                ${chave.slice(25, 34)}, 'em_analise', 3)
+        returning id`
+      if (cupom === undefined) throw new ErroDeUso('cupom sem arquivo não foi criado')
+      await sql`
+        insert into public.receipt_items (receipt_id, user_id, sku, qtd, pontos_unit)
+        values (${cupom.id}, ${p.uid}, ${SKU_DE_TESTE}, 1, 3)`
+      const [foto] = await sql<{ id: string }[]>`
+        insert into private.receipt_photos (receipt_id, user_id, path, ordem, bytes, largura, altura, sha256)
+        values (${cupom.id}, ${p.uid}, ${caminho}, 1, 1000, 100, 100, ${randomBytes(32).toString('hex')})
+        returning id`
+      if (foto === undefined) throw new ErroDeUso('foto sem arquivo não foi gravada')
+      await sql`
+        insert into private.uploads_emitidos (id, user_id, path, status, photo_id, ip_hash, expira_em, processado_em)
+        values (${upload}, ${p.uid}, ${caminho}, 'processado', ${foto.id}, ${randomBytes(32).toString('hex')}, now(),
+                now())`
+      return Number(cupom.id)
+    })
   }
 
   abrir(auditor: Participante, rotulo: string, motivo = MOTIVO) {
@@ -161,6 +193,30 @@ const fotoVencida: CenarioNoPalco<PalcoDaModeracao> = {
   },
 }
 
+const fotoAusente: CenarioNoPalco<PalcoDaModeracao> = {
+  id: 'MOD-foto-ausente-nao-conta-como-vista',
+  ataque: 'Pedir a foto de um cupom cujo arquivo não está no Storage e aprovar em seguida (P-171)',
+  async executar(palco) {
+    const aud = palco.membro('semfoto')
+    const id = palco.cupomDe('p4')
+    const abrir = await palco.abrir(aud, 'p4')
+    const ver = await palco.chamar(palco.mod.ver)(aud, { id })
+    const fotoId = ver.ok ? ver.dados.fotos[0]?.foto_id : undefined
+    if (!abrir.ok || fotoId === undefined) return resultado(false, `abrir → ${erroDe(abrir)}; ver → ${erroDe(ver)}`)
+    const foto = await palco.chamar(palco.mod.foto)(aud, { id, foto_id: fotoId })
+    const aprovar = await palco.chamar(palco.mod.decidir)(aud, { id, decisao: 'aprovar', pagina: 'confere' })
+    const [vistas] = await palco.noBanco(
+      (sql) => sql<{ n: number }[]>`select count(*)::integer as n from private.photo_views where receipt_id = ${id}`,
+    )
+    const liberar = await palco.chamar(palco.mod.decidir)(aud, { id, decisao: 'liberar' })
+    return resultado(
+      erroDe(foto) === 'foto_indisponivel' && erroDe(aprovar) === 'foto_nao_vista' && vistas?.n === 0 && liberar.ok,
+      `foto → ${erroDe(foto)}; aprovar → ${erroDe(aprovar)}; vistas gravadas → ${String(vistas?.n ?? '?')}; ` +
+        `liberar → ${erroDe(liberar)}`,
+    )
+  },
+}
+
 const semConfere: CenarioNoPalco<PalcoDaModeracao> = {
   id: 'MOD-aprovar-sem-confere',
   ataque: 'Aprovar, depois de ver a foto, o cupom de 42 pontos (página obrigatória) sem `confere` e com `diverge`',
@@ -212,13 +268,25 @@ export const faseModeracao: FaseComPalco<PalcoDaModeracao> = {
     ] as const) {
       palco.cupons.set(rotulo, await palco.enviar(palco.participante(rotulo), itens))
     }
+    palco.cupons.set('p4', await palco.cupomSemArquivo(palco.participante('p4')))
     await palco.adicionarMembro('aud', 'auditor')
+    await palco.adicionarMembro('semfoto', 'auditor')
     await palco.adicionarMembro('proprio', 'auditor', { cpfHash: cpfHashDeTeste(palco.participante('p1').uid) })
     await palco.adicionarMembro('ligado', 'auditor', p2.ctx.aparelho === null ? {} : { aparelho: p2.ctx.aparelho })
     await palco.adicionarMembro('gestao', 'gestao')
     await palco.adicionarMembro('aal1', 'auditor', { aal: 'aal1' })
     await palco.adicionarMembro('velho', 'auditor')
   },
-  cenarios: [proprioCupom, contaLigada, semMotivo, gestaoNaoModera, sessaoVelha, fotoVencida, semConfere, tetoPorHora],
+  cenarios: [
+    proprioCupom,
+    contaLigada,
+    semMotivo,
+    gestaoNaoModera,
+    sessaoVelha,
+    fotoAusente,
+    fotoVencida,
+    semConfere,
+    tetoPorHora,
+  ],
   desmontar: (palco) => palco.desmontar(),
 }
