@@ -2,12 +2,13 @@ import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 
 /**
  * O selo de cada estado do resgate com as palavras e as cores do front do colega (`admin-resgates.html`): "Aguardando
- * endereço" (neutro), "Endereço confirmado" (alerta: espera a logística), "Separada" e "Enviada" (info), "Entregue"
+ * endereço" (neutro; vale para `disponivel`, o brinde que o participante ainda não confirmou, regulamento vs1), "Endereço confirmado" (alerta: espera a logística), "Separada" e "Enviada" (info), "Entregue"
  * (ok). Os dois estados que o mockup não nomeia: `aprovado` (conferido pela logística) = "Endereço conferido", e
  * `cancelado` = "Cancelada" (o cancelamento é definitivo; o mockup chamava de "Suspensa").
  */
 export const SELO_DO_RESGATE: Readonly<Record<StatusDoResgate, { readonly rotulo: string; readonly classe: string }>> =
   {
+    disponivel: { rotulo: 'Aguardando endereço', classe: 'status--neutro' },
     aguardando_endereco: { rotulo: 'Aguardando endereço', classe: 'status--neutro' },
     solicitado: { rotulo: 'Endereço confirmado', classe: 'status--alerta' },
     aprovado: { rotulo: 'Endereço conferido', classe: 'status--alerta' },
@@ -21,6 +22,7 @@ export const SELO_DO_RESGATE: Readonly<Record<StatusDoResgate, { readonly rotulo
 export const ACAO_DO_RESGATE: Readonly<
   Record<StatusDoResgate, { readonly rotulo: string; readonly destaque: boolean }>
 > = {
+  disponivel: { rotulo: 'Ver', destaque: false },
   aguardando_endereco: { rotulo: 'Ver', destaque: false },
   solicitado: { rotulo: 'Conferir', destaque: true },
   aprovado: { rotulo: 'Separar', destaque: true },

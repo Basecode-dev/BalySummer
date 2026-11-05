@@ -276,6 +276,8 @@ export const rotulosDaLogistica = {
   abrir: 'Abrir',
   proximos: 'Ver os próximos',
   estados: {
+    // resgate_confirmado: a concessão ainda não confirmada pelo participante (não entra na fila da logística).
+    disponivel: 'Disponível (sem confirmação)',
     aguardando_endereco: 'Aguardando endereço',
     solicitado: 'Solicitado',
     aprovado: 'Aprovado',

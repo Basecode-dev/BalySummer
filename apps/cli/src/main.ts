@@ -12,6 +12,7 @@ import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { comandosDoEnderecoDaConta } from './comandos/contaEndereco.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
 import { comandosDoEndereco } from './comandos/endereco.ts'
+import { emailsComando } from './comandos/jobEmails.ts'
 import { limparFotosComando } from './comandos/jobFotos.ts'
 import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
@@ -124,6 +125,9 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'producao conferir': comandosDaProducao.conferir,
   'producao ajustar': comandosDaProducao.ajustar,
   'producao primeiro-admin': comandosDaProducao.primeiroAdmin,
+  // resgate_confirmado: o participante confirma o resgate de cada brinde disponível; fila dos e-mails do resgate
+  'brindes confirmar': comandosDoResgate.confirmar,
+  'job emails': emailsComando,
 }
 
 function ajuda(): string {

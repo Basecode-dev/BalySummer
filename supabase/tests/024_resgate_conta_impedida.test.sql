@@ -40,7 +40,7 @@ insert into s values
   ('q', pg_temp.u(2), tests.sessao(pg_temp.u(2))),
   ('l', pg_temp.u(10), tests.sessao(pg_temp.u(10), 'aal2', interval '0', true)),
   ('adm', pg_temp.u(12), tests.sessao(pg_temp.u(12), 'aal2', interval '0', true));
--- Brinde da faixa como a aprovação o concede (com o endereço do perfil: nasce solicitado), reservando a unidade.
+-- Brinde da faixa como a aprovação o concede (nasce disponível), reservando a unidade, já com o resgate confirmado.
 create function pg_temp.conceder(p text, p_w text) returns bigint language plpgsql as $$
 declare
   v_w  public.reward_products;
@@ -48,8 +48,15 @@ declare
 begin
   select * into v_w from public.reward_products w where w.nome = p_w;
   v_id := private.conceder_brinde((select s.uid from s where s.nome = p), v_w.id, v_w.nome, v_w.faixa_pontos,
-                                  'v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.h('end-' || p), (select s.uid from s where s.nome = 'l'));
+                                  (select s.uid from s where s.nome = 'l'));
   update public.reward_products w set reservado = w.reservado + 1 where w.id = v_w.id;
+  -- O resgate confirmado como o `confirm_redemption` grava (resgate_confirmado; testado no 031).
+  update public.redemptions d
+     set status = 'solicitado', endereco_enc = 'v1:aXY=:ZW5kZXJlY28=:dGFn', endereco_hash = pg_temp.h('end-' || p),
+         confirmado_em = now(), prazo_postagem_ate = now() + interval '30 days'
+   where d.id = v_id;
+  insert into public.redemption_events (redemption_id, user_id, status, por)
+  values (v_id, (select s.uid from s where s.nome = p), 'solicitado', (select s.uid from s where s.nome = p));
   return v_id;
 end
 $$;

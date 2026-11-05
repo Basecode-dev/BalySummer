@@ -148,11 +148,15 @@ select results_eq(
             ('claim_receipt',                'service_role'),
             ('claim_reward_upload',          'service_role'),
             ('claim_upload',                 'service_role'),
+            ('confirm_redemption',           'service_role'),
             ('consent_set',                  'service_role'),
             ('cpf_impedido_srv',             'service_role'),
             ('create_profile',               'service_role'),
             ('create_reward',                'service_role'),
             ('delete_reward',                'service_role'),
+            ('email_saida_marcar',           'service_role'),
+            ('email_saida_reservar',         'service_role'),
+            ('email_saida_resumo',           'service_role'),
             ('flag_participant',             'service_role'),
             ('historico_cupons',             'service_role'),
             ('historico_resgates',           'service_role'),
@@ -381,7 +385,11 @@ insert into sem_sessao_declaradas values
   ('public.limpar_contadores_srv(integer)'),
   -- Limpeza do Storage (P-061): o job do serviço lista os arquivos e marca o que apagou.
   ('public.storage_cleanup_candidates(integer)'),
-  ('public.storage_cleanup_done(jsonb)');
+  ('public.storage_cleanup_done(jsonb)'),
+  -- Fila de saída de e-mails (resgate_confirmado): o job do servidor reserva, marca e resume, sem dado pessoal.
+  ('public.email_saida_reservar(integer)'),
+  ('public.email_saida_marcar(uuid, jsonb)'),
+  ('public.email_saida_resumo()');
 select is_empty(
   $$ select a.assinatura from assinaturas a join pg_proc p on p.oid = a.oid
       where a.assinatura like 'public.%'

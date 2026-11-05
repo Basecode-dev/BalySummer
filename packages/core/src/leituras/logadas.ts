@@ -71,6 +71,9 @@ function faixaDoBanco(f: z.output<typeof respostaFaixa>, urlDaImagem: UrlDaImage
   if (brinde === null) return { id, nome, modelo, faixa_pontos, descricao, imagem_url, atingida, brinde: null }
   const prazo = brinde.prazo_postagem_ate === null ? null : paraTs(brinde.prazo_postagem_ate)
   if (brinde.prazo_postagem_ate !== null && prazo === null) return null
+  const confirmacao = brinde.confirmado_em ?? null
+  const confirmado_em = confirmacao === null ? null : paraTs(confirmacao)
+  if (confirmacao !== null && confirmado_em === null) return null
   return {
     id,
     nome,
@@ -79,7 +82,13 @@ function faixaDoBanco(f: z.output<typeof respostaFaixa>, urlDaImagem: UrlDaImage
     descricao,
     imagem_url,
     atingida,
-    brinde: { protocolo: brinde.protocolo, status: brinde.status, prazo_postagem_ate: prazo },
+    brinde: {
+      id: brinde.id ?? null,
+      protocolo: brinde.protocolo,
+      status: brinde.status,
+      confirmado_em,
+      prazo_postagem_ate: prazo,
+    },
   }
 }
 
@@ -231,6 +240,9 @@ function itemDoResgate(r: z.output<typeof respostaResgate>, urlDaImagem: UrlDaIm
   if (em === null) return null
   const prazo = r.prazo_postagem_ate === null ? null : paraTs(r.prazo_postagem_ate)
   if (r.prazo_postagem_ate !== null && prazo === null) return null
+  const confirmacao = r.confirmado_em ?? null
+  const confirmado_em = confirmacao === null ? null : paraTs(confirmacao)
+  if (confirmacao !== null && confirmado_em === null) return null
   return {
     id: r.id,
     protocolo: r.protocolo,
@@ -242,6 +254,7 @@ function itemDoResgate(r: z.output<typeof respostaResgate>, urlDaImagem: UrlDaIm
     eventos,
     rastreio: r.rastreio === '' ? null : r.rastreio,
     cancelado: r.status === 'cancelado',
+    confirmado_em,
     prazo_postagem_ate: prazo,
   }
 }

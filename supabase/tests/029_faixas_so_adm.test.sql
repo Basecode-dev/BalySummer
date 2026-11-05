@@ -100,8 +100,8 @@ create function pg_temp.pedido(p_dono integer, p_w text, p_status text) returns 
           case when p_status = 'cancelado' then 'cancelado pelo teste' end, 'pedido');
 $$;
 select pg_temp.pedido(1, 'WP', 'solicitado'), pg_temp.pedido(3, 'WP', 'cancelado'), pg_temp.pedido(2, 'WD', 'solicitado');
-select private.conceder_brinde(pg_temp.u(2), pg_temp.w('WB'), 'Faixa Adm WB', 98000, null, null, pg_temp.u(21));
-select private.conceder_brinde(pg_temp.u(3), pg_temp.w('WC'), 'Faixa Adm WC', 98001, null, null, pg_temp.u(21));
+select private.conceder_brinde(pg_temp.u(2), pg_temp.w('WB'), 'Faixa Adm WB', 98000, pg_temp.u(21));
+select private.conceder_brinde(pg_temp.u(3), pg_temp.w('WC'), 'Faixa Adm WC', 98001, pg_temp.u(21));
 update public.redemptions set status = 'cancelado', cancelado_motivo = 'cancelado pelo teste'
  where user_id = pg_temp.u(3) and reward_product_id = pg_temp.w('WC');
 

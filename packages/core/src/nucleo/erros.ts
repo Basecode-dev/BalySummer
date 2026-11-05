@@ -159,6 +159,13 @@ export type CodigoBrindesEspecificacao =
   /** canal de atendimento que não é `https://` nem `mailto:`, ou acima de 300 caracteres (código de campo e do banco) */
   | 'canal_invalido'
 
+/** resgate_confirmado (05/11): o participante confirma o resgate de cada brinde disponível (regulamento 8.6.1). */
+export type CodigoResgateConfirmado =
+  /** a concessão já foi confirmada (é confirmada uma vez só) */
+  | 'resgate_ja_confirmado'
+  /** a concessão foi cancelada pela equipe: não há o que confirmar */
+  | 'resgate_indisponivel'
+
 export type CodigoErro =
   | CodigoComum
   | CodigoCampoCadastro
@@ -173,6 +180,7 @@ export type CodigoErro =
   | CodigoGestao
   | CodigoRegulamentoR1
   | CodigoBrindesEspecificacao
+  | CodigoResgateConfirmado
 
 /** O compilador exige uma chave por código comum (nem a mais, nem a menos). */
 const COMUNS: Readonly<Record<CodigoComum, true>> = {

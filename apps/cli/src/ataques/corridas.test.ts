@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { ErroDeUso } from '../saida.ts'
-import { avaliarEnderecoEmParalelo, avaliarResgateDesligado, tamanhoDaCorrida } from './corridas.ts'
-import type { RespostaDoEndereco } from './corridas.ts'
+import { avaliarConfirmacaoEmParalelo, avaliarResgateDesligado, tamanhoDaCorrida } from './corridas.ts'
 
 const desativado = { ok: false, erro: 'resgate_desativado' }
 const vezes = <T>(n: number, item: T): T[] => Array.from({ length: n }, () => item)
@@ -49,31 +48,34 @@ describe('ataque corridas (plano v3 §6, item 12; S-09): o pedido de resgate des
   })
 })
 
-describe('ataque corridas (S-09): o endereço gravado em paralelo libera o brinde uma vez só', () => {
-  const liberou = (n: number): RespostaDoEndereco => ({ ok: true, dados: { brindes_liberados: n } })
-  const recusou = (erro: string): RespostaDoEndereco => ({ ok: false, erro })
-  const gravado = { status: 'solicitado', solicitados: 1, com_endereco: true }
+describe('ataque corridas (resgate_confirmado): a confirmação em paralelo vale uma vez só', () => {
+  const confirmou = { ok: true }
+  const recusou = (erro: string) => ({ ok: false, erro })
+  const gravado = { status: 'solicitado', solicitados: 1, com_endereco: true, nos_emails: 1 }
 
-  test('protegido: uma gravação libera, as outras só atualizam (ou esperam a trava)', () => {
-    const respostas = [liberou(1), ...vezes(5, liberou(0)), ...vezes(2, recusou('tente_novamente'))]
-    expect(avaliarEnderecoEmParalelo(respostas, gravado)).toBe(true)
+  test('protegido: uma confirmação aceita, as outras já confirmadas (ou esperando a trava)', () => {
+    const respostas = [
+      confirmou,
+      ...vezes(5, recusou('resgate_ja_confirmado')),
+      ...vezes(2, recusou('tente_novamente')),
+    ]
+    expect(avaliarConfirmacaoEmParalelo(respostas, gravado)).toBe(true)
   })
 
-  test('dublê sem a trava do perfil: duas gravações liberam o mesmo brinde (dois "solicitado")', () => {
-    const respostas = [liberou(1), liberou(1), ...vezes(6, liberou(0))]
-    expect(avaliarEnderecoEmParalelo(respostas, { ...gravado, solicitados: 2 })).toBe(false)
+  test('dublê sem as travas: duas confirmações aceitas (dois "solicitado", dois e-mails)', () => {
+    const respostas = [confirmou, confirmou, ...vezes(6, recusou('resgate_ja_confirmado'))]
+    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, solicitados: 2, nos_emails: 2 })).toBe(false)
   })
 
-  test('brinde que não saiu de aguardando_endereco, ou sem a cifra, reprova', () => {
-    const respostas = [liberou(1), ...vezes(7, liberou(0))]
-    expect(avaliarEnderecoEmParalelo(respostas, { ...gravado, status: 'aguardando_endereco', solicitados: 0 })).toBe(
-      false,
-    )
-    expect(avaliarEnderecoEmParalelo(respostas, { ...gravado, com_endereco: false })).toBe(false)
+  test('brinde que não saiu de disponivel, sem a cifra ou fora da fila de e-mails reprova', () => {
+    const respostas = [confirmou, ...vezes(7, recusou('resgate_ja_confirmado'))]
+    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, status: 'disponivel', solicitados: 0 })).toBe(false)
+    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, com_endereco: false })).toBe(false)
+    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, nos_emails: 0 })).toBe(false)
   })
 
-  test('nenhuma gravação aceita, ou recusa fora da lista (senha_incorreta), reprova', () => {
-    expect(avaliarEnderecoEmParalelo(vezes(8, recusou('tente_novamente')), gravado)).toBe(false)
-    expect(avaliarEnderecoEmParalelo([liberou(1), recusou('senha_incorreta')], gravado)).toBe(false)
+  test('nenhuma confirmação aceita, ou recusa fora da lista (senha_incorreta), reprova', () => {
+    expect(avaliarConfirmacaoEmParalelo(vezes(8, recusou('tente_novamente')), gravado)).toBe(false)
+    expect(avaliarConfirmacaoEmParalelo([confirmou, recusou('senha_incorreta')], gravado)).toBe(false)
   })
 })

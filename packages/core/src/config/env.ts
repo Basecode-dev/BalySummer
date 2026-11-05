@@ -145,6 +145,37 @@ const DEFINICOES = {
     formato: '32 bytes em base64',
     esquema: z.string().refine(ehChaveDe32Bytes),
   },
+  // resgate_confirmado: o e-mail de confirmação do resgate sai pelo relay SMTP do Google Workspace da Baly, com os
+  // mesmos nomes do SMTP do Auth (`supabase/config.toml`, [auth.email.smtp]). Só o job do servidor lê (`lerConfigSmtp`);
+  // sem elas (dev e testes), nada é enviado e a fila fica como está. Fase alta: nenhum comando exige.
+  SMTP_USER: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: false,
+    formato: 'e-mail da conta do Google Workspace que autentica no relay',
+    esquema: z.string().regex(/^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,253}$/),
+  },
+  SMTP_PASS: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: true,
+    formato: 'senha de app da conta (8 a 200 caracteres, sem quebra de linha)',
+    esquema: z.string().regex(/^[^\r\n]{8,200}$/),
+  },
+  SMTP_ADMIN_EMAIL: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: false,
+    formato: 'e-mail do remetente (domínio da Baly, autorizado no relay)',
+    esquema: z.string().regex(/^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,253}$/),
+  },
+  SMTP_SENDER_NAME: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: false,
+    formato: 'nome do remetente, até 80 caracteres, sem aspas nem < >',
+    esquema: z.string().regex(/^[^\r\n<>"\\]{1,80}$/),
+  },
 } as const satisfies Record<string, DefinicaoVariavel>
 
 type Definicoes = typeof DEFINICOES
@@ -361,6 +392,49 @@ export function lerChaveSinais(fonte: FonteDeEnv = process.env): string {
   const [conferencia] = conferir(fonte, ['SIGNALS_HMAC_KEY'])
   if (conferencia?.estado !== 'ok') throw new EnvInvalidoError(['SIGNALS_HMAC_KEY'])
   return fonte.SIGNALS_HMAC_KEY ?? ''
+}
+
+/** Relay SMTP do Google Workspace, o mesmo do Auth (`supabase/config.toml`): porta 587 com STARTTLS obrigatório. */
+export const SMTP_HOST = 'smtp-relay.gmail.com'
+export const SMTP_PORTA = 587
+
+export interface ConfigSmtp {
+  readonly host: string
+  readonly porta: number
+  readonly usuario: string
+  readonly senha: string
+  readonly remetente: string
+  readonly remetenteNome: string
+}
+
+export type LeituraSmtp =
+  | { readonly estado: 'ausente' }
+  | { readonly estado: 'invalido'; readonly variaveis: readonly NomeVariavel[] }
+  | { readonly estado: 'ok'; readonly config: ConfigSmtp }
+
+const NOMES_DO_SMTP = ['SMTP_USER', 'SMTP_PASS', 'SMTP_ADMIN_EMAIL', 'SMTP_SENDER_NAME'] as const
+
+/**
+ * SMTP do e-mail do resgate (resgate_confirmado), lido só pelo job do servidor. Nenhuma das quatro preenchida →
+ * `ausente` (dev e testes: o job não envia e não mexe na fila); alguma faltando ou fora do formato → `invalido`, com os
+ * nomes (nunca os valores).
+ */
+export function lerConfigSmtp(fonte: FonteDeEnv = process.env): LeituraSmtp {
+  const conferencia = conferir(fonte, NOMES_DO_SMTP)
+  if (conferencia.every((v) => v.estado === 'em_branco')) return { estado: 'ausente' }
+  const comProblema = conferencia.filter((v) => v.estado !== 'ok').map((v) => v.nome)
+  if (comProblema.length > 0) return { estado: 'invalido', variaveis: comProblema }
+  return {
+    estado: 'ok',
+    config: {
+      host: SMTP_HOST,
+      porta: SMTP_PORTA,
+      usuario: fonte.SMTP_USER ?? '',
+      senha: fonte.SMTP_PASS ?? '',
+      remetente: fonte.SMTP_ADMIN_EMAIL ?? '',
+      remetenteNome: fonte.SMTP_SENDER_NAME ?? '',
+    },
+  }
 }
 
 export interface ArquivoDeAmbiente {

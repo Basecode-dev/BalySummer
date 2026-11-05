@@ -19,10 +19,15 @@ import {
   produtosPontos,
 } from './catalogo.ts'
 import { avancar, cancelar, conferir, listar, sinalizar, ver } from './logistica.ts'
+import { confirmar } from './confirmar.ts'
 import { pedir } from './pedir.ts'
 
-/** `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. */
-export const resgate = { pedir } as const
+/**
+ * `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. `confirmar` (resgate_confirmado,
+ * regulamento 8.6.1): o participante confirma o resgate de cada brinde disponível, com a senha e o Turnstile `resgate`.
+ */
+export const resgate = { pedir, confirmar } as const
+export { CONFIRMACOES_POR_HORA } from './confirmar.ts'
 
 export const logistica = { listar, ver, conferir, avancar, cancelar } as const
 

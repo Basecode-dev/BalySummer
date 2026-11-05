@@ -115,11 +115,12 @@ describe('avaliarLinhaDeAcesso (P-149): a linha do Marco Civil gravada pelo serv
 })
 
 describe('fase acessos', () => {
-  test('um cenário por ação do §6, item 11: login, envio de cupom, endereço de entrega (S-09) e decisão', () => {
+  test('um cenário por ação do §6, item 11: login, envio, endereço (S-09), confirmação do resgate e decisão', () => {
     expect(faseAcessos.cenarios.map((c) => c.id)).toEqual([
       'MARCO-CIVIL-login',
       'MARCO-CIVIL-envio-de-cupom',
       'MARCO-CIVIL-endereco',
+      'MARCO-CIVIL-confirmar-resgate',
       'MARCO-CIVIL-decisao',
     ])
   })

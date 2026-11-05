@@ -52,7 +52,7 @@ insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, e
 create temp table faixas on commit drop as
   select substr(w.nome, 13) as cod, w.id from public.reward_products w where w.nome like 'Faixa Espec W_' and w.created_at = now();
 create function pg_temp.w(p text) returns bigint language sql as $$ select f.id from faixas f where f.cod = p $$;
-select private.conceder_brinde(pg_temp.u(1), pg_temp.w('WB'), 'Faixa Espec WB', 98100, null, null, pg_temp.u(21));
+select private.conceder_brinde(pg_temp.u(1), pg_temp.w('WB'), 'Faixa Espec WB', 98100, pg_temp.u(21));
 
 -- Chamadas pelo nome dos parâmetros, como o serviço faz.
 create function pg_temp.descrever(p text, p_id bigint, p_descricao text, p_nome text default null) returns jsonb
