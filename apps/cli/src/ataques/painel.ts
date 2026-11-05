@@ -194,7 +194,20 @@ const especificacaoDireto: CenarioNoPalco<PalcoComEquipe> = {
     const a = palco.membro('adm')
     const sessao = { p_user_id: a.uid, p_session_id: a.sid }
     const pedidos: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
-      ['update_reward', { p_id: FAIXA_INEXISTENTE, p_descricao: 'x' }],
+      // Todos os parâmetros da assinatura (brindes_especificacao): com menos, a API nem acha a função (404 PGRST202) e
+      // o cenário não chegaria a provar que o `authenticated` não tem EXECUTE.
+      [
+        'update_reward',
+        {
+          p_id: FAIXA_INEXISTENTE,
+          p_nome: 'x',
+          p_faixa_pontos: 30,
+          p_modelo: 'x',
+          p_valor_mercado: 1,
+          p_ordem: 1,
+          p_descricao: 'x',
+        },
+      ],
       ['issue_reward_upload', { p_id: FAIXA_INEXISTENTE }],
       ['claim_reward_upload', { p_upload_id: UPLOAD_INEXISTENTE }],
       [
