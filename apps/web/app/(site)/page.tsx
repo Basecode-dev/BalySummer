@@ -21,8 +21,13 @@ export const metadata: Metadata = {
   title: { absolute: 'Vai e Volta · Baly' },
 }
 
+/**
+ * Valor que o colega marca como `<span class="dado" title="Valor vem do serviço regras">`: no CSS dele, `.dado` só
+ * aparece nesses valores (todos com o mesmo `title`), então é marcação do mockup e sai, como o seletor de estado; o
+ * valor fica como texto corrido.
+ */
 function Dado({ children }: { readonly children: string }) {
-  return <span className={cx('dado')}>{children}</span>
+  return <span>{children}</span>
 }
 
 export default async function Inicio() {

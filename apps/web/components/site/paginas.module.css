@@ -1091,12 +1091,8 @@
   letter-spacing: -0.03em;
 }
 
-.dado {
-  background: rgb(255 205 3 / 55%);
-  border-bottom: 1.5px dashed currentcolor;
-  padding: 0 0.15em;
-  border-radius: 2px;
-}
+/* `.dado` (e `.faq .dado`, `.rodape__legal .dado`) do colega não entram: só marcam, no mockup, os valores que vêm do
+   serviço regras (todos com title="Valor vem do serviço regras"). */
 
 /* ---------- Seções ---------- */
 .secao {
@@ -1546,10 +1542,6 @@
     translate 0.55s cubic-bezier(0.2, 1.2, 0.4, 1) 0.12s;
 }
 
-.faq .dado {
-  color: var(--cor-tinta);
-}
-
 /* ---------- Rodapé ---------- */
 .rodape {
   background: var(--cor-amarelo);
@@ -1614,11 +1606,6 @@
   font: 400 13px/1.6 var(--fonte-sub);
   letter-spacing: -0.03em;
   opacity: 0.9;
-}
-
-.rodape__legal .dado {
-  color: var(--cor-azul);
-  background: rgb(0 93 169 / 12%);
 }
 
 /* ---------- Regulamento ---------- */
