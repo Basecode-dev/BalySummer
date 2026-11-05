@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { admin } from '@baly/core/admin'
-import { estoque, logistica, premios } from '@baly/core/resgate'
+import { alertaVisto } from '@baly/core/painel'
+import { estoque, logistica, premios, produtosEquipe } from '@baly/core/resgate'
 
 /**
  * Ações da moderação, da logística, dos prêmios e do estoque com `@/lib/servicos` dublado: cada uma monta a entrada
@@ -344,5 +345,46 @@ describe('faixas (S-09): ativar devolve os retroativos', () => {
     d.estado.resposta = recusa
     expect(await acao()).toEqual(recusa)
     expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe('produtos participantes (G1 a G3, aba do catálogo)', () => {
+  test('mudar pontos: só o SKU e os pontos do formulário; nada mais do cliente passa', async () => {
+    await gestaoAcoes.mudarPontosDoProduto('trad_473', formulario({ pontos: '3', sku: 'outro', p_actor: 'x' }))
+    expect(ultima()).toEqual({
+      area: 'equipe',
+      servico: produtosEquipe.pontos,
+      entrada: { sku: 'trad_473', pontos: 3 },
+    })
+    expect(d.revalidatePath).toHaveBeenCalledWith('/admin/catalogo')
+  })
+
+  test('ativar e desativar: o serviço certo pelo booleano fechado (qualquer outra coisa desativa)', async () => {
+    await gestaoAcoes.ativarProduto('trad_473', true)
+    await gestaoAcoes.ativarProduto('trad_473', 'true')
+    expect(d.chamadas.map((c) => c.servico)).toEqual([produtosEquipe.ativar, produtosEquipe.desativar])
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([{ sku: 'trad_473' }, { sku: 'trad_473' }])
+  })
+
+  test('histórico: só o SKU (texto); objeto vira vazio e o Zod recusa', async () => {
+    await gestaoAcoes.historicoDoProduto('trad_473')
+    await gestaoAcoes.historicoDoProduto({ sku: 'x' })
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([{ sku: 'trad_473' }, { sku: '' }])
+  })
+
+  test('recusa: devolvida como veio, sem revalidar', async () => {
+    d.estado.resposta = { ok: false, erro: 'sem_permissao', mensagem: 'Seu acesso não permite esta ação.' }
+    const r = await gestaoAcoes.mudarPontosDoProduto('trad_473', formulario({ pontos: '2' }))
+    expect(r).toEqual({ ok: false, erro: 'sem_permissao', mensagem: 'Seu acesso não permite esta ação.' })
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe('alertas (U3)', () => {
+  test('marcar como visto: só o id (inteiro); quem marcou é o servidor que diz', async () => {
+    d.estado.resposta = { ok: true, dados: { id: 5, visto_em: '2026-11-04T12:00:00.000Z' } }
+    await gestaoAcoes.marcarAlertaVisto('5')
+    expect(ultima()).toEqual({ area: 'equipe', servico: alertaVisto, entrada: { id: 5 } })
+    expect(d.revalidatePath).toHaveBeenCalledWith('/admin/auditoria')
   })
 })

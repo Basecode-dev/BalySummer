@@ -3,15 +3,16 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { diaRelativo, hora as horaSp } from '@/components/app/datas'
+import { Icone } from '@/components/app/Icone'
+import { Aviso } from '@/components/painel/Aviso'
 import { useAvisos } from '@/components/painel/Avisos'
+import { px } from '@/components/painel/colega'
 import { Folha } from '@/components/painel/Folha'
-import estilos from '@/components/painel/painel.module.css'
 import { useAcao } from '@/components/painel/useAcao'
 import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { useAgora } from '@/components/painel/useAgora'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { classes } from '@/components/ui/classes'
 import type { CodigoSinal, ResultadoPagina, SaidaMotivos, SaidaVer } from '@baly/core/moderacao/esquemas'
 import { decidir, proximo } from '@/lib/acoes/moderacao'
 import { dataHora, relogio, segundosAte } from '@/lib/equipe/datas'
@@ -22,7 +23,6 @@ import {
   chaveEmGrupos,
   correcaoEnviavel,
   decisoesPermitidas,
-  diaBr,
   diasForaDoPeriodo,
   linkSeguro,
   motivoSugerido,
@@ -32,12 +32,13 @@ import {
 import type { Decisao } from '@/lib/moderacao/regras'
 import { FichaParticipante } from './FichaParticipante'
 import { FotoCupom } from './FotoCupom'
-import m from './moderacao.module.css'
 
 /**
- * Cupom aberto (M4 a M12, M16), só com a reserva desta pessoa. A tela segue a tabela do guia §6.12 (página oficial ×
- * decisões) e deixa as decisões desabilitadas até a foto carregar; **quem barra é o servidor** (`foto_nao_vista`,
- * `pagina_pendente`, `conta_nao_aprovavel`, `correcao_invalida`…), e a mensagem dele aparece como chega.
+ * O cupom reservado do `admin-moderacao-cupom.html` do colega (M4 a M12, M16), só com a reserva desta pessoa. A tela
+ * segue a tabela do guia §6.12 (página oficial × decisões) e deixa as decisões desabilitadas até a foto carregar;
+ * **quem barra é o servidor** (`foto_nao_vista`, `pagina_pendente`, `conta_nao_aprovavel`, `correcao_invalida`…), e
+ * a recusa aparece nos avisos do mockup, no topo. "Aprovar com correção" liga o modo de correção da tabela (só para
+ * menos), com "Confirmar correção".
  */
 export type CupomDaTela = Omit<SaidaVer, 'sinais'>
 
@@ -59,7 +60,27 @@ export interface PropsCupomAberto {
 /** Erros que encerram este cupom para esta pessoa: a tela só oferece voltar à fila. */
 const ENCERRAM = new Set(['reserva_expirada', 'conflito_interesse', 'cupom_nao_encontrado', 'cupom_ja_decidido'])
 
-const NIVEL = { baixo: estilos.statusOk, medio: estilos.statusAnalise, alto: estilos.statusErro } as const
+const NIVEL = {
+  baixo: ['baixo', 'status--ok'],
+  medio: ['médio', 'status--analise'],
+  alto: ['alto', 'status--erro'],
+} as const
+
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
+/** O texto do mockup para as recusas que ele mostra; outra, o texto do serviço. */
+function textoDaRecusa(falha: FalhaDaAcao): string {
+  switch (falha.erro) {
+    case 'foto_nao_vista':
+      return 'Abra a foto do cupom antes de decidir.'
+    case 'pagina_pendente':
+      return 'Abra a página oficial da nota e registre “Confere” antes de aprovar.'
+    case 'conta_nao_aprovavel':
+      return 'Conta bloqueada ou sinalizada: este cupom só pode ser recusado ou liberado.'
+    default:
+      return falha.mensagem
+  }
+}
 
 export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: PropsCupomAberto) {
   const router = useRouter()
@@ -68,6 +89,7 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
   const agora = useAgora(1000)
   const [fotoVista, setFotoVista] = useState(false)
   const [pagina, setPagina] = useState<ResultadoPagina | null>(null)
+  const [corrigindo, setCorrigindo] = useState(false)
   const [aprovadas, setAprovadas] = useState<Readonly<Record<string, number>>>({})
   const [decidindo, setDecidindo] = useState<Decisao | null>(null)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
@@ -88,12 +110,11 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
     fotoVista,
     reservaValendo,
   })
-  const correcao = calcularCorrecao(cupom.itens, aprovadas)
+  const correcao = calcularCorrecao(cupom.itens, corrigindo ? aprovadas : {})
   const podeCorrigir = permitidas.corrigir && correcaoEnviavel(correcao)
   const link = linkSeguro(cupom.pagina.url)
   const foraDoPeriodo = periodo === null ? null : diasForaDoPeriodo(cupom.emissao, periodo.inicio, periodo.fim)
-  const nivel = nivelRisco(cupom.risco)
-  const documento = cupom.modelo === 'nfe' ? 'NF-e (modelo 55)' : 'NFC-e (modelo 65)'
+  const [rotuloDoNivel, classeDoNivel] = NIVEL[nivelRisco(cupom.risco)]
 
   const aoVer = useCallback(() => {
     setFotoVista(true)
@@ -112,11 +133,6 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
       guardar('reserva', { id: r.dados.id, protocolo: r.dados.protocolo, reservado_ate: r.dados.reservado_ate })
       router.replace(`/admin/moderacao/${String(r.dados.id)}${sinalDoFiltro === '' ? '' : `?sinal=${sinalDoFiltro}`}`)
       return
-    }
-    if (r.erro === 'fila_vazia') {
-      avisar(sinalDoFiltro === '' ? mensagem('fila_vazia') : textosDaModeracao.fila_vazia_com_sinal)
-    } else if (r.erro !== 'erro_interno') {
-      avisar(r.mensagem, { erro: true })
     }
     router.replace('/admin/moderacao')
     router.refresh()
@@ -137,16 +153,18 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
     if (!r.ok) {
       setDecidindo(null)
       setFalha(r)
+      setFolhaReprovar(false)
       if (ENCERRAM.has(r.erro)) setEncerrado(r)
       return
     }
     setFolhaReprovar(false)
-    const params = { protocolo: cupom.protocolo, n: r.dados.pontos_creditados ?? 0 }
-    if (decisao === 'aprovar') avisar(preencher(textosDaModeracao.ok_cupom_aprovado, params))
-    else if (decisao === 'corrigir') avisar(preencher(textosDaModeracao.ok_cupom_corrigido, params))
-    else if (decisao === 'reprovar') avisar(preencher(textosDaModeracao.ok_cupom_reprovado, params))
-    else if (valorDaPagina === 'nao_consegui') avisar(preencher(rotulosDoPainel.ok_cupom_adiado, params))
-    else avisar(preencher(textosDaModeracao.ok_cupom_liberado, params))
+    const n = r.dados.pontos_creditados ?? 0
+    if (decisao === 'aprovar') avisar(`${cupom.protocolo} aprovado. ${String(n)} pontos creditados.`)
+    else if (decisao === 'corrigir') avisar(`${cupom.protocolo} aprovado com correção. ${String(n)} pontos creditados.`)
+    else if (decisao === 'reprovar') avisar(`${cupom.protocolo} recusado. O participante foi avisado.`)
+    else if (valorDaPagina === 'nao_consegui')
+      avisar(preencher(rotulosDoPainel.ok_cupom_adiado, { protocolo: cupom.protocolo }))
+    else avisar('Cupom devolvido à fila.')
     if (decisao === 'liberar') {
       router.replace('/admin/moderacao')
       router.refresh()
@@ -155,64 +173,84 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
     await seguirParaOProximo()
   }
 
-  const motivoDoBloqueio = !reservaValendo
-    ? null
-    : !fotoVista
-      ? mensagem('foto_nao_vista')
-      : contaSinalizada
-        ? rotulosDoPainel.conta_sinalizada_so_reprovar
-        : pagina === 'diverge'
-          ? rotulosDoPainel.diverge_so_reprovar
-          : pagina === 'nao_consegui'
-            ? rotulosDoPainel.nao_consegui_so_liberar
-            : cupom.pagina.obrigatoria && pagina !== 'confere'
-              ? mensagem('pagina_pendente')
-              : null
+  const enviadoDia = diaRelativo(cupom.enviado_em)
+  const vencida = encerrado !== null || restante === 0
 
   return (
     <>
-      <div className={estilos.cabeca}>
+      <div className={px('cabeca')}>
         <div>
-          <span className={estilos.rotulo}>
-            <Link href="/admin/moderacao">{rotulosDoPainel.moderacao}</Link> ·{' '}
+          <span className={px('rotulo')}>
+            <Link href="/admin/moderacao">Moderação</Link> ·{' '}
             {restante === null ? (
-              `${rotulosDoPainel.reservado_ate} ${dataHora(cupom.reservado_ate)}`
-            ) : restante > 0 && encerrado === null ? (
+              `reservado para você até ${dataHora(cupom.reservado_ate)}`
+            ) : !vencida ? (
               <>
-                {rotulosDoPainel.reservado_por} <span className={m.relogio}>{relogio(restante)}</span>
+                reservado para você por <span className={px('relogio')}>{relogio(restante)}</span>
               </>
             ) : (
-              <span className={classes(m.relogio, m.relogioVencido)}>{rotulosDoPainel.reserva_vencida}</span>
+              <span className={px('relogio')}>reserva expirada</span>
             )}
           </span>
           <h1>Cupom {cupom.protocolo}</h1>
         </div>
-        <div className={estilos.linha}>
-          <span className={classes(estilos.status, NIVEL[nivel])}>
-            {textosDaModeracao.risco[nivel]} · {cupom.risco}
+        <div className={px('linha')}>
+          <span className={px('risco')}>
+            Risco {cupom.risco}{' '}
+            <div
+              className={px('barra')}
+              role="progressbar"
+              aria-valuenow={cupom.risco}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <span style={{ width: `${String(cupom.risco)}%` }} />
+            </div>{' '}
+            <span className={px('status', classeDoNivel)}>{rotuloDoNivel}</span>
           </span>
-          <Botao
-            pequeno
-            variante="contorno"
+          <button
+            className={px('botao botao--contorno botao--peq')}
+            type="button"
             disabled={!reservaValendo}
             onClick={() => {
               setFolhaFicha(true)
             }}
           >
-            {rotulosDoPainel.ver_ficha}
-          </Botao>
+            <Icone nome="perfil" />
+            Ver ficha
+          </button>
         </div>
       </div>
 
-      {encerrado !== null || restante === 0 ? (
-        <Alerta tipo="erro">
-          {encerrado?.mensagem ?? mensagem('reserva_expirada')}{' '}
-          <Link href="/admin/moderacao">{rotulosDoPainel.voltar_a_fila}</Link>
-        </Alerta>
+      {vencida ? (
+        <Aviso tipo="erro">
+          {encerrado === null || encerrado.erro === 'reserva_expirada'
+            ? 'Sua reserva deste cupom expirou.'
+            : encerrado.mensagem}{' '}
+          <Link href="/admin/moderacao">Voltar à fila</Link>
+        </Aviso>
       ) : null}
+      {contaSinalizada ? (
+        <Aviso tipo="erro">Conta bloqueada ou sinalizada: este cupom só pode ser recusado ou liberado.</Aviso>
+      ) : null}
+      {falha === null ||
+      ENCERRAM.has(falha.erro) ||
+      (contaSinalizada && falha.erro === 'conta_nao_aprovavel') ? null : (
+        <Aviso tipo="erro">{textoDaRecusa(falha)}</Aviso>
+      )}
+      {cupom.reenvio_de === null ? null : <Aviso>Reenvio de {cupom.reenvio_de}, com foto nova.</Aviso>}
+      {foraDoPeriodo === null ? null : (
+        <Aviso tipo="alerta">
+          {preencher(rotulosDoPainel.dia_da_compra_alerta, {
+            emissao: cupom.emissao,
+            de: foraDoPeriodo.de,
+            ate: foraDoPeriodo.ate,
+          })}
+        </Aviso>
+      )}
 
-      <section className={estilos.cartao} aria-label={rotulosDoPainel.dados_do_cupom}>
-        <dl className={estilos.dados}>
+      <section className={px('cartao')}>
+        <dl className={px('dados')}>
           <dt>Participante</dt>
           <dd>
             {cupom.participante.nome} · CPF {cupom.participante.cpf}
@@ -220,197 +258,164 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
           </dd>
           <dt>Conta</dt>
           <dd>
-            criada há {cupom.participante.conta_dias} dias · e-mail confirmado há{' '}
-            {cupom.participante.email_confirmado_dias} dias · {cupom.participante.cupons_aprovados} cupons aprovados
+            criada há {cupom.participante.conta_dias} {cupom.participante.conta_dias === 1 ? 'dia' : 'dias'} · e-mail
+            confirmado · {cupom.participante.cupons_aprovados}{' '}
+            {cupom.participante.cupons_aprovados === 1 ? 'cupom aprovado' : 'cupons aprovados'}
           </dd>
           <dt>Loja</dt>
           <dd>
-            {cupom.loja.nome ?? `CNPJ ${cupom.loja.cnpj}`}
-            {cupom.loja.nome === null ? '' : ` · CNPJ ${cupom.loja.cnpj}`} ·{' '}
+            {cupom.loja.nome === null ? '' : `${cupom.loja.nome} · `}CNPJ {cupom.loja.cnpj} ·{' '}
             {cupom.loja.cidade === null ? cupom.loja.uf : `${cupom.loja.cidade}/${cupom.loja.uf}`}
           </dd>
-          <dt>Documento</dt>
-          <dd>{documento}</dd>
           <dt>Emissão</dt>
           <dd>
-            {cupom.emissao} · enviado em {dataHora(cupom.enviado_em)}
+            {cupom.emissao} · enviado {enviadoDia} às {horaSp(cupom.enviado_em)}
+            {cupom.modelo === 'nfe' ? ' · NF-e' : ''}
           </dd>
-          {cupom.reenvio_de === null ? null : (
-            <>
-              <dt>Reenvio de</dt>
-              <dd>{cupom.reenvio_de}</dd>
-            </>
-          )}
           <dt>Chave</dt>
-          <dd className={classes(estilos.mono, estilos.mini)}>{chaveEmGrupos(cupom.chave)}</dd>
+          <dd className={px('mono mini')}>{chaveEmGrupos(cupom.chave)}</dd>
         </dl>
-        {foraDoPeriodo === null ? (
-          <p className={estilos.peq}>
-            {periodo === null
-              ? rotulosDoPainel.dia_da_compra_generico
-              : preencher(rotulosDoPainel.dia_da_compra_periodo, {
-                  inicio: diaBr(periodo.inicio),
-                  fim: diaBr(periodo.fim),
-                })}
-          </p>
-        ) : (
-          <Alerta tipo="atencao">
-            {preencher(rotulosDoPainel.dia_da_compra_alerta, {
-              emissao: cupom.emissao,
-              de: foraDoPeriodo.de,
-              ate: foraDoPeriodo.ate,
-            })}
-          </Alerta>
-        )}
       </section>
 
-      <div className={m.moderar}>
+      <div className={px('moderar')}>
         <FotoCupom
           id={cupom.id}
           protocolo={cupom.protocolo}
+          chave={cupom.chave}
           fotos={cupom.fotos}
           aoVer={aoVer}
           aoEncerrar={aoEncerrar}
         />
 
-        <div className={estilos.pilha}>
-          <section className={estilos.cartao} aria-labelledby="titulo-itens">
-            <div className={classes(estilos.linha, estilos.entre)}>
-              <h2 id="titulo-itens">{rotulosDoPainel.itens_declarados}</h2>
-              <b>
-                {correcao.diminuiu ? `${String(correcao.total)} de ` : ''}
-                {cupom.pontos_declarados} pts
+        <div className={px('pilha')} style={g('16px')}>
+          <section className={px('cartao pilha')} style={g('10px')}>
+            <div className={px('linha entre')}>
+              <h2>Itens declarados</h2>
+              <b className={px('num')}>
+                <span>{correcao.diminuiu ? correcao.total : cupom.pontos_declarados}</span> pts
               </b>
             </div>
-            {cupom.teto === null ? null : (
-              <p className={estilos.peq}>
-                {preencher(rotulosDoPainel.teto_aplicado, { de: cupom.teto.de, para: cupom.teto.para })}
-              </p>
-            )}
-            <div className={estilos.rolagem}>
-              <table className={estilos.tabela}>
+            <div className={px('rolagem')}>
+              <table className={px('tabela')}>
                 <thead>
                   <tr>
-                    <th scope="col">Produto</th>
-                    <th scope="col" className={estilos.dir}>
-                      Qtd.
-                    </th>
-                    <th scope="col" className={estilos.dir}>
-                      Pts un.
-                    </th>
-                    <th scope="col" className={estilos.dir}>
-                      Pts
-                    </th>
-                    <th scope="col" className={estilos.dir}>
-                      {rotulosDoPainel.qtd_aprovada}
-                    </th>
+                    <th>Produto</th>
+                    <th className={px('dir')}>Qtd</th>
+                    <th className={px('dir')}>Pts un.</th>
+                    <th className={px('dir')}>Pts</th>
                   </tr>
                 </thead>
                 <tbody>
                   {cupom.itens.map((item) => {
-                    const valor = aprovadas[item.sku] ?? item.qtd
+                    const valor = corrigindo ? (aprovadas[item.sku] ?? item.qtd) : item.qtd
+                    const nome = `${item.nome} ${item.embalagem}`
                     return (
-                      <tr key={item.sku} className={valor < item.qtd ? m.diminuido : undefined}>
-                        <td className={estilos.quebra}>
-                          {item.nome} {item.embalagem}{' '}
+                      <tr key={item.sku}>
+                        <td className={px('quebra')}>
+                          {nome}{' '}
                           {item.acima_limite ? (
-                            <span className={classes(estilos.status, estilos.statusAlerta)}>
-                              {rotulosDoPainel.acima_do_limite}
-                            </span>
+                            <span className={px('status status--alerta')}>quantidade alta</span>
                           ) : null}
                         </td>
-                        <td className={estilos.dir}>{item.qtd}</td>
-                        <td className={estilos.dir}>{item.pontos_unit}</td>
-                        <td className={estilos.dir}>{item.pontos}</td>
-                        <td className={estilos.dir}>
-                          <span className={m.passo}>
-                            <button
-                              type="button"
-                              aria-label={`Diminuir ${item.nome} ${item.embalagem}`}
-                              disabled={!reservaValendo || valor <= 0}
-                              onClick={() => {
-                                mudarQuantidade(item.sku, valor - 1, item.qtd)
-                              }}
-                            >
-                              −
-                            </button>
-                            <output aria-label={`Quantidade aprovada de ${item.nome} ${item.embalagem}`}>
-                              {valor}
-                            </output>
-                            <button
-                              type="button"
-                              aria-label={`Aumentar ${item.nome} ${item.embalagem}`}
-                              disabled={!reservaValendo || valor >= item.qtd}
-                              onClick={() => {
-                                mudarQuantidade(item.sku, valor + 1, item.qtd)
-                              }}
-                            >
-                              +
-                            </button>
-                          </span>
+                        <td className={px('dir')}>
+                          {corrigindo ? (
+                            <span className={px('qtd')} style={{ gridTemplateColumns: '34px 38px 34px' }}>
+                              <button
+                                type="button"
+                                aria-label={`Menos ${nome}`}
+                                disabled={!reservaValendo || valor <= 0}
+                                onClick={() => {
+                                  mudarQuantidade(item.sku, valor - 1, item.qtd)
+                                }}
+                              >
+                                −
+                              </button>
+                              <output aria-label={`Quantidade aprovada de ${nome}`}>{valor}</output>
+                              <button
+                                type="button"
+                                aria-label={`Mais ${nome}`}
+                                disabled={!reservaValendo || valor >= item.qtd}
+                                onClick={() => {
+                                  mudarQuantidade(item.sku, valor + 1, item.qtd)
+                                }}
+                              >
+                                +
+                              </button>
+                            </span>
+                          ) : (
+                            item.qtd
+                          )}
                         </td>
+                        <td className={px('dir')}>{item.pontos_unit}</td>
+                        <td className={px('dir')}>{corrigindo ? valor * item.pontos_unit : item.pontos}</td>
                       </tr>
                     )
                   })}
+                  {cupom.teto === null ? null : (
+                    <tr>
+                      <td className={px('quebra')} colSpan={3}>
+                        {preencher(rotulosDoPainel.teto_aplicado, { de: cupom.teto.de, para: cupom.teto.para })}
+                      </td>
+                      <td className={px('dir')}>{cupom.teto.para}</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
-            <p className={classes(estilos.mini, estilos.suave)}>{rotulosDoPainel.correcao_so_para_menos}</p>
           </section>
 
-          <section className={estilos.cartao} aria-labelledby="titulo-sinais">
-            <h2 id="titulo-sinais">{rotulosDoPainel.sinais}</h2>
+          <section className={px('cartao pilha')} style={g('6px')}>
+            <h2>Sinais</h2>
             {sinais.length === 0 ? (
-              <p className={estilos.suave}>{rotulosDoPainel.sem_sinais}</p>
+              <p className={px('peq suave')}>{rotulosDoPainel.sem_sinais}</p>
             ) : (
-              <ul className={m.sinais}>
+              <div className={px('lista')}>
                 {sinais.map((s) => (
-                  <li key={s.codigo} className={s.codigo === 'conta_sinalizada' ? m.destaque : undefined}>
+                  <div key={s.codigo} className={px('item')}>
+                    <span className={px('item__ico', s.gravidade === 'alerta' && 'item__ico--alerta')}>
+                      <Icone nome={s.gravidade === 'alerta' ? 'alerta' : 'info'} />
+                    </span>
                     <span>{s.texto}</span>
-                    <span
-                      className={classes(
-                        estilos.status,
-                        s.gravidade === 'alerta' ? estilos.statusErro : estilos.statusInfo,
-                      )}
-                    >
+                    <span className={px('status', s.gravidade === 'alerta' ? 'status--erro' : 'status--info')}>
                       {s.gravidade === 'alerta' ? 'alerta' : 'info'}
                     </span>
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
 
-          <section className={estilos.cartao} aria-labelledby="titulo-pagina">
-            <div className={classes(estilos.linha, estilos.entre)}>
-              <h2 id="titulo-pagina">
-                {cupom.modelo === 'nfe' ? rotulosDoPainel.pagina_oficial_nfe : rotulosDoPainel.pagina_oficial_nfce}
-              </h2>
-              {cupom.pagina.obrigatoria ? (
-                <span className={classes(estilos.status, estilos.statusAlerta)}>{rotulosDoPainel.obrigatoria}</span>
-              ) : null}
+          <section className={px('cartao pilha')} style={g('12px')}>
+            <div className={px('linha entre')}>
+              <h2>Página oficial da nota</h2>
+              {cupom.pagina.obrigatoria ? <span className={px('status status--alerta')}>Obrigatória</span> : null}
             </div>
-            <div className={estilos.linha}>
+            <p className={px('peq suave')}>
+              Obrigatória com risco alto, com 40 pontos ou mais ou quando o cupom cai na amostra de 5%. Abra a consulta
+              da SEFAZ, confira e registre o resultado.
+            </p>
+            <div className={px('linha')} style={g('8px')}>
               {link === null ? (
-                <p className={estilos.peq}>{textosDaModeracao.pagina_sem_endereco}</p>
+                <p className={px('peq')}>{textosDaModeracao.pagina_sem_endereco}</p>
               ) : (
                 <a
-                  className={m.linkExterno}
+                  className={px('botao botao--contorno botao--peq')}
                   href={link}
                   target="_blank"
                   rel="noopener noreferrer"
                   referrerPolicy="no-referrer"
                 >
-                  {rotulosDoPainel.abrir_pagina_oficial}
+                  <Icone nome="externo" />
+                  Abrir SEFAZ-{cupom.loja.uf}
                 </a>
               )}
-              <Botao
-                pequeno
-                variante="contorno"
+              <button
+                className={px('botao botao--contorno botao--peq')}
+                type="button"
                 onClick={() => {
                   void navigator.clipboard.writeText(cupom.chave.replace(/\s/g, '')).then(
                     () => {
-                      avisar(rotulosDoPainel.chave_copiada)
+                      avisar('Chave copiada.')
                     },
                     () => {
                       avisar(rotulosDoPainel.chave_nao_copiada, { erro: true })
@@ -418,11 +423,11 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
                   )
                 }}
               >
-                {rotulosDoPainel.copiar_chave}
-              </Botao>
+                <Icone nome="copiar" />
+                Copiar chave
+              </button>
             </div>
-            <fieldset className={m.segmentado} disabled={!reservaValendo}>
-              <legend className="sr-only">{rotulosDoPainel.resultado_da_pagina}</legend>
+            <div className={px('segmentado')} role="radiogroup" aria-label="Resultado da conferência">
               {(['confere', 'diverge', 'nao_consegui'] as const).map((valor) => (
                 <label key={valor}>
                   <input
@@ -430,6 +435,7 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
                     name="pagina"
                     value={valor}
                     checked={pagina === valor}
+                    disabled={!reservaValendo}
                     onChange={() => {
                       setPagina(valor)
                     }}
@@ -437,64 +443,77 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
                   <span>{textosDaModeracao.pagina[valor]}</span>
                 </label>
               ))}
-            </fieldset>
-            {pagina === null ? null : (
-              <div>
-                <Botao
-                  pequeno
-                  variante="texto"
-                  onClick={() => {
-                    setPagina(null)
-                  }}
-                >
-                  {rotulosDoPainel.limpar}
-                </Botao>
-              </div>
-            )}
+            </div>
+            {pagina === 'diverge' ? (
+              <p className={px('peq')}>
+                <b>Diverge impede aprovar:</b> só resta recusar.
+              </p>
+            ) : null}
+            {pagina === 'nao_consegui' ? (
+              <p className={px('peq')}>Com “Não consegui”, liberar adia o cupom por 60 minutos.</p>
+            ) : null}
           </section>
 
-          <section className={estilos.cartao} aria-labelledby="titulo-decisao">
-            <h2 id="titulo-decisao">{rotulosDoPainel.decisao}</h2>
-            {motivoDoBloqueio === null ? null : <p className={estilos.peq}>{motivoDoBloqueio}</p>}
-            {falha === null || ENCERRAM.has(falha.erro) ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
-            <div className={m.decisoes}>
-              <Botao
-                disabled={!permitidas.aprovar || correcao.diminuiu || decidindo !== null}
-                carregando={decidindo === 'aprovar'}
+          <section className={px('cartao pilha')} style={g('12px')}>
+            {fotoVista ? null : <p className={px('peq suave')}>Abra a foto antes de decidir.</p>}
+            <div className={px('linha')} style={g('8px')}>
+              <button
+                className={px('botao')}
+                type="button"
+                disabled={!permitidas.aprovar || corrigindo || decidindo !== null}
                 onClick={() => void decidirCom('aprovar')}
               >
-                {rotulosDoPainel.aprovar}
-              </Botao>
-              <Botao
-                variante="contorno"
-                disabled={!podeCorrigir || decidindo !== null}
-                carregando={decidindo === 'corrigir'}
-                onClick={() => void decidirCom('corrigir')}
+                <Icone nome="check" />
+                Aprovar
+              </button>
+              <button
+                className={px('botao botao--contorno')}
+                type="button"
+                aria-pressed={corrigindo}
+                disabled={!permitidas.corrigir || decidindo !== null}
+                onClick={() => {
+                  setCorrigindo((c) => !c)
+                  setAprovadas({})
+                }}
               >
-                {correcao.diminuiu
-                  ? preencher(rotulosDoPainel.aprovar_com_correcao_total, { n: correcao.total })
-                  : rotulosDoPainel.aprovar_com_correcao}
-              </Botao>
-              <Botao
-                variante="contorno"
+                Aprovar com correção
+              </button>
+              <button
+                className={px('botao botao--contorno')}
+                type="button"
                 disabled={!permitidas.reprovar || decidindo !== null}
                 onClick={() => {
                   setFolhaReprovar(true)
                 }}
               >
-                {rotulosDoPainel.reprovar}
-              </Botao>
-              <Botao
-                variante="texto"
+                Recusar
+              </button>
+              <button
+                className={px('botao botao--texto')}
+                type="button"
                 disabled={!permitidas.liberar || decidindo !== null}
-                carregando={decidindo === 'liberar'}
                 onClick={() => void decidirCom('liberar')}
               >
-                {pagina === 'nao_consegui' ? rotulosDoPainel.adiar_60 : rotulosDoPainel.liberar}
-              </Botao>
+                Liberar
+              </button>
             </div>
-            {correcao.diminuiu && correcao.total === 0 ? (
-              <p className={estilos.peq}>{mensagem('correcao_zera')}</p>
+            {corrigindo ? (
+              <Aviso tipo="alerta">
+                Corrija as quantidades na tabela acima (só para menos) e confirme. Se os pontos zerarem, recuse o cupom.
+                <div style={{ marginTop: '10px' }}>
+                  <button
+                    className={px('botao botao--peq')}
+                    type="button"
+                    disabled={!podeCorrigir || decidindo !== null}
+                    onClick={() => void decidirCom('corrigir')}
+                  >
+                    Confirmar correção
+                  </button>
+                </div>
+              </Aviso>
+            ) : null}
+            {corrigindo && correcao.diminuiu && correcao.total === 0 ? (
+              <p className={px('peq')}>{mensagem('correcao_zera')}</p>
             ) : null}
           </section>
         </div>
@@ -502,28 +521,29 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
 
       <Folha
         aberta={folhaReprovar}
-        titulo={`${rotulosDoPainel.reprovar} ${cupom.protocolo}`}
+        titulo="Recusar cupom"
         aoFechar={() => {
           setFolhaReprovar(false)
         }}
       >
+        <p className={px('peq suave')}>O motivo vem pré-selecionado de acordo com os sinais do cupom.</p>
         {motivos === null || motivos.length === 0 ? (
-          <Alerta tipo="erro">{mensagem('erro_interno')}</Alerta>
+          <Aviso tipo="erro">{mensagem('erro_interno')}</Aviso>
         ) : (
           <form
-            className={estilos.pilha}
+            className={px('pilha')}
+            style={g('14px')}
             onSubmit={(e) => {
               e.preventDefault()
               void decidirCom('reprovar')
             }}
           >
-            <fieldset className={estilos.opcoes}>
-              <legend className={estilos.legenda}>{rotulosDoPainel.motivo_da_reprovacao}</legend>
+            <div className={px('opcoes')}>
               {motivos.map((motivo) => (
-                <label key={motivo.id} className={estilos.opcao}>
+                <label key={motivo.id} className={px('opcao')}>
                   <input
                     type="radio"
-                    name="motivo_id"
+                    name="motivo"
                     value={motivo.id}
                     checked={motivoId === motivo.id}
                     onChange={() => {
@@ -532,23 +552,26 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
                   />
                   <span>
                     {motivo.texto}
-                    {motivo.permite_reenvio ? <small>{rotulosDoPainel.permite_reenvio}</small> : null}
+                    {motivo.permite_reenvio ? <small>Permite um reenvio pelo participante.</small> : null}
                   </span>
                 </label>
               ))}
-            </fieldset>
-            <p className={estilos.peq}>{rotulosDoPainel.reprovar_aviso}</p>
-            {falha === null || ENCERRAM.has(falha.erro) ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
-            <Botao type="submit" variante="destaque" carregando={decidindo === 'reprovar'} disabled={motivoId === null}>
-              {pagina === 'diverge' ? rotulosDoPainel.reprovar_diverge : rotulosDoPainel.reprovar}
-            </Botao>
+            </div>
+            <button
+              className={px('botao botao--bloco')}
+              type="submit"
+              disabled={motivoId === null || decidindo !== null}
+            >
+              Recusar cupom
+            </button>
           </form>
         )}
       </Folha>
 
       <Folha
         aberta={folhaFicha}
-        titulo={rotulosDoPainel.ficha_do_participante}
+        titulo="Ficha do participante"
+        lateral
         aoFechar={() => {
           setFolhaFicha(false)
         }}

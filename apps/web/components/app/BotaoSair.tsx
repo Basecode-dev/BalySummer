@@ -1,41 +1,29 @@
 'use client'
 
 import { useFormStatus } from 'react-dom'
-import { Botao } from '@/components/ui/Botao'
-import type { VarianteDoBotao } from '@/components/ui/Botao'
 import { sairAcao } from '@/lib/acoes/sessao'
-import { rotulosDoParticipante as r } from '@/lib/mensagens'
+import { cx } from './colega.ts'
+import { Icone } from './Icone.tsx'
 
-/** Sair (E4): formulário com a Server Action (funciona até sem JavaScript); a ação apaga os cookies e vai para `/`. */
-function Enviar({
-  rotulo,
-  variante,
-  bloco,
-}: {
-  readonly rotulo: string
-  readonly variante: VarianteDoBotao
-  readonly bloco: boolean
-}) {
+/**
+ * "Sair da conta" do `app-perfil.html` do colega (E4): um formulário com a Server Action (funciona até sem
+ * JavaScript; a ação apaga os cookies e vai para `/`). O formulário não ocupa lugar (`display: contents`): o botão
+ * fica na coluna como o link do mockup.
+ */
+function Enviar() {
   const { pending } = useFormStatus()
   return (
-    <Botao type="submit" variante={variante} bloco={bloco} carregando={pending}>
-      {pending ? r.saindo : rotulo}
-    </Botao>
+    <button className={cx('botao botao--contorno')} type="submit" disabled={pending}>
+      <Icone nome="sair" />
+      {pending ? 'Saindo…' : 'Sair da conta'}
+    </button>
   )
 }
 
-export function BotaoSair({
-  rotulo = r.sair,
-  variante = 'texto',
-  bloco = false,
-}: {
-  readonly rotulo?: string
-  readonly variante?: VarianteDoBotao
-  readonly bloco?: boolean
-}) {
+export function BotaoSair() {
   return (
-    <form action={sairAcao}>
-      <Enviar rotulo={rotulo} variante={variante} bloco={bloco} />
+    <form action={sairAcao} style={{ display: 'contents' }}>
+      <Enviar />
     </form>
   )
 }

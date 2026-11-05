@@ -2,12 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import estilos from './app.module.css'
+import { cx } from './colega.ts'
 
 /**
- * Toasts da área do participante (guia do front §6.1): uma região `role="status"` sempre presente no layout de `/app`
- * (o leitor de tela anuncia a mudança), alimentada pelo cliente. Sobrevive à navegação dentro de `/app`, porque o
- * layout não desmonta. O texto vem sempre dos rótulos ou de `mensagem(codigo)`.
+ * O toast do colega (`.toast`, 3,2 s), numa região `role="status"` sempre presente na moldura de `/app` (o leitor de
+ * tela anuncia a mudança). Sobrevive à navegação dentro de `/app`, porque o layout não desmonta. O texto vem sempre dos
+ * rótulos ou da mensagem do serviço. A chave muda a cada aviso, para a animação recomeçar.
  */
 
 interface ContextoDoToast {
@@ -16,17 +16,17 @@ interface ContextoDoToast {
 
 const Contexto = createContext<ContextoDoToast>({ mostrar: () => undefined })
 
-const DURACAO_MS = 3500
+const DURACAO_MS = 3300
 
 export function ProvedorDeToast({ children }: { readonly children: ReactNode }) {
-  const [texto, setTexto] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<{ readonly texto: string; readonly id: number } | null>(null)
   const relogio = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const mostrar = useCallback((novo: string) => {
+  const mostrar = useCallback((texto: string) => {
     if (relogio.current !== null) clearTimeout(relogio.current)
-    setTexto(novo)
+    setAviso((anterior) => ({ texto, id: (anterior?.id ?? 0) + 1 }))
     relogio.current = setTimeout(() => {
-      setTexto(null)
+      setAviso(null)
     }, DURACAO_MS)
   }, [])
 
@@ -43,7 +43,11 @@ export function ProvedorDeToast({ children }: { readonly children: ReactNode }) 
     <Contexto value={valor}>
       {children}
       <div role="status" aria-live="polite">
-        {texto === null ? null : <p className={estilos.toast}>{texto}</p>}
+        {aviso === null ? null : (
+          <div key={aviso.id} className={cx('toast')}>
+            {aviso.texto}
+          </div>
+        )}
       </div>
     </Contexto>
   )

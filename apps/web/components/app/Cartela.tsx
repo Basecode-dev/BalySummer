@@ -1,4 +1,4 @@
-import { classes } from '@/components/ui/classes'
+import type { CSSProperties } from 'react'
 import {
   acumuladoNaCartela,
   estadoDoSelo,
@@ -6,8 +6,7 @@ import {
   seloDeFaixa,
   TETO_DE_PONTOS,
 } from '@/lib/cartela/faixas'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
-import estilos from './app.module.css'
+import { cx } from './colega.ts'
 
 /** Teto da cartela desenhada: o do servidor (`max_pontos_cpf`, 200 no regulamento), limitado a 1.000 selos. */
 function selosAte(teto: number): number[] {
@@ -15,11 +14,11 @@ function selosAte(teto: number): number[] {
   return Array.from({ length: n }, (_, i) => i + 1)
 }
 
-const CLASSE_DO_ESTADO = { ok: estilos.seloOk, analise: estilos.seloAnalise, vazio: undefined } as const
+const CLASSE_DO_ESTADO = { ok: 'selo--ok', analise: 'selo--analise', vazio: '' } as const
 
 /**
- * A cartela de selos até o teto (A5, regulamento 6.6: 200): validados até o acumulado, em análise depois deles, o resto
- * a conquistar; as faixas com borda. Estados por classe CSS; o leitor de tela recebe o resumo em `aria-label`.
+ * A cartela de selos do `app.html` do colega (A5, regulamento 6.6: 200): validados até o acumulado, em análise depois
+ * deles, o resto vazio; as faixas com a borda laranja (`selo--meta`). O leitor de tela recebe o resumo em `aria-label`.
  */
 export function Cartela({
   acumulado,
@@ -37,43 +36,46 @@ export function Cartela({
   const validados = acumuladoNaCartela(acumulado, total)
   const analise = Math.max(0, Math.min(emAnalise, total - validados))
   return (
-    <section className={estilos.cartao} aria-labelledby="cartela-titulo">
-      <div className={classes(estilos.linha, estilos.entre)}>
-        <h2 id="cartela-titulo">{preencher(r.cartela_titulo, { teto: total })}</h2>
-        <span className={classes(estilos.mini, estilos.suave)}>{r.cartela_dica}</span>
+    <section className={cx('cartao pilha')} style={{ '--g': '14px' } as CSSProperties} aria-labelledby="t-cartela">
+      <div className={cx('linha entre')}>
+        <h2 id="t-cartela">Cartela de {total} selos</h2>
+        <span className={cx('mini suave')}>Cada ponto validado vale um selo</span>
       </div>
-      <div role="img" aria-label={preencher(r.cartela_aria, { acumulado: validados, analise, teto: total })}>
-        <ol className={estilos.cartela} aria-hidden="true">
-          {selos.map((i) => (
-            <li
+      <div
+        className={cx('cartela')}
+        role="img"
+        aria-label={`Cartela: ${String(validados)} selos validados e ${String(analise)} em análise, de ${String(total)}`}
+      >
+        {selos.map((i) => {
+          const meta = seloDeFaixa(i, faixas)
+          return (
+            <span
               key={i}
-              className={classes(
-                estilos.selo,
-                CLASSE_DO_ESTADO[estadoDoSelo(i, validados, analise, total)],
-                seloDeFaixa(i, faixas) && estilos.seloFaixa,
-              )}
+              className={cx('selo', CLASSE_DO_ESTADO[estadoDoSelo(i, validados, analise, total)], meta && 'selo--meta')}
+              title={meta ? `Faixa de prêmio: ${String(i)} pontos` : undefined}
             />
-          ))}
-        </ol>
+          )
+        })}
       </div>
-      <ul className={estilos.legenda}>
-        <li>
-          <i className={classes(estilos.selo, estilos.seloOk)} />
-          {r.legenda_ok}
-        </li>
-        <li>
-          <i className={classes(estilos.selo, estilos.seloAnalise)} />
-          {r.legenda_analise}
-        </li>
-        <li>
-          <i className={estilos.selo} />
-          {r.legenda_vazio}
-        </li>
-        <li>
-          <i className={classes(estilos.selo, estilos.seloFaixa)} />
-          {r.legenda_faixa}
-        </li>
-      </ul>
+      <div className={cx('legenda')}>
+        <span>
+          <i className={cx('selo selo--ok')} />
+          Validado
+        </span>
+        <span>
+          <i className={cx('selo selo--analise')} />
+          Em análise
+        </span>
+        <span>
+          <i className={cx('selo')} />
+          Vazio
+        </span>
+        <span>
+          <i className={cx('selo selo--meta')} />
+          Faixa de recompensa
+        </span>
+      </div>
+      <p className={cx('mini suave')}>Desbloquear uma recompensa não desconta pontos: a cartela só enche.</p>
     </section>
   )
 }

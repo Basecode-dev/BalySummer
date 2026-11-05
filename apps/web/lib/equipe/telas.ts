@@ -2,8 +2,9 @@ import type { Tela } from '@baly/core/admin'
 
 /**
  * Telas do menu do painel (Q6). **Quem decide quais a pessoa vê é o banco** (`equipe.eu` → `telas`, pelo papel): aqui
- * só há o endereço e o rótulo de cada uma, nunca a tabela papel → telas (guia do front §6.11). Tela que o servidor
- * mandar e o site ainda não tiver (ou não conhecer) fica fora do menu, em vez de virar link quebrado.
+ * só há o endereço, o rótulo e o ícone de cada uma (os do front do colega, `admin.html`), nunca a tabela papel →
+ * telas (guia do front §6.11). Tela que o servidor mandar e o site não conhecer fica fora do menu, em vez de virar
+ * link quebrado. "CPFs impedidos" e "Canal de atendimento" não estão no mockup: entram no mesmo menu, no mesmo traço.
  */
 export type RotaDoPainel = `/admin${string}`
 
@@ -23,9 +24,9 @@ const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
 export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
   dashboard: 'Dashboard',
   moderacao: 'Moderação',
-  resgates: 'Resgates',
+  resgates: 'Entregas',
   estoque: 'Estoque',
-  catalogo: 'Prêmios',
+  catalogo: 'Produtos e prêmios',
   auditoria: 'Auditoria e alertas',
   usuarios: 'Equipe',
   lgpd: 'Pedidos LGPD',
@@ -33,15 +34,19 @@ export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
   atendimento: 'Canal de atendimento',
 }
 
-/** As telas que este site já tem página. As outras ficam fora do menu até existirem. */
-const COM_PAGINA: ReadonlySet<string> = new Set<Tela>([
-  'moderacao',
-  'resgates',
-  'estoque',
-  'catalogo',
-  'impedidos',
-  'atendimento',
-])
+/** O ícone de cada tela (os do `admin.html`; os dois últimos, no mesmo traço). */
+export const ICONES_DAS_TELAS = {
+  dashboard: 'dashboard',
+  moderacao: 'lista',
+  resgates: 'caminhao',
+  estoque: 'caixa',
+  catalogo: 'etiqueta',
+  auditoria: 'escudo',
+  usuarios: 'equipe',
+  lgpd: 'cadeado',
+  impedidos: 'impedido',
+  atendimento: 'atendimento',
+} as const satisfies Readonly<Record<Tela, string>>
 
 export interface ItemDoMenu {
   readonly tela: Tela
@@ -50,10 +55,10 @@ export interface ItemDoMenu {
 }
 
 function ehTelaConhecida(tela: string): tela is Tela {
-  return Object.hasOwn(ROTAS, tela) && COM_PAGINA.has(tela)
+  return Object.hasOwn(ROTAS, tela)
 }
 
-/** O menu na ordem que o servidor mandou, só com as telas que existem aqui. */
+/** O menu na ordem que o servidor mandou, só com as telas que o site conhece. */
 export function itensDoMenu(telas: readonly string[]): ItemDoMenu[] {
   return telas.filter(ehTelaConhecida).map((tela) => ({ tela, rota: ROTAS[tela], rotulo: ROTULOS_DAS_TELAS[tela] }))
 }

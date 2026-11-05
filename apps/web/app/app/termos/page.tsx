@@ -1,38 +1,59 @@
+import type { CSSProperties } from 'react'
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { AceiteTermos } from '@/components/app/AceiteTermos'
-import estilos from '@/components/app/app.module.css'
-import { classes } from '@/components/ui/classes'
+import { cx } from '@/components/app/colega'
+import { dataDoDia } from '@/components/app/datas'
 import { lerRegras } from '@/lib/dados/participante'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
 
 export const metadata: Metadata = { title: 'Atualização do regulamento' }
 
 /**
- * F5: aceitar a versão vigente do regulamento e do aviso de privacidade (as versões vêm do `regras`). O regulamento
- * é o PDF oficial publicado em `/regulamento`, sem alteração; aqui não há resumo nem texto próprio da mecânica.
+ * Atualização do regulamento (F5), portada 1:1 do `app-termos.html` do colega, com o texto dele (decisão do
+ * responsável). A versão do regulamento vem do `regras` (uma data `AAAA-MM-DD` aparece como 02/11/2026).
  */
 export default async function Termos() {
   await connection()
   const regras = await lerRegras()
+  const versao = regras.ok ? dataDoDia(regras.dados.termos.regulamento) : null
   return (
     <>
-      <div className={estilos.cabeca}>
+      <div className={cx('cabeca')}>
         <div>
-          <span className={estilos.rotulo}>{r.termos_rotulo}</span>
-          <h1>{r.termos_titulo}</h1>
+          <span className={cx('rotulo')}>Atualização</span>
+          <h1>Atualizamos o regulamento</h1>
         </div>
-        {regras.ok ? (
-          <span className={classes(estilos.peq, estilos.suave)}>
-            {preencher(r.termos_versoes, {
-              regulamento: regras.dados.termos.regulamento,
-              privacidade: regras.dados.termos.privacidade,
-            })}
-          </span>
-        ) : null}
+        {versao === null ? null : <span className={cx('peq suave')}>Nova versão · {versao}</span>}
       </div>
-      <section className={classes(estilos.cartao, estilos.cartaoGrande)} aria-labelledby="termos-texto">
-        <p id="termos-texto">{r.termos_texto}</p>
+      <section
+        className={cx('cartao cartao--grande pilha')}
+        style={{ '--g': '18px', maxWidth: '760px' } as CSSProperties}
+      >
+        <p>
+          Leia o que mudou e aceite a nova versão para continuar cadastrando cupons. Seus pontos e recompensas já
+          conquistados continuam garantidos.
+        </p>
+        <div className={cx('texto-doc')} tabIndex={0} aria-label="Resumo das mudanças">
+          <h3>O que mudou</h3>
+          <p>
+            Item 3 (Período):{' '}
+            <span className={cx('mudou')}>
+              compras e cadastros de 03/11/2026 a 26/02/2027, até as 23h59 (horário de Brasília)
+            </span>
+            .
+          </p>
+          <p>
+            Item 7 (Validação):{' '}
+            <span className={cx('mudou')}>a análise dos documentos fiscais leva até 5 dias úteis</span>.
+          </p>
+          <p>
+            Item 13 (Dados pessoais):{' '}
+            <span className={cx('mudou')}>inclusão do e-mail sac@baly.com.br para pedidos sobre seus dados</span>.
+          </p>
+          <p className={cx('suave mini')}>
+            Os demais itens não mudaram. O texto completo está no <a href="/regulamento">regulamento</a>.
+          </p>
+        </div>
         <AceiteTermos />
       </section>
     </>

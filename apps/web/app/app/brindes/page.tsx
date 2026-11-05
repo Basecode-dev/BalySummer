@@ -1,58 +1,76 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { connection } from 'next/server'
-import { Faixas } from '@/components/app/Faixas'
-import estilos from '@/components/app/app.module.css'
-import { ListaDeBrindes } from '@/components/premios/ListaDeBrindes'
-import { Alerta } from '@/components/ui/Alerta'
-import { classes } from '@/components/ui/classes'
-import { acumuladoNaCartela } from '@/lib/cartela/faixas'
-import { lerBrindes, lerCartela, lerEndereco } from '@/lib/dados/participante'
-import { rotulosDoParticipante as r } from '@/lib/mensagens'
+import { cx } from '@/components/app/colega'
+import { Icone } from '@/components/app/Icone'
+import { Recompensas } from '@/components/premios/Recompensas'
+import { acumuladoNaCartela, montarFaixas } from '@/lib/cartela/faixas'
+import { lerCartela, lerEndereco } from '@/lib/dados/participante'
+import { lerNonce } from '@/lib/servicos'
 
-export const metadata: Metadata = { title: 'Brindes' }
+export const metadata: Metadata = { title: 'Recompensas' }
 
 /**
- * Brindes (S-09): os brindes concedidos automaticamente a cada faixa (`historico resgates`), com a linha do tempo e o
- * prazo de postagem, as faixas da `cartela` e o aviso de endereço quando falta (o endereço é cadastrado no perfil).
- * Não há pedido de resgate (o `resgate pedir` está desligado).
+ * O id da concessão, que a confirmação do resgate (regulamento novo) vai pedir. **Provisório:** a `cartela` de hoje
+ * não traz o id do brinde; quando a outra frente o acrescentar, ele aparece aqui sem mudar a tela.
  */
-export default async function Brindes() {
+function idDaConcessao(brinde: object): number | null {
+  const id: unknown = Reflect.get(brinde, 'id')
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null
+}
+
+/**
+ * Recompensas (S-09), portada 1:1 do `app-premios.html` do colega: as faixas da `cartela` (brinde automático por
+ * faixa, sem débito de pontos), com o estado do brinde de cada uma e a janela "Confirmar entrega" (o endereço, com a
+ * senha e o Turnstile). A linha do tempo de cada brinde fica na aba "Recompensas" do Histórico.
+ */
+export default async function PaginaDasRecompensas() {
   await connection()
-  const [brindes, cartela, endereco] = await Promise.all([lerBrindes(), lerCartela(), lerEndereco()])
+  const [cartela, endereco, nonce] = await Promise.all([lerCartela(), lerEndereco(), lerNonce()])
+  if (!cartela.ok) {
+    return (
+      <div className={cx('aviso aviso--erro')} role="status">
+        <Icone nome="alerta" />
+        <div>{cartela.mensagem}</div>
+      </div>
+    )
+  }
+  const { acumulado, teto, em_analise: emAnalise, faixas } = cartela.dados
+  const pontos = acumuladoNaCartela(acumulado, teto)
+
   return (
     <>
-      <div className={estilos.cabeca}>
+      <div className={cx('cabeca')}>
         <div>
-          <span className={estilos.rotulo}>{r.brindes_rotulo}</span>
-          <h1>{r.brindes_titulo}</h1>
+          <span className={cx('rotulo')}>Recompensas</span>
+          <h1>Você tem {pontos} pontos</h1>
         </div>
+        {emAnalise > 0 ? <span className={cx('status status--analise')}>+{emAnalise} em análise</span> : null}
       </div>
-      <p className={classes(estilos.peq, estilos.suave)}>{r.brindes_dica}</p>
-      {endereco.ok && !endereco.dados.cadastrado ? (
-        <Alerta tipo="atencao">
-          {r.endereco_dica} <Link href="/app/perfil#endereco">{r.aviso_endereco_link}</Link>
-        </Alerta>
-      ) : null}
-      <div className={estilos.colunas}>
-        <div className={estilos.pilha}>
-          {brindes.ok ? (
-            <ListaDeBrindes brindes={brindes.dados.itens} />
-          ) : (
-            <Alerta tipo="erro">{brindes.mensagem}</Alerta>
-          )}
-        </div>
-        <div className={estilos.pilha}>
-          {cartela.ok ? (
-            <Faixas
-              acumulado={acumuladoNaCartela(cartela.dados.acumulado, cartela.dados.teto)}
-              faixas={cartela.dados.faixas}
-            />
-          ) : (
-            <Alerta tipo="erro">{cartela.mensagem}</Alerta>
-          )}
-        </div>
-      </div>
+      <p className={cx('suave')}>
+        Cada faixa atingida libera uma recompensa, uma vez por CPF. Os pontos não são descontados e as faixas são
+        cumulativas: chegando a 200 pontos, você recebe as 8 recompensas.
+      </p>
+      <Recompensas
+        faixas={montarFaixas(pontos, faixas).map((f) => ({
+          chave: f.chave,
+          nome: f.nome,
+          faixa_pontos: f.pontos,
+          descricao: f.descricao,
+          imagem_url: f.imagem_url,
+          atingida: f.atingida,
+          brinde:
+            f.brinde === null
+              ? null
+              : { id: idDaConcessao(f.brinde), protocolo: f.brinde.protocolo, status: f.brinde.status },
+        }))}
+        pontos={pontos}
+        enderecoCadastrado={endereco.ok && endereco.dados.cadastrado ? endereco.dados.resumo : null}
+        nonce={nonce}
+      />
+      <p className={cx('mini suave')}>
+        Imagens ilustrativas. Se uma recompensa esgotar, a Baly pode substituí-la por produtos Baly ou outra recompensa
+        da campanha de valor equivalente, com aviso prévio.
+      </p>
     </>
   )
 }

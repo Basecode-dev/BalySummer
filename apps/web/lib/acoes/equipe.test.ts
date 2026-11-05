@@ -37,7 +37,10 @@ vi.mock('@/lib/servicos', async () => {
   }
 })
 
-const { ativar, confirmarMfa, entrar, entrarTotp, iniciarMfa, sair } = await import('./equipe.ts')
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+
+const { ativar, confirmarMfa, convidar, definirPapel, entrar, entrarTotp, iniciarMfa, sair } =
+  await import('./equipe.ts')
 
 const SESSAO = {
   access_token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.assinatura',
@@ -159,5 +162,38 @@ describe('sair (Q7)', () => {
     expect(d.chamadas).toEqual([{ area: 'equipe', servico: conta.sair, entrada: {} }])
     expect(d.apagarSessao).toHaveBeenCalledWith('equipe')
     expect(d.apagarSessao).not.toHaveBeenCalledWith('participante')
+  })
+})
+
+describe('equipe (X2, X3; só gestão)', () => {
+  test('convidar: nome, e-mail, CPF só com os dígitos e o papel; nada mais do formulário', async () => {
+    d.estado.resposta = { ok: true, dados: { convidado: true, expira_em: 't' } }
+    await convidar(
+      formulario({
+        nome: 'Carla Dias',
+        email: 'carla@teste.local',
+        cpf: '529.982.247-25',
+        papel: 'auditor',
+        adm: 'sim',
+      }),
+    )
+    expect(d.chamadas.at(-1)).toEqual({
+      area: 'equipe',
+      servico: servicosDaEquipe.convidar,
+      entrada: { nome: 'Carla Dias', email: 'carla@teste.local', cpf: '52998224725', papel: 'auditor' },
+    })
+  })
+
+  test('papel: só um da lista fechada; ação "tirar" ou "dar" (qualquer outra coisa vira "dar")', async () => {
+    const id = '8f8b1c2e-0000-4000-8000-000000000001'
+    await definirPapel(id, 'gestao', 'dar')
+    await definirPapel(id, 'gestao', 'tirar')
+    await definirPapel(id, 'gestao', 'apagar')
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([
+      { usuario_id: id, papel: 'gestao', acao: 'dar' },
+      { usuario_id: id, papel: 'gestao', acao: 'tirar' },
+      { usuario_id: id, papel: 'gestao', acao: 'dar' },
+    ])
+    expect(d.chamadas.every((c) => c.servico === servicosDaEquipe.definirPapel)).toBe(true)
   })
 })

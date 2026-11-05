@@ -1,83 +1,131 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useTransition } from 'react'
-import type { SubmitEvent } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import type { CSSProperties, SubmitEvent } from 'react'
 import type { SaidaChecarChave } from '@baly/core/cupom/esquemas'
+import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { Campo } from '@/components/ui/Campo'
-import { classes } from '@/components/ui/classes'
 import { checarChaveAcao } from '@/lib/acoes/cupom'
 import { formatarChave, normalizarDigitada, prevalidarChave, TAMANHO_DA_CHAVE } from '@/lib/cupom/chave'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
-import { mensagem, preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
+import { mensagem } from '@/lib/mensagens'
 import { chaveDoCodigoDeBarras, chaveDoQr } from '@/lib/qr/chaveLida'
-import { criarDetector, iphoneInstalado, lerDaImagem } from '@/lib/qr/leitor'
+import { criarDetectorDeChave, iphoneInstalado, lerDaImagem } from '@/lib/qr/leitor'
 import type { Detector } from '@/lib/qr/leitor'
 import { LeitorCamera } from './LeitorCamera.tsx'
-import estilos from './cupom.module.css'
 
 /**
- * Passo 1 · a chave (K1 a K5). NFC-e: QR pela câmera ou por foto (`BarcodeDetector` nativo, `qr_code`) e leitura da
- * chave pelo `lerQr` do core **no aparelho**. NF-e: código de barras do DANFE (`code_128`). "Digitar a chave" sempre
- * existe. Só a chave vai ao servidor (`checarChave`); o texto lido nunca sai do aparelho.
+ * Passo 1 do `app-cupom.html` do colega (K1 a K5): o leitor (câmera ao vivo, que lê o QR da NFC-e e o código de
+ * barras da NF-e no **aparelho**), "Ler de uma foto" e "Digitar a chave" (a janela dele). Só a chave vai ao servidor
+ * (`checarChave`); o texto lido nunca sai do aparelho. Os resultados são os 5 estados do mockup (encontrado, já
+ * utilizado, chave inválida, fora do período, QR não reconhecido), no mesmo lugar; outra recusa usa o texto do serviço.
  */
 
-export type TipoDeNota = 'nfce' | 'nfe'
+export type EstadoDaChave =
+  { readonly tipo: 'usado' | 'invalida' | 'periodo' | 'qr' } | { readonly tipo: 'outro'; readonly mensagem: string }
 
-export interface PropsPassoChave {
-  readonly tipo: TipoDeNota
-  readonly encontrada: SaidaChecarChave | null
-  readonly erroInicial: string | null
-  readonly aoEncontrar: (dados: SaidaChecarChave) => void
-  readonly aoLimpar: () => void
-  readonly aoSessaoEncerrada: () => void
+const DA_CHAVE_INVALIDA = new Set([
+  'chave_formato',
+  'chave_dv',
+  'chave_uf',
+  'chave_cnpj_dv',
+  'chave_modelo',
+  'chave_tpemis',
+  'chave_numero',
+])
+
+/** O estado do mockup para uma recusa do servidor (também usado pelo envio, que devolve a pessoa ao passo 1). */
+export function estadoDaRecusa(erro: string, texto: string): EstadoDaChave {
+  if (erro === 'chave_ja_usada') return { tipo: 'usado' }
+  if (erro === 'chave_fora_periodo' || erro === 'chave_futura') return { tipo: 'periodo' }
+  if (DA_CHAVE_INVALIDA.has(erro)) return { tipo: 'invalida' }
+  return { tipo: 'outro', mensagem: texto }
 }
 
-type Modo = 'escolher' | 'camera' | 'digitar'
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
+function Recusa({ estado, aoLerOutro }: { readonly estado: EstadoDaChave; readonly aoLerOutro: () => void }) {
+  const textos: Record<EstadoDaChave['tipo'], readonly [string, string | null]> = {
+    usado: ['Documento já utilizado', 'Cada documento fiscal vale uma única vez no programa, em um único CPF.'],
+    invalida: [
+      'Chave inválida',
+      'Confira os números. A chave tem 44 dígitos e precisa ser de um documento fiscal eletrônico válido.',
+    ],
+    periodo: ['Compra fora do período', 'Só valem compras feitas entre 03/11/2026 a 26/02/2027.'],
+    qr: ['QR code não reconhecido', 'Este QR code não é de um documento fiscal eletrônico. Digite a chave de acesso.'],
+    outro: [estado.tipo === 'outro' ? estado.mensagem : '', null],
+  }
+  const [titulo, texto] = textos[estado.tipo]
+  return (
+    <div className={cx('resultado resultado--erro')} role="status">
+      <span className={cx('resultado__ico')}>
+        <Icone nome="alerta" />
+      </span>
+      <div className={cx('pilha')} style={g('6px')}>
+        <b>{titulo}</b>
+        {texto === null ? null : <p className={cx('suave peq')}>{texto}</p>}
+        {estado.tipo === 'usado' ? (
+          <button
+            className={cx('botao botao--contorno botao--peq')}
+            type="button"
+            style={{ justifySelf: 'start' }}
+            onClick={aoLerOutro}
+          >
+            Ler outro cupom
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
 
 export function PassoChave({
-  tipo,
   encontrada,
-  erroInicial,
+  estadoInicial,
   aoEncontrar,
   aoLimpar,
   aoSessaoEncerrada,
-}: PropsPassoChave) {
-  const formato = tipo === 'nfce' ? 'qr_code' : 'code_128'
+}: {
+  readonly encontrada: SaidaChecarChave | null
+  readonly estadoInicial: EstadoDaChave | null
+  readonly aoEncontrar: (dados: SaidaChecarChave) => void
+  readonly aoLimpar: () => void
+  readonly aoSessaoEncerrada: () => void
+}) {
   const [detector, setDetector] = useState<Detector | null>(null)
   const [instalado, setInstalado] = useState(false)
-  const [modo, setModo] = useState<Modo>('escolher')
+  const [cameraFalhou, setCameraFalhou] = useState(false)
+  const [estado, setEstado] = useState<EstadoDaChave | null>(estadoInicial)
   const [digitada, setDigitada] = useState('')
   const [erroDoCampo, setErroDoCampo] = useState<string | null>(null)
-  const [erro, setErro] = useState<string | null>(erroInicial)
+  const [lendoFoto, setLendoFoto] = useState(false)
   const [pendente, iniciar] = useTransition()
   const arquivo = useRef<HTMLInputElement>(null)
-  const idDoArquivo = useId()
+  const janela = useRef<HTMLDialogElement>(null)
+  /** O último código lido pela câmera: lido de novo (ainda na frente da câmera), é ignorado, sem nova consulta. */
+  const ultimoLido = useRef<string | null>(null)
 
   useEffect(() => {
     let vivo = true
-    setDetector(null)
     setInstalado(iphoneInstalado())
-    void criarDetector(formato).then((d) => {
+    void criarDetectorDeChave().then((d) => {
       if (vivo) setDetector(d)
     })
     return () => {
       vivo = false
     }
-  }, [formato])
+  }, [])
 
   useEffect(() => {
-    setErro(erroInicial)
-  }, [erroInicial])
+    setEstado(estadoInicial)
+  }, [estadoInicial])
 
   function conferir(chave: string): void {
-    setErro(null)
+    setEstado(null)
     iniciar(async () => {
       const resposta = await checarChaveAcao(chave)
+      janela.current?.close()
       if (resposta.ok) {
-        setModo('escolher')
         setDigitada('')
         aoEncontrar(resposta.dados)
         return
@@ -86,31 +134,31 @@ export function PassoChave({
         aoSessaoEncerrada()
         return
       }
-      setErro(resposta.mensagem)
+      setEstado(estadoDaRecusa(resposta.erro, resposta.mensagem))
     })
   }
 
-  /** O texto lido (câmera ou foto) → a chave, no aparelho; o texto não é guardado nem mostrado. */
+  /** O texto lido (câmera ou foto) → a chave, no aparelho: QR da NFC-e ou código de barras da NF-e. */
   function aoLerTexto(texto: string): void {
-    setModo('escolher')
-    if (tipo === 'nfce') {
-      const lida = chaveDoQr(texto)
-      if (lida.ok) conferir(lida.chave)
-      else setErro(mensagem(lida.erro))
+    const doQr = chaveDoQr(texto)
+    if (doQr.ok) {
+      conferir(doQr.chave)
       return
     }
-    const chave = chaveDoCodigoDeBarras(texto)
-    if (chave === null) setErro(r.leitura_falhou)
-    else conferir(chave)
+    const deBarras = chaveDoCodigoDeBarras(texto)
+    if (deBarras !== null) conferir(deBarras)
+    else setEstado({ tipo: 'qr' })
   }
 
   async function aoEscolherFoto(lista: FileList | null): Promise<void> {
     const foto = lista?.[0]
     if (arquivo.current !== null) arquivo.current.value = ''
     if (foto === undefined || detector === null) return
-    setErro(null)
+    setEstado(null)
+    setLendoFoto(true)
     const texto = await lerDaImagem(foto, detector)
-    if (texto === null) setErro(r.leitura_falhou)
+    setLendoFoto(false)
+    if (texto === null) setEstado({ tipo: 'qr' })
     else aoLerTexto(texto)
   }
 
@@ -125,163 +173,179 @@ export function PassoChave({
     conferir(digitada)
   }
 
-  if (encontrada !== null) {
-    return (
-      <div className={estilos.resultado}>
-        <span className={estilos.resultadoIcone}>
-          <Icone nome="ok" />
-        </span>
-        <div className={estilos.resultadoCorpo}>
-          <b>{r.nota_encontrada}</b>
-          <dl className={estilos.dados}>
-            {encontrada.loja === null ? null : (
-              <>
-                <dt>{r.dado_loja}</dt>
-                <dd>{encontrada.loja}</dd>
-              </>
-            )}
-            <dt>{r.dado_cnpj}</dt>
-            <dd className={estilos.mono}>{encontrada.cnpj}</dd>
-            <dt>{r.dado_uf}</dt>
-            <dd>{encontrada.cidade === null ? encontrada.uf : `${encontrada.cidade}/${encontrada.uf}`}</dd>
-            <dt>{r.dado_emissao}</dt>
-            <dd>{encontrada.emissao}</dd>
-            <dt>{r.dado_tipo}</dt>
-            <dd>{encontrada.modelo === 65 ? r.modelo_65 : r.modelo_55}</dd>
-            <dt>{r.dado_chave}</dt>
-            <dd className={classes(estilos.mono, estilos.mini)}>{formatarChave(encontrada.chave)}</dd>
-          </dl>
-          <ul className={estilos.conferido}>
-            <li>{r.conferido_chave}</li>
-            <li>{r.conferido_periodo}</li>
-            <li>{r.conferido_inedita}</li>
-          </ul>
-          <div>
-            <Botao variante="contorno" pequeno onClick={aoLimpar}>
-              {r.outra_nota}
-            </Botao>
-          </div>
-        </div>
-      </div>
-    )
+  function lerOutro(): void {
+    setEstado(null)
+    setCameraFalhou(false)
+    ultimoLido.current = null
+    aoLimpar()
   }
 
-  const textoCamera = tipo === 'nfce' ? r.ler_camera_qr : r.ler_camera_barras
-  const textoFoto = tipo === 'nfce' ? r.ler_foto_qr : r.ler_foto_barras
+  const cameraAtiva = detector !== null && !instalado && encontrada === null && !pendente && !cameraFalhou
 
   return (
-    <div className={estilos.painel}>
-      {modo === 'camera' && detector !== null ? (
+    <>
+      <LeitorCamera
+        detector={detector}
+        ativa={cameraAtiva}
+        aviso={
+          detector === null
+            ? 'Leitura do QR indisponível neste navegador. Digite a chave.'
+            : instalado
+              ? 'No app instalado, leia o QR de uma foto.'
+              : cameraFalhou
+                ? 'Não foi possível usar a câmera. Leia de uma foto ou digite a chave.'
+                : pendente
+                  ? 'Conferindo…'
+                  : null
+        }
+        aoLer={(texto) => {
+          ultimoLido.current = texto
+          aoLerTexto(texto)
+        }}
+        ignorar={(texto) => texto === ultimoLido.current}
+        aoFalhar={() => {
+          setCameraFalhou(true)
+        }}
+      />
+      <div className={cx('linha')}>
         <>
-          <LeitorCamera
-            detector={detector}
-            dica={tipo === 'nfce' ? r.camera_aponte_qr : r.camera_aponte_barras}
-            aoLer={aoLerTexto}
-            aoFalhar={() => {
-              setModo('escolher')
-              setErro(r.camera_indisponivel)
+          <button
+            className={cx('botao botao--contorno')}
+            type="button"
+            disabled={detector === null || lendoFoto || pendente}
+            onClick={() => {
+              arquivo.current?.click()
+            }}
+          >
+            <Icone nome="galeria" />
+            Ler de uma foto
+          </button>
+          <input
+            ref={arquivo}
+            className={cx('sr')}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(evento) => {
+              void aoEscolherFoto(evento.currentTarget.files)
             }}
           />
-          <div>
-            <Botao
-              variante="contorno"
-              onClick={() => {
-                setModo('escolher')
-              }}
-            >
-              {r.parar_camera}
-            </Botao>
-          </div>
         </>
-      ) : null}
-
-      <div className={estilos.linha}>
-        {detector !== null && !instalado && modo !== 'camera' ? (
-          <Botao
-            onClick={() => {
-              setErro(null)
-              setModo('camera')
-            }}
-          >
-            <span className={estilos.botaoIcone}>
-              <Icone nome="camera" />
-            </span>
-            {textoCamera}
-          </Botao>
-        ) : null}
-        {detector !== null ? (
-          <>
-            <Botao
-              variante={instalado ? 'primaria' : 'contorno'}
-              onClick={() => {
-                arquivo.current?.click()
-              }}
-            >
-              <span className={estilos.botaoIcone}>
-                <Icone nome="galeria" />
-              </span>
-              {textoFoto}
-            </Botao>
-            <input
-              ref={arquivo}
-              id={idDoArquivo}
-              className={estilos.arquivo}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(evento) => {
-                void aoEscolherFoto(evento.currentTarget.files)
-              }}
-            />
-          </>
-        ) : null}
-        {modo !== 'digitar' ? (
-          <Botao
-            variante={detector === null ? 'primaria' : 'contorno'}
-            onClick={() => {
-              setErro(null)
-              setModo('digitar')
-            }}
-          >
-            <span className={estilos.botaoIcone}>
-              <Icone nome="teclado" />
-            </span>
-            {r.digitar_chave}
-          </Botao>
-        ) : null}
+        <button
+          className={cx('botao botao--contorno')}
+          type="button"
+          onClick={() => {
+            setErroDoCampo(null)
+            janela.current?.showModal()
+          }}
+        >
+          <Icone nome="teclado" />
+          Digitar a chave
+        </button>
       </div>
 
-      {modo === 'digitar' ? (
-        <form className={classes(estilos.painel, estilos.campoChave)} onSubmit={aoEnviarDigitada} noValidate>
-          <Campo
-            rotulo={r.chave_rotulo}
-            nome="chave"
-            autoComplete="off"
-            inputMode="text"
-            autoCapitalize="characters"
-            spellCheck={false}
-            dica={r.chave_dica}
-            erro={erroDoCampo}
-            value={formatarChave(digitada)}
-            onChange={(evento) => {
-              setErroDoCampo(null)
-              setDigitada(normalizarDigitada(evento.currentTarget.value))
-            }}
-          />
-          <p className={classes(estilos.mini, estilos.suave)}>{preencher(r.chave_conta, { n: digitada.length })}</p>
-          <div>
-            <Botao type="submit" carregando={pendente} disabled={digitada.length !== TAMANHO_DA_CHAVE}>
-              {pendente ? r.conferindo : r.conferir_chave}
-            </Botao>
-          </div>
-        </form>
+      {lendoFoto ? (
+        <p className={cx('peq suave')} role="status">
+          Lendo a foto…
+        </p>
       ) : null}
 
-      {pendente && modo !== 'digitar' ? <p className={estilos.peq}>{r.conferindo}</p> : null}
+      {encontrada === null ? null : (
+        <div className={cx('resultado')} role="status">
+          <span className={cx('resultado__ico')}>
+            <Icone nome="check" />
+          </span>
+          <div className={cx('pilha')} style={{ ...g('12px'), minWidth: 0 }}>
+            <b>Documento fiscal encontrado</b>
+            <dl className={cx('dados')}>
+              <dt>Loja</dt>
+              <dd>
+                {encontrada.loja === null ? null : `${encontrada.loja} · `}CNPJ {encontrada.cnpj}
+              </dd>
+              <dt>UF</dt>
+              <dd>{encontrada.uf}</dd>
+              <dt>Compra</dt>
+              <dd>{encontrada.emissao}</dd>
+              <dt>Tipo</dt>
+              <dd>{encontrada.modelo === 65 ? 'NFC-e (cupom fiscal eletrônico)' : 'NF-e (nota fiscal eletrônica)'}</dd>
+              <dt>Chave</dt>
+              <dd className={cx('mono mini')}>{formatarChave(encontrada.chave)}</dd>
+            </dl>
+            <div className={cx('conferido')}>
+              <span>Chave válida</span>
+              <span>Compra dentro do período</span>
+              <span>Ainda não cadastrado</span>
+            </div>
+          </div>
+        </div>
+      )}
+      {estado === null || encontrada !== null ? null : <Recusa estado={estado} aoLerOutro={lerOutro} />}
 
-      {erro === null ? null : <Alerta tipo="erro">{erro}</Alerta>}
-    </div>
+      <dialog
+        ref={janela}
+        className={cx('janela')}
+        id="digitar"
+        aria-labelledby="digitar-t"
+        onClick={(evento) => {
+          if (evento.target === janela.current) janela.current.close()
+        }}
+      >
+        <div className={cx('janela__topo')}>
+          <h2 id="digitar-t">Digitar a chave</h2>
+          <button
+            className={cx('fechar')}
+            type="button"
+            aria-label="Fechar"
+            onClick={() => {
+              janela.current?.close()
+            }}
+          >
+            ×
+          </button>
+        </div>
+        <div className={cx('janela__corpo')}>
+          <p className={cx('suave peq')}>
+            A chave de acesso tem 44 números. No cupom (NFC-e) fica abaixo do QR code; na nota de compra on-line (NF-e)
+            fica no topo do documento.
+          </p>
+          <form className={cx('pilha')} style={g('14px')} onSubmit={aoEnviarDigitada} noValidate>
+            <div className={cx('campo', erroDoCampo !== null && 'campo--erro')}>
+              <label htmlFor="chave">Chave de acesso</label>
+              <input
+                className={cx('entrada mono')}
+                id="chave"
+                inputMode="text"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="0000 0000 0000 0000 …"
+                value={formatarChave(digitada)}
+                aria-invalid={erroDoCampo === null ? undefined : true}
+                aria-describedby={erroDoCampo === null ? 'chave-conta' : 'chave-conta chave-erro'}
+                onChange={(evento) => {
+                  setErroDoCampo(null)
+                  setDigitada(normalizarDigitada(evento.currentTarget.value))
+                }}
+              />
+              <small id="chave-conta">{digitada.length} de 44 números</small>
+              {erroDoCampo === null ? null : (
+                <p className={cx('campo__erro')} id="chave-erro">
+                  {erroDoCampo}
+                </p>
+              )}
+            </div>
+            <button
+              className={cx('botao botao--bloco')}
+              type="submit"
+              disabled={pendente || digitada.length !== TAMANHO_DA_CHAVE}
+            >
+              Conferir chave
+            </button>
+          </form>
+        </div>
+      </dialog>
+    </>
   )
 }

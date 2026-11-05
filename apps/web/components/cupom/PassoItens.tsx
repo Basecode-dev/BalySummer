@@ -1,18 +1,40 @@
 'use client'
 
-import { useDeferredValue, useMemo, useState } from 'react'
-import { Campo } from '@/components/ui/Campo'
-import { classes } from '@/components/ui/classes'
-import { agruparCatalogo, filtrarCatalogo, limitarQuantidade, QTD_MAXIMA, somarItens } from '@/lib/cupom/catalogo'
+import { cx } from '@/components/app/colega'
 import type { Produto, Quantidades } from '@/lib/cupom/catalogo'
-import { contagem } from '@/lib/cupom/formatos'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
-import estilos from './cupom.module.css'
 
 /**
- * Passo 3 · os produtos (K11): o catálogo agrupado por linha, sabor e embalagem, com busca e *stepper* de 0 a 99. A
- * soma dos pontos é só referência (o servidor recalcula e o auditor confere); só o total é anunciado ao leitor de tela.
+ * Os produtos do `app-cupom.html` do colega (K11; Anexo I do regulamento): agrupados pelos pontos por unidade
+ * ("1 ponto", "2 pontos"…), cada um com o seletor de quantidade (`.qtd`). Também mostra os itens do primeiro envio no
+ * reenvio (só leitura). A soma é só referência: o servidor recalcula e o auditor confere.
  */
+
+export function nomeDoProduto(p: Pick<Produto, 'nome' | 'embalagem'>): string {
+  return `${p.nome} ${p.embalagem}`.trim()
+}
+
+export function pontosPorUnidade(n: number): string {
+  return n === 1 ? '1 ponto por unidade' : `${String(n)} pontos por unidade`
+}
+
+/** Os produtos agrupados pelos pontos por unidade, do menor para o maior, mantendo a ordem do catálogo. */
+export function gruposPorPontos<T extends Pick<Produto, 'pontos' | 'ordem' | 'sku'>>(
+  produtos: readonly T[],
+): { readonly pontos: number; readonly produtos: readonly T[] }[] {
+  const ordenados = [...produtos].sort((a, b) => a.ordem - b.ordem || a.sku.localeCompare(b.sku))
+  const grupos = new Map<number, T[]>()
+  for (const p of ordenados) {
+    const lista = grupos.get(p.pontos)
+    if (lista === undefined) grupos.set(p.pontos, [p])
+    else lista.push(p)
+  }
+  return [...grupos.entries()].sort(([a], [b]) => a - b).map(([pontos, lista]) => ({ pontos, produtos: lista }))
+}
+
+export function rotuloDoGrupo(pontos: number): string {
+  return pontos === 1 ? '1 ponto' : `${String(pontos)} pontos`
+}
+
 export function PassoItens({
   catalogo,
   quantidades,
@@ -22,82 +44,48 @@ export function PassoItens({
   readonly quantidades: Quantidades
   readonly aoMudar: (sku: string, qtd: number) => void
 }) {
-  const [busca, setBusca] = useState('')
-  const buscaAdiada = useDeferredValue(busca)
-  const linhas = useMemo(() => agruparCatalogo(catalogo), [catalogo])
-  const visiveis = useMemo(() => filtrarCatalogo(linhas, buscaAdiada), [linhas, buscaAdiada])
-  const { unidades, pontos } = somarItens(catalogo, quantidades)
-
   return (
-    <div className={estilos.painel}>
-      <p className={estilos.suave}>{r.itens_dica}</p>
-      <Campo
-        rotulo={r.itens_busca}
-        nome="busca"
-        tipo="search"
-        autoComplete="off"
-        dica={r.itens_busca_dica}
-        value={busca}
-        onChange={(evento) => {
-          setBusca(evento.currentTarget.value)
-        }}
-      />
-      {visiveis.length === 0 ? <p className={estilos.suave}>{r.itens_nada}</p> : null}
-      {visiveis.map((linha) => (
-        <section key={linha.id} className={estilos.linhaDeProdutos} aria-labelledby={`linha-${linha.id}`}>
-          <h3 id={`linha-${linha.id}`}>{linha.titulo}</h3>
-          {linha.sabores.map((sabor) => (
-            <div key={sabor.nome} className={estilos.sabor}>
-              <h4>{sabor.nome}</h4>
-              {sabor.produtos.map((p) => {
-                const qtd = limitarQuantidade(quantidades[p.sku] ?? 0)
-                const nome = `${p.nome} ${p.embalagem}`
-                return (
-                  <div key={p.sku} className={estilos.produto}>
-                    <div>
-                      <b>{p.embalagem}</b>
-                      <p className={classes(estilos.mini, estilos.suave)}>
-                        {preencher(p.pontos === 1 ? r.pontos_cada : r.pontos_cada_plural, { n: p.pontos })}
-                      </p>
-                    </div>
-                    <div className={estilos.qtd}>
-                      <button
-                        type="button"
-                        aria-label={preencher(r.menos, { nome })}
-                        disabled={qtd === 0}
-                        onClick={() => {
-                          aoMudar(p.sku, qtd - 1)
-                        }}
-                      >
-                        −
-                      </button>
-                      <output aria-label={nome}>{qtd}</output>
-                      <button
-                        type="button"
-                        aria-label={preencher(r.mais, { nome })}
-                        disabled={qtd >= QTD_MAXIMA}
-                        onClick={() => {
-                          aoMudar(p.sku, qtd + 1)
-                        }}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </section>
+    <div>
+      {gruposPorPontos(catalogo).map((grupo) => (
+        <div key={grupo.pontos} className={cx('grupo-pts')}>
+          <h3>
+            <i>{rotuloDoGrupo(grupo.pontos)}</i>
+          </h3>
+          {grupo.produtos.map((p) => {
+            const nome = nomeDoProduto(p)
+            const qtd = quantidades[p.sku] ?? 0
+            return (
+              <div key={p.sku} className={cx('produto')}>
+                <div>
+                  <b>{nome}</b>
+                  <p className={cx('mini suave')}>{pontosPorUnidade(p.pontos)}</p>
+                </div>
+                <div className={cx('qtd')}>
+                  <button
+                    type="button"
+                    aria-label={`Menos ${nome}`}
+                    onClick={() => {
+                      aoMudar(p.sku, Math.max(0, qtd - 1))
+                    }}
+                  >
+                    −
+                  </button>
+                  <output aria-live="polite">{qtd}</output>
+                  <button
+                    type="button"
+                    aria-label={`Mais ${nome}`}
+                    onClick={() => {
+                      aoMudar(p.sku, qtd + 1)
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
       ))}
-      <div className={estilos.total} aria-live="polite">
-        <span>{contagem(unidades, r.itens_unidade, r.itens_unidades)}</span>
-        <span>
-          <b className="num">{preencher(r.itens_soma, { n: pontos })}</b>
-          <br />
-          <span className={estilos.mini}>{r.itens_soma_dica}</span>
-        </span>
-      </div>
     </div>
   )
 }

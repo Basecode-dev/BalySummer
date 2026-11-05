@@ -1,41 +1,67 @@
+import type { CSSProperties } from 'react'
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
+import { Abas } from '@/components/app/Abas'
+import { cx } from '@/components/app/colega'
+import { Icone } from '@/components/app/Icone'
 import { ListaDeNotas } from '@/components/app/ListaDeNotas'
-import estilos from '@/components/app/app.module.css'
-import { Alerta } from '@/components/ui/Alerta'
-import { classes } from '@/components/ui/classes'
-import { lerHistoricoCupons, lerResumo } from '@/lib/dados/participante'
-import { preencher, rotulosDoParticipante as r } from '@/lib/mensagens'
+import { ListaDeBrindes } from '@/components/premios/ListaDeBrindes'
+import { lerBrindes, lerHistoricoCupons, lerResumo } from '@/lib/dados/participante'
 
-export const metadata: Metadata = { title: 'Minhas notas' }
+export const metadata: Metadata = { title: 'Histórico' }
+
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
+function Erro({ texto }: { readonly texto: string }) {
+  return (
+    <div className={cx('aviso aviso--erro')} role="status">
+      <Icone nome="alerta" />
+      <div>{texto}</div>
+    </div>
+  )
+}
 
 /**
- * Minhas notas (H1 a H3): o total vem do `conta.resumo` (o mesmo do layout) e a primeira página do `historico cupons`;
- * as seguintes, pelo "Carregar mais". Os brindes (antes H4, "Resgates") ficam em `/app/brindes` (S-09).
+ * Histórico (H1 a H4), portado 1:1 do `app-historico.html` do colega: a aba "Cupons" (`historico cupons`, com
+ * "Carregar mais") e a aba "Recompensas" (`historico resgates`: os brindes por faixa, com a linha do tempo). Os totais
+ * das abas vêm do `conta.resumo` (o mesmo do layout). `#recompensas` no endereço abre a segunda aba.
  */
-export default async function MinhasNotas() {
+export default async function Historico() {
   await connection()
-  const [resumo, historico] = await Promise.all([lerResumo(), lerHistoricoCupons()])
+  const [resumo, historico, brindes] = await Promise.all([lerResumo(), lerHistoricoCupons(), lerBrindes()])
+  const totalCupons = resumo.ok ? resumo.dados.total_cupons : historico.ok ? historico.dados.itens.length : 0
+  const totalBrindes = brindes.ok ? brindes.dados.itens.length : resumo.ok ? resumo.dados.total_resgates : 0
+
   return (
     <>
-      <div className={estilos.cabeca}>
+      <div className={cx('cabeca')}>
         <div>
-          <span className={estilos.rotulo}>{r.historico_rotulo}</span>
-          <h1>{r.historico_titulo}</h1>
+          <span className={cx('rotulo')}>Histórico</span>
+          <h1>Cupons e recompensas</h1>
         </div>
-        {resumo.ok ? (
-          <span className={classes(estilos.peq, estilos.suave)}>
-            {resumo.dados.total_cupons === 1
-              ? r.historico_total_um
-              : preencher(r.historico_total, { n: resumo.dados.total_cupons })}
-          </span>
-        ) : null}
       </div>
-      {historico.ok ? (
-        <ListaDeNotas iniciais={historico.dados.itens} cursorInicial={historico.dados.proximo_cursor} />
-      ) : (
-        <Alerta tipo="erro">{historico.mensagem}</Alerta>
-      )}
+      <Abas
+        classeDoEscopo={cx('pilha')}
+        estiloDoEscopo={g('18px')}
+        classes={{ lista: cx('abas-sec'), painel: cx('pilha') }}
+        estiloDoPainel={g('12px')}
+        abas={[
+          {
+            nome: 'cupons',
+            rotulo: `Cupons (${String(totalCupons)})`,
+            conteudo: historico.ok ? (
+              <ListaDeNotas iniciais={historico.dados.itens} cursorInicial={historico.dados.proximo_cursor} />
+            ) : (
+              <Erro texto={historico.mensagem} />
+            ),
+          },
+          {
+            nome: 'recompensas',
+            rotulo: `Recompensas (${String(totalBrindes)})`,
+            conteudo: brindes.ok ? <ListaDeBrindes brindes={brindes.dados.itens} /> : <Erro texto={brindes.mensagem} />,
+          },
+        ]}
+      />
     </>
   )
 }

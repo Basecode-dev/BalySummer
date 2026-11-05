@@ -1,100 +1,105 @@
+import type { CSSProperties } from 'react'
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { BotaoSair } from '@/components/app/BotaoSair'
-import { EnderecoEntrega } from '@/components/app/EnderecoEntrega'
+import { cx } from '@/components/app/colega'
+import { dataDoDia } from '@/components/app/datas'
+import { EnderecoDoPerfil } from '@/components/app/EnderecoDoPerfil'
+import { Icone } from '@/components/app/Icone'
 import { Marketing } from '@/components/app/Marketing'
 import { PedidosLgpd } from '@/components/app/PedidosLgpd'
-import estilos from '@/components/app/app.module.css'
-import { Alerta } from '@/components/ui/Alerta'
-import { classes } from '@/components/ui/classes'
-import { formatarDia } from '@/lib/cupom/formatos'
-import { linkDoSuporte } from '@/lib/cupom/suporte'
 import { lerEndereco, lerPerfil, lerRegras } from '@/lib/dados/participante'
-import { rotulosDoParticipante as r } from '@/lib/mensagens'
 import { lerNonce } from '@/lib/servicos'
+import { urlDeAtendimento } from '@/lib/validacao/url'
 
 export const metadata: Metadata = { title: 'Perfil' }
 
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
 /**
- * Perfil (F1 a F4, F6, E4; S-09): os dados chegam **mascarados** do servidor (CPF e celular); endereço de entrega dos
- * brindes (resumo mascarado; trocar com senha e Turnstile); marketing opcional; pedidos LGPD só registrados, com o
- * prazo. `conta.perfil` ∥ `conta.endereco` ∥ `regras` ∥ nonce.
+ * Perfil (F1 a F4, F6, E4; S-09), portado 1:1 do `app-perfil.html` do colega. Os dados chegam **mascarados** do
+ * servidor (CPF, celular e o resumo do endereço); "Alterar" abre a janela do endereço (senha e Turnstile). "Atendimento"
+ * só aparece com o canal configurado. `conta.perfil` ∥ `conta.endereco` ∥ `regras` ∥ nonce.
  */
 export default async function Perfil() {
   await connection()
   const [perfil, endereco, regras, nonce] = await Promise.all([lerPerfil(), lerEndereco(), lerRegras(), lerNonce()])
-  if (!perfil.ok) return <Alerta tipo="erro">{perfil.mensagem}</Alerta>
+  if (!perfil.ok) {
+    return (
+      <div className={cx('aviso aviso--erro')} role="status">
+        <Icone nome="alerta" />
+        <div>{perfil.mensagem}</div>
+      </div>
+    )
+  }
   const p = perfil.dados
-  const suporte = linkDoSuporte(regras.ok ? regras.dados.suporte_url : null)
+  const suporte = urlDeAtendimento(regras.ok ? regras.dados.suporte_url : null)
 
   return (
     <>
-      <div className={estilos.cabeca}>
+      <div className={cx('cabeca')}>
         <div>
-          <span className={estilos.rotulo}>{r.perfil_rotulo}</span>
+          <span className={cx('rotulo')}>Perfil</span>
           <h1>{p.nome}</h1>
         </div>
-        {p.email_confirmado ? (
-          <span className={classes(estilos.status, estilos.statusOk)}>{r.conta_verificada}</span>
-        ) : null}
+        {p.email_confirmado ? <span className={cx('status status--ok')}>Conta verificada</span> : null}
       </div>
-
-      <div className={estilos.colunas}>
-        <div className={estilos.pilha}>
-          <section className={estilos.cartao} aria-labelledby="dados-titulo">
-            <h2 id="dados-titulo">{r.meus_dados}</h2>
-            <dl className={estilos.dados}>
-              <dt>{r.dado_nome}</dt>
+      <div className={cx('colunas')}>
+        <div className={cx('pilha')} style={g('20px')}>
+          <section className={cx('cartao pilha')} style={g('14px')}>
+            <h2>Meus dados</h2>
+            <dl className={cx('dados')}>
+              <dt>Nome</dt>
               <dd>{p.nome}</dd>
-              <dt>{r.dado_cpf}</dt>
-              <dd className={estilos.mono}>{p.cpf}</dd>
-              <dt>{r.dado_nascimento}</dt>
-              <dd>{formatarDia(p.nascimento)}</dd>
-              <dt>{r.dado_email}</dt>
+              <dt>CPF</dt>
+              <dd className={cx('mono')}>{p.cpf}</dd>
+              <dt>Nascimento</dt>
+              <dd>{dataDoDia(p.nascimento)}</dd>
+              <dt>E-mail</dt>
               <dd>{p.email}</dd>
-              <dt>{r.dado_celular}</dt>
-              <dd className={estilos.mono}>{p.celular ?? r.nao_informado}</dd>
+              <dt>Celular</dt>
+              <dd className={cx('mono')}>{p.celular ?? '—'}</dd>
+              <dt>Endereço</dt>
+              <dd>
+                {endereco.ok ? (
+                  <EnderecoDoPerfil resumo={endereco.dados.cadastrado ? endereco.dados.resumo : null} nonce={nonce} />
+                ) : (
+                  endereco.mensagem
+                )}
+              </dd>
             </dl>
-            <p className={classes(estilos.mini, estilos.suave)}>{r.dados_mascarados}</p>
+            <p className={cx('mini suave')}>
+              Mantenha seus dados atualizados para receber as recompensas. Para alterar nome, CPF ou data de nascimento,
+              fale com o atendimento.
+            </p>
           </section>
-
-          {endereco.ok ? (
-            <EnderecoEntrega
-              cadastrado={endereco.dados.cadastrado}
-              resumo={endereco.dados.resumo}
-              atualizadoEm={endereco.dados.atualizado_em}
-              nonce={nonce}
-            />
-          ) : (
-            <Alerta tipo="erro">{endereco.mensagem}</Alerta>
-          )}
-
-          <section className={classes(estilos.cartao, estilos.linha, estilos.entre)} aria-labelledby="novidades-titulo">
+          <section className={cx('cartao linha entre')} style={{ ...g('16px'), flexWrap: 'nowrap' }}>
             <div>
-              <h2 id="novidades-titulo">{r.novidades}</h2>
-              <p className={classes(estilos.peq, estilos.suave)}>{r.novidades_dica}</p>
+              <h2>Novidades da Baly</h2>
+              <p className={cx('peq suave')}>
+                Receber ofertas e novidades por e-mail. Opcional, não interfere na sua participação.
+              </p>
             </div>
             <Marketing ligado={p.marketing} />
           </section>
         </div>
-
-        <div className={estilos.pilha}>
+        <div className={cx('pilha')} style={g('20px')}>
           <PedidosLgpd pedidos={p.pedidos_lgpd} />
           {suporte === null ? null : (
-            <section
-              className={classes(estilos.cartao, estilos.linha, estilos.entre)}
-              aria-labelledby="atendimento-titulo"
-            >
+            <section className={cx('cartao linha entre')} style={g('16px')}>
               <div>
-                <h2 id="atendimento-titulo">{r.atendimento}</h2>
-                <p className={classes(estilos.peq, estilos.suave)}>{r.atendimento_dica}</p>
+                <h2>Atendimento</h2>
+                <p className={cx('peq suave')}>
+                  Dúvidas sobre cadastro, pontos, cupons e entregas. Tenha o protocolo em mãos e nunca envie sua senha.
+                </p>
               </div>
-              <a href={suporte} target="_blank" rel="noopener noreferrer">
-                {r.falar_suporte}
+              <a className={cx('botao botao--contorno botao--peq')} href={suporte} rel="noopener noreferrer">
+                <Icone nome="conversa" />
+                Falar com a Baly
               </a>
             </section>
           )}
-          <BotaoSair rotulo={r.sair_conta} variante="contorno" bloco />
+          <BotaoSair />
         </div>
       </div>
     </>

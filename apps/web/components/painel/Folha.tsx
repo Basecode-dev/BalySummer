@@ -2,20 +2,22 @@
 
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
-import estilos from './painel.module.css'
+import { px } from './colega.ts'
 
 /**
- * Folha (`<dialog>` nativo com `showModal()`: foco preso e `Esc` nativos; guia do front §6.1). Abaixo de 560 px vira
- * folha inferior. Ao fechar, o foco volta ao elemento que a abriu.
+ * A janela do colega (`.janela`, `<dialog>` com `showModal()`: foco preso e `Esc` nativos; abaixo de 560 px vira
+ * folha inferior; `lateral` = `.janela--lateral`, a ficha do participante). Clique no fundo fecha. Ao fechar, o foco
+ * volta ao elemento que a abriu.
  */
 export interface PropsFolha {
   readonly aberta: boolean
   readonly titulo: string
   readonly aoFechar: () => void
+  readonly lateral?: boolean
   readonly children: ReactNode
 }
 
-export function Folha({ aberta, titulo, aoFechar, children }: PropsFolha) {
+export function Folha({ aberta, titulo, aoFechar, lateral = false, children }: PropsFolha) {
   const dialogo = useRef<HTMLDialogElement>(null)
   const origem = useRef<Element | null>(null)
   const idDoTitulo = useId()
@@ -46,23 +48,28 @@ export function Folha({ aberta, titulo, aoFechar, children }: PropsFolha) {
   }, [aoFechar])
 
   return (
-    <dialog ref={dialogo} className={estilos.folha} aria-labelledby={idDoTitulo}>
-      <div className={estilos.folhaTopo}>
+    <dialog
+      ref={dialogo}
+      className={px('janela', lateral && 'janela--lateral')}
+      aria-labelledby={idDoTitulo}
+      onClick={(evento) => {
+        if (evento.target === dialogo.current) dialogo.current.close()
+      }}
+    >
+      <div className={px('janela__topo')}>
         <h2 id={idDoTitulo}>{titulo}</h2>
         <button
+          className={px('fechar')}
           type="button"
-          className={estilos.botaoMenu}
           aria-label="Fechar"
           onClick={() => {
             dialogo.current?.close()
           }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
+          ×
         </button>
       </div>
-      {aberta ? <div className={estilos.folhaCorpo}>{children}</div> : null}
+      {aberta ? <div className={px('janela__corpo')}>{children}</div> : null}
     </dialog>
   )
 }

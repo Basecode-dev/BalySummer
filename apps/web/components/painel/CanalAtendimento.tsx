@@ -2,23 +2,24 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import type { SubmitEvent } from 'react'
+import type { CSSProperties, SubmitEvent } from 'react'
 import { canalDeAtendimentoValido, CANAL_DE_ATENDIMENTO_MAXIMO } from '@baly/core/leituras/esquemas'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import { Campo } from '@/components/ui/Campo'
 import { definirCanalAtendimento } from '@/lib/acoes/atendimento'
 import { mensagem, rotulosDoAtendimento as r } from '@/lib/mensagens'
+import { Aviso } from './Aviso.tsx'
 import { useAvisos } from './Avisos'
-import estilos from './painel.module.css'
+import { Campo } from './Campo.tsx'
+import { px } from './colega.ts'
 import { erroDoCampo, useAcao } from './useAcao'
 import type { FalhaDaAcao } from './useAcao'
 
 /**
- * Canal de atendimento (brindes_especificacao; só o administrador): um campo com o link (`https://` ou `mailto:`) e
- * os botões de salvar e remover. A tela pré-valida com a mesma regra do servidor (`canalDeAtendimentoValido`), mas
- * quem decide é o serviço (Zod) e o banco (função e CHECK), com alerta à gestão.
+ * Canal de atendimento (brindes_especificacao; só o administrador), no cartão do colega: o canal atual, o campo com o
+ * link (`https://` ou `mailto:`) e os botões de salvar e remover. A tela pré-valida com a mesma regra do servidor
+ * (`canalDeAtendimentoValido`), mas quem decide é o serviço (Zod) e o banco (função e CHECK), com alerta à gestão.
  */
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
 export function CanalAtendimento({ atual }: { readonly atual: string | null }) {
   const router = useRouter()
   const avisar = useAvisos()
@@ -54,18 +55,21 @@ export function CanalAtendimento({ atual }: { readonly atual: string | null }) {
   }
 
   const erro = erroLocal ?? erroDoCampo(falha, 'url')
+
   return (
-    <section className={estilos.cartao} aria-labelledby="titulo-canal">
-      <h2 id="titulo-canal">{r.titulo}</h2>
-      <p className={estilos.peq}>
-        <b>{r.atual}:</b> {atual ?? r.nenhum}
-      </p>
-      {falha === null || falha.campos !== undefined ? null : <Alerta tipo="erro">{falha.mensagem}</Alerta>}
-      <form className={estilos.pilha} onSubmit={salvar} noValidate>
+    <section className={px('cartao pilha')} style={g('14px')}>
+      <h2>{r.titulo}</h2>
+      <dl className={px('dados')}>
+        <dt>{r.atual}</dt>
+        <dd>{atual ?? r.nenhum}</dd>
+      </dl>
+      {falha === null || falha.campos !== undefined ? null : <Aviso tipo="erro">{falha.mensagem}</Aviso>}
+      <form className={px('pilha')} style={g('14px')} onSubmit={salvar} noValidate>
         <Campo
+          id="canal"
           rotulo={r.campo}
-          nome="url"
-          tipo="text"
+          name="url"
+          type="text"
           inputMode="url"
           autoComplete="off"
           spellCheck={false}
@@ -79,16 +83,21 @@ export function CanalAtendimento({ atual }: { readonly atual: string | null }) {
           dica={r.dica_campo}
           erro={erro}
         />
-        <span className={estilos.linha}>
-          <Botao type="submit" carregando={enviando}>
+        <div className={px('linha')} style={g('8px')}>
+          <button className={px('botao')} type="submit" disabled={enviando}>
             {r.salvar}
-          </Botao>
+          </button>
           {atual === null ? null : (
-            <Botao variante="texto" carregando={enviando} onClick={() => void gravar(null)}>
+            <button
+              className={px('botao botao--contorno')}
+              type="button"
+              disabled={enviando}
+              onClick={() => void gravar(null)}
+            >
               {r.remover}
-            </Botao>
+            </button>
           )}
-        </span>
+        </div>
       </form>
     </section>
   )
