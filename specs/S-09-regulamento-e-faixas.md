@@ -20,6 +20,16 @@ Spec do coordenador, com as decisões do responsável de 04/11/2026 (respostas n
    (`/regulamento` serve o arquivo original); textos do site sobre a mecânica só repetem o que o PDF diz, sem acrescentar
    regra. Nenhum pedido de cláusula ou errata à Baly. O regulamento transcrito pelo colega não vai ao ar.
 
+## Decisões do responsável sobre o front (04/11, à noite)
+- **Front EXATAMENTE IGUAL ao do colega**, ao pé da letra: marcação, CSS, artes e **textos** dele (inclusive o nome
+  "Vai e Volta", as datas 03/11 a 26/02, "troque pontos por prêmios" e os prazos que ele escreveu), mesmo onde
+  divergem do regulamento oficial. Só sai o que é de demonstração do mockup (seletor "ESTADO DA TELA (MOCKUP)"); dados
+  de exemplo viram os reais; segurança sem mudar o visual.
+- **`/regulamento`**: visual e layout da página do colega; o texto das cláusulas é o do **PDF oficial, transcrito sem
+  mudar uma vírgula**, com o PDF para baixar. Um regulamento só no ar.
+- **Política de privacidade**: a seção 13 ("Proteção de dados pessoais") do regulamento do colega, palavra por palavra,
+  em `/regulamento#privacidade`.
+
 ## Frente R1 · catálogo, período, NF-e, recusa no teto (B + U)
 Posse: migração `regulamento_oficial` + pgTAP; `packages/core/src/{nfce,cupom}` e `leituras` **só** o serviço `regras`;
 textos novos num bloco "R1" de `nucleo/mensagens.ts` e `MAPA_SQL`; CLI e roteiros/ataques que quebrarem por causa disto.

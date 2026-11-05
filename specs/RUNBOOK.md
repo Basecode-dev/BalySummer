@@ -35,7 +35,9 @@ contas sejam guardados por mais de 6 meses.
 **O que acontece:** o `conta criar` responde como sempre, sem revelar quem tem conta (P-126). Quem é novo vê "código
 enviado", mas o e-mail não chega até a cota voltar. O incidente fica registrado.
 
-**O que fazer:** subir o limite de envio do SMTP próprio (Resend) e o `rate_limit_email_sent` do Auth, pelo CI;
+**O que fazer:** o SMTP é o relay do Google Workspace da Baly (cerca de 10 mil mensagens por remetente a cada 24 h):
+conferir no console do Google se o limite do remetente estourou; se for o caso, acrescentar um segundo remetente
+autorizado no relay (decisão da Baly) e subir o `rate_limit_email_sent` do Auth, pelo CI;
 avisar no site que o código pode demorar e que dá para pedir de novo ("Reenviar código").
 
 ## 3. Limpeza de fotos parada
