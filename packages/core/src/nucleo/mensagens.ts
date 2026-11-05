@@ -142,6 +142,8 @@ export const mensagens = {
   impedido_nao_encontrado: 'Este registro não está mais na lista de impedidos.',
   // ── faixas-adm (S-09, 04/11): faixas só pelo administrador ───────────────────────────────────────────────────
   faixa_com_brindes: 'Esta faixa já tem brindes concedidos: o nome e o modelo não mudam mais.',
+  // ── P-171 (correção, 04/11): foto do cupom ausente do Storage, na moderação ──────────────────────────────────
+  foto_indisponivel: 'A foto deste cupom não está disponível. Libere o cupom e avise a equipe técnica.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

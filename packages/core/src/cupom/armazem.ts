@@ -57,8 +57,11 @@ export interface ArmazemDeFotos {
   apagarFinal(caminho: string): Promise<boolean>
 }
 
-/** O Storage responde "não encontrado" de mais de um jeito (HTTP 404, `statusCode` "404" ou `NoSuchKey`). */
-function naoEncontrado(erro: unknown): boolean {
+/**
+ * O Storage responde "não encontrado" de mais de um jeito (HTTP 404, `statusCode` "404" ou `NoSuchKey`). Também usado
+ * pela assinatura da URL de leitura da moderação (`moderacao/fotos.ts`).
+ */
+export function naoEncontrado(erro: unknown): boolean {
   if (typeof erro !== 'object' || erro === null) return false
   return (
     ('status' in erro && erro.status === 404) ||

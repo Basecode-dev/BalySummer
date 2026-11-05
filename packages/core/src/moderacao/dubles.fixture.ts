@@ -9,7 +9,7 @@ import { ok } from '../nucleo/erros.ts'
 import type { Resultado } from '../nucleo/erros.ts'
 import type { Contexto, Dependencias } from '../nucleo/servico.ts'
 import { criarVerificadorDeSessao } from '../nucleo/sessao.ts'
-import type { AssinadorDeFotos } from './fotos.ts'
+import type { AssinadorDeFotos, UrlDeLeitura } from './fotos.ts'
 
 /**
  * Dublês dos testes dos serviços da moderação (só testes). Respondem às funções SQL pelo nome, como a migração
@@ -115,8 +115,8 @@ export function argsDe(rpc: ReturnType<typeof dublesDaModeracao>['rpc'], funcao:
   return args
 }
 
-export function assinadorDublado(url: string | null = URL_ASSINADA) {
-  const urlDeLeitura = vi.fn<AssinadorDeFotos['urlDeLeitura']>(() => Promise.resolve(url))
+export function assinadorDublado(resultado: UrlDeLeitura = { ok: true, url: URL_ASSINADA }) {
+  const urlDeLeitura = vi.fn<AssinadorDeFotos['urlDeLeitura']>(() => Promise.resolve(resultado))
   return { assinador: { urlDeLeitura } satisfies AssinadorDeFotos, urlDeLeitura }
 }
 

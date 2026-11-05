@@ -178,6 +178,7 @@ select results_eq(
             ('profile_read',                 'service_role'),
             ('rate_hit_srv',                 'service_role'),
             ('receipt_for_review',           'service_role'),
+            ('receipt_photo_path',           'service_role'),
             ('receipt_photo_view',           'service_role'),
             ('redeem',                       'service_role'),
             ('redemption_detail_logistics',  'service_role'),

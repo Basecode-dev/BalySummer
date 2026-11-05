@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { gerarChave, sorteioComSemente } from '../nfce/sintetico.ts'
 import { falha } from '../nucleo/erros.ts'
 import type { CodigoErro } from '../nucleo/erros.ts'
@@ -25,8 +25,10 @@ import {
   URL_ASSINADA,
 } from './dubles.fixture.ts'
 import type { RespostaDublada } from './dubles.fixture.ts'
+import type { UrlDeLeitura } from './index.ts'
 import {
   abrir,
+  criarAssinadorDeFotos,
   criarServicosDaModeracao,
   decidir,
   entradaDecidir,
@@ -37,6 +39,7 @@ import {
   proximo,
   SINAIS,
   textoDoSinal,
+  VALIDADE_DA_URL_DA_FOTO_S,
   ver,
 } from './index.ts'
 
@@ -357,21 +360,31 @@ describe('moderacao ver (M4, M6, M7, M8)', () => {
 
 // ── M5 foto ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('moderacao foto (M5; L11)', () => {
-  const foto = (url: string | null = URL_ASSINADA) => {
-    const { assinador, urlDeLeitura } = assinadorDublado(url)
+describe('moderacao foto (M5; L11; P-171: a vista só depois da URL)', () => {
+  const foto = (resultado?: UrlDeLeitura) => {
+    const { assinador, urlDeLeitura } = assinadorDublado(resultado)
     return { servico: criarServicosDaModeracao({ fotos: assinador }).foto, urlDeLeitura }
   }
+  const CAMINHO_OK = { [F.foto]: okSql({ ok: true, bucket: 'cupons', path: CAMINHO }) }
+  const VISTA_OK = { [F.fotoVista]: okSql({ ok: true }) }
+  const chamadasDe = (rpc: Dubles['rpc'], funcao: string) => rpc.mock.calls.filter(([nome]) => nome === funcao).length
 
-  test('o banco registra a visão e devolve o caminho só ao serviço, que assina por 60 s', async () => {
+  test('o banco devolve o caminho só ao serviço, que assina por 60 s e só então grava a vista', async () => {
     const { servico, urlDeLeitura } = foto()
-    const { r, rpc } = await rodar(
+    const { r, rpc, ordem, auditor, sessao } = await rodar(
       servico,
       { id: 123, foto_id: FOTO.toUpperCase() },
-      { [F.foto]: okSql({ ok: true, bucket: 'cupons', path: CAMINHO }) },
+      { ...CAMINHO_OK, ...VISTA_OK },
     )
-    expect(argsDe(rpc, F.foto)).toMatchObject({ p_id: 123, p_foto_id: FOTO })
+    expect(argsDe(rpc, F.foto)).toEqual({ p_id: 123, p_foto_id: FOTO, p_user_id: auditor, p_session_id: sessao })
+    expect(argsDe(rpc, F.fotoVista)).toEqual({ p_id: 123, p_foto_id: FOTO, p_user_id: auditor, p_session_id: sessao })
     expect(urlDeLeitura).toHaveBeenCalledWith(CAMINHO)
+    expect(ordem.filter((etapa) => etapa.startsWith('sql:'))).toEqual([`sql:${F.foto}`, `sql:${F.fotoVista}`])
+    // A assinatura acontece entre o caminho e a vista.
+    const [ordemDoCaminho, ordemDaVista] = rpc.mock.invocationCallOrder
+    const [ordemDaAssinatura] = urlDeLeitura.mock.invocationCallOrder
+    expect(ordemDaAssinatura).toBeGreaterThan(ordemDoCaminho ?? Infinity)
+    expect(ordemDaAssinatura).toBeLessThan(ordemDaVista ?? -Infinity)
     if (!r.ok) throw new Error(r.erro)
     expect(r.dados.url).toBe(URL_ASSINADA)
     const restante = Date.parse(r.dados.expira_em) - Date.now()
@@ -379,15 +392,44 @@ describe('moderacao foto (M5; L11)', () => {
     expect(restante).toBeLessThanOrEqual(60_000)
   })
 
+  test('arquivo ausente do Storage → foto_indisponivel, sem gravar a vista e sem o caminho no registro', async () => {
+    const { servico } = foto({ ok: false, motivo: 'ausente' })
+    const { r, rpc, deps } = await rodar(servico, { id: 1, foto_id: FOTO }, { ...CAMINHO_OK, ...VISTA_OK })
+    expect(r).toEqual({ ok: false, erro: 'foto_indisponivel' })
+    expect(chamadasDe(rpc, F.fotoVista)).toBe(0)
+    expect(JSON.stringify(deps.falhou.mock.calls)).toContain('ausente')
+    expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain(CAMINHO)
+    expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain(FOTO)
+  })
+
+  test('Storage fora (não assinou) → servico_pausado, sem gravar a vista', async () => {
+    const { servico } = foto({ ok: false, motivo: 'indisponivel' })
+    const { r, rpc } = await rodar(servico, { id: 1, foto_id: FOTO }, { ...CAMINHO_OK, ...VISTA_OK })
+    expect(r).toEqual({ ok: false, erro: 'servico_pausado' })
+    expect(chamadasDe(rpc, F.fotoVista)).toBe(0)
+  })
+
+  test.each([
+    ['reserva vencida entre a assinatura e a vista', 'reserva_expirada', excecaoSql('receipt_not_claimed')],
+    ['conflito de interesse na vista (recusa devolvida)', 'conflito_interesse', recusaSql('conflict_of_interest')],
+    ['cupom decidido entre a assinatura e a vista', 'cupom_ja_decidido', excecaoSql('receipt_not_pending')],
+    ['resposta da vista sem ok', 'erro_interno', okSql({ bucket: 'cupons' })],
+  ] as const)('%s → %s, e a URL não sai', async (_caso, erro, resposta) => {
+    const { servico } = foto()
+    const { r } = await rodar(servico, { id: 1, foto_id: FOTO }, { ...CAMINHO_OK, [F.fotoVista]: resposta })
+    expect(r).toEqual({ ok: false, erro })
+  })
+
   test.each([
     ['caminho de outra foto', `${DONO}/dddddddd-0000-4000-8000-000000000004.jpg`],
     ['caminho fora do formato', '../../outro-bucket/x.jpg'],
     ['caminho com barra no começo', `/${CAMINHO}`],
-  ])('%s → erro_interno, sem assinar e sem registrar o caminho', async (_caso, path) => {
+  ])('%s → erro_interno, sem assinar, sem gravar a vista e sem registrar o caminho', async (_caso, path) => {
     const { servico, urlDeLeitura } = foto()
-    const { r, deps } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: okSql({ path }) })
+    const { r, rpc, deps } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: okSql({ path }), ...VISTA_OK })
     expect(r).toEqual({ ok: false, erro: 'erro_interno' })
     expect(urlDeLeitura).not.toHaveBeenCalled()
+    expect(chamadasDe(rpc, F.fotoVista)).toBe(0)
     expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain(path)
   })
 
@@ -396,7 +438,7 @@ describe('moderacao foto (M5; L11)', () => {
     const { r } = await rodar(
       servico,
       { id: 1, foto_id: FOTO },
-      { [F.foto]: okSql({ ok: true, bucket: 'cupons-upload', path: CAMINHO }) },
+      { [F.foto]: okSql({ ok: true, bucket: 'cupons-upload', path: CAMINHO }), ...VISTA_OK },
     )
     expect(r).toEqual({ ok: false, erro: 'erro_interno' })
     expect(urlDeLeitura).not.toHaveBeenCalled()
@@ -410,15 +452,10 @@ describe('moderacao foto (M5; L11)', () => {
 
   test('cupom já decidido (receipt_not_pending) → cupom_ja_decidido, sem assinar (P-091; contrato v1.5, M5)', async () => {
     const { servico, urlDeLeitura } = foto()
-    const { r } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: excecaoSql('receipt_not_pending') })
+    const { r, rpc } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: excecaoSql('receipt_not_pending') })
     expect(r).toEqual({ ok: false, erro: 'cupom_ja_decidido' })
     expect(urlDeLeitura).not.toHaveBeenCalled()
-  })
-
-  test('Storage não assinou → servico_pausado', async () => {
-    const { servico } = foto(null)
-    const { r } = await rodar(servico, { id: 1, foto_id: FOTO }, { [F.foto]: okSql({ path: CAMINHO }) })
-    expect(r).toEqual({ ok: false, erro: 'servico_pausado' })
+    expect(chamadasDe(rpc, F.fotoVista)).toBe(0)
   })
 
   test('sem reserva vigente → reserva_expirada; foto_id que não é uuid → entrada_invalida', async () => {
@@ -427,6 +464,43 @@ describe('moderacao foto (M5; L11)', () => {
     expect(semReserva.r).toEqual({ ok: false, erro: 'reserva_expirada' })
     const caminho = await rodar(servico, { id: 1, foto_id: CAMINHO }, { [F.foto]: okSql({ path: CAMINHO }) })
     expect(caminho.r).toMatchObject({ ok: false, erro: 'entrada_invalida' })
+  })
+})
+
+describe('assinatura da URL de leitura (criarAssinadorDeFotos; P-171)', () => {
+  const storage = (resposta: () => Promise<{ data: { signedUrl: string } | null; error: unknown }>) => {
+    const createSignedUrl = vi.fn(resposta)
+    const from = vi.fn(() => ({ createSignedUrl }))
+    return { assinador: criarAssinadorDeFotos({ from }), from, createSignedUrl }
+  }
+
+  test('assina no bucket cupons por 60 s', async () => {
+    const { assinador, from, createSignedUrl } = storage(() =>
+      Promise.resolve({ data: { signedUrl: URL_ASSINADA }, error: null }),
+    )
+    expect(await assinador.urlDeLeitura(CAMINHO)).toEqual({ ok: true, url: URL_ASSINADA })
+    expect(from).toHaveBeenCalledWith('cupons')
+    expect(createSignedUrl).toHaveBeenCalledWith(CAMINHO, VALIDADE_DA_URL_DA_FOTO_S)
+  })
+
+  test.each([
+    ['HTTP 400 com statusCode 404 (a forma do Storage hospedado)', { status: 400, statusCode: '404' }],
+    ['HTTP 404', { status: 404, statusCode: '404' }],
+    ['código NoSuchKey', { status: 400, statusCode: '400', code: 'NoSuchKey' }],
+  ])('arquivo inexistente (%s) → ausente', async (_caso, error) => {
+    const { assinador } = storage(() => Promise.resolve({ data: null, error }))
+    expect(await assinador.urlDeLeitura(CAMINHO)).toEqual({ ok: false, motivo: 'ausente' })
+  })
+
+  test.each([
+    ['erro 500 do Storage', () => Promise.resolve({ data: null, error: { status: 500, statusCode: '500' } })],
+    ['erro sem forma conhecida', () => Promise.resolve({ data: null, error: new Error('fetch failed') })],
+    ['URL que não é URL', () => Promise.resolve({ data: { signedUrl: 'nao é url' }, error: null })],
+    ['sem dados e sem erro', () => Promise.resolve({ data: null, error: null })],
+    ['exceção do cliente', () => Promise.reject(new Error('rede'))],
+  ])('%s → indisponivel (passageiro)', async (_caso, resposta) => {
+    const { assinador } = storage(resposta)
+    expect(await assinador.urlDeLeitura(CAMINHO)).toEqual({ ok: false, motivo: 'indisponivel' })
   })
 })
 
