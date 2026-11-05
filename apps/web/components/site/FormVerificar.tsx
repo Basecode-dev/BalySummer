@@ -5,25 +5,24 @@ import { startTransition, useActionState, useEffect, useRef, useState } from 're
 import type { SubmitEvent } from 'react'
 import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
-import { Alerta } from '@/components/ui/Alerta'
-import { Botao } from '@/components/ui/Botao'
-import ui from '@/components/ui/ui.module.css'
-import { classes } from '@/components/ui/classes'
 import { confirmarCadastro, reenviarCodigo } from '@/lib/acoes/conta'
 import { tomar } from '@/lib/estado'
 import { normalizarCodigo } from '@/lib/formatos/mascaras'
 import { instanteDe } from '@/lib/formatos/tempo'
 import { mensagem, preencher, rotulosDoSite } from '@/lib/mensagens'
 import { validarCodigo } from '@/lib/validacao/cadastro'
+import { CampoDoSite } from './CampoDoSite.tsx'
 import { errosNaTela } from './respostas.ts'
 import { useSegundosAte } from './useContagem.ts'
-import estilos from './acesso.module.css'
+import { ax } from './estilos.ts'
 
 /**
- * Verificação do e-mail (CONTRATO-TELAS V1 e V2; guia do front §6.3). O token do cadastro está no cookie `HttpOnly`
- * (a ação o lê); daqui só vai o código. Campo único de 10 dígitos, `one-time-code`, aceita colar (tira o que não é
- * número antes de cortar em 10) e envia sozinho ao completar. Sem Turnstile no código; o "Reenviar" tem, e espera o
- * `reenviar_em`. Em `ok`, a ação grava a sessão e leva a `/app`.
+ * Verificação do e-mail (CONTRATO-TELAS V1 e V2; guia do front §6.3), com a marcação da `verificar.html` do colega. O
+ * token do cadastro está no cookie `HttpOnly` (a ação o lê); daqui só vai o código. Campo único de 10 dígitos,
+ * `one-time-code`, aceita colar (tira o que não é número antes de cortar em 10) e envia sozinho ao completar. Estados
+ * do mockup, agora reais: código incorreto/expirado/5 erros embaixo do campo; cadastro expirado no aviso, com o link
+ * para começar de novo. O "Reenviar" espera o `reenviar_em` e leva o Turnstile (o mockup não tem a caixa ali, mas o
+ * serviço exige). Em `ok`, a ação grava a sessão e leva a `/app`.
  */
 export function FormVerificar() {
   const formulario = useRef<HTMLFormElement>(null)
@@ -97,68 +96,70 @@ export function FormVerificar() {
     })
   }
 
-  const destino =
-    email === null ? rotulosDoSite.codigo_enviado_generico : preencher(rotulosDoSite.codigo_enviado_para, { email })
   const podeReenviar = segundos === 0 && !reenviando
 
   return (
-    <div className={estilos.formulario}>
+    <>
       <p>
-        {destino} {rotulosDoSite.codigo_validade}
+        Enviamos um código de <b>10 números</b> para <b>{email ?? 'o seu e-mail'}</b>. Ele vale por 10 minutos.
       </p>
-      {reenvio?.ok === true ? <Alerta tipo="ok">{rotulosDoSite.codigo_reenviado}</Alerta> : null}
-      {alerta === null ? null : (
-        <Alerta tipo="erro">
-          {alerta.texto}
-          {alerta.expirado ? (
-            <>
-              {' '}
-              <Link href="/cadastro">{rotulosDoSite.cadastrar_de_novo}</Link>
-            </>
-          ) : null}
-        </Alerta>
-      )}
-      <form ref={formulario} className={estilos.formulario} onSubmit={aoEnviar} noValidate>
-        <div className={ui.campo}>
-          <label htmlFor="campo-codigo" className={ui.rotulo}>
-            Código de 10 dígitos
-          </label>
-          <input
-            id="campo-codigo"
-            name="codigo"
-            className={classes(ui.entrada, estilos.codigo)}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={codigo}
-            onChange={(e) => {
-              const valor = normalizarCodigo(e.target.value)
-              setCodigo(valor)
-              if (erroDoCodigo !== null) setErroDoCodigo(null)
-              // Completo e diferente do último enviado: envia sozinho.
-              if (valor.length === 10 && valor !== ultimoEnviado && !confirmando) enviarCodigo(valor)
-            }}
-            aria-invalid={erroDoCodigo === null ? undefined : true}
-            aria-describedby={erroDoCodigo === null ? undefined : 'campo-codigo-erro'}
-          />
-          {erroDoCodigo === null ? null : (
-            <p id="campo-codigo-erro" className={ui.erroDoCampo}>
-              {erroDoCodigo}
-            </p>
-          )}
-        </div>
-        <Botao type="submit" variante="destaque" bloco carregando={confirmando}>
+      <form ref={formulario} className={ax('formulario')} onSubmit={aoEnviar} noValidate>
+        <CampoDoSite
+          rotulo="Código de confirmação"
+          nome="codigo"
+          codigo
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          placeholder="0000000000"
+          value={codigo}
+          onChange={(e) => {
+            const valor = normalizarCodigo(e.target.value)
+            setCodigo(valor)
+            if (erroDoCodigo !== null) setErroDoCodigo(null)
+            // Completo e diferente do último enviado: envia sozinho.
+            if (valor.length === 10 && valor !== ultimoEnviado && !confirmando) enviarCodigo(valor)
+          }}
+          erro={erroDoCodigo}
+          erroAntesDaDica
+          dica="Dica: cole o código direto no campo."
+        />
+        {reenvio?.ok === true && alerta === null ? (
+          <div className={ax('aviso aviso--ok')} role="status">
+            {rotulosDoSite.codigo_reenviado}
+          </div>
+        ) : null}
+        {alerta === null ? null : (
+          <div className={ax('aviso aviso--erro')} role="alert">
+            <span>
+              {alerta.texto}
+              {alerta.expirado ? (
+                <>
+                  {' '}
+                  <Link href="/cadastro">Comece de novo</Link>.
+                </>
+              ) : null}
+            </span>
+          </div>
+        )}
+        <button
+          className={ax('botao botao--laranja botao--grande')}
+          type="submit"
+          disabled={confirmando}
+          aria-busy={confirmando ? true : undefined}
+        >
           {confirmando ? rotulosDoSite.enviando : 'Confirmar'}
-        </Botao>
+        </button>
       </form>
-      <form className={estilos.reenviar} onSubmit={aoReenviar} noValidate>
-        <p className={estilos.aviso}>{rotulosDoSite.nao_recebeu}</p>
-        <Turnstile acao="reenviar_codigo" ref={turnstile} />
-        <div className={estilos.acoesEmLinha}>
-          <Botao type="submit" variante="contorno" disabled={!podeReenviar} carregando={reenviando}>
-            {segundos > 0 ? preencher(rotulosDoSite.reenviar_em, { s: segundos }) : rotulosDoSite.reenviar_codigo}
-          </Botao>
+      <form className={ax('reenviar')} onSubmit={aoReenviar} noValidate>
+        <span>Não recebeu?</span>
+        <button className={ax('botao-texto')} type="submit" disabled={!podeReenviar}>
+          {segundos > 0 ? preencher(rotulosDoSite.reenviar_em, { s: segundos }) : rotulosDoSite.reenviar_codigo}
+        </button>
+        <div className={ax('turnstile')}>
+          <Turnstile acao="reenviar_codigo" ref={turnstile} />
         </div>
       </form>
-    </div>
+      <p className={ax('formulario__rodape')}>60 segundos entre reenvios, até 3 por hora.</p>
+    </>
   )
 }

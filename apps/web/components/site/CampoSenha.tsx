@@ -1,19 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import ui from '@/components/ui/ui.module.css'
-import { classes } from '@/components/ui/classes'
 import { rotulosDoSite } from '@/lib/mensagens'
 import { forcaDaSenha } from '@/lib/validacao/cadastro'
-import estilos from './acesso.module.css'
+import { ax } from './estilos.ts'
 
 /**
- * Campo de senha com "Mostrar" (alvo de 44 px; colar permitido) e, na senha nova, o medidor de 4 barras do protótipo
- * com o nível em texto para o leitor de tela. O erro vem do servidor ou da pré-validação, ligado por
+ * Campo de senha do colega (`.entrada-senha` com o botão "Mostrar" e, na senha nova, o medidor de 4 barras), com o
+ * nível também em texto para o leitor de tela. Colar permitido. O erro vem do servidor ou da pré-validação, ligado por
  * `aria-describedby`.
  */
-const NIVEIS = [undefined, estilos.nivel1, estilos.nivel2, estilos.nivel3, estilos.nivel4] as const
-
 export interface PropsCampoSenha {
   readonly rotulo: string
   readonly nome: string
@@ -24,6 +20,7 @@ export interface PropsCampoSenha {
   readonly erro?: string | undefined
   readonly comMedidor?: boolean
   readonly dica?: string
+  readonly placeholder?: string
 }
 
 export function CampoSenha({
@@ -36,6 +33,7 @@ export function CampoSenha({
   erro,
   comMedidor = false,
   dica,
+  placeholder,
 }: PropsCampoSenha) {
   const [visivel, setVisivel] = useState(false)
   const id = `campo-${nome}`
@@ -46,17 +44,16 @@ export function CampoSenha({
     .join(' ')
 
   return (
-    <div className={ui.campo}>
-      <label htmlFor={id} className={ui.rotulo}>
-        {rotulo}
-      </label>
-      <div className={estilos.senha}>
+    <div className={ax(temErro ? 'campo campo--erro' : 'campo')}>
+      <label htmlFor={id}>{rotulo}</label>
+      <div className={ax('entrada-senha')}>
         <input
+          className={ax('entrada')}
           id={id}
           name={nome}
           type={visivel ? 'text' : 'password'}
+          placeholder={placeholder}
           autoComplete={autoComplete}
-          className={ui.entrada}
           value={valor}
           onChange={(e) => {
             aoMudar(e.target.value)
@@ -67,7 +64,7 @@ export function CampoSenha({
         />
         <button
           type="button"
-          className={estilos.mostrar}
+          className={ax('entrada-senha__ver')}
           aria-pressed={visivel}
           aria-controls={id}
           onClick={() => {
@@ -79,7 +76,7 @@ export function CampoSenha({
       </div>
       {comMedidor ? (
         <>
-          <div className={classes(estilos.medidor, NIVEIS[nivel])} aria-hidden="true">
+          <div className={ax('medidor')} data-nivel={nivel} aria-hidden="true">
             <span />
             <span />
             <span />
@@ -91,14 +88,14 @@ export function CampoSenha({
         </>
       ) : null}
       {dica === undefined ? null : (
-        <p id={`${id}-dica`} className={ui.dica}>
+        <span id={`${id}-dica`} className={ax('campo__dica')}>
           {dica}
-        </p>
+        </span>
       )}
       {temErro ? (
-        <p id={`${id}-erro`} className={ui.erroDoCampo}>
+        <span id={`${id}-erro`} className={ax('campo__erro')}>
           {erro}
-        </p>
+        </span>
       ) : null}
     </div>
   )

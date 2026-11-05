@@ -30,7 +30,7 @@ export const PROMOTORA = {
 export const POLITICA_DE_PRIVACIDADE_URL: string | null = null
 
 /** Regulamento oficial, publicado sem nenhuma alteração (S-09, decisão 6). */
-export const REGULAMENTO_PDF = { href: '/regulamento.pdf', tamanho: 'PDF, 230 KB' } as const
+export const REGULAMENTO_PDF = { href: '/regulamento.pdf', tamanho: 'PDF, 234 KB' } as const
 
 /** Limite de pontos por CPF em toda a campanha (cláusulas 2.4 e 6.6). */
 export const LIMITE_DE_PONTOS = 200

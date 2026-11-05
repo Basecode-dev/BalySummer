@@ -44,8 +44,9 @@ deploy de produção. No dev, sem `CRON_SECRET` no arquivo de ambiente as rotas 
 ```
 proxy.ts                 só /app e /admin: CSP com nonce, renovação da sessão (conta.renovar), GET sem sessão → login
 next.config.ts           CSP fixa das páginas públicas, cabeçalhos globais, /img sem script, images.unoptimized
-app/layout.tsx           pt-BR, fontes locais (next/font/local), "Pular para o conteúdo"; tokens.css; not-found; global-error
-app/(site)/page.tsx      /  (placeholder estático da base; a frente site substitui)
+app/layout.tsx           pt-BR, fontes (app/fontes.css: @font-face com os nomes do colega), "Pular para o conteúdo"; tokens.css; not-found; global-error
+app/(site)/              início, regulamento e prêmios, com o cabeçalho e o rodapé do colega (components/site/paginas.module.css)
+app/(acesso)/            cadastro, verificar, entrar e recuperar-senha: a tela dividida do colega, sem o cabeçalho do site
 app/app/page.tsx         /app (placeholder dinâmico; a frente participante substitui)
 app/admin/(painel)/page.tsx  /admin (placeholder dinâmico; a frente painel substitui)
 app/api/cron/*/route.ts  só do Vercel Cron (limpar-fotos, limpar-pendentes): Bearer CRON_SECRET → lib/servicos/cron.ts

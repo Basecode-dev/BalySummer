@@ -1,39 +1,19 @@
 import type { Metadata, Viewport } from 'next'
-import localFont from 'next/font/local'
 import type { ReactNode } from 'react'
+import { preload } from 'react-dom'
 import { rotulosDaBase } from '@/lib/mensagens'
+import './fontes.css'
 import './tokens.css'
 
 /**
- * Raiz do site: `lang="pt-BR"`, as fontes do colega servidas pelo próprio site (`next/font/local`, sem ida a terceiro;
- * licença OFL em `public/fonts/`) e o link "Pular para o conteúdo". Nada de cookie, cabeçalho ou dado por visita aqui:
- * as páginas públicas continuam estáticas.
+ * Raiz do site: `lang="pt-BR"`, as fontes do colega servidas pelo próprio site (sem ida a terceiro; licença OFL em
+ * `public/fonts/`) e o link "Pular para o conteúdo". Nada de cookie, cabeçalho ou dado por visita aqui: as páginas
+ * públicas continuam estáticas.
+ *
+ * Fontes: `@font-face` com os nomes do colega em `fontes.css` (o CSS dele portado usa as famílias pelo nome; com o
+ * `next/font/local`, os nomes gerados não batiam e o mesmo arquivo baixava duas vezes). O Montserrat é pré-carregado em
+ * todas as páginas (como fazia o `next/font`); as Fira, só no site público (`app/(site)/layout.tsx`).
  */
-
-const montserrat = localFont({
-  src: [
-    { path: '../public/fonts/montserrat-400.woff2', weight: '400', style: 'normal' },
-    { path: '../public/fonts/montserrat-600.woff2', weight: '600', style: 'normal' },
-  ],
-  variable: '--fonte-montserrat',
-  display: 'swap',
-})
-
-const firaSans = localFont({
-  src: '../public/fonts/fira-sans-600.woff2',
-  weight: '600',
-  variable: '--fonte-fira-sans',
-  display: 'swap',
-  preload: false,
-})
-
-const firaLetreiro = localFont({
-  src: '../public/fonts/fira-sans-extra-condensed-900.woff2',
-  weight: '900',
-  variable: '--fonte-fira-letreiro',
-  display: 'swap',
-  preload: false,
-})
 
 export const metadata: Metadata = {
   title: { default: 'Baly Energia Boa Sempre Volta', template: '%s · Baly Energia Boa Sempre Volta' },
@@ -48,8 +28,10 @@ export const viewport: Viewport = {
 }
 
 export default function RaizDoSite({ children }: { readonly children: ReactNode }) {
+  preload('/fonts/montserrat-400.woff2', { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
+  preload('/fonts/montserrat-600.woff2', { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
   return (
-    <html lang="pt-BR" className={`${montserrat.variable} ${firaSans.variable} ${firaLetreiro.variable}`}>
+    <html lang="pt-BR">
       <body>
         <a className="sr-only pular-conteudo" href="#conteudo">
           {rotulosDaBase.pular_para_o_conteudo}
