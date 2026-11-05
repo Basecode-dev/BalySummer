@@ -74,6 +74,11 @@ export interface Dependencias {
   readonly cripto?: () => Cripto
   /** HMAC dos contadores e sinais (`SIGNALS_HMAC_KEY`), lido na hora. Ausente ou sem a chave: falha fechado. */
   readonly sinais?: () => Sinais
+  /**
+   * URL pública da foto do brinde (bucket `premios`), montada com o `SUPABASE_URL` do servidor a partir do caminho que
+   * o banco devolve. Ausente: as leituras saem sem foto (`imagem_url: null`), nunca com erro.
+   */
+  readonly urlDaImagemDoPremio?: (caminho: string) => string | null
 }
 
 export interface OpcoesDaChamada {
@@ -123,6 +128,8 @@ export interface AjudaComSessao {
   registrarAcesso(rota: string): Promise<boolean>
   cripto(): Cripto
   sinais(): Sinais
+  /** URL pública da foto do brinde pelo caminho que o banco devolveu; `null` sem caminho ou sem a dependência. */
+  urlDaImagemDoPremio(caminho: string | null | undefined): string | null
   /** Registro de falha sem dado pessoal (código do Auth, motivo do banco), para o `falhou` do adaptador. */
   registrar(detalhe: string): void
 }
@@ -371,6 +378,10 @@ function ajudaComSessao(
     registrarAcesso: async (rota) => (await deps.registrarAcesso(sessao, ctx, rota)) === true,
     cripto: () => exigir(deps.cripto, 'cripto'),
     sinais: () => exigir(deps.sinais, 'sinais'),
+    urlDaImagemDoPremio: (caminho) =>
+      caminho === null || caminho === undefined || deps.urlDaImagemDoPremio === undefined
+        ? null
+        : deps.urlDaImagemDoPremio(caminho),
     registrar: (detalhe) => {
       registrar('execucao', detalhe)
     },

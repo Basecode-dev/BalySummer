@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { contexto, montarResgate } from './dubles.fixture.ts'
+import { contexto, montarResgate, PROJETO } from './dubles.fixture.ts'
 import { estoque, premios, produtosEquipe } from './index.ts'
 
 type Amb = ReturnType<typeof montarResgate>
@@ -16,12 +16,14 @@ const chamar = <T>(
 const IDEM = '8f6c2b1e-4d3a-4b5c-9e7f-0a1b2c3d4e5f'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-const ITEM_DO_ESTOQUE = {
+const FOTO = '3/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg'
+
+const PREMIO = {
   premio_id: 3,
   nome: 'Garrafa',
   modelo: 'Inox 500 ml',
   faixa_pontos: 30,
-  imagem_url: null,
+  descricao: '01 garrafa inox\n+ 01 adesivo',
   estoque_total: 500,
   reservado: 10,
   entregue: 2,
@@ -33,14 +35,37 @@ const ITEM_DO_ESTOQUE = {
   teve_resgate: true,
 }
 
+/** Como `stock_list` devolve (brindes_especificacao: a descrição e o caminho da foto). */
+const ITEM_DO_BANCO = { ...PREMIO, imagem_path: FOTO }
+
+/** O que o serviço devolve: a URL pública no lugar do caminho. */
+const ITEM_DO_ESTOQUE = { ...PREMIO, imagem_url: `${PROJETO}/storage/v1/object/public/premios/${FOTO}` }
+
 describe('estoque (T1, T2, G8)', () => {
   test('listar: logística, auditor e gestão; leitura não', async () => {
     const amb = montarResgate()
-    amb.responder('stock_list', () => ({ data: [ITEM_DO_ESTOQUE], error: null }))
+    amb.responder('stock_list', () => ({ data: [ITEM_DO_BANCO], error: null }))
     for (const conta of [amb.logistica, amb.auditor, amb.gestao]) {
       expect(await chamar(estoque.listar, amb, conta.token, {})).toEqual({ ok: true, dados: [ITEM_DO_ESTOQUE] })
     }
     expect(await chamar(estoque.listar, amb, amb.leitura.token, {})).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('brindes_especificacao: listar sem foto devolve imagem_url nulo; caminho fora do formato não vira URL', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_list', () => ({
+      data: [
+        { ...ITEM_DO_BANCO, imagem_path: null, descricao: null },
+        { ...ITEM_DO_BANCO, premio_id: 4, imagem_path: '../segredo.jpg' },
+      ],
+      error: null,
+    }))
+    const r = await chamar(estoque.listar, amb, amb.auditor.token, {})
+    expect(r.ok && r.dados.map((p) => [p.descricao, p.imagem_url])).toEqual([
+      [null, null],
+      ['01 garrafa inox\n+ 01 adesivo', null],
+    ])
+    expect(JSON.stringify(r)).not.toMatch(/imagem_path/)
   })
 
   test('repor: logística e gestão; auditor não repõe', async () => {
@@ -405,5 +430,69 @@ describe('faixas-adm (S-09, 04/11): faixas só pelo administrador', () => {
       erro: 'faixa_com_brindes',
     })
     expect(amb.chamadasDe('update_reward')[0]?.args).toMatchObject({ p_id: 9, p_nome: null, p_modelo: 'Outro modelo' })
+  })
+})
+
+describe('brindes_especificacao: descrição da faixa', () => {
+  test('a descrição vai normalizada (CRLF → LF, sem espaços nas pontas); os outros campos ficam nulos', async () => {
+    const amb = montarResgate()
+    amb.responder('update_reward', () => ({ data: { ok: true, id: 9 }, error: null }))
+    const r = await chamar(premios.editar, amb, amb.auditor.token, {
+      id: 9,
+      descricao: '  01 FD Baly Limão 2 L\r\n+ 01 Energito \n',
+    })
+    expect(r).toEqual({ ok: true, dados: { id: 9 } })
+    expect(amb.chamadasDe('update_reward')[0]?.args).toMatchObject({
+      p_id: 9,
+      p_nome: null,
+      p_modelo: null,
+      p_descricao: '01 FD Baly Limão 2 L\n+ 01 Energito',
+    })
+  })
+
+  test('vazio tira a descrição (vai como texto vazio, o banco grava nulo)', async () => {
+    const amb = montarResgate()
+    amb.responder('update_reward', () => ({ data: { ok: true, id: 9 }, error: null }))
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, descricao: ' \n ' })).toEqual({
+      ok: true,
+      dados: { id: 9 },
+    })
+    expect(amb.chamadasDe('update_reward')[0]?.args).toMatchObject({ p_descricao: '' })
+  })
+
+  test('HTML, controle ou mais de 600 caracteres: descricao_invalida no campo, sem chegar ao banco', async () => {
+    const amb = montarResgate()
+    amb.responder('update_reward', () => ({ data: { ok: true, id: 9 }, error: null }))
+    for (const descricao of ['<b>Kit</b>', 'Kit > tudo', 'Kit\tBaly', 'a'.repeat(601), 'Kit\u0085Baly', 42]) {
+      expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, descricao })).toEqual({
+        ok: false,
+        erro: 'entrada_invalida',
+        campos: { descricao: 'descricao_invalida' },
+      })
+    }
+    expect(amb.chamadasDe('update_reward')).toHaveLength(0)
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, descricao: 'é'.repeat(600) })).toEqual({
+      ok: true,
+      dados: { id: 9 },
+    })
+    expect(amb.chamadasDe('update_reward')).toHaveLength(1)
+  })
+
+  test('o banco também recusa (reward_description_invalid → descricao_invalida); não-administrador: sem_permissao', async () => {
+    const amb = montarResgate()
+    amb.lancar('update_reward', 'reward_description_invalid', '22023')
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, descricao: 'Kit' })).toEqual({
+      ok: false,
+      erro: 'descricao_invalida',
+    })
+    amb.lancar('update_reward', 'forbidden', '42501')
+    expect(await chamar(premios.editar, amb, amb.auditor.token, { id: 9, descricao: 'Kit' })).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+    expect(await chamar(premios.editar, amb, amb.gestao.token, { id: 9, descricao: 'Kit' })).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
   })
 })

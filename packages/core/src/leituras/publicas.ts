@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Env } from '../config/env.ts'
 import { criarClientePublico } from '../db/clientes.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
+import { urlPublicaDaImagemDoPremio } from '../db/imagensPublicas.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
 import { servicoPublico } from '../nucleo/servico.ts'
@@ -27,6 +28,11 @@ export interface LeitorPublico {
   produtosAtivos(): Promise<RespostaSql>
   premiosAtivos(): Promise<RespostaSql>
   regrasPublicas(): Promise<RespostaSql>
+  /**
+   * URL pública da foto do brinde (bucket `premios`) pelo caminho que a API devolveu, com a URL do projeto. Ausente: os
+   * prêmios saem sem foto.
+   */
+  urlDaImagem?(caminho: string): string | null
 }
 
 interface RespostaDaApi {
@@ -64,6 +70,7 @@ export function criarLeitorPublico(env: Pick<Env, 'SUPABASE_URL' | 'SUPABASE_PUB
           .limit(200),
       ),
     regrasPublicas: async () => resposta(await cliente.rpc(FUNCOES_SQL_DAS_LEITURAS.regras)),
+    urlDaImagem: (caminho) => urlPublicaDaImagemDoPremio(env.SUPABASE_URL, caminho),
   }
 }
 
@@ -148,7 +155,10 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
       },
     }),
 
-    /** `premios listar` sem login (S2, S-09): as faixas ativas, sem estoque (só controle interno, D9). */
+    /**
+     * `premios listar` sem login (S2, S-09): as faixas ativas, sem estoque (só controle interno, D9), com a descrição e
+     * a URL pública da foto (brindes_especificacao). O caminho da foto não sai.
+     */
     premios: servicoPublico({
       nome: 'leituras.premios',
       entrada: entradaVazia,
@@ -159,7 +169,14 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
         return ok(
           lida.dados
             .filter((p) => p.ativo)
-            .map(({ id, nome, modelo, faixa_pontos }) => ({ id, nome, modelo, faixa_pontos, imagem_url: null })),
+            .map(({ id, nome, modelo, faixa_pontos, descricao, imagem_path }) => ({
+              id,
+              nome,
+              modelo,
+              faixa_pontos,
+              descricao,
+              imagem_url: imagem_path === null ? null : (leitor.urlDaImagem?.(imagem_path) ?? null),
+            })),
         )
       },
     }),

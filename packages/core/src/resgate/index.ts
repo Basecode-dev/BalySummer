@@ -50,3 +50,26 @@ export const premios = {
 
 export * from './esquemas.ts'
 export { resumoDoEndereco } from './endereco.ts'
+
+/**
+ * Foto do brinde (brindes_especificacao): os três serviços precisam do Storage (URL de upload, tratamento sem
+ * decodificar e bucket público), então saem de uma fábrica, como os do cupom.
+ */
+export {
+  criarArmazemDeImagensDoPremio,
+  criarServicosDaImagemDoPremio,
+  ERROS_DO_PEDIR_IMAGEM,
+  ERROS_DO_PROCESSAR_IMAGEM,
+  ERROS_DO_REMOVER_IMAGEM,
+} from './imagemDoPremio.ts'
+export type {
+  ArmazemDeImagensDoPremio,
+  ArquivosDoBucketDePremios,
+  CodigoDoPedirImagem,
+  CodigoDoProcessarImagem,
+  CodigoDoRemoverImagem,
+  DownloadDaImagem,
+  ServicosDaImagemDoPremio,
+  StorageDosPremios,
+} from './imagemDoPremio.ts'
+export { BUCKET_PREMIOS, BUCKET_PREMIOS_UPLOAD, urlPublicaDaImagemDoPremio } from '../db/imagensPublicas.ts'

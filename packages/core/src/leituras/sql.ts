@@ -43,6 +43,10 @@ export const respostaFaixa = z.object({
   nome: texto(80),
   modelo: texto(80),
   faixa_pontos: z.int().positive(),
+  /** brindes_especificacao: até 600 caracteres no banco (pontos de código; um emoji são 2 unidades aqui). */
+  descricao: texto(1200).nullable(),
+  /** Caminho no bucket público `premios`; o serviço monta a URL e o caminho não sai na resposta. */
+  imagem_path: z.string().max(80).nullable(),
   atingida: z.boolean(),
   brinde: z
     .object({ protocolo: texto(40), status: z.enum(STATUS_DO_RESGATE), prazo_postagem_ate: tsDoBanco.nullable() })
@@ -117,7 +121,7 @@ export const respostaResgate = z.object({
   id: z.int().positive(),
   protocolo: texto(40),
   origem: z.enum(['faixa', 'pedido']),
-  premio: z.object({ nome: texto(80), modelo: texto(80) }),
+  premio: z.object({ nome: texto(80), modelo: texto(80), imagem_path: z.string().max(80).nullable() }),
   faixa_pontos: z.int().positive(),
   em: tsDoBanco,
   status: z.enum(STATUS_DO_RESGATE),
@@ -134,8 +138,11 @@ export const respostaPremiosLogado = z.array(respostaFaixa).max(50)
 
 /** Colunas pedidas a `products` (o GRANT de `anon` não tem `qtd_alerta`). */
 export const COLUNAS_DOS_PRODUTOS = 'sku, nome, embalagem, pontos, acelerador, ativo, ordem'
-/** Colunas pedidas a `reward_products` (o GRANT de `anon` não tem estoque, estado nem `valor_mercado`; S-09). */
-export const COLUNAS_DOS_PREMIOS = 'id, nome, modelo, faixa_pontos, ativo'
+/**
+ * Colunas pedidas a `reward_products` (o GRANT de `anon` não tem estoque, estado nem `valor_mercado`; S-09), com a
+ * descrição e o caminho da foto (brindes_especificacao).
+ */
+export const COLUNAS_DOS_PREMIOS = 'id, nome, modelo, faixa_pontos, ativo, descricao, imagem_path'
 
 export const respostaProdutos = z
   .array(
@@ -159,6 +166,8 @@ export const respostaPremiosPublicos = z
       modelo: texto(80),
       faixa_pontos: z.int().positive(),
       ativo: z.boolean(),
+      descricao: texto(1200).nullable(),
+      imagem_path: z.string().max(80).nullable(),
     }),
   )
   .max(200)

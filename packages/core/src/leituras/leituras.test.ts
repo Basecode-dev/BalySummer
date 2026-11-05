@@ -2,14 +2,18 @@ import { describe, expect, test, vi } from 'vitest'
 import { argsDe, dublesDoCupom, excecaoSql, okSql, TOKEN } from '../cupom/dubles.fixture.ts'
 import { verCupom } from '../cupom/index.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
+import { urlPublicaDaImagemDoPremio } from '../db/imagensPublicas.ts'
 import { gerarChave } from '../nfce/sintetico.ts'
 import { criarIpConfiavel } from '../nucleo/adaptador.ts'
-import type { Contexto } from '../nucleo/servico.ts'
+import type { Contexto, Dependencias } from '../nucleo/servico.ts'
 import { decodificarCursor } from './cursor.ts'
 import { cartela, criarLeiturasPublicas, historicoCupons, historicoResgates, premiosLogado } from './index.ts'
 import type { LeitorPublico } from './index.ts'
 
 const CTX: Contexto = { ip: criarIpConfiavel('203.0.113.7'), user_agent: 'cli-teste/1.0', aparelho: 'aparelho-z' }
+/** brindes_especificacao: o projeto dos dublês e uma foto de brinde no formato do banco. */
+const PROJETO = 'https://abcdefghij0123456789.supabase.co'
+const FOTO_DO_PREMIO = '1/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.jpg'
 const CNPJ = 'H17UGQ3PHUND84'
 const CHAVE = gerarChave({ cnpj: CNPJ })
 
@@ -92,6 +96,8 @@ function faixaDoBanco(id: number, faixa: number, brinde: Record<string, unknown>
     nome: `Faixa ${String(faixa)}`,
     modelo: 'Ioiô Baly',
     faixa_pontos: faixa,
+    descricao: null,
+    imagem_path: null,
     atingida: true,
     brinde,
     ...INTERNOS,
@@ -135,7 +141,7 @@ function resgateDoBanco(id: number, extra: Record<string, unknown> = {}) {
     id,
     protocolo: `BALY-2026-${String(id).padStart(6, '0')}`,
     origem: 'faixa',
-    premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml' },
+    premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml', imagem_path: null },
     faixa_pontos: 30,
     prazo_postagem_ate: '2026-11-24T14:00:00.123456+00:00',
     em: '2026-10-25T14:00:00.123456+00:00',
@@ -193,13 +199,24 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
                 modelo: 'Boné aba curva',
                 faixa_pontos: 100,
                 ativo: true,
+                descricao: '01 boné Baly\n+ 01 adesivo',
+                imagem_path: FOTO_DO_PREMIO,
                 estado: 'ultimas_unidades',
                 disponivel: 3,
                 estoque_total: 40,
                 reservado: 37,
                 valor_mercado: 50,
               },
-              { id: 2, nome: 'Mochila', modelo: 'Mochila 20 L', faixa_pontos: 300, ativo: false, estado: 'disponivel' },
+              {
+                id: 2,
+                nome: 'Mochila',
+                modelo: 'Mochila 20 L',
+                faixa_pontos: 300,
+                ativo: false,
+                descricao: null,
+                imagem_path: null,
+                estado: 'disponivel',
+              },
             ]),
         ),
       ),
@@ -227,6 +244,7 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
             }),
         ),
       ),
+      urlDaImagem: (caminho: string) => urlPublicaDaImagemDoPremio(PROJETO, caminho),
     } satisfies LeitorPublico
   }
 
@@ -254,9 +272,77 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
     const r = await criarLeiturasPublicas(leitor()).premios(deps, { entrada: {}, ctx: CTX })
     expect(r).toEqual({
       ok: true,
-      dados: [{ id: 1, nome: 'Boné', modelo: 'Boné aba curva', faixa_pontos: 100, imagem_url: null }],
+      dados: [
+        {
+          id: 1,
+          nome: 'Boné',
+          modelo: 'Boné aba curva',
+          faixa_pontos: 100,
+          descricao: '01 boné Baly\n+ 01 adesivo',
+          imagem_url: `${PROJETO}/storage/v1/object/public/premios/${FOTO_DO_PREMIO}`,
+        },
+      ],
     })
-    expect(JSON.stringify(r)).not.toMatch(/estado|disponivel|estoque|esgotado|ultimas/)
+    expect(JSON.stringify(r)).not.toMatch(/estado|disponivel|estoque|esgotado|ultimas|imagem_path/)
+  })
+
+  test('brindes_especificacao: sem o montador de URL ou com caminho fora do formato, o prêmio sai sem foto', async () => {
+    const { deps } = dublesDoCupom()
+    const completo = leitor()
+    const semUrl: LeitorPublico = {
+      produtosAtivos: completo.produtosAtivos,
+      premiosAtivos: completo.premiosAtivos,
+      regrasPublicas: completo.regrasPublicas,
+    }
+    const r = await criarLeiturasPublicas(semUrl).premios(deps, { entrada: {}, ctx: CTX })
+    expect(r.ok && r.dados[0]?.imagem_url).toBeNull()
+    const fora = leitor({
+      premiosAtivos: okSql([
+        {
+          id: 1,
+          nome: 'Boné',
+          modelo: 'Boné',
+          faixa_pontos: 100,
+          ativo: true,
+          descricao: null,
+          imagem_path: '../x.jpg',
+        },
+      ]),
+    })
+    const r2 = await criarLeiturasPublicas(fora).premios(deps, { entrada: {}, ctx: CTX })
+    expect(r2).toEqual({
+      ok: true,
+      dados: [{ id: 1, nome: 'Boné', modelo: 'Boné', faixa_pontos: 100, descricao: null, imagem_url: null }],
+    })
+  })
+
+  test('brindes_especificacao: regras aceitam o canal https:// ou mailto: e recusam qualquer outro esquema', async () => {
+    const { deps } = dublesDoCupom()
+    const base = {
+      max_pontos_cupom: null,
+      max_cupons_dia: 5,
+      max_fotos_cupom: 1,
+      foto_max_bytes: 3_145_728,
+      prazo_analise_h: 48,
+      compras_inicio: '2026-11-05',
+      compras_fim: '2027-02-28',
+      cadastro_fim: '2027-02-28T23:59:59-03:00',
+      max_pontos_cpf: 200,
+      modelos_aceitos: ['nfce', 'nfe'],
+      idade_minima: 18,
+      termos: { regulamento: '2026-11-05', privacidade: '1.0' },
+    }
+    for (const canal of ['https://wa.me/5548999999999', 'mailto:atendimento@baly.com.br']) {
+      const leituras = criarLeiturasPublicas(leitor({ regrasPublicas: okSql({ ...base, suporte_url: canal }) }))
+      expect(await leituras.regras(deps, { entrada: {}, ctx: CTX })).toMatchObject({
+        ok: true,
+        dados: { suporte_url: canal },
+      })
+    }
+    for (const canal of ['javascript:alert(1)', 'http://wa.me/55', 'data:text/html,x', 'https://a@b.com']) {
+      const leituras = criarLeiturasPublicas(leitor({ regrasPublicas: okSql({ ...base, suporte_url: canal }) }))
+      expect(await leituras.regras(deps, { entrada: {}, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+    }
   })
 
   test('regras: só as chaves da lista fechada (nada de risco, amostra, CAPTCHA ou instabilidade)', async () => {
@@ -356,6 +442,7 @@ describe('S05-02 premios listar logado (S-09: as faixas do participante)', () =>
           nome: 'Faixa 30',
           modelo: 'Ioiô Baly',
           faixa_pontos: 30,
+          descricao: null,
           imagem_url: null,
           atingida: true,
           brinde: {
@@ -369,6 +456,7 @@ describe('S05-02 premios listar logado (S-09: as faixas do participante)', () =>
           nome: 'Faixa 45',
           modelo: 'Ioiô Baly',
           faixa_pontos: 45,
+          descricao: null,
           imagem_url: null,
           atingida: false,
           brinde: null,
@@ -408,6 +496,7 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
             nome: 'Faixa 30',
             modelo: 'Ioiô Baly',
             faixa_pontos: 30,
+            descricao: null,
             imagem_url: null,
             atingida: true,
             brinde: {
@@ -421,6 +510,7 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
             nome: 'Faixa 200',
             modelo: 'Ioiô Baly',
             faixa_pontos: 200,
+            descricao: null,
             imagem_url: null,
             atingida: false,
             brinde: null,
@@ -456,6 +546,32 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
     expect(argsDe(rpc, 'cartela')).toEqual({ p_user_id: usuario, p_session_id: sessao })
     expect(JSON.stringify(r)).not.toMatch(/disponivel|usados|saldo|estado|esgotado/)
     semInternos(r)
+  })
+
+  test('brindes_especificacao: a faixa traz a descrição e a URL pública da foto (o caminho não sai)', async () => {
+    const comFoto = {
+      ...CARTELA_DO_BANCO,
+      faixas: [{ ...faixaDoBanco(1, 30), descricao: '01 ioiô Baly', imagem_path: FOTO_DO_PREMIO }],
+    }
+    const { deps } = dublesDoCupom({ cartela: okSql(comFoto), premios_logado: okSql(comFoto.faixas) })
+    const esperado = {
+      descricao: '01 ioiô Baly',
+      imagem_url: `${PROJETO}/storage/v1/object/public/premios/${FOTO_DO_PREMIO}`,
+    }
+    const r = await cartela(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(r.ok && r.dados.faixas[0]).toMatchObject(esperado)
+    const p = await premiosLogado(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(p.ok && p.dados[0]).toMatchObject(esperado)
+    expect(JSON.stringify([r, p])).not.toMatch(/imagem_path/)
+    // Sem o montador de URL (adaptador sem a dependência), a foto some e nada falha.
+    const semUrl: Dependencias = Object.fromEntries(
+      Object.entries(deps).filter(([nome]) => nome !== 'urlDaImagemDoPremio'),
+    ) as unknown as Dependencias
+    expect(semUrl.urlDaImagemDoPremio).toBeUndefined()
+    expect(await cartela(semUrl, { entrada: {}, token: TOKEN, ctx: CTX })).toMatchObject({
+      ok: true,
+      dados: { faixas: [{ descricao: '01 ioiô Baly', imagem_url: null }] },
+    })
   })
 
   test('no teto: sem próxima faixa, com os pontos perdidos; sem atividade', async () => {
@@ -604,7 +720,10 @@ describe('S05-05 historico resgates', () => {
         { status: 'cancelado', em: '2026-10-24T18:00:00+00:00' },
       ],
     })
-    const { deps } = dublesDoCupom({ historico_resgates: okSql({ itens: [resgateDoBanco(3), cancelado] }) })
+    const comFoto = resgateDoBanco(3, {
+      premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml', imagem_path: FOTO_DO_PREMIO },
+    })
+    const { deps } = dublesDoCupom({ historico_resgates: okSql({ itens: [comFoto, cancelado] }) })
     const r = await historicoResgates(deps, { entrada: { limite: 5 }, token: TOKEN, ctx: CTX })
     expect(r).toEqual({
       ok: true,
@@ -614,7 +733,11 @@ describe('S05-05 historico resgates', () => {
             id: 3,
             protocolo: 'BALY-2026-000003',
             origem: 'faixa',
-            premio: { nome: 'Copo Baly', modelo: 'Copo 500 ml', imagem_url: null },
+            premio: {
+              nome: 'Copo Baly',
+              modelo: 'Copo 500 ml',
+              imagem_url: `${PROJETO}/storage/v1/object/public/premios/${FOTO_DO_PREMIO}`,
+            },
             faixa_pontos: 30,
             em: '2026-10-25T14:00:00.123Z',
             status: 'enviado',

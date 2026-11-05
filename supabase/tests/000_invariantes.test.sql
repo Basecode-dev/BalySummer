@@ -67,9 +67,10 @@ select results_eq(
             ('redemption_events', 'authenticated', 'SELECT', 'id,redemption_id,user_id,status,at'),
             ('redemptions',       'authenticated', 'SELECT', 'id,protocolo,user_id,reward_product_id,pontos,status,entrega,rastreio,created_at,updated_at'),
             ('rejection_reasons', 'authenticated', 'SELECT', 'id,texto,permite_reenvio,ativo,ordem'),
-            -- S-09 (brindes_por_faixa): o estoque (estado e disponível) é só interno; a faixa continua pública.
-            ('reward_products',   'anon',          'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem'),
-            ('reward_products',   'authenticated', 'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem') $$,
+            -- S-09 (brindes_por_faixa): o estoque (estado e disponível) é só interno; a faixa continua pública, com a
+            -- descrição e a foto (brindes_especificacao).
+            ('reward_products',   'anon',          'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,descricao'),
+            ('reward_products',   'authenticated', 'SELECT', 'id,nome,faixa_pontos,modelo,imagem_path,ativo,ordem,descricao') $$,
   'tabelas de public: GRANTs por coluna exatamente como previsto');
 
 select is_empty(
@@ -145,6 +146,7 @@ select results_eq(
             ('check_receipt_key',            'service_role'),
             ('claim_next_receipt',           'service_role'),
             ('claim_receipt',                'service_role'),
+            ('claim_reward_upload',          'service_role'),
             ('claim_upload',                 'service_role'),
             ('consent_set',                  'service_role'),
             ('cpf_impedido_srv',             'service_role'),
@@ -157,6 +159,7 @@ select results_eq(
             ('impedido_add',                 'service_role'),
             ('impedido_remove',              'service_role'),
             ('impedidos_list',               'service_role'),
+            ('issue_reward_upload',          'service_role'),
             ('issue_upload',                 'service_role'),
             ('lgpd_anonymize',               'service_role'),
             ('lgpd_export',                  'service_role'),
@@ -185,10 +188,12 @@ select results_eq(
             ('register_receipt_photo',       'service_role'),
             ('regras_publicas',              'anon'),
             ('regras_publicas',              'authenticated'),
+            ('reject_reward_upload',         'service_role'),
             ('reject_upload',                'service_role'),
             ('rejection_reasons_staff',      'service_role'),
             ('release_receipt',              'service_role'),
             ('release_redemption',           'service_role'),
+            ('remove_reward_image',          'service_role'),
             ('restock',                      'service_role'),
             ('resubmit_receipt',             'service_role'),
             ('review_receipt',               'service_role'),
@@ -196,8 +201,10 @@ select results_eq(
             ('set_product_points',           'service_role'),
             ('set_profile_address',          'service_role'),
             ('set_reward_active',            'service_role'),
+            ('set_reward_image',             'service_role'),
             ('set_setting',                  'service_role'),
             ('set_staff_role',               'service_role'),
+            ('set_support_url',              'service_role'),
             ('settings_list_staff',          'service_role'),
             ('signup_pending_expired',       'service_role'),
             ('signup_pending_get',           'service_role'),

@@ -4,6 +4,7 @@ import { envDeTeste } from '../config/env.fixture.ts'
 import { criarCripto } from '../cripto/index.ts'
 import { criarSinais } from '../cripto/sinais.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
+import { urlPublicaDaImagemDoPremio } from '../db/imagensPublicas.ts'
 import { criarIpConfiavel } from '../nucleo/adaptador.ts'
 import { criarConsumidorDeLimite } from '../nucleo/contadores.ts'
 import { criarConferidorDePapel } from '../nucleo/papel.ts'
@@ -16,7 +17,8 @@ import { criarVerificadorDeSessao } from '../nucleo/sessao.ts'
  * por função. As regras de verdade do banco são provadas no pgTAP da frente B; aqui o alvo é o serviço.
  */
 
-export const EMISSOR = 'https://abcdefghij0123456789.supabase.co/auth/v1'
+export const PROJETO = 'https://abcdefghij0123456789.supabase.co'
+export const EMISSOR = `${PROJETO}/auth/v1`
 export const TURNSTILE = 'token-do-widget'
 export const SENHA = 'senhaBoa123'
 export const EMAIL = 'ana.souza@teste.local'
@@ -164,6 +166,7 @@ export function montarResgate() {
     },
     cripto: () => cripto,
     sinais: () => sinais,
+    urlDaImagemDoPremio: (caminho) => urlPublicaDaImagemDoPremio(PROJETO, caminho),
   }
 
   return {

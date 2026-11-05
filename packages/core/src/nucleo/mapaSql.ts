@@ -145,6 +145,9 @@ export const MAPA_SQL = {
   impeded_not_found: 'impedido_nao_encontrado',
   // ── faixas-adm (S-09, migração faixas_so_adm): nome e modelo da faixa com brinde concedido, recusa devolvida ────
   faixa_com_brindes: 'faixa_com_brindes',
+  // ── brindes_especificacao: descrição da faixa e canal de atendimento fora da regra (o Zod barra antes) ────────
+  reward_description_invalid: 'descricao_invalida',
+  support_url_invalid: 'canal_invalido',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

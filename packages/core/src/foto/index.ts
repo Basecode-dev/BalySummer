@@ -20,6 +20,11 @@ export const FOTO_MAX_BYTES = 3_145_728
 export interface OpcoesFoto {
   /** Padrão `FOTO_MAX_BYTES`. O serviço confere antes, pelos metadados do Storage, sem baixar. */
   readonly maxBytes?: number
+  /**
+   * Lado maior aceito, abaixo do `FOTO_LADO_MAX` (2.048 px) da limpeza: a foto do brinde usa 1.600 px
+   * (brindes_especificacao). Acima → `foto_grande` (`photo_too_many_pixels`), lido só do SOF.
+   */
+  readonly ladoMax?: number
 }
 
 export interface FotoTratada {
@@ -47,6 +52,8 @@ export function tratarFoto(original: Uint8Array, opcoes: OpcoesFoto = {}): Resul
   const limpo = limparJpeg(original)
   if (!limpo.ok) return limpo
   const { bytes, largura, altura, segmentosRemovidos } = limpo.dados
+  const ladoMax = opcoes.ladoMax
+  if (ladoMax !== undefined && (largura > ladoMax || altura > ladoMax)) return falhaFoto('foto_grande', 'lado_grande')
   return {
     ok: true,
     dados: {

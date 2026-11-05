@@ -7,6 +7,7 @@ import type { Sinais } from '../cripto/sinais.ts'
 import { criarAuthSessao, criarAuthVerificacao, criarMfaDoUsuario } from '../db/authSessao.ts'
 import { criarDbAdmin } from '../db/dbAdmin.ts'
 import { criarDbUsuario } from '../db/dbUsuario.ts'
+import { urlPublicaDaImagemDoPremio } from '../db/imagensPublicas.ts'
 import { criarConsumidorDeLimite, criarHashesDoContexto, criarRegistroDeAcesso } from './contadores.ts'
 import type { HashesDoContexto } from './contadores.ts'
 import { criarConferidorDePapel } from './papel.ts'
@@ -67,6 +68,8 @@ export function dependenciasPadrao(env: EnvApi, opcoes: OpcoesDasDependencias = 
     dbUsuario: (token) => criarDbUsuario(env, token),
     cripto: lerCripto,
     sinais: lerSinais,
+    // brindes_especificacao: a URL pública da foto do brinde, só com a URL do projeto (nunca com dado do cliente).
+    urlDaImagemDoPremio: (caminho) => urlPublicaDaImagemDoPremio(env.SUPABASE_URL, caminho),
   }
   return opcoes.falhou === undefined ? deps : { ...deps, falhou: opcoes.falhou }
 }

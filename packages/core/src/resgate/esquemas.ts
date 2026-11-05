@@ -237,6 +237,8 @@ export const saidaEstoqueListar = z.array(
     nome: z.string(),
     modelo: z.string(),
     faixa_pontos: z.int(),
+    /** brindes_especificacao: o que vem no brinde (texto simples) e a URL pública da foto, montada pelo servidor. */
+    descricao: z.string().nullable(),
     imagem_url: z.string().nullable(),
     estoque_total: z.int(),
     reservado: z.int(),
@@ -351,6 +353,27 @@ export const entradaCriarPremio = z.strictObject({
   idem,
 })
 
+/** brindes_especificacao: até 600 caracteres (o banco conta pontos de código; aqui, unidades UTF-16: mais estrito). */
+export const DESCRICAO_DO_PREMIO_MAXIMA = 600
+
+const DESCRICAO_INVALIDA = { error: 'descricao_invalida' } as const
+
+/**
+ * Descrição da faixa: texto simples. CR e CRLF viram LF; espaços e quebras de linha nas pontas saem; **vazio = tirar a
+ * descrição**. Recusa `<` e `>` (nada que pareça HTML) e caractere de controle além da quebra de linha. O banco confere
+ * de novo (`private.descricao_do_premio_valida`, também no CHECK da tabela). Puro: a tela pré-valida com o mesmo.
+ */
+export const esquemaDescricaoDoPremio = z
+  .string(DESCRICAO_INVALIDA)
+  .transform((texto) => texto.replace(/\r\n?/g, '\n').replace(/^[ \n]+|[ \n]+$/g, ''))
+  .pipe(
+    z
+      .string()
+      .max(DESCRICAO_DO_PREMIO_MAXIMA, DESCRICAO_INVALIDA)
+      .refine((texto) => !/[<>]/.test(texto), DESCRICAO_INVALIDA)
+      .refine((texto) => !/[^\P{Cc}\n]/u.test(texto), DESCRICAO_INVALIDA),
+  )
+
 export const entradaEditarPremio = z
   .strictObject({
     id,
@@ -359,8 +382,12 @@ export const entradaEditarPremio = z
     modelo: nomeDoPremio.optional(),
     valor_mercado: valorMercado.optional(),
     ordem: ordem.optional(),
+    /** Vazio tira a descrição; editável mesmo com brinde concedido (nome e modelo, não). */
+    descricao: esquemaDescricaoDoPremio.optional(),
   })
-  .refine((d) => [d.nome, d.faixa_pontos, d.modelo, d.valor_mercado, d.ordem].some((campo) => campo !== undefined))
+  .refine((d) =>
+    [d.nome, d.faixa_pontos, d.modelo, d.valor_mercado, d.ordem, d.descricao].some((campo) => campo !== undefined),
+  )
 
 export const saidaPremioId = z.object({ id })
 /** G5: o prêmio nasce inativo; `repetido` = o mesmo `idem` já tinha criado este prêmio (P-130). */
@@ -372,3 +399,40 @@ export const saidaPremioAtivo = z.object({
   retroativos: z.object({ concedidos: z.int().min(0), restantes: z.int().min(0) }),
 })
 export const saidaPremioApagado = z.object({ id, apagado: z.literal(true) })
+
+// ── Foto do brinde (brindes_especificacao) ─────────────────────────────────────────────────────────────────────
+
+/** Lado maior da foto do brinde: o navegador do administrador comprime até aqui; o servidor recusa acima. */
+export const PREMIO_FOTO_LADO_MAXIMO = 1600
+/** 1 MB: o mesmo limite dos buckets `premios-upload` e `premios` e da `set_reward_image`. */
+export const PREMIO_FOTO_MAX_BYTES = 1_048_576
+
+/** `premios imagem url`: a faixa; o caminho nasce no banco. */
+export const entradaPedirUploadImagem = z.strictObject({ id })
+
+export const saidaPedirUploadImagem = z.object({
+  upload_id: z.uuid(),
+  /** URL assinada de uso único (nunca registrada nem impressa); PUT direto do navegador, sem cookie. */
+  url_upload: z.url(),
+  max_bytes: z.int().positive(),
+  lado_maximo: z.int().positive(),
+  tipo: z.literal('image/jpeg'),
+  expira_em: ts,
+})
+export type SaidaPedirUploadImagem = z.output<typeof saidaPedirUploadImagem>
+
+/** `premios imagem processar`: só o `upload_id` devolvido pelo pedido. */
+export const entradaProcessarImagem = z.strictObject({ upload_id: z.uuid() })
+
+export const saidaProcessarImagem = z.object({
+  id,
+  /** URL pública da foto nova (bucket `premios`). */
+  imagem_url: z.string().nullable(),
+  bytes_final: z.int().positive(),
+  metadados_removidos: z.literal(true),
+})
+export type SaidaProcessarImagem = z.output<typeof saidaProcessarImagem>
+
+/** `premios imagem remover`: a faixa fica sem foto (`removida` falso: já estava sem). */
+export const saidaRemoverImagem = z.object({ id, removida: z.boolean() })
+export type SaidaRemoverImagem = z.output<typeof saidaRemoverImagem>

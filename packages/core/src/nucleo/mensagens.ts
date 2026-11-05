@@ -142,6 +142,9 @@ export const mensagens = {
   impedido_nao_encontrado: 'Este registro não está mais na lista de impedidos.',
   // ── faixas-adm (S-09, 04/11): faixas só pelo administrador ───────────────────────────────────────────────────
   faixa_com_brindes: 'Esta faixa já tem brindes concedidos: o nome e o modelo não mudam mais.',
+  // ── brindes_especificacao (04/11): descrição e foto das faixas e canal de atendimento, só o administrador ─────
+  descricao_invalida: 'Descrição: texto simples, até 600 caracteres, sem os sinais < e >.',
+  canal_invalido: 'Informe um link https:// (ex.: https://wa.me/55…) ou mailto:, com até 300 caracteres.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────
