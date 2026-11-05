@@ -438,7 +438,15 @@ export function montarAmbiente() {
         order: () => consulta,
         limit: (n: number) => Promise.resolve({ data: linhas.slice(0, n), error: null }),
       }
-      return { from: (tabela: string) => (tabela === 'lgpd_requests' ? consulta : null) } as unknown as DbUsuario
+      // A própria linha de `admin_roles` (RLS: cada pessoa lê a sua), para a regra da senha da equipe na redefinição.
+      const equipe = {
+        select: () => equipe,
+        eq: () => equipe,
+        maybeSingle: () =>
+          Promise.resolve({ data: uid !== undefined && papeis.has(uid) ? { papel: 'auditor' } : null, error: null }),
+      }
+      const tabelas: Readonly<Record<string, unknown>> = { lgpd_requests: consulta, admin_roles: equipe }
+      return { from: (tabela: string) => tabelas[tabela] ?? null } as unknown as DbUsuario
     },
     falhou: vi.fn<NonNullable<Dependencias['falhou']>>(),
     cripto: () => cripto,

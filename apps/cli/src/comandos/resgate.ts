@@ -7,9 +7,9 @@
  *
  * `pnpm cli brindes confirmar` (resgate_confirmado; regulamento 8.6.1): o participante confirma o resgate de um brinde
  * `disponivel` (o id da concessão vem da `cartela`, do `premios listar` ou do `historico resgates`). Sem os campos do
- * endereço, vale o do perfil; com eles, `--salvar` grava o informado também no perfil. A senha vai de novo pela entrada
+ * endereço, vale o do perfil; com eles, o informado vira também o do perfil. A senha vai de novo pela entrada
  * padrão (na persona gerada, a de teste da sessão) e o Turnstile é o da ação `resgate`. Contrato com o Roteiro 3:
- * `brindes confirmar --id <n> [--cep … --uf <UF> [--complemento] [--salvar]] [--turnstile <t>] --json` →
+ * `brindes confirmar --id <n> [--cep … --uf <UF> [--complemento]] [--turnstile <t>] --json` →
  * `{ok:true, dados:{id, protocolo, status:'solicitado', confirmado_em, prazo_postagem_ate, endereco_salvo, email}}`
  * (e-mail mascarado; endereço e senha nunca impressos).
  */
@@ -49,7 +49,7 @@ const pedir: Comando = {
 const DATA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' })
 
 const confirmar: Comando = {
-  uso: 'brindes confirmar --id <n> [--cep … --uf <UF> [--salvar]]',
+  uso: 'brindes confirmar --id <n> [--cep … --uf <UF>]',
   resumo: 'Confirma o resgate de um brinde disponível (regulamento 8.6.1): senha de novo + Turnstile; e-mail na fila',
   async executar({ args }) {
     const { values } = parseArgs({
@@ -59,7 +59,6 @@ const confirmar: Comando = {
         ...OPCOES_TURNSTILE,
         ...OPCOES_DO_ENDERECO,
         id: { type: 'string' },
-        salvar: { type: 'boolean', default: false },
       },
     })
     if (values.id === undefined)
@@ -79,7 +78,6 @@ const confirmar: Comando = {
       entrada: {
         id: numeroOuTexto(values.id),
         ...(comEndereco ? { endereco } : {}),
-        ...(values.salvar ? { salvar_no_perfil: true } : {}),
         senha,
         ...tokenTurnstile(values, amb.env),
       },

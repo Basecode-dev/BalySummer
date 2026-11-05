@@ -4,7 +4,7 @@ import {
   esquemaCpf,
   esquemaEmail,
   esquemaNome,
-  esquemaSenha,
+  esquemaSenhaDaEquipe,
   saidaPedidoLgpdItem,
   saidaSessao,
 } from '../conta/esquemas.ts'
@@ -54,7 +54,7 @@ export const entradaEntrarTotp = z.strictObject({ totp: esquemaTotp })
 export const entradaAtivar = z.strictObject({
   email: esquemaEmail,
   codigo: esquemaCodigo,
-  senha: esquemaSenha,
+  senha: esquemaSenhaDaEquipe,
 })
 
 /** Q3: `iniciar` (QR uma vez) e `confirmar` (fator do `iniciar` + código). */

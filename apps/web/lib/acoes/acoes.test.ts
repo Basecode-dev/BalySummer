@@ -351,14 +351,14 @@ describe('resgate: confirmar o resgate de um brinde disponível (resgate_confirm
     ])
   })
 
-  test('com outro endereço: campo a campo, com o salvar no perfil; complemento vazio não vai', async () => {
-    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: '  ', salvar_no_perfil: 'sim' }))
+  test('com outro endereço: campo a campo; complemento vazio não vai; um salvar_no_perfil forjado não passa', async () => {
+    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: '  ', salvar_no_perfil: 'nao' }))
     expect(ultimaChamada()).toEqual([
       resgate.confirmar,
-      { id: 12, endereco: ENDERECO, salvar_no_perfil: true, senha: 'senha-de-teste', turnstile: 'token-resgate' },
+      { id: 12, endereco: ENDERECO, senha: 'senha-de-teste', turnstile: 'token-resgate' },
     ])
     await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: ' apto 2 ' }))
-    expect(ultimaChamada()[1]).toMatchObject({ endereco: { complemento: 'apto 2' }, salvar_no_perfil: false })
+    expect(ultimaChamada()[1]).toMatchObject({ endereco: { complemento: 'apto 2' } })
   })
 
   test('id que não é só dígitos vai como texto (o serviço recusa); nunca vira outro número', async () => {

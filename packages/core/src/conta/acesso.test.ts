@@ -212,6 +212,31 @@ describe('conta recuperar e redefinir-senha (E2, E3)', () => {
     expect(await redefinir('ana@teste.local', CODIGO_CERTO)).toEqual({ ok: true, dados: {} })
   })
 
+  test('conta da equipe: senha nova com menos de 12 caracteres → senha_fraca_equipe, senha antiga intacta', async () => {
+    await contaPronta()
+    const uid = amb.usuarios.get('ana@teste.local')?.id ?? ''
+    amb.papeis.add(uid)
+    await recuperar('ana@teste.local')
+    // 11 caracteres: vale para o participante (8+), não para a equipe (12+, decisão do responsável de 05/11).
+    expect(await redefinir('ana@teste.local', CODIGO_CERTO, 'novaSenha45')).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { senha: 'senha_fraca_equipe' },
+    })
+    expect(amb.usuarios.get('ana@teste.local')?.senha).toBe(SENHA)
+    expect(amb.auth.admin.updateUserById).not.toHaveBeenCalled()
+  })
+
+  test('conta da equipe com 12+ caracteres e participante com 11 redefinem normalmente', async () => {
+    await contaPronta()
+    await recuperar('ana@teste.local')
+    expect(await redefinir('ana@teste.local', CODIGO_CERTO, 'novaSenha45')).toEqual({ ok: true, dados: {} })
+    await contaPronta('bia@teste.local', '52998224725')
+    amb.papeis.add(amb.usuarios.get('bia@teste.local')?.id ?? '')
+    await recuperar('bia@teste.local')
+    expect(await redefinir('bia@teste.local', CODIGO_CERTO, 'novaSenha4567')).toEqual({ ok: true, dados: {} })
+  })
+
   test('senha nova fraca → senha_fraca, sem chamar o Auth', async () => {
     amb.auth.verifyOtp.mockClear()
     expect(await redefinir('ana@teste.local', CODIGO_CERTO, 'curta')).toEqual({

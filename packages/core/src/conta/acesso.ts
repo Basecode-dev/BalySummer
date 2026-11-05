@@ -11,6 +11,7 @@ import {
   entradaRecuperar,
   entradaRedefinir,
   entradaVazia,
+  esquemaSenhaDaEquipe,
   saidaContaConfirmada,
   saidaRecuperacao,
   saidaVazia,
@@ -187,6 +188,25 @@ export const redefinirSenha = servicoPublico({
     const comSessao = await ajuda.comSessao(nova.access_token)
     if (!comSessao.ok) return encerrarSemVerificar(ajuda, nova.access_token)
     const sessao = comSessao.dados
+
+    // A equipe usa este mesmo fluxo e precisa de 12+ caracteres (decisão do responsável, 05/11). Só dá para saber
+    // quem é depois do código; a linha da equipe é lida com a RLS (cada pessoa lê a sua), e só se a senha for curta.
+    if (!esquemaSenhaDaEquipe.safeParse(dados.senha).success) {
+      const equipe = await sessao
+        .dbUsuario()
+        .from('admin_roles')
+        .select('papel')
+        .eq('user_id', sessao.sessao.user_id)
+        .maybeSingle()
+      if (equipe.error !== null || equipe.data !== null) {
+        await sessao.encerrar('global')
+        if (equipe.error !== null) {
+          ajuda.registrar(`admin_roles: ${typeof equipe.error.code === 'string' ? equipe.error.code : '?'}`)
+          return falha('erro_interno')
+        }
+        return falha('entrada_invalida', { campos: { senha: 'senha_fraca_equipe' } })
+      }
+    }
 
     const { error } = await sessao.auth().admin.updateUserById(sessao.sessao.user_id, { password: dados.senha })
     if (error !== null) {

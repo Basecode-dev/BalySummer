@@ -93,7 +93,6 @@ export function JanelaEndereco({
   const [protocoloConfirmado, setProtocoloConfirmado] = useState<string | null>(null)
   const podeUsarCadastrado = comRecompensa && enderecoCadastrado !== null
   const [usarCadastrado, setUsarCadastrado] = useState(podeUsarCadastrado)
-  const [salvarNoPerfil, setSalvarNoPerfil] = useState(true)
   const [buscando, iniciarBusca] = useTransition()
   const [salvando, iniciarSalvar] = useTransition()
 
@@ -169,7 +168,7 @@ export function JanelaEndereco({
           ? await definirEnderecoAcao(form)
           : await confirmarResgate({
               id: recompensa.id,
-              ...(usarCadastrado ? {} : { endereco: valores, salvar_no_perfil: salvarNoPerfil }),
+              ...(usarCadastrado ? {} : { endereco: valores }),
               senha,
               turnstile: token,
             })
@@ -407,18 +406,6 @@ export function JanelaEndereco({
                   {campo('cidade', 'Cidade', { auto: 'address-level2' })}
                   {campo('uf', 'UF', { auto: 'address-level1' })}
                 </div>
-                {comRecompensa ? (
-                  <label className={cx('marcar')}>
-                    <input
-                      type="checkbox"
-                      checked={salvarNoPerfil}
-                      onChange={(e) => {
-                        setSalvarNoPerfil(e.currentTarget.checked)
-                      }}
-                    />
-                    <span>Salvar este endereço no meu perfil</span>
-                  </label>
-                ) : null}
                 {podeUsarCadastrado ? (
                   <button
                     className={cx('botao botao--texto peq')}

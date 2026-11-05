@@ -34,6 +34,7 @@ export const mensagens = {
   email_invalido: 'E-mail inválido.',
   celular_invalido: 'Celular inválido.',
   senha_fraca: 'Use 8+ caracteres com letras e números.',
+  senha_fraca_equipe: 'Na equipe, use 12+ caracteres com letras e números.',
   aceite_obrigatorio: 'Aceite o regulamento e a política de privacidade para continuar.',
   cpf_impedido: 'Este CPF não pode participar da campanha, conforme o regulamento.',
   codigo_incompleto: 'Digite os 10 números do código.',
