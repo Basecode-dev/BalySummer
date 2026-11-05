@@ -1,15 +1,11 @@
-import { definirEnderecoAcao } from '@/lib/acoes/perfil'
+import { confirmarResgateAcao } from '@/lib/acoes/resgate'
 import { mensagem } from '@/lib/mensagens'
 
 /**
- * A confirmação do resgate de uma recompensa (regulamento novo, 8.6 a 8.6.4 e 9.2: o brinde fica `disponivel` e o
- * participante seleciona e confirma, com dados e endereço; o prazo de postagem conta da confirmação).
- *
- * **PROVISÓRIO — ligar aqui:** a outra frente cria `confirmarResgateAcao` em `lib/acoes` (entrada `{ id, endereco?,
- * salvar_no_perfil?, senha, turnstile }`, saída `{ protocolo, status, prazo_postagem_ate, email }`). Quando ela
- * existir, troque o corpo de `confirmarResgate` por uma chamada a ela (os tipos abaixo já são os combinados) e apague
- * o caminho antigo. Até lá, com o banco de hoje (brinde `aguardando_endereco`), a confirmação usa o
- * `definirEnderecoAcao`, que libera os brindes que esperavam o endereço.
+ * A confirmação do resgate de uma recompensa (regulamento vs1, 8.6 a 8.6.4 e 9.2): o brinde fica `disponivel` e o
+ * participante confirma com o endereço do perfil ou com outro (que pode virar o do perfil), a senha e o Turnstile. O
+ * prazo de postagem conta da confirmação. Monta o formulário campo a campo para `confirmarResgateAcao`; o serviço
+ * confere que a concessão é do participante e está `disponivel`.
  */
 
 export interface EnderecoDoResgate {
@@ -39,7 +35,7 @@ export type RespostaConfirmarResgate =
         readonly protocolo: string | null
         readonly status: string | null
         readonly prazo_postagem_ate: string | null
-        /** Mascarado (`a***@g***.com`). */
+        /** Mascarado (`a***@gmail.com`). */
         readonly email: string | null
       }
     }
@@ -51,29 +47,39 @@ export type RespostaConfirmarResgate =
     }
 
 export async function confirmarResgate(entrada: EntradaConfirmarResgate): Promise<RespostaConfirmarResgate> {
-  if (entrada.endereco === undefined) {
-    // Sem a ação nova não há como confirmar com o endereço do perfil (o banco de hoje já libera sozinho).
-    return { ok: false, erro: 'erro_interno', mensagem: mensagem('erro_interno') }
+  if (entrada.id === null) {
+    // Banco sem a migração resgate_confirmado (a `cartela` ainda não traz o id): nada a confirmar.
+    return { ok: false, erro: 'resgate_nao_encontrado', mensagem: mensagem('resgate_nao_encontrado') }
   }
   const form = new FormData()
+  form.set('id', String(entrada.id))
   const e = entrada.endereco
-  const campos: readonly (readonly [string, string])[] = [
-    ['cep', e.cep],
-    ['logradouro', e.logradouro],
-    ['numero', e.numero],
-    ['complemento', e.complemento],
-    ['bairro', e.bairro],
-    ['cidade', e.cidade],
-    ['uf', e.uf],
-  ]
-  for (const [campo, valor] of campos) form.set(campo, valor)
+  if (e === undefined) {
+    form.set('usar_endereco_do_perfil', 'sim')
+  } else {
+    const campos: readonly (readonly [string, string])[] = [
+      ['cep', e.cep],
+      ['logradouro', e.logradouro],
+      ['numero', e.numero],
+      ['complemento', e.complemento],
+      ['bairro', e.bairro],
+      ['cidade', e.cidade],
+      ['uf', e.uf],
+    ]
+    for (const [campo, valor] of campos) form.set(campo, valor)
+    if (entrada.salvar_no_perfil === true) form.set('salvar_no_perfil', 'sim')
+  }
   form.set('senha', entrada.senha)
   form.set('cf-turnstile-response', entrada.turnstile)
-  const r = await definirEnderecoAcao(form)
+  const r = await confirmarResgateAcao(form)
   if (!r.ok) return r
-  const email: unknown = Reflect.get(r.dados, 'email')
   return {
     ok: true,
-    dados: { protocolo: null, status: null, prazo_postagem_ate: null, email: typeof email === 'string' ? email : null },
+    dados: {
+      protocolo: r.dados.protocolo,
+      status: r.dados.status,
+      prazo_postagem_ate: r.dados.prazo_postagem_ate,
+      email: r.dados.email,
+    },
   }
 }

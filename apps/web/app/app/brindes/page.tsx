@@ -10,8 +10,8 @@ import { lerNonce } from '@/lib/servicos'
 export const metadata: Metadata = { title: 'Recompensas' }
 
 /**
- * O id da concessão, que a confirmação do resgate (regulamento novo) vai pedir. **Provisório:** a `cartela` de hoje
- * não traz o id do brinde; quando a outra frente o acrescentar, ele aparece aqui sem mudar a tela.
+ * O id da concessão, que a confirmação do resgate pede (regulamento vs1). A `cartela` o traz desde a migração
+ * resgate_confirmado; num banco sem ela vem nulo e a janela responde que não há o que confirmar.
  */
 function idDaConcessao(brinde: object): number | null {
   const id: unknown = Reflect.get(brinde, 'id')
