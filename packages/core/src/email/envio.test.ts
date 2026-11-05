@@ -153,22 +153,45 @@ describe('job enviar-emails: um lote', () => {
     expect(m.registros).toEqual(['email.smtp_recusado', 'email.smtp_falha'])
   })
 
-  test('falha de conexão ou autenticação interrompe: o resto do lote volta sem tentar (devolvido)', async () => {
+  test.each(['smtp_autenticacao', 'smtp_indisponivel'] as const)(
+    'falha de configuração ou de conexão (%s) interrompe e devolve o lote inteiro, sem gastar tentativa',
+    async (codigo) => {
+      const m = montar([
+        { id: 1, email: 'fila-1@teste.local' },
+        { id: 2, email: 'fila-2@teste.local' },
+        { id: 3, email: 'fila-3@teste.local' },
+      ])
+      m.respostas.push({ ok: false, codigo, permanente: false, interromper: true })
+      const r = await enviarEmailsPendentes({ rpc: m.rpc, transporte: m.transporte, registrar: m.registrar }, {})
+      expect(m.transporte.enviar).toHaveBeenCalledTimes(1)
+      // Senha errada ou relay fora do ar não é culpa do e-mail: nenhum item perde tentativa nem desiste por isso.
+      expect(m.marcas).toEqual([
+        { id: 1, resultado: 'devolvido' },
+        { id: 2, resultado: 'devolvido' },
+        { id: 3, resultado: 'devolvido' },
+      ])
+      expect(r).toMatchObject({ enviados: 0, falhas: 0, devolvidos: 3 })
+      expect(m.registros).toEqual([`email.${codigo}`])
+      expect(m.transporte.fechar).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  test('limite do relay (4xx) interrompe, mas o item tentado conta a tentativa (pode ser só daquele destinatário)', async () => {
     const m = montar([
       { id: 1, email: 'fila-1@teste.local' },
       { id: 2, email: 'fila-2@teste.local' },
-      { id: 3, email: 'fila-3@teste.local' },
     ])
-    m.respostas.push({ ok: false, codigo: 'smtp_autenticacao', permanente: false, interromper: true })
+    m.respostas.push({ ok: false, codigo: 'smtp_limite', permanente: false, interromper: true })
     const r = await enviarEmailsPendentes({ rpc: m.rpc, transporte: m.transporte, registrar: m.registrar }, {})
-    expect(m.transporte.enviar).toHaveBeenCalledTimes(1)
     expect(m.marcas).toEqual([
-      { id: 1, resultado: 'falha', erro: 'smtp_autenticacao' },
+      { id: 1, resultado: 'falha', erro: 'smtp_limite' },
       { id: 2, resultado: 'devolvido' },
-      { id: 3, resultado: 'devolvido' },
     ])
-    expect(r).toMatchObject({ enviados: 0, falhas: 1, devolvidos: 2 })
-    expect(m.transporte.fechar).toHaveBeenCalledTimes(1)
+    expect(r).toMatchObject({ falhas: 1, devolvidos: 1 })
+  })
+
+  test('o lote para de tentar com folga para a rota de 60 s (primeira conexão + um envio cabem)', () => {
+    expect(TEMPO_MAXIMO_DO_LOTE_MS).toBeLessThanOrEqual(20_000)
   })
 
   test('transporte que lança vira falha passageira (sem a mensagem da exceção)', async () => {

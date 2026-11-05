@@ -91,8 +91,18 @@ export const FUNCOES_SQL_DO_ENVIO = { reservar: 'email_saida_reservar', marcar: 
 /** E-mails por execução: o banco aceita até 100. */
 export const LIMITE_MAXIMO_DO_ENVIO = 100
 const LIMITE_PADRAO = 20
-/** Depois disto, nenhum e-mail novo é tentado na execução (a rota tem 60 s). */
-export const TEMPO_MAXIMO_DO_LOTE_MS = 40_000
+/**
+ * Depois disto, nenhum e-mail novo é tentado na execução. A rota tem 60 s: a primeira conexão leva até ~35 s nos tempos
+ * do transporte (`smtp.ts`) e cada envio até 20 s, então 20 s de corte deixam folga para o último envio e as marcações.
+ */
+export const TEMPO_MAXIMO_DO_LOTE_MS = 20_000
+
+/**
+ * Falhas que não são do e-mail, e sim da configuração ou do relay inteiro (senha errada, servidor fora do ar): o item
+ * volta para a fila sem gastar tentativa, para uma senha errada por horas não fazer as confirmações desistirem em série.
+ * O limite do relay (4xx) fica de fora: pode ser só daquele destinatário, e devolvê-lo sem custo travaria a fila nele.
+ */
+const FALHAS_DA_CONFIGURACAO: ReadonlySet<string> = new Set(['smtp_autenticacao', 'smtp_indisponivel'])
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Um endereço só, sem nome, espaço, vírgula, aspas nem < >: nada que o analisador de endereços interprete. */
@@ -223,6 +233,10 @@ export async function enviarEmailsPendentes(
         }
         if (enviado.ok) {
           marca = { id: item.id, resultado: 'enviado' }
+        } else if (enviado.interromper && FALHAS_DA_CONFIGURACAO.has(enviado.codigo)) {
+          marca = { id: item.id, resultado: 'devolvido' }
+          registrar(`email.${enviado.codigo}`)
+          interrompido = true
         } else {
           marca = { id: item.id, resultado: enviado.permanente ? 'permanente' : 'falha', erro: enviado.codigo }
           if (enviado.interromper) interrompido = true
