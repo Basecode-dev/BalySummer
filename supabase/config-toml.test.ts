@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { EMAILS_POR_HORA, MARCADOR_DO_REF_DE_PRODUCAO, MODELOS_DE_EMAIL } from '../apps/cli/src/producao/constantes.ts'
 
 /** Projeto de desenvolvimento (BalySummer): o único onde o hook que descarta e-mails pode ficar ligado. */
 const PROJETO_DEV = 'secupwrdwffdslkfnkja'
@@ -170,6 +171,54 @@ describe('supabase/config.toml', () => {
     expect(
       [...valores.keys()].filter((k) => /^remotes\.[^.]+\.(api\.|realtime\.|storage\.s3_protocol\.)/.test(k)),
     ).toEqual([])
+  })
+
+  test('SMTP do relay do Google declarado na base e desligado (pilha local e dev sem e-mail real)', () => {
+    const valores = lerToml(TEXTO)
+    expect(valores.get('auth.email.smtp.enabled')).toBe(false)
+    expect(valores.get('auth.email.smtp.host')).toBe('smtp-relay.gmail.com')
+    expect(valores.get('auth.email.smtp.port')).toBe(587)
+    for (const campo of ['user', 'pass', 'admin_email', 'sender_name']) {
+      expect(valores.get(`auth.email.smtp.${campo}`), campo).toMatch(DE_AMBIENTE)
+    }
+    // Só a produção liga o SMTP; o dev nunca.
+    const ligados = [...valores].filter(([k, v]) => k.endsWith('auth.email.smtp.enabled') && v === true)
+    expect(ligados.map(([k]) => k)).toEqual(['remotes.producao.auth.email.smtp.enabled'])
+  })
+
+  test('e-mails por hora: 400 na produção (cota do relay) e 100 no dev, que o push não muda', () => {
+    const valores = lerToml(TEXTO)
+    expect(valores.get('auth.rate_limit.email_sent')).toBe(EMAILS_POR_HORA)
+    expect(valores.get('remotes.dev.auth.rate_limit.email_sent')).toBe(100)
+    // 400 por hora em 24 h fica abaixo das 10 mil mensagens diárias do relay por remetente (P-214).
+    expect(EMAILS_POR_HORA * 24).toBeLessThan(10_000)
+  })
+
+  test('[remotes.producao]: marcador no project_id, site e segredos por variável, sem redirecionamento extra', () => {
+    const valores = lerToml(TEXTO)
+    expect(valores.get('remotes.producao.project_id')).toBe(MARCADOR_DO_REF_DE_PRODUCAO)
+    expect(MARCADOR_DO_REF_DE_PRODUCAO).toMatch(/^[a-z]{20}$/)
+    expect(valores.get('remotes.producao.auth.site_url')).toBe('env(BALY_SITE_URL)')
+    expect(valores.get('auth.additional_redirect_urls')).toEqual([])
+    // O bloco da produção só liga o SMTP e define o site: o resto vem da base, igual ao que o CI testa.
+    expect([...valores.keys()].filter((k) => k.startsWith('remotes.producao.')).sort()).toEqual([
+      'remotes.producao.auth.email.smtp.enabled',
+      'remotes.producao.auth.site_url',
+      'remotes.producao.project_id',
+    ])
+    expect(valores.get('auth.captcha.secret')).toBe('env(TURNSTILE_SECRET_KEY)')
+  })
+
+  test('os modelos de e-mail em português estão declarados, com assunto e arquivo', () => {
+    const valores = lerToml(TEXTO)
+    const declarados = [...valores.keys()]
+      .map((k) => /^auth\.email\.template\.([a-z_]+)\.content_path$/.exec(k)?.[1])
+      .filter((nome) => nome !== undefined)
+    expect(declarados.sort()).toEqual(Object.keys(MODELOS_DE_EMAIL).sort())
+    for (const [nome, arquivo] of Object.entries(MODELOS_DE_EMAIL)) {
+      expect(valores.get(`auth.email.template.${nome}.content_path`), nome).toBe(`./supabase/templates/${arquivo}`)
+      expect(valores.get(`auth.email.template.${nome}.subject`), nome).toMatch(/· Baly Energia Boa Sempre Volta$/)
+    }
   })
 
   // As conferências acima só valem se acusarem os problemas: cada caso abaixo estraga uma cópia do arquivo.

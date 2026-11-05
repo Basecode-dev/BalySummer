@@ -171,18 +171,33 @@ enabled = false
 # [storage.vector.buckets.documents-openai]
 
 # Vai de Baly: a seção [auth] está alinhada ao Auth do BalySummer (specs/dia-0/spike-auth.md, "atual × alvo") para
-# que um `config push` não desfaça nada. Esta é a configuração BASE, que vale também para a produção (projeto novo,
-# alterado só pelo CI, D37). O que é só do desenvolvimento fica em [remotes.dev], no fim do arquivo. Segredo nunca é
-# literal aqui: só `env(...)`. O teste supabase/config-toml.test.ts confere tudo isso.
+# que um `config push` não desfaça nada. Segredo nunca é literal aqui: só `env(...)`. O teste
+# supabase/config-toml.test.ts confere tudo isso.
+#
+# Quem lê este arquivo (D37; roteiro em specs/PRODUCAO.md):
+# - BASE (tudo fora de [remotes]): a pilha local do CI (`supabase start`) usa só ela; o dev e a produção partem dela.
+# - [remotes.dev] (fim do arquivo): o BalySummer, quando o projeto ligado é o dele (a CLI avisa "Loading config
+#   override: [remotes.dev]"). Lá não há e-mail real: o hook descarta e o SMTP fica desligado.
+# - [remotes.producao] (fim do arquivo): o projeto da Baly. O `project_id` é um marcador que só o workflow
+#   .github/workflows/producao.yml troca pelo ref de verdade, no runner; fora dele, nenhum projeto casa com o bloco.
+#   Os valores da produção chegam por variável do environment `producao` do GitHub (env(...)); variável que não chega
+#   não é enviada (a CLI avisa "unresolved env reference; will not be pushed") e a conferência do workflow reprova.
+#
+# RISCO DO DESALINHAMENTO: o `config push` grava no projeto tudo o que este arquivo declara. Uma mudança feita à mão no
+# painel do Supabase é desfeita no próximo push, e um push com valor errado aqui desfaz o Auth (confirmação de e-mail,
+# TOTP, código de 10 dígitos, CAPTCHA, SMTP). Por isso: nada muda no painel à mão; muda aqui, com teste, e o workflow
+# mostra o `config diff` (só leitura) antes de aplicar. No dev, rodar `pnpm supabase config diff` antes de qualquer push.
 [auth]
 enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
 # in emails.
-# Igual ao remoto hoje. A URL do site de produção é decidida antes da produção (o push sobrescreve).
+# Dev e pilha local. Na produção, `env(BALY_SITE_URL)` em [remotes.producao.auth] (https://promobaly.com.br).
 site_url = "http://localhost:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
+# Vazia em todos os ambientes: o fluxo é só por código de 10 dígitos, nenhum e-mail leva link e nenhum serviço pede
+# `redirectTo`. Lista vazia é a mais restritiva.
 additional_redirect_urls = []
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
@@ -219,7 +234,13 @@ enabled = false
 
 [auth.rate_limit]
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-email_sent = 2
+# Vai de Baly: valor da PRODUÇÃO (relay SMTP do Google Workspace da Baly, decisão de 04/11). O relay aceita cerca de
+# 10 mil mensagens por remetente a cada 24 h: 400 por hora dá no máximo 9.600 por dia, sem estourar a cota diária
+# mesmo com pico contínuo, e cobre a abertura sem mídia (150 a 750 códigos por dia). Dia de mídia pede mais (P-214).
+# O push só envia este valor quando [auth.email.smtp] está declarado (está, abaixo); o dev fica com o dele em
+# [remotes.dev] e a pilha local (Mailpit) não usa o limite. Mudou aqui, muda EMAILS_POR_HORA em
+# apps/cli/src/producao/conferencia.ts (o teste confere os dois).
+email_sent = 400
 # Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
 sms_sent = 30
 # Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -235,8 +256,9 @@ web3 = 30
 
 # Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
 # Barra as chamadas diretas ao Auth com a chave publicável (com a chave secreta, o Auth pula o CAPTCHA: quem valida
-# o Turnstile é o nosso serviço). O segredo vem do ambiente: no dev, a chave de teste da Cloudflare; na produção, a da
-# Baly, só no CI.
+# o Turnstile é o nosso serviço). O segredo vem do ambiente: no dev, a chave de teste da Cloudflare; na produção, a do
+# widget de promobaly.com.br da conta Cloudflare da Baly (a MESMA que o site usa em TURNSTILE_SECRET_KEY na Vercel),
+# só no environment `producao` do GitHub.
 [auth.captcha]
 enabled = true
 provider = "turnstile"
@@ -259,20 +281,46 @@ otp_length = 10
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 600
 
-# Use a production-ready SMTP server
-# [auth.email.smtp]
-# enabled = true
-# host = "smtp.sendgrid.net"
-# port = 587
-# user = "apikey"
-# pass = "env(SENDGRID_API_KEY)"
-# admin_email = "admin@email.com"
-# sender_name = "Admin"
+# Vai de Baly: SMTP do Auth = relay do Google Workspace da Baly (decisão de 04/11), com autenticação SMTP e TLS
+# (STARTTLS na 587). DESLIGADO na base: ligado, a pilha local do CI mandaria os e-mails ao Google em vez do Mailpit, e
+# o dev não tem e-mail real. Só [remotes.producao] liga (`enabled = true`). Usuário (conta do Workspace), senha (senha
+# de app dessa conta), remetente e nome vêm do environment `producao` do GitHub; nunca literais aqui.
+[auth.email.smtp]
+enabled = false
+host = "smtp-relay.gmail.com"
+port = 587
+user = "env(SMTP_USER)"
+pass = "env(SMTP_PASS)"
+admin_email = "env(SMTP_ADMIN_EMAIL)"
+sender_name = "env(SMTP_SENDER_NAME)"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# Vai de Baly: modelos em português, iguais em todos os ambientes (no dev, o hook descarta o e-mail de qualquer forma).
+# Só o código `{{ .Token }}` (10 dígitos, 10 minutos): nenhum link, nenhuma imagem externa, nenhum dado da pessoa. O
+# site usa confirmação do cadastro, recuperação e convite; os outros três existem para que um pedido feito direto ao
+# Auth nunca envie o texto padrão em inglês com link. O teste supabase/modelos-email.test.ts confere cada arquivo.
+[auth.email.template.confirmation]
+subject = "Seu código de confirmação · Baly Energia Boa Sempre Volta"
+content_path = "./supabase/templates/confirmacao.html"
+
+[auth.email.template.recovery]
+subject = "Código para criar uma nova senha · Baly Energia Boa Sempre Volta"
+content_path = "./supabase/templates/recuperacao.html"
+
+[auth.email.template.invite]
+subject = "Convite para a equipe · Baly Energia Boa Sempre Volta"
+content_path = "./supabase/templates/convite.html"
+
+[auth.email.template.magic_link]
+subject = "Seu código de acesso · Baly Energia Boa Sempre Volta"
+content_path = "./supabase/templates/codigo-de-acesso.html"
+
+[auth.email.template.email_change]
+subject = "Código para confirmar a troca de e-mail · Baly Energia Boa Sempre Volta"
+content_path = "./supabase/templates/troca-de-email.html"
+
+[auth.email.template.reauthentication]
+subject = "Código para confirmar que é você · Baly Energia Boa Sempre Volta"
+content_path = "./supabase/templates/reautenticacao.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
@@ -441,8 +489,9 @@ enabled = true
 
 # =====================================================================================================================
 # Só do desenvolvimento (BalySummer). A Supabase CLI (2.119.0) aplica um bloco [remotes.<nome>] por cima da base quando
-# o projeto ligado tem o mesmo `project_id` (ela avisa "Loading config override: [remotes.dev]"). A produção, com outro
-# project_id, recebe só a base. O teste do config.toml falha se o hook de e-mail aparecer na base ou em outro remoto.
+# o projeto ligado tem o mesmo `project_id` (ela avisa "Loading config override: [remotes.dev]"). A produção recebe a
+# base mais o próprio bloco [remotes.producao], abaixo. O teste do config.toml falha se o hook de e-mail aparecer na
+# base ou em outro remoto.
 # =====================================================================================================================
 [remotes.dev]
 project_id = "secupwrdwffdslkfnkja"
@@ -452,3 +501,24 @@ project_id = "secupwrdwffdslkfnkja"
 [remotes.dev.auth.hook.send_email]
 enabled = true
 uri = "pg-functions://postgres/private/descartar_email"
+
+# O limite do dev (100 por hora desde 25/10, pela Management API): com o SMTP declarado na base, o push enviaria o
+# valor da produção; aqui ele fica como está.
+[remotes.dev.auth.rate_limit]
+email_sent = 100
+
+# =====================================================================================================================
+# Só da produção (projeto novo na organização da Baly, sa-east-1, alterado só pelo CI: D37). O `project_id` abaixo é um
+# MARCADOR (20 letras, como um ref, para a CLI aceitar o arquivo): o workflow .github/workflows/producao.yml o troca
+# pelo ref de verdade (variável REF_PRODUCAO do environment `producao`) só dentro do runner, depois de recusar o ref do
+# dev. Aqui, nenhum projeto casa com ele. Valores por variável do mesmo environment; ver specs/PRODUCAO.md.
+# =====================================================================================================================
+[remotes.producao]
+project_id = "trocadopeloworkflowx"
+
+[remotes.producao.auth]
+site_url = "env(BALY_SITE_URL)"
+
+# O relay do Google da Baly entrega os códigos (os campos estão na base, por variável).
+[remotes.producao.auth.email.smtp]
+enabled = true
