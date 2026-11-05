@@ -70,6 +70,27 @@ describe('faixas do regulamento (8.2) e teto de 200 (6.6)', () => {
     expect(brindesAguardandoEndereco(faixas)).toBe(1)
   })
 
+  test('brindes_especificacao: descrição e foto da faixa passam; sem elas (ou sem servidor), nulas', () => {
+    const foto = 'https://abcdefghij0123456789.supabase.co/storage/v1/object/public/premios/1/x.jpg'
+    const faixas = montarFaixas(0, [
+      {
+        id: 1,
+        nome: 'Brinde A',
+        faixa_pontos: 30,
+        descricao: '01 ioiô',
+        imagem_url: foto,
+        atingida: false,
+        brinde: null,
+      },
+      { id: 2, nome: 'Brinde B', faixa_pontos: 45, atingida: false, brinde: null },
+    ])
+    expect(faixas.map((f) => [f.descricao, f.imagem_url])).toEqual([
+      ['01 ioiô', foto],
+      [null, null],
+    ])
+    expect(montarFaixas(0).every((f) => f.descricao === null && f.imagem_url === null)).toBe(true)
+  })
+
   test('as faixas marcadas na cartela: as do servidor, ou as do regulamento sem nenhuma ativa', () => {
     expect(pontosDasFaixas([{ faixa_pontos: 30 }, { faixa_pontos: 60 }])).toEqual([30, 60])
     expect(pontosDasFaixas([])).toEqual(FAIXAS_DO_REGULAMENTO)

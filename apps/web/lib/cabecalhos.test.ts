@@ -4,6 +4,7 @@ import {
   cspComNonce,
   cspPublica,
   origemSupabaseDaCsp,
+  origemSupabaseDoProcesso,
   origemSupabasePermitida,
 } from './cabecalhos.ts'
 
@@ -25,6 +26,26 @@ describe('CSP das páginas públicas (fixa, sem nonce)', () => {
     expect(diretiva(csp, 'form-action')).toEqual(["'self'"])
     expect(diretiva(csp, 'connect-src')).toEqual(["'self'"])
     expect(csp).toContain('upgrade-insecure-requests')
+  })
+
+  test('brindes_especificacao: a origem do Supabase entra só no img-src (foto dos brindes), nunca no connect-src', () => {
+    const csp = cspPublica({ ...PRODUCAO, origemSupabase: SUPABASE })
+    expect(diretiva(csp, 'img-src')).toEqual(["'self'", 'data:', 'blob:', SUPABASE])
+    expect(diretiva(csp, 'connect-src')).toEqual(["'self'"])
+    expect(diretiva(cspPublica({ ...PRODUCAO, origemSupabase: null }), 'img-src')).toEqual(["'self'", 'data:', 'blob:'])
+    expect(diretiva(cspPublica(PRODUCAO), 'img-src')).toEqual(["'self'", 'data:', 'blob:'])
+  })
+
+  test('origem do Supabase lida do processo (next.config): projeto ligado, pilha local e nada inventado', () => {
+    expect(origemSupabaseDoProcesso({ SUPABASE_URL: SUPABASE })).toBe(SUPABASE)
+    expect(origemSupabaseDoProcesso({ SUPABASE_URL: SUPABASE, VERCEL: '1' })).toBe(SUPABASE)
+    expect(origemSupabaseDoProcesso({ BALY_MODO: 'local' })).toBe('http://127.0.0.1:54321')
+    expect(origemSupabaseDoProcesso({ BALY_MODO: 'local', BALY_API_URL: 'http://localhost:54321' })).toBe(
+      'http://localhost:54321',
+    )
+    expect(origemSupabaseDoProcesso({ BALY_MODO: 'local', VERCEL: '1' })).toBeNull()
+    expect(origemSupabaseDoProcesso({})).toBeNull()
+    expect(origemSupabaseDoProcesso({ SUPABASE_URL: "https://x.supabase.co'; script-src *" })).toBeNull()
   })
 
   test("no next dev: 'unsafe-eval' (pilhas de erro do React); fora da Vercel, sem upgrade-insecure-requests", () => {

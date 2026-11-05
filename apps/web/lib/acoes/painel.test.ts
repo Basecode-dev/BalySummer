@@ -19,10 +19,16 @@ const d = vi.hoisted(() => {
     motivos: { nome: 'moderacao.motivos' },
     decidir: { nome: 'moderacao.decidir' },
   }
+  const premios = {
+    pedirUploadImagem: { nome: 'premios.pedirUploadImagem' },
+    processarImagem: { nome: 'premios.processarImagem' },
+    removerImagem: { nome: 'premios.removerImagem' },
+  }
   return {
     chamadas,
     estado,
     moderacao,
+    premios,
     revalidatePath: vi.fn(),
     chamador: (area: string) => ({
       chamar: (servico: unknown, entrada: unknown) => {
@@ -38,7 +44,7 @@ vi.mock('@/lib/servicos', async () => {
   return {
     equipe: () => Promise.resolve(d.chamador('equipe')),
     participante: () => Promise.resolve(d.chamador('participante')),
-    nucleo: () => ({ moderacao: d.moderacao }),
+    nucleo: () => ({ moderacao: d.moderacao, premios: d.premios }),
     limpar,
   }
 })
@@ -48,6 +54,7 @@ const moderacaoAcoes = await import('./moderacao.ts')
 const logisticaAcoes = await import('./logistica.ts')
 const gestaoAcoes = await import('./gestao.ts')
 const impedidosAcoes = await import('./impedidos.ts')
+const atendimentoAcoes = await import('./atendimento.ts')
 
 function formulario(campos: Record<string, string>): FormData {
   const f = new FormData()
@@ -242,6 +249,53 @@ describe('prêmios e estoque', () => {
     d.estado.resposta = { ok: true, dados: { id: 1, ativo: false, repetido: false, sessao: { access_token: 'a' } } }
     const r = await gestaoAcoes.criarPremio(formulario({}))
     expect(r).toEqual({ ok: true, dados: { id: 1, ativo: false, repetido: false } })
+  })
+
+  test('brindes_especificacao: a descrição vai quando a tela manda, mesmo vazia (tira); e a página pública é relida', async () => {
+    await gestaoAcoes.editarPremio('3', formulario({ descricao: '01 FD Baly Limão\n+ 01 Energito' }))
+    await gestaoAcoes.editarPremio('3', formulario({ descricao: '' }))
+    await gestaoAcoes.editarPremio('3', formulario({ nome: 'Só o nome' }))
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([
+      { id: 3, descricao: '01 FD Baly Limão\n+ 01 Energito' },
+      { id: 3, descricao: '' },
+      { id: 3, nome: 'Só o nome' },
+    ])
+    expect(d.revalidatePath).toHaveBeenCalledWith('/premios')
+  })
+
+  test('brindes_especificacao: foto do brinde campo a campo (id e upload_id), com os serviços do núcleo', async () => {
+    d.estado.resposta = {
+      ok: true,
+      dados: { upload_id: 'u-1', url_upload: 'https://x.supabase.co/storage/v1/object/upload/sign/p?token=eyJ' },
+    }
+    const pedido = await gestaoAcoes.pedirUploadImagemPremio('9')
+    await gestaoAcoes.processarImagemPremio({ upload_id: 'x', path: '9/a.jpg' })
+    await gestaoAcoes.processarImagemPremio('1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed')
+    await gestaoAcoes.removerImagemPremio(9)
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: d.premios.pedirUploadImagem, entrada: { id: 9 } },
+      { area: 'equipe', servico: d.premios.processarImagem, entrada: { upload_id: '' } },
+      {
+        area: 'equipe',
+        servico: d.premios.processarImagem,
+        entrada: { upload_id: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed' },
+      },
+      { area: 'equipe', servico: d.premios.removerImagem, entrada: { id: 9 } },
+    ])
+    // A URL de upload assinada volta ao navegador (é para o PUT), como no cupom.
+    expect(pedido).toMatchObject({ ok: true, dados: { upload_id: 'u-1' } })
+  })
+
+  test('brindes_especificacao: canal de atendimento só com o texto (ou nulo); relê o site inteiro', async () => {
+    await atendimentoAcoes.definirCanalAtendimento(' https://wa.me/55 ')
+    await atendimentoAcoes.definirCanalAtendimento(null)
+    await atendimentoAcoes.definirCanalAtendimento({ url: 'javascript:alert(1)' })
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: admin.canalAtendimento, entrada: { url: ' https://wa.me/55 ' } },
+      { area: 'equipe', servico: admin.canalAtendimento, entrada: { url: null } },
+      { area: 'equipe', servico: admin.canalAtendimento, entrada: { url: '' } },
+    ])
+    expect(d.revalidatePath).toHaveBeenCalledWith('/', 'layout')
   })
 })
 

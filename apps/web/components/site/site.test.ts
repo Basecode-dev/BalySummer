@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { classificar, montarTabelaDePontos, volumeEmMl } from './agruparCatalogo.ts'
 import * as conteudo from './conteudo.ts'
+import { especificacoesPorPontos } from './especificacoes.ts'
 import { errosNaTela } from './respostas.ts'
 
 /** Peças puras do site: tabela de pontos, textos do regulamento e onde cada erro aparece. */
@@ -169,5 +170,36 @@ describe('onde cada erro aparece', () => {
       campos: {},
       alerta: 'Muitas tentativas.',
     })
+  })
+})
+
+describe('especificação dos brindes (brindes_especificacao)', () => {
+  const FOTO = 'https://abcdefghij0123456789.supabase.co/storage/v1/object/public/premios/45/1b9d6bcd.jpg'
+
+  test('por pontos da faixa: a primeira de cada pontuação, só com descrição ou foto', () => {
+    const mapa = especificacoesPorPontos([
+      { faixa_pontos: 45, descricao: '01 FD Baly Limão\n+ 01 Energito', imagem_url: FOTO },
+      { faixa_pontos: 45, descricao: 'outra', imagem_url: null },
+      { faixa_pontos: 30, descricao: null, imagem_url: null },
+      { faixa_pontos: 75, descricao: null, imagem_url: FOTO },
+    ])
+    expect([...mapa.entries()]).toEqual([
+      [45, { descricao: '01 FD Baly Limão\n+ 01 Energito', imagemUrl: FOTO }],
+      [75, { descricao: null, imagemUrl: FOTO }],
+    ])
+  })
+
+  test('foto fora do bucket público do Supabase é ignorada (a CSP também não a carregaria)', () => {
+    for (const url of [
+      'https://evil.example.com/premios/x.jpg',
+      'https://abcdefghij0123456789.supabase.co/storage/v1/object/sign/premios/x.jpg',
+      'https://abcdefghij0123456789.supabase.co/storage/v1/object/public/cupons/x.jpg',
+      'javascript:alert(1)',
+    ]) {
+      expect(especificacoesPorPontos([{ faixa_pontos: 30, descricao: 'Kit', imagem_url: url }]).get(30)).toEqual({
+        descricao: 'Kit',
+        imagemUrl: null,
+      })
+    }
   })
 })

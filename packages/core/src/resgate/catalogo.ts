@@ -48,13 +48,36 @@ function lista<T>(r: ResultadoSql, esquema: z.ZodType<T>): Resultado<T, CodigoEr
 
 // ── Estoque ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** T1 e G4: a lista do estoque, também a lista de prêmios da equipe. */
+/**
+ * `stock_list`: como a saída, mas com o caminho da foto (o serviço troca pela URL pública e o caminho não sai).
+ * Descrição e caminho ausentes (banco ainda sem a migração brindes_especificacao) valem como nulos.
+ */
+const respostaEstoqueListar = z.array(
+  saidaEstoqueListar.element
+    .omit({ imagem_url: true, descricao: true })
+    .extend({ descricao: z.string().nullish(), imagem_path: z.string().max(80).nullish() }),
+)
+
+/**
+ * T1 e G4: a lista do estoque, também a lista de prêmios da equipe, com a descrição e a foto de cada faixa
+ * (brindes_especificacao).
+ */
 export const estoqueListar = servico({
   nome: 'estoque.listar',
   entrada: entradaVazia,
   saida: saidaEstoqueListar,
   papeis: ['logistica', 'auditor', 'gestao'],
-  executar: async (_dados, { sql }) => lista(await sql.chamar('stock_list'), saidaEstoqueListar),
+  executar: async (_dados, ajuda) => {
+    const lida = lista(await ajuda.sql.chamar('stock_list'), respostaEstoqueListar)
+    if (!lida.ok) return lida
+    return ok(
+      lida.dados.map(({ imagem_path, descricao, ...premio }) => ({
+        ...premio,
+        descricao: descricao ?? null,
+        imagem_url: ajuda.urlDaImagemDoPremio(imagem_path),
+      })),
+    )
+  },
 })
 
 const ESTOQUE = z.object({
@@ -228,13 +251,14 @@ export const premiosCriar = servico({
 /**
  * G6: nulo = não muda; a faixa só muda com o prêmio desativado (`faixa_ativa`, S-09: desativar, editar e ativar de
  * novo, para a concessão retroativa valer) e se nunca teve resgate (`premio_com_resgate`). Nome e modelo não mudam
- * depois do primeiro brinde não cancelado (`faixa_com_brindes`, recusa devolvida pelo banco); valor e ordem, sim.
+ * depois do primeiro brinde não cancelado (`faixa_com_brindes`, recusa devolvida pelo banco); valor, ordem e a
+ * descrição (brindes_especificacao: texto simples, vazio tira), sim.
  */
 export const premiosEditar = servico({
   nome: 'premios.editar',
   entrada: entradaEditarPremio,
   saida: saidaPremioId,
-  erros: ['premio_com_resgate', 'premio_indisponivel', 'faixa_ativa', 'faixa_com_brindes'],
+  erros: ['premio_com_resgate', 'premio_indisponivel', 'faixa_ativa', 'faixa_com_brindes', 'descricao_invalida'],
   papeis: ADMINISTRADOR,
   registrarAcesso: 'premios.editar',
   executar: async (dados, { sql }) => {
@@ -245,6 +269,9 @@ export const premiosEditar = servico({
       p_modelo: dados.modelo ?? null,
       p_valor_mercado: dados.valor_mercado ?? null,
       p_ordem: dados.ordem ?? null,
+      // Só quando veio: sem ela, a chamada acha a função com ou sem o parâmetro novo (o código pode subir antes do
+      // `db push` da brindes_especificacao, e editar nome, valor ou ordem continua funcionando).
+      ...(dados.descricao === undefined ? {} : { p_descricao: dados.descricao }),
     })
     if (!r.ok) return r
     const lido = PREMIO_ID.safeParse(r.dados)

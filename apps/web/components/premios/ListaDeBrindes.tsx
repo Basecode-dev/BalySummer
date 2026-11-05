@@ -22,7 +22,8 @@ export interface EtapaDoBrinde {
 export interface BrindeNaLista {
   readonly id: number
   readonly protocolo: string
-  readonly premio: { readonly nome: string; readonly modelo: string }
+  /** `imagem_url`: foto pública do brinde (brindes_especificacao), montada pelo servidor. */
+  readonly premio: { readonly nome: string; readonly modelo: string; readonly imagem_url?: string | null }
   readonly faixa_pontos: number
   readonly em: string
   readonly status: string
@@ -45,8 +46,21 @@ function classeDoStatus(status: string): string | undefined {
 }
 
 function Brinde({ brinde }: { readonly brinde: BrindeNaLista }) {
+  const foto = brinde.premio.imagem_url ?? null
   return (
     <li className={app.cartao}>
+      {foto === null ? null : (
+        <img
+          className={estilos.foto}
+          src={foto}
+          width={48}
+          height={48}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+        />
+      )}
       <div className={classes(app.linha, app.entre)}>
         <b>
           {brinde.premio.nome}{' '}

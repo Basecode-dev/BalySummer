@@ -152,6 +152,13 @@ export type CodigoRegulamentoR1 =
   /** o participante já tem 200 pontos aprovados (regulamento 6.6) */
   | 'limite_campanha'
 
+/** brindes_especificacao (04/11): especificação dos brindes e canal de atendimento, só o administrador. */
+export type CodigoBrindesEspecificacao =
+  /** descrição da faixa com HTML (`<`, `>`), controle ou acima de 600 caracteres (código de campo e do banco) */
+  | 'descricao_invalida'
+  /** canal de atendimento que não é `https://` nem `mailto:`, ou acima de 300 caracteres (código de campo e do banco) */
+  | 'canal_invalido'
+
 export type CodigoErro =
   | CodigoComum
   | CodigoCampoCadastro
@@ -165,6 +172,7 @@ export type CodigoErro =
   | CodigoLogisticaCatalogo
   | CodigoGestao
   | CodigoRegulamentoR1
+  | CodigoBrindesEspecificacao
 
 /** O compilador exige uma chave por código comum (nem a mais, nem a menos). */
 const COMUNS: Readonly<Record<CodigoComum, true>> = {

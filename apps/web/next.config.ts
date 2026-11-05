@@ -5,6 +5,7 @@ import {
   CABECALHOS_PRIVADOS,
   CSP_DAS_IMAGENS,
   cspPublica,
+  origemSupabaseDoProcesso,
 } from './lib/cabecalhos.ts'
 
 /**
@@ -15,8 +16,14 @@ import {
  * - `images.unoptimized`: sem `sharp` (o servidor não decodifica imagem, S1); `/_next/image` responde 404.
  * - Server Actions só da própria origem (`allowedOrigins` vazio; o Next confere o `Origin`).
  * - `agentRules: false`: o `next dev` não escreve `AGENTS.md` no projeto (as regras dos agentes são o CLAUDE.md).
+ * - brindes_especificacao: a foto dos brindes vem do bucket público do Supabase; a origem (a mesma da CSP de `/app`,
+ *   lida das variáveis do servidor no build) entra só no `img-src` das páginas públicas.
  */
-const ambiente = { desenvolvimento: process.env.NODE_ENV === 'development', naVercel: process.env.VERCEL === '1' }
+const ambiente = {
+  desenvolvimento: process.env.NODE_ENV === 'development',
+  naVercel: process.env.VERCEL === '1',
+  origemSupabase: origemSupabaseDoProcesso(process.env),
+}
 
 const config: NextConfig = {
   poweredByHeader: false,

@@ -29,6 +29,8 @@ export const TELAS = [
   'lgpd',
   /** S-09: CPFs impedidos, só para o administrador (`adm`). */
   'impedidos',
+  /** brindes_especificacao: canal de atendimento (`suporte_url`), só para o administrador (`adm`). */
+  'atendimento',
 ] as const
 export type Tela = (typeof TELAS)[number]
 

@@ -6,6 +6,7 @@
  * `qr_svg` do `admin mfa iniciar` é mostrado uma vez pela tela e nunca impresso pela CLI.
  */
 import { ativar, entrar, entrarTotp } from './acesso.ts'
+import { canalAtendimento } from './atendimento.ts'
 import { convidar, definirPapel, eu, lgpdListar, usuarios } from './gestao.ts'
 import { impedidoAdicionar, impedidoRemover, impedidosListar } from './impedidos.ts'
 import { cadastrarTotp } from './mfa.ts'
@@ -27,9 +28,13 @@ export const admin = {
   impedidosListar,
   impedidoAdicionar,
   impedidoRemover,
+  /** brindes_especificacao: canal de atendimento (`suporte_url`), só o administrador. */
+  canalAtendimento,
 } as const
 
 export * from './esquemas.ts'
+export { entradaCanalAtendimento, saidaCanalAtendimento } from './atendimento.ts'
+export type { SaidaCanalAtendimento } from './atendimento.ts'
 export { entradaLgpdListar, entradaUsuarios } from './gestao.ts'
 export {
   entradaImpedidoAdicionar,

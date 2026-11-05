@@ -24,6 +24,10 @@ vi.mock('@baly/core/leituras', () => ({
 }))
 vi.mock('@baly/core/moderacao', () => ({ criarAssinadorDeFotos: vi.fn(), criarServicosDaModeracao: vi.fn() }))
 vi.mock('@baly/core/nucleo', () => ({ dependenciasPadrao: vi.fn(), hashesDoContextoPadrao: vi.fn() }))
+vi.mock('@baly/core/resgate', () => ({
+  criarArmazemDeImagensDoPremio: vi.fn(),
+  criarServicosDaImagemDoPremio: vi.fn(),
+}))
 
 async function origem(): Promise<string | null> {
   const { origemDoSupabase } = await import('./nucleo.ts')

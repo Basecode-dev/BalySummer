@@ -21,17 +21,27 @@ function montar(diretivas: readonly (readonly [string, ...string[]] | false)[]):
     .join('; ')
 }
 
+export interface OpcoesDaCspPublica extends AmbienteDaCsp {
+  /**
+   * Origem do Supabase (`https://<ref>.supabase.co`), só em `img-src`: a foto dos brindes vem do bucket público
+   * `premios` (brindes_especificacao). `null` ou ausente = imagens só do próprio site.
+   */
+  readonly origemSupabase?: string | null
+}
+
 /**
  * CSP das páginas públicas estáticas (site, cadastro, entrar): fixa no `next.config.ts`, porque o nonce obriga
  * renderização dinâmica. `'unsafe-inline'` só em `script-src` (o RSC estático do Next injeta scripts inline); nenhuma
- * dessas páginas mostra conteúdo de usuário. O resto, estrito.
+ * dessas páginas mostra conteúdo de usuário. O resto, estrito: o Supabase entra só em `img-src` (foto dos brindes),
+ * nunca em `connect-src` (a página pública não chama a API do navegador).
  */
-export function cspPublica(amb: AmbienteDaCsp): string {
+export function cspPublica(amb: OpcoesDaCspPublica): string {
+  const supabase = amb.origemSupabase === undefined || amb.origemSupabase === null ? [] : [amb.origemSupabase]
   return montar([
     ['default-src', "'self'"],
     ['script-src', "'self'", "'unsafe-inline'", ...(amb.desenvolvimento ? ["'unsafe-eval'"] : []), TURNSTILE],
     ['style-src', "'self'", "'unsafe-inline'"],
-    ['img-src', "'self'", 'data:', 'blob:'],
+    ['img-src', "'self'", 'data:', 'blob:', ...supabase],
     ['font-src', "'self'"],
     ['connect-src', "'self'"],
     ['frame-src', TURNSTILE],
@@ -116,6 +126,21 @@ export function origemSupabasePermitida(amb: AmbienteDoSupabase): string | null 
   const origem = origemSupabaseDaCsp(amb.url)
   if (origem === null || origem.startsWith('https://')) return origem
   return amb.local && !amb.naVercel ? origem : null
+}
+
+/** O gateway da pilha local da Supabase CLI quando `BALY_API_URL` vem vazia (o mesmo `API_LOCAL_PADRAO` do núcleo). */
+const API_LOCAL = 'http://127.0.0.1:54321'
+
+/**
+ * A mesma origem de `origemSupabasePermitida`, lida das variáveis do processo, para o `next.config.ts` (que roda antes
+ * do núcleo e não deve carregar o ambiente inteiro): `SUPABASE_URL` no projeto ligado; `BALY_API_URL` (ou o loopback
+ * padrão) com `BALY_MODO=local`. Nunca lê segredo.
+ */
+export function origemSupabaseDoProcesso(env: Readonly<Record<string, string | undefined>>): string | null {
+  const local = env.BALY_MODO?.trim() === 'local'
+  const apiLocal = env.BALY_API_URL?.trim()
+  const url = local ? (apiLocal === undefined || apiLocal === '' ? API_LOCAL : apiLocal) : env.SUPABASE_URL
+  return origemSupabasePermitida({ url, local, naVercel: env.VERCEL === '1' })
 }
 
 export interface Cabecalho {

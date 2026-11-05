@@ -1,4 +1,4 @@
-import { urlHttps } from '@/lib/validacao/url'
+import { urlDeAtendimento } from '@/lib/validacao/url'
 import { montarDuvidas } from './conteudo.ts'
 import estilos from './site.module.css'
 
@@ -21,7 +21,7 @@ function Numero({ n }: { readonly n: number }) {
 }
 
 export function Duvidas({ suporteUrl, modelosAceitos }: PropsDuvidas) {
-  const suporte = urlHttps(suporteUrl)
+  const suporte = urlDeAtendimento(suporteUrl)
   const duvidas = montarDuvidas(modelosAceitos)
   return (
     <div className={estilos.duvidas}>

@@ -1,5 +1,5 @@
 import 'client-only'
-import { planoDeCompressao } from './compressao.ts'
+import { LADO_MAXIMO, planoDeCompressao } from './compressao.ts'
 
 /**
  * A foto no aparelho (contrato K8; skill upload-foto-cupom §2): decodifica no navegador, redimensiona (lado maior ≤
@@ -43,7 +43,15 @@ function paraJpeg(canvas: HTMLCanvasElement, qualidade: number): Promise<Blob | 
   })
 }
 
-export async function prepararFoto(arquivo: File, maxBytes: number): Promise<FotoPreparada> {
+/**
+ * `ladoMaximo`: 2.000 px no cupom (padrão); a foto do brinde usa 1.600 px (brindes_especificacao, o servidor recusa
+ * acima disso).
+ */
+export async function prepararFoto(
+  arquivo: File,
+  maxBytes: number,
+  ladoMaximo: number = LADO_MAXIMO,
+): Promise<FotoPreparada> {
   if (arquivo.type !== '' && !arquivo.type.startsWith('image/')) return { ok: false, erro: 'foto_tipo_invalido' }
   const fonte = await decodificar(arquivo)
   if (fonte === null) return { ok: false, erro: 'foto_tipo_invalido' }
@@ -52,7 +60,7 @@ export async function prepararFoto(arquivo: File, maxBytes: number): Promise<Fot
     const largura = fonte instanceof HTMLImageElement ? fonte.naturalWidth : fonte.width
     const altura = fonte instanceof HTMLImageElement ? fonte.naturalHeight : fonte.height
     const ctx = canvas.getContext('2d')
-    const plano = planoDeCompressao({ largura, altura })
+    const plano = planoDeCompressao({ largura, altura }, ladoMaximo)
     if (ctx === null || plano.length === 0) return { ok: false, erro: 'foto_corrompida' }
     for (const { medidas, qualidade } of plano) {
       if (canvas.width !== medidas.largura || canvas.height !== medidas.altura) {

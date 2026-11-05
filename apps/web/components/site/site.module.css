@@ -654,6 +654,15 @@
   object-fit: contain;
 }
 
+/* brindes_especificacao: o que vem no brinde, definido pelo administrador (texto simples, com as quebras de linha). */
+.cartaDescricao {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 900px) {
   .cartas {
     grid-template-columns: repeat(2, minmax(0, 1fr));

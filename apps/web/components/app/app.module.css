@@ -574,6 +574,26 @@
   color: #fff;
 }
 
+/* brindes_especificacao: o que vem no brinde (texto simples, com as quebras de linha) e a foto, quando houver. */
+.faixaDescricao {
+  display: block;
+  margin-top: 2px;
+  color: var(--cor-suave);
+  font-size: 0.8125rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.faixaFoto {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin-top: var(--espaco-2);
+  border-radius: var(--raio-controle);
+  background: #fff;
+  object-fit: contain;
+}
+
 /* ── Listas ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .lista {
   display: grid;

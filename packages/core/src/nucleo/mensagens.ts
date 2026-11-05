@@ -144,6 +144,9 @@ export const mensagens = {
   faixa_com_brindes: 'Esta faixa já tem brindes concedidos: o nome e o modelo não mudam mais.',
   // ── P-171 (correção, 04/11): foto do cupom ausente do Storage, na moderação ──────────────────────────────────
   foto_indisponivel: 'A foto deste cupom não está disponível. Libere o cupom e avise a equipe técnica.',
+  // ── brindes_especificacao (04/11): descrição e foto das faixas e canal de atendimento, só o administrador ─────
+  descricao_invalida: 'Descrição: texto simples, até 600 caracteres, sem os sinais < e >.',
+  canal_invalido: 'Informe um link https:// (ex.: https://wa.me/55…) ou mailto:, com até 300 caracteres.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

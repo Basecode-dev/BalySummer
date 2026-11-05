@@ -57,10 +57,18 @@ function proximoCursor(itens: readonly { readonly em: string; readonly id: numbe
 
 // ── faixas (S-09) ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Uma faixa do banco → item do contrato; `null` se o prazo do brinde não for data. Nada de estoque sai daqui. */
-function faixaDoBanco(f: z.output<typeof respostaFaixa>): FaixaDoParticipante | null {
+/** O caminho da foto (do banco) → URL pública do bucket `premios`, montada pelo núcleo com a URL do projeto. */
+type UrlDaImagem = (caminho: string | null | undefined) => string | null
+
+/**
+ * Uma faixa do banco → item do contrato; `null` se o prazo do brinde não for data. Nada de estoque sai daqui, nem o
+ * caminho da foto (só a URL pública).
+ */
+function faixaDoBanco(f: z.output<typeof respostaFaixa>, urlDaImagem: UrlDaImagem): FaixaDoParticipante | null {
   const { id, nome, modelo, faixa_pontos, atingida, brinde } = f
-  if (brinde === null) return { id, nome, modelo, faixa_pontos, imagem_url: null, atingida, brinde: null }
+  const descricao = f.descricao ?? null
+  const imagem_url = urlDaImagem(f.imagem_path)
+  if (brinde === null) return { id, nome, modelo, faixa_pontos, descricao, imagem_url, atingida, brinde: null }
   const prazo = brinde.prazo_postagem_ate === null ? null : paraTs(brinde.prazo_postagem_ate)
   if (brinde.prazo_postagem_ate !== null && prazo === null) return null
   return {
@@ -68,16 +76,20 @@ function faixaDoBanco(f: z.output<typeof respostaFaixa>): FaixaDoParticipante | 
     nome,
     modelo,
     faixa_pontos,
-    imagem_url: null,
+    descricao,
+    imagem_url,
     atingida,
     brinde: { protocolo: brinde.protocolo, status: brinde.status, prazo_postagem_ate: prazo },
   }
 }
 
-function faixasDoBanco(faixas: readonly z.output<typeof respostaFaixa>[]): Montado<FaixaDoParticipante[]> {
+function faixasDoBanco(
+  faixas: readonly z.output<typeof respostaFaixa>[],
+  urlDaImagem: UrlDaImagem,
+): Montado<FaixaDoParticipante[]> {
   const montadas: FaixaDoParticipante[] = []
   for (const f of faixas) {
-    const faixa = faixaDoBanco(f)
+    const faixa = faixaDoBanco(f, urlDaImagem)
     if (faixa === null) return falha('erro_interno')
     montadas.push(faixa)
   }
@@ -86,7 +98,7 @@ function faixasDoBanco(faixas: readonly z.output<typeof respostaFaixa>[]): Monta
 
 // ── cartela (A4 a A7) ──────────────────────────────────────────────────────────────────────────────────────────
 
-function montarCartela(dados: z.output<typeof respostaCartela>): Montado<SaidaCartela> {
+function montarCartela(dados: z.output<typeof respostaCartela>, urlDaImagem: UrlDaImagem): Montado<SaidaCartela> {
   const atividade: SaidaCartela['atividade'] = []
   for (const a of dados.atividade) {
     const em = paraTs(a.em)
@@ -99,7 +111,7 @@ function montarCartela(dados: z.output<typeof respostaCartela>): Montado<SaidaCa
     if (em === null || rotulo === null) return falha('erro_interno')
     atividade.push({ tipo: a.tipo, status: a.status, rotulo, em, pontos: a.pontos })
   }
-  const faixas = faixasDoBanco(dados.faixas)
+  const faixas = faixasDoBanco(dados.faixas, urlDaImagem)
   if (!faixas.ok) return faixas
   const proxima = dados.proxima_faixa
   return ok({
@@ -129,9 +141,9 @@ export const cartela = servico({
   nome: 'leituras.cartela',
   entrada: entradaVazia,
   saida: saidaCartela,
-  executar: async (_dados, { sql }) => {
-    const lida = lerResposta(await sql.chamar(FUNCOES_SQL_DAS_LEITURAS.cartela), respostaCartela)
-    return lida.ok ? montarCartela(lida.dados) : lida
+  executar: async (_dados, ajuda) => {
+    const lida = lerResposta(await ajuda.sql.chamar(FUNCOES_SQL_DAS_LEITURAS.cartela), respostaCartela)
+    return lida.ok ? montarCartela(lida.dados, (caminho) => ajuda.urlDaImagemDoPremio(caminho)) : lida
   },
 })
 
@@ -208,7 +220,7 @@ export const historicoCupons = servico({
 
 // ── historico resgates (H4) ────────────────────────────────────────────────────────────────────────────────────
 
-function itemDoResgate(r: z.output<typeof respostaResgate>): ItemHistoricoResgate | null {
+function itemDoResgate(r: z.output<typeof respostaResgate>, urlDaImagem: UrlDaImagem): ItemHistoricoResgate | null {
   const em = paraTs(r.em)
   const eventos: ItemHistoricoResgate['eventos'] = []
   for (const evento of r.eventos) {
@@ -223,7 +235,7 @@ function itemDoResgate(r: z.output<typeof respostaResgate>): ItemHistoricoResgat
     id: r.id,
     protocolo: r.protocolo,
     origem: r.origem,
-    premio: { nome: r.premio.nome, modelo: r.premio.modelo, imagem_url: null },
+    premio: { nome: r.premio.nome, modelo: r.premio.modelo, imagem_url: urlDaImagem(r.premio.imagem_path) },
     faixa_pontos: r.faixa_pontos,
     em,
     status: r.status,
@@ -239,9 +251,9 @@ export const historicoResgates = servico({
   nome: 'leituras.historico_resgates',
   entrada: entradaLista,
   saida: saidaHistoricoResgates,
-  executar: async ({ cursor, limite = LIMITE_PADRAO }, { sql }): Promise<Montado<SaidaHistoricoResgates>> => {
+  executar: async ({ cursor, limite = LIMITE_PADRAO }, ajuda): Promise<Montado<SaidaHistoricoResgates>> => {
     const lida = lerResposta(
-      await sql.chamar(FUNCOES_SQL_DAS_LEITURAS.historicoResgates, {
+      await ajuda.sql.chamar(FUNCOES_SQL_DAS_LEITURAS.historicoResgates, {
         p_antes_em: cursor?.em ?? null,
         p_antes_id: cursor?.id ?? null,
         p_limite: limite,
@@ -252,7 +264,7 @@ export const historicoResgates = servico({
     if (lida.dados.itens.length > limite) return falha('erro_interno')
     const itens: ItemHistoricoResgate[] = []
     for (const resgate of lida.dados.itens) {
-      const item = itemDoResgate(resgate)
+      const item = itemDoResgate(resgate, (caminho) => ajuda.urlDaImagemDoPremio(caminho))
       if (item === null) return falha('erro_interno')
       itens.push(item)
     }
@@ -267,8 +279,8 @@ export const premiosLogado = servico({
   nome: 'leituras.premios_logado',
   entrada: entradaVazia,
   saida: saidaPremiosLogado,
-  executar: async (_dados, { sql }): Promise<Montado<SaidaPremiosLogado>> => {
-    const lida = lerResposta(await sql.chamar(FUNCOES_SQL_DAS_LEITURAS.premios), respostaPremiosLogado)
-    return lida.ok ? faixasDoBanco(lida.dados) : lida
+  executar: async (_dados, ajuda): Promise<Montado<SaidaPremiosLogado>> => {
+    const lida = lerResposta(await ajuda.sql.chamar(FUNCOES_SQL_DAS_LEITURAS.premios), respostaPremiosLogado)
+    return lida.ok ? faixasDoBanco(lida.dados, (caminho) => ajuda.urlDaImagemDoPremio(caminho)) : lida
   },
 })
