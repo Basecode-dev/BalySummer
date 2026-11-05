@@ -29,6 +29,8 @@ export const CODIGO_CONVITE = '1234567890'
 /** O que o Auth devolve no `enroll` e nunca pode sair do serviço. */
 export const SEGREDO_TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 export const URI_TOTP = `otpauth://totp/Baly:equipe?secret=${SEGREDO_TOTP}&issuer=Baly`
+/** Os parâmetros de cada `mfa.enroll` do dublê, na ordem, para os testes conferirem o que o serviço pediu ao Auth. */
+export const parametrosDoEnroll: unknown[] = []
 /** O QR desenhado (módulos pretos), como o Auth gera: a URI está codificada no desenho, não em texto. */
 export const QR_SVG = 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h7v7H0z"/></svg>'
 const OITO_HORAS = 8 * 3600_000
@@ -425,7 +427,8 @@ export function montarEquipe() {
 
   /** O MFA do Auth em nome do dono do token (o `criarMfaDoUsuario` de verdade). */
   const mfaDoToken = (token: string) => ({
-    enroll: vi.fn(() => {
+    enroll: vi.fn((parametros?: unknown) => {
+      parametrosDoEnroll.push(parametros)
       const t = tokens.get(token)
       if (t?.sessao.ativa !== true) return Promise.resolve({ data: null, error: erroDoAuth('session_not_found', 403) })
       // Com fator verificado, o Auth exige aal2 para cadastrar outro (conferido no dev em 25/10: insufficient_aal).

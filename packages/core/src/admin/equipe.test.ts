@@ -9,6 +9,7 @@ import {
   contexto,
   EMISSOR,
   montarEquipe,
+  parametrosDoEnroll,
   QR_SVG,
   SEGREDO_TOTP,
   semEsperar,
@@ -19,6 +20,7 @@ import {
 } from './dubles.fixture.ts'
 import type { Equipe } from './dubles.fixture.ts'
 import { admin, equipe, saidaMfaIniciar, sessaoEquipeDe, sessaoEquipeVencida } from './index.ts'
+import { EMISSOR_DO_TOTP } from './mfa.ts'
 
 let eq: Equipe
 const CTX = contexto()
@@ -296,6 +298,13 @@ describe('admin mfa (Q3): 1 TOTP por pessoa, QR do Auth', () => {
     expect(Object.keys(r.dados).sort()).toEqual(['fator_id', 'qr_svg'])
     expect(JSON.stringify(r)).not.toContain('otpauth://')
     expect(JSON.stringify(r)).not.toContain(SEGREDO_TOTP)
+  })
+
+  test('iniciar pede ao Auth o emissor com o nome do painel (o aplicativo autenticador mostra esse nome)', async () => {
+    const { token } = convidadoAtivo()
+    await mfa(token, { acao: 'iniciar' })
+    expect(parametrosDoEnroll.at(-1)).toMatchObject({ factorType: 'totp', issuer: EMISSOR_DO_TOTP })
+    expect(EMISSOR_DO_TOTP).toBe('Baly Energia Boa - Painel')
   })
 
   test('confirmar: código certo ativa o papel (staff_activate), sessão aal2 e registro de acesso', async () => {
