@@ -17,14 +17,9 @@ export const lerRegras = cache(async () => {
   return chamar(leituras.regras, {})
 })
 
-export const lerCatalogo = cache(async () => {
-  const { chamar, leituras } = publico()
-  return chamar(leituras.catalogo, {})
-})
-
 /**
- * brindes_especificacao: a descrição e a foto de cada faixa ativa (as que o administrador cadastrou no painel), por
- * pontos. Falha da leitura = mapa vazio: a página mostra só o que o regulamento diz, com as artes do colega.
+ * brindes_especificacao: o nome, a descrição e a foto de cada faixa ativa (o que o administrador cadastrou no painel),
+ * por pontos. Falha da leitura = mapa vazio: a página mostra os nomes do Anexo II, com as artes do colega.
  */
 export async function lerEspecificacoesDosBrindes(): Promise<ReadonlyMap<number, EspecificacaoDoBrinde>> {
   const { chamar, leituras } = publico()
@@ -35,22 +30,19 @@ export async function lerEspecificacoesDosBrindes(): Promise<ReadonlyMap<number,
 export interface RegrasDoSite {
   /** Canal de atendimento (nulo enquanto a Baly não informar: P-172). */
   readonly suporteUrl: string | null
-  /** Documentos fiscais aceitos (`['nfce', 'nfe']` desde a R1); vazio se a leitura falhar. */
-  readonly modelosAceitos: readonly string[]
   /** Período das compras e fim do cadastro (o do regulamento, 4.1 e 12.6, se a leitura falhar). */
   readonly datas: DatasDaCampanha
 }
 
 const DATAS_DO_REGULAMENTO: DatasDaCampanha = { inicio: PERIODO.inicio, fim: PERIODO.fim, cadastroFim: PERIODO.fim }
 
-/** O que o site usa do `regras`. Tudo opcional: falha da leitura = sem o link e sem a pergunta dos documentos. */
+/** O que o site usa do `regras`. Tudo opcional: falha da leitura = sem o link do atendimento e com as datas do regulamento. */
 export async function lerRegrasDoSite(): Promise<RegrasDoSite> {
   const regras = await lerRegras()
   return regras.ok
     ? {
         suporteUrl: regras.dados.suporte_url,
-        modelosAceitos: regras.dados.modelos_aceitos,
         datas: montarDatas(regras.dados, DATAS_DO_REGULAMENTO),
       }
-    : { suporteUrl: null, modelosAceitos: [], datas: DATAS_DO_REGULAMENTO }
+    : { suporteUrl: null, datas: DATAS_DO_REGULAMENTO }
 }
