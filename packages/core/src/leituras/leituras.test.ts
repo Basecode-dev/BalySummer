@@ -314,6 +314,11 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
       ok: true,
       dados: [{ id: 1, nome: 'Boné', modelo: 'Boné', faixa_pontos: 100, descricao: null, imagem_url: null }],
     })
+    // Banco ainda sem a migração (o leitor real relê com as colunas de antes): sem descrição nem foto, sem erro.
+    const antigo = leitor({
+      premiosAtivos: okSql([{ id: 1, nome: 'Boné', modelo: 'Boné', faixa_pontos: 100, ativo: true }]),
+    })
+    expect(await criarLeiturasPublicas(antigo).premios(deps, { entrada: {}, ctx: CTX })).toEqual(r2)
   })
 
   test('brindes_especificacao: regras aceitam o canal https:// ou mailto: e recusam qualquer outro esquema', async () => {
@@ -339,9 +344,13 @@ describe('S05-01 leituras públicas (chave publicável, sem sessão)', () => {
         dados: { suporte_url: canal },
       })
     }
+    // Fora da regra (o banco já barra): o canal sai nulo e o link some, sem derrubar as outras regras do site.
     for (const canal of ['javascript:alert(1)', 'http://wa.me/55', 'data:text/html,x', 'https://a@b.com']) {
       const leituras = criarLeiturasPublicas(leitor({ regrasPublicas: okSql({ ...base, suporte_url: canal }) }))
-      expect(await leituras.regras(deps, { entrada: {}, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
+      expect(await leituras.regras(deps, { entrada: {}, ctx: CTX })).toMatchObject({
+        ok: true,
+        dados: { suporte_url: null, max_pontos_cpf: 200 },
+      })
     }
   })
 
@@ -568,6 +577,15 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
       Object.entries(deps).filter(([nome]) => nome !== 'urlDaImagemDoPremio'),
     ) as unknown as Dependencias
     expect(semUrl.urlDaImagemDoPremio).toBeUndefined()
+    // Banco ainda sem a migração (o código sobe antes do db push): sem as chaves, a faixa sai sem descrição e foto.
+    const faixaAntiga = Object.fromEntries(
+      Object.entries(faixaDoBanco(2, 45)).filter(([chave]) => chave !== 'descricao' && chave !== 'imagem_path'),
+    )
+    const antigo = dublesDoCupom({ cartela: okSql({ ...CARTELA_DO_BANCO, faixas: [faixaAntiga] }) })
+    expect(await cartela(antigo.deps, { entrada: {}, token: TOKEN, ctx: CTX })).toMatchObject({
+      ok: true,
+      dados: { faixas: [{ id: 2, descricao: null, imagem_url: null }] },
+    })
     expect(await cartela(semUrl, { entrada: {}, token: TOKEN, ctx: CTX })).toMatchObject({
       ok: true,
       dados: { faixas: [{ descricao: '01 ioiô Baly', imagem_url: null }] },

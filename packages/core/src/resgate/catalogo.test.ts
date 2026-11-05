@@ -68,6 +68,13 @@ describe('estoque (T1, T2, G8)', () => {
     expect(JSON.stringify(r)).not.toMatch(/imagem_path/)
   })
 
+  test('brindes_especificacao: banco ainda sem a migração (sem descrição nem caminho): sai com nulos', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_list', () => ({ data: [{ ...PREMIO, descricao: undefined, imagem_url: null }], error: null }))
+    const r = await chamar(estoque.listar, amb, amb.auditor.token, {})
+    expect(r).toMatchObject({ ok: true, dados: [{ premio_id: 3, descricao: null, imagem_url: null }] })
+  })
+
   test('repor: logística e gestão; auditor não repõe', async () => {
     const amb = montarResgate()
     amb.responder('restock', () => ({
@@ -448,6 +455,13 @@ describe('brindes_especificacao: descrição da faixa', () => {
       p_modelo: null,
       p_descricao: '01 FD Baly Limão 2 L\n+ 01 Energito',
     })
+  })
+
+  test('sem descrição na entrada, o parâmetro novo nem vai (funciona também no banco ainda sem a migração)', async () => {
+    const amb = montarResgate()
+    amb.responder('update_reward', () => ({ data: { ok: true, id: 9 }, error: null }))
+    await chamar(premios.editar, amb, amb.auditor.token, { id: 9, nome: 'Outro nome' })
+    expect(amb.chamadasDe('update_reward')[0]?.args).not.toHaveProperty('p_descricao')
   })
 
   test('vazio tira a descrição (vai como texto vazio, o banco grava nulo)', async () => {

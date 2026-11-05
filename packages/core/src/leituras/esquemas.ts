@@ -119,8 +119,14 @@ export const saidaRegras = z.object({
   max_pontos_cpf: z.int().positive(),
   modelos_aceitos: z.array(z.enum(MODELOS_DO_DOCUMENTO)).min(1),
   idade_minima: z.int().positive(),
-  /** Canal de atendimento (https:// ou mailto:), nulo enquanto a Baly não confirmar. */
-  suporte_url: z.string().refine(canalDeAtendimentoValido).nullable(),
+  /**
+   * Canal de atendimento (https:// ou mailto:), nulo enquanto a Baly não confirmar. Valor fora da regra (o banco já
+   * barra; aqui é a segunda barreira) sai como nulo, e o link some: um canal estranho não derruba as regras do site.
+   */
+  suporte_url: z
+    .string()
+    .nullable()
+    .transform((url) => (url !== null && canalDeAtendimentoValido(url) ? url : null)),
   termos: z.object({ regulamento: texto(40), privacidade: texto(40) }),
 })
 

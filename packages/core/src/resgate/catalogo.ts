@@ -48,9 +48,14 @@ function lista<T>(r: ResultadoSql, esquema: z.ZodType<T>): Resultado<T, CodigoEr
 
 // ── Estoque ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** `stock_list`: como a saída, mas com o caminho da foto (o serviço troca pela URL pública e o caminho não sai). */
+/**
+ * `stock_list`: como a saída, mas com o caminho da foto (o serviço troca pela URL pública e o caminho não sai).
+ * Descrição e caminho ausentes (banco ainda sem a migração brindes_especificacao) valem como nulos.
+ */
 const respostaEstoqueListar = z.array(
-  saidaEstoqueListar.element.omit({ imagem_url: true }).extend({ imagem_path: z.string().max(80).nullable() }),
+  saidaEstoqueListar.element
+    .omit({ imagem_url: true, descricao: true })
+    .extend({ descricao: z.string().nullish(), imagem_path: z.string().max(80).nullish() }),
 )
 
 /**
@@ -66,8 +71,9 @@ export const estoqueListar = servico({
     const lida = lista(await ajuda.sql.chamar('stock_list'), respostaEstoqueListar)
     if (!lida.ok) return lida
     return ok(
-      lida.dados.map(({ imagem_path, ...premio }) => ({
+      lida.dados.map(({ imagem_path, descricao, ...premio }) => ({
         ...premio,
+        descricao: descricao ?? null,
         imagem_url: ajuda.urlDaImagemDoPremio(imagem_path),
       })),
     )
@@ -263,7 +269,9 @@ export const premiosEditar = servico({
       p_modelo: dados.modelo ?? null,
       p_valor_mercado: dados.valor_mercado ?? null,
       p_ordem: dados.ordem ?? null,
-      p_descricao: dados.descricao ?? null,
+      // Só quando veio: sem ela, a chamada acha a função com ou sem o parâmetro novo (o código pode subir antes do
+      // `db push` da brindes_especificacao, e editar nome, valor ou ordem continua funcionando).
+      ...(dados.descricao === undefined ? {} : { p_descricao: dados.descricao }),
     })
     if (!r.ok) return r
     const lido = PREMIO_ID.safeParse(r.dados)

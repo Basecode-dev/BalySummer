@@ -11,6 +11,7 @@ import { entradaVazia, saidaCatalogo, saidaPremiosPublico, saidaRegras } from '.
 import type { ProdutoDoCatalogo, PremioPublico, SaidaRegras } from './esquemas.ts'
 import {
   COLUNAS_DOS_PREMIOS,
+  COLUNAS_DOS_PREMIOS_SEM_ESPECIFICACAO,
   COLUNAS_DOS_PRODUTOS,
   FUNCOES_SQL_DAS_LEITURAS,
   respostaPremiosPublicos,
@@ -45,6 +46,9 @@ function resposta({ data, error }: RespostaDaApi): RespostaSql {
   return { data: data ?? null, error: error === null ? null : { code: error.code, message: error.message } }
 }
 
+/** Coluna que a API não conhece (Postgres `undefined_column` ou o PostgREST sem a coluna no cache do esquema). */
+const COLUNA_INEXISTENTE: ReadonlySet<string> = new Set(['42703', 'PGRST204'])
+
 /** Leitor real: chave publicável, só ativos, no máximo 200 linhas (a API devolve até 1.000). */
 export function criarLeitorPublico(env: Pick<Env, 'SUPABASE_URL' | 'SUPABASE_PUBLISHABLE_KEY'>): LeitorPublico {
   const cliente = criarClientePublico(env)
@@ -59,16 +63,22 @@ export function criarLeitorPublico(env: Pick<Env, 'SUPABASE_URL' | 'SUPABASE_PUB
           .order('sku')
           .limit(200),
       ),
-    premiosAtivos: async () =>
-      resposta(
-        await cliente
-          .from('reward_products')
-          .select(COLUNAS_DOS_PREMIOS)
-          .eq('ativo', true)
-          .order('faixa_pontos')
-          .order('id')
-          .limit(200),
-      ),
+    premiosAtivos: async () => {
+      const consultar = async (colunas: string) =>
+        resposta(
+          await cliente
+            .from('reward_products')
+            .select(colunas)
+            .eq('ativo', true)
+            .order('faixa_pontos')
+            .order('id')
+            .limit(200),
+        )
+      const r = await consultar(COLUNAS_DOS_PREMIOS)
+      // Banco ainda sem a migração brindes_especificacao (o código pode subir antes do `db push`): sem a coluna nova,
+      // as colunas de antes, e os prêmios saem sem descrição nem foto.
+      return COLUNA_INEXISTENTE.has(r.error?.code ?? '') ? consultar(COLUNAS_DOS_PREMIOS_SEM_ESPECIFICACAO) : r
+    },
     regrasPublicas: async () => resposta(await cliente.rpc(FUNCOES_SQL_DAS_LEITURAS.regras)),
     urlDaImagem: (caminho) => urlPublicaDaImagemDoPremio(env.SUPABASE_URL, caminho),
   }
@@ -174,8 +184,9 @@ export function criarLeiturasPublicas(leitor: LeitorPublico): LeiturasPublicas {
               nome,
               modelo,
               faixa_pontos,
-              descricao,
-              imagem_url: imagem_path === null ? null : (leitor.urlDaImagem?.(imagem_path) ?? null),
+              descricao: descricao ?? null,
+              imagem_url:
+                imagem_path === null || imagem_path === undefined ? null : (leitor.urlDaImagem?.(imagem_path) ?? null),
             })),
         )
       },

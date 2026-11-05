@@ -43,10 +43,13 @@ export const respostaFaixa = z.object({
   nome: texto(80),
   modelo: texto(80),
   faixa_pontos: z.int().positive(),
-  /** brindes_especificacao: até 600 caracteres no banco (pontos de código; um emoji são 2 unidades aqui). */
-  descricao: texto(1200).nullable(),
+  /**
+   * brindes_especificacao: até 600 caracteres no banco (pontos de código; um emoji são 2 unidades aqui). Ausentes no
+   * banco ainda sem a migração (o código pode subir antes do `db push`): tratados como nulos.
+   */
+  descricao: texto(1200).nullish(),
   /** Caminho no bucket público `premios`; o serviço monta a URL e o caminho não sai na resposta. */
-  imagem_path: z.string().max(80).nullable(),
+  imagem_path: z.string().max(80).nullish(),
   atingida: z.boolean(),
   brinde: z
     .object({ protocolo: texto(40), status: z.enum(STATUS_DO_RESGATE), prazo_postagem_ate: tsDoBanco.nullable() })
@@ -121,7 +124,7 @@ export const respostaResgate = z.object({
   id: z.int().positive(),
   protocolo: texto(40),
   origem: z.enum(['faixa', 'pedido']),
-  premio: z.object({ nome: texto(80), modelo: texto(80), imagem_path: z.string().max(80).nullable() }),
+  premio: z.object({ nome: texto(80), modelo: texto(80), imagem_path: z.string().max(80).nullish() }),
   faixa_pontos: z.int().positive(),
   em: tsDoBanco,
   status: z.enum(STATUS_DO_RESGATE),
@@ -143,6 +146,8 @@ export const COLUNAS_DOS_PRODUTOS = 'sku, nome, embalagem, pontos, acelerador, a
  * descrição e o caminho da foto (brindes_especificacao).
  */
 export const COLUNAS_DOS_PREMIOS = 'id, nome, modelo, faixa_pontos, ativo, descricao, imagem_path'
+/** As de antes da brindes_especificacao, para o banco que ainda não recebeu a migração. */
+export const COLUNAS_DOS_PREMIOS_SEM_ESPECIFICACAO = 'id, nome, modelo, faixa_pontos, ativo'
 
 export const respostaProdutos = z
   .array(
@@ -166,8 +171,8 @@ export const respostaPremiosPublicos = z
       modelo: texto(80),
       faixa_pontos: z.int().positive(),
       ativo: z.boolean(),
-      descricao: texto(1200).nullable(),
-      imagem_path: z.string().max(80).nullable(),
+      descricao: texto(1200).nullish(),
+      imagem_path: z.string().max(80).nullish(),
     }),
   )
   .max(200)

@@ -58,14 +58,15 @@ function proximoCursor(itens: readonly { readonly em: string; readonly id: numbe
 // ── faixas (S-09) ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** O caminho da foto (do banco) → URL pública do bucket `premios`, montada pelo núcleo com a URL do projeto. */
-type UrlDaImagem = (caminho: string | null) => string | null
+type UrlDaImagem = (caminho: string | null | undefined) => string | null
 
 /**
  * Uma faixa do banco → item do contrato; `null` se o prazo do brinde não for data. Nada de estoque sai daqui, nem o
  * caminho da foto (só a URL pública).
  */
 function faixaDoBanco(f: z.output<typeof respostaFaixa>, urlDaImagem: UrlDaImagem): FaixaDoParticipante | null {
-  const { id, nome, modelo, faixa_pontos, descricao, atingida, brinde } = f
+  const { id, nome, modelo, faixa_pontos, atingida, brinde } = f
+  const descricao = f.descricao ?? null
   const imagem_url = urlDaImagem(f.imagem_path)
   if (brinde === null) return { id, nome, modelo, faixa_pontos, descricao, imagem_url, atingida, brinde: null }
   const prazo = brinde.prazo_postagem_ate === null ? null : paraTs(brinde.prazo_postagem_ate)
