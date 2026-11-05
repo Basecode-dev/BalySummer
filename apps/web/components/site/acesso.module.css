@@ -1,208 +1,380 @@
 /*
- * Telas de acesso (cadastro, verificar, entrar, recuperar): a "ficha de inscrição" do colega (canhoto azul + ficha),
- * reescrita com os tokens. Os campos usam o ui.module.css da base; aqui só a moldura e o que é próprio do acesso.
+ * Telas de conta (cadastro, verificar, entrar, recuperar a senha): porte 1:1 do `app.css` do colega (tela dividida,
+ * `body.pagina-split`), com as mesmas classes. A base do app.css (fonte Montserrat 400/600, 16px/1.5, -0,01em, h1,
+ * foco) já é a do `app/tokens.css`; aqui ficam as variáveis dele (`--fundo`, `--linha`, `--suave`, `--raio`…) e as
+ * regras das telas. O seletor "Estado da tela (mockup)" do colega não entra (era só demonstração).
  */
 
-.pagina {
-  padding: clamp(24px, 5vw, 64px) 16px clamp(40px, 6vw, 88px);
-  background: var(--cor-creme);
-}
+.split {
+  --linha: #e4e0cf;
+  --suave: #5c5c57; /* texto secundário (contraste AA sobre branco e sobre o fundo) */
+  --azul-claro: #e6eff7;
+  --raio: 10px;
+  --fonte: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-.cartao {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-  width: min(100%, 1040px);
-  margin-inline: auto;
-  border-radius: var(--raio-site);
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
   background: #fff;
-  box-shadow: 9px 10px 0 rgb(0 25 55 / 30%);
+  color: var(--cor-tinta);
+  font: 400 16px/1.5 var(--fonte);
+  letter-spacing: -0.01em;
 }
 
-.lateral {
+/* ---------- Telas de acesso do participante (tela dividida) ---------- */
+.split__imagem {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 32px;
+  background: var(--cor-azul);
+  color: rgb(255 255 255 / 80%);
+  text-align: center;
+  overflow: hidden;
+}
+
+.split__imagem::before {
+  content: '';
+  position: absolute;
+  inset: 24px;
+  border: 2px dashed rgb(255 255 255 / 35%);
+  border-radius: 14px;
+}
+
+.split__imagem svg {
+  width: 56px;
+  height: 56px;
+}
+
+.split__imagem b {
+  color: #fff;
+  font-size: 17px;
+}
+
+.split__imagem span {
+  font-size: 14px;
+}
+
+.split__lado {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: clamp(24px, 4vw, 44px) clamp(20px, 3vw, 36px);
-  border-radius: var(--raio-site) 0 0 var(--raio-site);
-  background: var(--cor-azul);
-  color: var(--cor-creme);
+  min-height: 100vh;
+  background: #fff;
 }
 
-.chamada {
-  font-family: var(--fonte-letreiro);
-  font-size: clamp(30px, 3vw, 42px);
-  font-weight: 900;
-  line-height: 0.95;
-  text-transform: uppercase;
-  color: var(--cor-amarelo);
-  text-shadow: 0.04em 0.045em 0 var(--cor-laranja-acao);
-}
-
-.passosLaterais {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 16px 0 0;
-  border-top: 5px double rgb(255 253 238 / 40%);
-  list-style: none;
-  counter-reset: passo;
-}
-
-.passosLaterais li {
+.split__topo,
+.split__pe {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  counter-increment: passo;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 20px clamp(24px, 5vw, 64px);
 }
 
-.passosLaterais li::before {
-  content: counter(passo);
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--cor-amarelo);
-  color: var(--cor-tinta);
-  font-family: var(--fonte-letreiro);
-  font-size: 18px;
-  font-weight: 900;
+.split__topo {
+  border-bottom: 1px solid var(--linha);
 }
 
-.principal {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  padding: clamp(24px, 4vw, 48px) clamp(18px, 4.5vw, 52px);
-  border-left: 3px dashed rgb(0 93 169 / 35%);
-}
-
-.rotulo {
-  font-family: var(--fonte-interface);
-  font-size: 12px;
+.split__topo a:last-child {
+  font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--cor-laranja-acao);
+  text-decoration: none;
 }
 
-.titulo {
-  font-family: var(--fonte-letreiro);
-  font-size: clamp(36px, 4.4vw, 58px);
-  font-weight: 900;
-  line-height: 0.92;
-  text-transform: uppercase;
-  color: var(--cor-azul);
+.split__pe {
+  margin-top: auto;
+  border-top: 1px solid var(--linha);
+  font-size: 13px;
+  color: var(--suave);
 }
 
-.subtitulo {
-  font-size: 16px;
-  color: var(--cor-suave);
+.split__pe nav {
+  display: flex;
+  gap: 16px;
 }
 
-@media (max-width: 860px) {
-  .cartao {
+.split__pe a {
+  color: var(--suave);
+  text-decoration: underline; /* também no "Suporte" sem destino (P-172), como os outros links */
+}
+
+.split__form {
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding: clamp(32px, 6vh, 64px) 24px 48px;
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.split__form > p {
+  color: var(--suave);
+}
+
+@media (max-width: 900px) {
+  .split {
     grid-template-columns: 1fr;
   }
 
-  .lateral {
-    border-radius: var(--raio-site) var(--raio-site) 0 0;
+  .split__imagem {
+    position: relative;
+    height: 200px;
+    padding: 20px;
   }
 
-  .passosLaterais {
-    display: none;
+  .split__imagem::before {
+    inset: 12px;
   }
 
-  .principal {
-    border-top: 3px dashed rgb(0 93 169 / 35%);
-    border-left: 0;
+  .split__lado {
+    min-height: 0;
   }
 }
 
-/* ── Formulário ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* ---------- Topo (marca) ---------- */
+.topo__marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--cor-azul);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+.topo__marca img {
+  width: 46px;
+  height: auto;
+}
+
+.topo__marca small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--suave);
+}
+
+@media (max-width: 860px) {
+  .topo__marca small {
+    display: none;
+  }
+}
+
+.rotulo {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cor-laranja);
+}
+
+/* ---------- Botões ---------- */
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1.5px solid var(--cor-azul);
+  border-radius: 8px;
+  background: var(--cor-azul);
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.botao:hover {
+  background: #004b8a;
+  border-color: #004b8a;
+}
+
+.botao--grande {
+  min-height: 50px;
+  font-size: 16px;
+}
+
+.botao--laranja {
+  background: var(--cor-laranja);
+  border-color: var(--cor-laranja);
+  color: #fff;
+}
+
+.botao--laranja:hover {
+  background: #d05c05;
+  border-color: #d05c05;
+}
+
+.formulario .botao--grande {
+  width: 100%;
+}
+
+.botao[disabled] {
+  background: #ecebe4;
+  border-color: #ecebe4;
+  color: #8a8a83;
+  cursor: not-allowed;
+}
+
+.botao-texto {
+  justify-self: center;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--cor-azul);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.botao-texto:disabled {
+  opacity: 0.55;
+  cursor: default;
+  text-decoration: none;
+}
+
+/* ---------- Avisos ---------- */
+.aviso {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: var(--raio);
+  background: var(--azul-claro);
+  color: #0c3f6e;
+  font-size: 15px;
+}
+
+.aviso--ok {
+  background: #e3f2ea;
+  color: #0b5a43;
+}
+
+.aviso--erro {
+  background: #fbe5e5;
+  color: #8f1014;
+}
+
+.aviso a {
+  color: inherit;
+  font-weight: 600;
+}
+
+/* ---------- Formulário ---------- */
 .formulario {
   display: grid;
   gap: 18px;
 }
 
-.dupla {
+.formulario__dupla {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
 }
 
 @media (max-width: 560px) {
-  .dupla {
+  .formulario__dupla {
     grid-template-columns: 1fr;
   }
 }
 
-.marcar {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-height: var(--alvo-toque);
-  padding: 10px 0;
-  font-size: 15px;
-  line-height: 1.45;
-  cursor: pointer;
+.campo {
+  display: grid;
+  gap: 6px;
 }
 
-.marcar input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  accent-color: var(--cor-azul);
-}
-
-.marcar a {
+.campo label {
+  font-size: 14px;
   font-weight: 600;
 }
 
-.erroDoAceite {
-  margin-top: -10px;
-  font-size: var(--texto-peq);
+.campo label small {
+  font-weight: 400;
+  color: var(--suave);
+}
+
+.entrada {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1.5px solid #d3cfbd;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 16px;
+}
+
+.entrada:focus {
+  border-color: var(--cor-azul);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(0 93 169 / 15%);
+}
+
+.campo__dica {
+  font-size: 13px;
+  color: var(--suave);
+}
+
+.campo__erro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--cor-erro);
 }
 
-.aceites {
-  display: grid;
-  gap: 4px;
+.campo--erro .entrada,
+.entrada--erro {
+  border-color: var(--cor-erro);
 }
 
-.senha {
+.entrada--codigo {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.entrada-senha {
   position: relative;
 }
 
-.senha input {
-  padding-right: 96px;
+.entrada-senha .entrada {
+  padding-right: 92px;
 }
 
-.mostrar {
+.entrada-senha__ver {
   position: absolute;
+  right: 6px;
   top: 50%;
-  right: 4px;
-  min-width: var(--alvo-toque);
-  min-height: 40px;
-  padding: 0 10px;
+  translate: 0 -50%;
+  padding: 8px 10px;
   border: 0;
-  border-radius: var(--raio-controle);
+  border-radius: 6px;
   background: none;
-  color: var(--cor-azul);
-  font-family: var(--fonte-interface);
+  cursor: pointer;
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  cursor: pointer;
-  translate: 0 -50%;
+  color: var(--cor-azul);
 }
 
-.mostrar:hover {
-  background: var(--cor-azul-fundo);
+.entrada-senha__ver:hover {
+  background: var(--azul-claro);
 }
 
 .medidor {
@@ -212,68 +384,138 @@
 }
 
 .medidor span {
-  height: 6px;
-  border-radius: 2px;
-  background: var(--cor-linha);
+  height: 5px;
+  border-radius: 3px;
+  background: #e4e1d2;
+  transition: background 0.2s;
 }
 
-.nivel1 span:nth-child(-n + 1) {
+.medidor[data-nivel='1'] span:nth-child(-n + 1) {
   background: var(--cor-erro);
 }
 
-.nivel2 span:nth-child(-n + 2) {
-  background: var(--cor-laranja-acao);
+.medidor[data-nivel='2'] span:nth-child(-n + 2) {
+  background: var(--cor-laranja);
 }
 
-.nivel3 span:nth-child(-n + 3) {
-  background: var(--cor-azul);
+.medidor[data-nivel='3'] span:nth-child(-n + 3) {
+  background: var(--cor-amarelo);
 }
 
-.nivel4 span {
+.medidor[data-nivel='4'] span {
   background: var(--cor-verde);
 }
 
-.codigo {
-  font-family: var(--fonte-letreiro);
-  font-size: 30px;
-  font-weight: 900;
-  letter-spacing: 0.25em;
-  text-align: center;
-  color: var(--cor-azul);
+.formulario__aceites {
+  display: grid;
+  gap: 10px;
 }
 
-.rodapeDoFormulario {
+.marcar {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
   font-size: 15px;
-  text-align: center;
 }
 
-.rodapeDoFormulario a,
-.linkDireita {
+.marcar input {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  accent-color: var(--cor-azul);
+}
+
+.formulario__link {
+  justify-self: end;
+  margin-top: -8px;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.linkDireita {
-  justify-self: end;
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--alvo-toque);
+.formulario__rodape {
+  text-align: center;
+  font-size: 15px;
+  color: var(--suave);
+}
+
+.formulario__rodape a,
+.marcar a {
+  font-weight: 600;
 }
 
 .reenviar {
-  display: grid;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 2px dashed var(--cor-linha);
-}
-
-.aviso {
-  font-size: var(--texto-peq);
-  color: var(--cor-suave);
-}
-
-.acoesEmLinha {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--linha);
+  font-size: 15px;
+}
+
+/* O widget real do Turnstile, no lugar da caixa "Verificação anti-robô" do mockup */
+.turnstile {
+  justify-self: start;
+  min-height: 65px;
+}
+
+/* O iframe do widget é inline: sem isto, a linha ganha o espaço da descendente (65 px viram 72). */
+.turnstile > div {
+  display: flex;
+}
+
+.reenviar .turnstile {
+  flex-basis: 100%;
+}
+
+.etapas {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.etapas li {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--suave);
+}
+
+.etapas li::before {
+  content: '';
+  display: block;
+  height: 4px;
+  margin-bottom: 8px;
+  border-radius: 4px;
+  background: #e4e1d2;
+}
+
+.etapas li span::after {
+  content: '. ';
+}
+
+.etapas .atual,
+.etapas .feita {
+  color: var(--cor-azul);
+}
+
+.etapas .atual::before,
+.etapas .feita::before {
+  background: var(--cor-azul);
+}
+
+.comEtapas {
+  display: grid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split *,
+  .split *::before,
+  .split *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,49 +1,52 @@
 import Link from 'next/link'
-import { CAMPANHA, PERIODO, POLITICA_DE_PRIVACIDADE_URL, PROMOTORA, REGULAMENTO_PDF } from './conteudo.ts'
+import { urlHttps } from '@/lib/validacao/url'
 import { lerRegrasDoSite } from './dadosPublicos.ts'
-import { LinksLegais } from './LinksLegais.tsx'
-import estilos from './site.module.css'
+import { cx } from './estilos.ts'
 
 /**
- * Rodapé do site: promotora (cláusula 1), período (4.1), regulamento e, só quando houver o dado, atendimento e
- * privacidade (P-172). Lê o `regras` pelo `publico()` (sem cookie nem cabeçalho: a página continua estática). Se a
- * leitura falhar, o rodapé sai sem o link de atendimento, que é opcional; o resto é fixo.
+ * Rodapé do site, como o do colega (texto e artes dele). As datas marcadas por ele como "Valor vem do serviço regras"
+ * vêm do `regras` (pelo `publico()`: sem cookie nem cabeçalho, a página continua estática). O link do atendimento só
+ * leva a algum lugar quando o `regras` tem o canal (`suporte_url`, P-172); até lá, o texto aparece sem destino.
  */
 export async function Rodape() {
-  const { suporteUrl } = await lerRegrasDoSite()
+  const { suporteUrl, datas } = await lerRegrasDoSite()
+  const suporte = urlHttps(suporteUrl)
 
   return (
-    <footer className={estilos.rodape}>
-      <div className={estilos.rodapeConteudo}>
-        <p className={estilos.rodapeMarca}>
-          <span className={estilos.marcaBaly}>Baly</span>
-          <span>Energia Boa Sempre Volta</span>
-        </p>
-        <nav className={estilos.rodapeColuna} aria-label="A campanha">
-          <p className={estilos.rodapeTitulo}>A campanha</p>
+    <footer className={cx('rodape')} data-grupo>
+      <div className={cx('rodape__conteudo')}>
+        <Link className={cx('rodape__selo')} href="/" data-anima="pop">
+          <img src="/img/selo.svg" width={279} height={273} alt="Campanha Vai e Volta Baly — início" />
+        </Link>
+        <nav className={cx('rodape__links atraso-10')} aria-label="Rodapé" data-anima="subir">
+          <b>A campanha</b>
           <Link href="/">Início</Link>
-          <Link href="/#como-participar">Como participar</Link>
-          <Link href="/premios">Brindes</Link>
+          <Link href="/#como-funciona">Como funciona</Link>
+          <Link href="/#premios">Prêmios</Link>
           <Link href="/#produtos">Produtos</Link>
           <Link href="/#duvidas">Dúvidas</Link>
         </nav>
-        <nav className={estilos.rodapeColuna} aria-label="Documentos">
-          <p className={estilos.rodapeTitulo}>Documentos</p>
+        <nav className={cx('rodape__links atraso-20')} aria-label="Documentos" data-anima="subir">
+          <b>Documentos</b>
           <Link href="/regulamento">Regulamento</Link>
-          <a href={REGULAMENTO_PDF.href}>Regulamento em PDF</a>
-          <LinksLegais suporteUrl={suporteUrl} privacidadeUrl={POLITICA_DE_PRIVACIDADE_URL} />
+          <Link href="/regulamento#privacidade">Política de privacidade</Link>
+          {suporte === null ? <a>Atendimento (WhatsApp)</a> : <a href={suporte}>Atendimento (WhatsApp)</a>}
         </nav>
-        <nav className={estilos.rodapeColuna} aria-label="Sua conta">
-          <p className={estilos.rodapeTitulo}>Sua conta</p>
-          <Link href="/cadastro">Cadastre-se</Link>
-          <Link href="/entrar">Entrar</Link>
-          <Link href="/recuperar-senha">Esqueci minha senha</Link>
-        </nav>
+        <div className={cx('rodape__conta atraso-30')} data-anima="subir">
+          <b>Sua conta</b>
+          <Link className={cx('cta-svg cta-svg--rodape')} href="/cadastro">
+            <img src="/img/cta-cadastrese.svg" width={480} height={156} alt="Cadastre-se" />
+          </Link>
+          <Link className={cx('cta-svg cta-svg--rodape')} href="/entrar">
+            <img src="/img/cta-entrar.svg" width={358} height={143} alt="Entrar" />
+          </Link>
+        </div>
       </div>
-      <p className={estilos.rodapeLegal}>
-        Campanha “{CAMPANHA}”. Compras e cadastros das notas fiscais de {PERIODO.inicio} a {PERIODO.fim}. Promotora:{' '}
-        {PROMOTORA.razao}, CNPJ {PROMOTORA.cnpj}, {PROMOTORA.endereco}. Consulte o{' '}
-        <Link href="/regulamento">regulamento</Link>.
+      <p className={cx('rodape__legal')}>
+        Programa de benefícios “Vai de Baly, Energia Boa Sempre Volta”. Compras e cadastros de{' '}
+        <span className={cx('dado')}>{datas.inicio}</span> a <span className={cx('dado')}>{datas.fim}</span>, até as
+        23h59 (horário de Brasília). Realização: Bebidas Grassi do Brasil Ltda., CNPJ 01.731.172/0001-06. Consulte o
+        regulamento completo. Imagens meramente ilustrativas. © 2026 Baly Brasil.
       </p>
     </footer>
   )
