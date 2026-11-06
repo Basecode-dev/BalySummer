@@ -176,7 +176,13 @@ export function avaliarAuth(config: Readonly<Record<string, unknown>>): Achado[]
       ok: config.hook_send_email_enabled !== true,
       detalhe: `hook_send_email_enabled = ${valor(config.hook_send_email_enabled)} (o hook que descarta e-mails é só do dev)`,
     },
-    igual('auth.smtp_relay_google', 'smtp_host', 'smtp-relay.gmail.com'),
+    igual('auth.smtp_resend', 'smtp_host', 'smtp.resend.com'),
+    {
+      // Não imprime o valor: por engano, pode ser um e-mail.
+      item: 'auth.smtp_usuario',
+      ok: config.smtp_user === 'resend',
+      detalhe: config.smtp_user === 'resend' ? 'smtp_user = "resend"' : 'smtp_user diferente de "resend"',
+    },
     {
       item: 'auth.smtp_porta',
       ok: String(porta) === '587',

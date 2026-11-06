@@ -78,7 +78,7 @@ Quando a função que descarta e-mails estiver aplicada no `BalySummer`, eu te m
 - [ ] Me avisar: "hook ligado".
 
 **Por quê:** o dev não tem e-mail real; o hook descarta as mensagens, e a CLI pega o código por outro caminho. **Só no
-dev**: a produção usa o relay SMTP do Google Workspace da Baly.
+dev**: a produção usa a Resend.
 
 ### 4.3 Todo dia, às 18:00: revisão dos PRs
 
@@ -116,7 +116,7 @@ Mande hoje. Tudo vence em **29/10 (quinta)**, menos os pareceres.
 - [ ] **Contas da Supabase (plano Pro) e da Vercel (plano Pro) na org da Baly, com você como membro** (com permissão
       para criar projetos). A produção nasce nelas em 30/10, e a Baly fica dona das contas e da cobrança.
 - [ ] **Domínio e acesso ao DNS**, ou um contato da TI que crie os registros no mesmo dia. Servem para o SPF, o DKIM e
-      o DMARC do remetente (e-mail dos códigos, pelo relay do Google) e para o endereço do site na Vercel.
+      o DMARC do remetente (e-mail dos códigos, pela Resend) e para o endereço do site na Vercel.
 - [ ] **Conta da Cloudflare.** É onde fica o Turnstile, o anti-robô do cadastro, do login, do cupom e do resgate.
 - [ ] **Lista de CPFs dos funcionários (impedidos).** Eles são recusados já no cadastro. A entrega precisa ser segura
       (arquivo protegido por senha, com a senha por outro canal), **nunca pelo chat**, e-mail aberto ou WhatsApp.
@@ -182,9 +182,8 @@ direto no destino.
 ### 8.1 Produção
 
 O passo a passo completo, na ordem, está em **`specs/PRODUCAO.md`**: contas da Baly (GitHub, Supabase, Vercel,
-Cloudflare, relay SMTP do Google Workspace e Registro.br), segredos no GitHub, variáveis na Vercel, DNS, workflows,
-dados iniciais e teste de fumaça. O e-mail sai pelo relay SMTP do Google Workspace da Baly (decisão de 04/11, no lugar
-do Resend).
+Cloudflare, Resend e Registro.br), segredos no GitHub, variáveis na Vercel, DNS, workflows, dados iniciais e teste de
+fumaça. O e-mail sai pela Resend (decisão de 06/11, no lugar do relay do Google).
 
 ### 8.2 Equipe e piloto
 
@@ -225,9 +224,8 @@ Antes da primeira mídia, a Baly precisa decidir e contratar:
       produção, com alertas.
 - [ ] **Teste de carga** a ~1.000 req/s, com aviso prévio ao suporte do Supabase. O teste completo pela Vercel só
       existe no plano Enterprise; sem ele, a carga vai direto no banco.
-- [ ] **Capacidade de e-mail:** o relay do Google aceita cerca de 10 mil mensagens por remetente a cada 24 h, e o 1º dia
-      de mídia pode gerar de 14 mil a 28 mil códigos: mais remetentes ou outro provedor, testado, com o domínio aquecido
-      de 2 a 4 semanas antes (P-214).
+- [ ] **Capacidade de e-mail:** o 1º dia de mídia pode gerar de 14 mil a 28 mil códigos: plano da Resend que cubra o
+      mês, excedente ligado, testado, com o domínio aquecido de 2 a 4 semanas antes (P-214).
 - [ ] **Auditores** em número suficiente (calculado com o tempo medido no piloto) e as **datas da mídia**.
 
 Do nosso lado, no mesmo período: ferramentas avançadas do auditor (detectores em massa, lotes, filtros salvos,

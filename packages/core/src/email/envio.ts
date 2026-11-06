@@ -98,9 +98,9 @@ const LIMITE_PADRAO = 20
 export const TEMPO_MAXIMO_DO_LOTE_MS = 20_000
 
 /**
- * Falhas que não são do e-mail, e sim da configuração ou do relay inteiro (senha errada, servidor fora do ar): o item
+ * Falhas que não são do e-mail, e sim da configuração ou do servidor SMTP inteiro (senha errada, fora do ar): o item
  * volta para a fila sem gastar tentativa, para uma senha errada por horas não fazer as confirmações desistirem em série.
- * O limite do relay (4xx) fica de fora: pode ser só daquele destinatário, e devolvê-lo sem custo travaria a fila nele.
+ * O limite do servidor SMTP (4xx) fica de fora: pode ser só daquele destinatário, e devolvê-lo sem custo travaria a fila nele.
  */
 const FALHAS_DA_CONFIGURACAO: ReadonlySet<string> = new Set(['smtp_autenticacao', 'smtp_indisponivel'])
 
