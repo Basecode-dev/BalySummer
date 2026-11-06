@@ -123,6 +123,9 @@ describe('resgate confirmar (resgate_confirmado)', () => {
     ['redemption_not_available', 'P0001', 'resgate_indisponivel'],
     ['address_required', '22023', 'endereco_incompleto'],
     ['account_blocked', '42501', 'conta_restrita'],
+    // P-247: conta sinalizada e modo instabilidade também param a confirmação, com o texto certo na tela.
+    ['account_flagged', '42501', 'conta_restrita'],
+    ['service_paused', 'P0001', 'servico_pausado'],
     ['not_authenticated', '28000', 'sessao_encerrada'],
     ['canceling statement due to lock timeout', '55P03', 'tente_novamente'],
   ])('%s → %s', async (sql, codigo, contrato) => {
