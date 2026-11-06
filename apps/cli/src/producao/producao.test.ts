@@ -367,7 +367,7 @@ describe('producao primeiro-admin (comando)', () => {
 
 // ── Conferência e ajustes ─────────────────────────────────────────────────────────────────────────────────────────
 
-const SEGREDOS_NA_RESPOSTA = { smtp_pass: 'senha-do-relay-123', security_captcha_secret: '0x4AAAAsegredo-turnstile' }
+const SEGREDOS_NA_RESPOSTA = { smtp_pass: 'chave-da-resend-123', security_captcha_secret: '0x4AAAAsegredo-turnstile' }
 
 function authCerto(): Record<string, unknown> {
   const modelos = Object.fromEntries(
@@ -390,10 +390,10 @@ function authCerto(): Record<string, unknown> {
     mfa_totp_enroll_enabled: true,
     mfa_totp_verify_enabled: true,
     hook_send_email_enabled: false,
-    smtp_host: 'smtp-relay.gmail.com',
+    smtp_host: 'smtp.resend.com',
     smtp_port: '587',
     smtp_admin_email: 'nao-responda@teste.local',
-    smtp_user: 'conta-do-relay@teste.local',
+    smtp_user: 'resend',
     rate_limit_email_sent: EMAILS_POR_HORA,
     site_url: 'https://promobaly.com.br',
     ...modelos,
@@ -406,7 +406,7 @@ describe('conferência do Auth', () => {
     const achados = avaliarAuth(authCerto())
     expect(achados.filter((a) => !a.ok)).toEqual([])
     const texto = JSON.stringify(achados)
-    for (const valor of [...Object.values(SEGREDOS_NA_RESPOSTA), 'nao-responda@teste.local', 'conta-do-relay']) {
+    for (const valor of [...Object.values(SEGREDOS_NA_RESPOSTA), 'nao-responda@teste.local']) {
       expect(texto).not.toContain(valor)
     }
   })
@@ -415,7 +415,10 @@ describe('conferência do Auth', () => {
     ['encaminhamento de IP desligado', { security_sb_forwarded_for_enabled: false }, 'auth.encaminhamento_de_ip'],
     ['senha vazada desligada', { password_hibp_enabled: false }, 'auth.senha_vazada'],
     ['código de 8 dígitos', { mailer_otp_length: 8 }, 'auth.codigo_10_digitos'],
-    ['sem SMTP próprio', { smtp_host: null }, 'auth.smtp_relay_google'],
+    ['sem SMTP próprio', { smtp_host: null }, 'auth.smtp_resend'],
+    ['SMTP antigo do relay do Google', { smtp_host: 'smtp-relay.gmail.com' }, 'auth.smtp_resend'],
+    ['usuário que não é o da Resend', { smtp_user: 'conta@teste.local' }, 'auth.smtp_usuario'],
+    ['porta 465', { smtp_port: '465' }, 'auth.smtp_porta'],
     ['hook do dev ligado', { hook_send_email_enabled: true }, 'auth.sem_hook_de_email'],
     ['site do dev', { site_url: 'http://localhost:3000' }, 'auth.site'],
     ['limite de e-mails do dev', { rate_limit_email_sent: 2 }, 'auth.emails_por_hora'],
@@ -427,6 +430,11 @@ describe('conferência do Auth', () => {
   ])('acusa: %s', (_caso, mudanca, item) => {
     const falhas = avaliarAuth({ ...authCerto(), ...mudanca }).filter((a) => !a.ok)
     expect(falhas.map((a) => a.item)).toEqual([item])
+  })
+
+  test('o usuário do SMTP errado não aparece no resultado (pode ser um e-mail)', () => {
+    const texto = JSON.stringify(avaliarAuth({ ...authCerto(), smtp_user: 'conta@teste.local' }))
+    expect(texto).not.toContain('conta@teste.local')
   })
 })
 

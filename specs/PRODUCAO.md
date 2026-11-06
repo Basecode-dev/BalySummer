@@ -1,7 +1,8 @@
 # Roteiro da produção (05/11/2026)
 
 Passo a passo para pôr o Vai de Baly no ar, **na ordem**, da criação das contas ao teste de fumaça. Vale no lugar do
-`GUIA-MANUAL.md` §8.1 onde os dois divergem (o e-mail agora é o relay do Google da Baly, não o Resend).
+`GUIA-MANUAL.md` §8.1 onde os dois divergem (o e-mail sai pela **Resend**, decisão de 06/11, no lugar do relay do
+Google).
 
 **Regras do dia (D37):**
 - A produção é um **projeto novo na organização da Baly** e é alterada **só pelos workflows do GitHub**. Ninguém muda
@@ -97,30 +98,30 @@ tem limite de desafios e **não pede cartão de crédito**. Não é preciso pass
 6. Para trocar a secret key depois (vazamento, saída de alguém): **Turnstile → `promobaly` → Settings → Rotate secret
    key** e siga o `RUNBOOK.md` item 7.
 
-### 5. Google Workspace da Baly (relay SMTP)
+### 5. Resend (e-mail dos códigos e da confirmação do resgate)
 
-Feito pelo administrador do Google Workspace da Baly.
+Feito pelo responsável, que cuida do disparo de e-mail (06/11). A Resend entrega os códigos do Supabase Auth e a
+confirmação do resgate pelo mesmo remetente. O DNS continua no Registro.br: só entram três ou quatro registros.
 
-1. **Remetente:** um endereço de um domínio que a Baly **já usa para e-mail** no Workspace (ex.:
-   `nao-responda@<domínio da Baly>`). Domínio novo (inclusive `promobaly.com.br`, se for adicionado só agora) precisa de
-   2 a 4 semanas de aquecimento e cai mais no spam.
-2. **Conta que autentica no relay:** um usuário do Workspace (de preferência dedicado, ex.: `relay-promo@…`), com
-   **verificação em duas etapas** ligada e uma **senha de app** (Conta Google → Segurança → Senhas de app). O endereço
-   dessa conta é o `SMTP_USER`; a senha de app é o `SMTP_PASS`.
-3. **Admin Console → Apps → Google Workspace → Gmail → Roteamento → Serviço de redirecionamento SMTP (SMTP relay
-   service) → Configurar:**
-   - Remetentes permitidos: **Somente endereços nos meus domínios**;
-   - Autenticação: marcar **Exigir autenticação SMTP** e **não** restringir por IP (a Supabase não tem IP fixo);
-   - Criptografia: marcar **Exigir criptografia TLS**.
-   A regra pode levar alguns minutos (até 24 h) para valer.
-4. **DNS do domínio do remetente** (onde estiver o DNS desse domínio):
-   - **SPF:** TXT na raiz `v=spf1 include:_spf.google.com ~all` (se já existir um SPF, só acrescente o
-     `include:_spf.google.com`; nunca dois registros SPF);
-   - **DKIM:** Admin Console → Gmail → **Autenticar e-mail** → gerar registro (2048 bits) → publicar o TXT
-     `google._domainkey` → voltar e clicar em **Iniciar autenticação**;
-   - **DMARC:** TXT `_dmarc` com `v=DMARC1; p=none; rua=mailto:<caixa da Baly que recebe relatórios>` para começar.
-5. Limite: cerca de **10 mil mensagens por remetente a cada 24 h**. A produção fica em 400 códigos por hora (9.600
-   por dia), o que cobre a abertura sem mídia; dia de mídia pede mais (P-214).
+1. **Conta:** em **resend.com/signup**, com um e-mail **da Baly** (de preferência uma caixa compartilhada) e senha do
+   gerenciador de senhas. Se a conta oferecer, ligue a verificação em duas etapas.
+2. **Plano:** **Settings → Billing → Pro** (US$ 20 por mês, 50 mil e-mails, sem limite diário), no cartão da Baly. Em
+   seguida, ligue **Transactional Overages** nas configurações da equipe: sem ele, ao passar dos e-mails do plano o
+   envio **para** e os códigos de cadastro deixam de chegar (o excedente custa US$ 0,90 por mil).
+3. **Domínio:** **Domains → Add Domain** → `promobaly.com.br`. Se a tela pedir a região, escolha **São Paulo
+   (sa-east-1)**. A Resend mostra os registros DNS do domínio (em geral um **MX** e um **TXT** no nome `send` e um
+   **TXT** no nome `resend._domainkey`). Deixe a tela aberta: eles entram no Registro.br no passo (d), junto com os da
+   Vercel. Depois de salvos lá, volte e clique em **Verify DNS Records** (de minutos a algumas horas).
+4. **DMARC** (recomendado, no mesmo passo (d)): TXT no nome `_dmarc` com `v=DMARC1; p=none;` para começar.
+5. **Rastreamento desligado:** no domínio, **Open Tracking** e **Click Tracking** desligados. Os e-mails só levam o
+   código; o rastreio poria um pixel e trocaria links, sem nenhuma necessidade (LGPD).
+6. **Chave de API:** **API Keys → Create API Key**, nome `producao`, permissão **Sending access**, só no domínio
+   `promobaly.com.br`. A chave aparece **uma vez**: cole direto no segredo `SMTP_PASS` do GitHub (passo b), na variável
+   `SMTP_PASS` da Vercel (passo c) e numa cópia no gerenciador de senhas. Nunca por chat, e-mail ou print.
+7. **Remetente:** `nao-responda@promobaly.com.br` (é o `SMTP_ADMIN_EMAIL`). O usuário do SMTP é sempre `resend` (o
+   `SMTP_USER`); o servidor (`smtp.resend.com`, porta 587 com STARTTLS) já está fixo no código e no `config.toml`.
+8. **Domínio novo:** o `promobaly.com.br` começa sem reputação de e-mail. A abertura sem mídia, com pouco volume, o
+   aquece; antes da mídia, confira os números (P-214).
 
 ### 6. Registro.br
 
@@ -143,7 +144,8 @@ passo (d).
 |---|---|---|
 | `REF_PRODUCAO` | ref do projeto (20 letras) | os dois workflows |
 | `BALY_SITE_URL` | `https://promobaly.com.br` | `site_url` do Auth |
-| `SMTP_ADMIN_EMAIL` | o endereço do remetente (a)5.1 | remetente dos códigos |
+| `SMTP_USER` | `resend` (sempre esse) | usuário do SMTP do Auth |
+| `SMTP_ADMIN_EMAIL` | `nao-responda@promobaly.com.br` (a)5.7 | remetente dos códigos |
 | `SMTP_SENDER_NAME` | `Baly Energia Boa Sempre Volta` | nome do remetente |
 
 **Segredos**
@@ -154,8 +156,7 @@ passo (d).
 | `SUPABASE_DB_PASSWORD` | senha do banco (a)2.2 | link, push, ajustes, conferência |
 | `SUPABASE_SECRET_KEY` | chave secreta `ci-equipe` (a)2.4 | só o workflow do primeiro administrador |
 | `TURNSTILE_SECRET_KEY` | secret key do Turnstile (a)4.3 | CAPTCHA do Auth |
-| `SMTP_USER` | conta que autentica no relay (a)5.2 | SMTP do Auth |
-| `SMTP_PASS` | senha de app dessa conta (a)5.2 | SMTP do Auth |
+| `SMTP_PASS` | chave de API da Resend (a)5.6 | SMTP do Auth |
 
 Nunca como segredo de repositório enquanto houver outra pessoa com escrita (ver (a)1). Nada disso vai para a Vercel,
 exceto o `TURNSTILE_SECRET_KEY`, que também vai para lá.
@@ -181,15 +182,15 @@ site estão em `apps/web/LEIA-ME.md`; a lista completa:
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | site key do Turnstile (pública) |
 | `NEXT_TELEMETRY_DISABLED` | `1` |
 | `CRON_SECRET` | 32 bytes aleatórios em hexadecimal ou base64 (gerar, abaixo); a Vercel o manda às rotas de cron (fotos, pendentes e e-mails) |
-| `SMTP_USER` | a conta que autentica no relay (a mesma do GitHub, (a)5.2): e-mail do resgate |
-| `SMTP_PASS` | a senha de app dessa conta (a mesma do GitHub) |
+| `SMTP_USER` | `resend` (o mesmo do GitHub): e-mail do resgate |
+| `SMTP_PASS` | a chave de API da Resend (a mesma do GitHub, (a)5.6) |
 | `SMTP_ADMIN_EMAIL` | o endereço do remetente (o mesmo do GitHub) |
 | `SMTP_SENDER_NAME` | `Baly Energia Boa Sempre Volta` |
 
 **Nunca na Vercel:** `SUPABASE_DB_PASSWORD`, `SUPABASE_ACCESS_TOKEN`, a chave `ci-equipe`, `BALY_MODO`, `BALY_API_URL`,
 `BALY_PUBLISHABLE_KEY`, `BALY_SECRET_KEY`, `BALY_ENV_FILE`. Nenhum valor do dev é reaproveitado. As quatro `SMTP_*`
-são as mesmas do GitHub: o Auth manda os códigos e o site manda a confirmação do resgate pelo mesmo remetente, que divide
-o limite diário do relay (P-214).
+são as mesmas do GitHub: o Auth manda os códigos e o site manda a confirmação do resgate pelo mesmo remetente e pelo
+mesmo plano da Resend (P-214).
 
 **Gerar as três chaves (e o `CRON_SECRET`)** sem que o valor apareça na tela: no PowerShell, o comando abaixo copia para a área de
 transferência; cole direto no campo da Vercel **e** no gerenciador de senhas da Baly (sem cópia guardada, um CPF ou
@@ -203,11 +204,12 @@ Depois de salvar, **Deployments → Redeploy** a última produção para o site 
 
 ---
 
-## (d) DNS no Registro.br (apontar para a Vercel)
+## (d) DNS no Registro.br (site na Vercel e e-mail na Resend)
 
 **O que é:** o DNS é a "lista telefônica" do domínio. Hoje `promobaly.com.br` não aponta para o site; aqui entram dois
-registros: um para `promobaly.com.br` (a "raiz") e outro para `www.promobaly.com.br`, os dois levando à Vercel. Leva
-uns 15 minutos; a internet demora de minutos a algumas horas para enxergar.
+registros do site, um para `promobaly.com.br` (a "raiz") e outro para `www.promobaly.com.br`, os dois levando à
+Vercel, e os do e-mail da Resend ((a)5.3 e (a)5.4). Leva uns 15 minutos; a internet demora de minutos a algumas horas
+para enxergar. Como o e-mail também depende disso, faça este passo **cedo**.
 
 1. **Pegue os valores na Vercel:** Project → **Settings → Domains → Add** → digite `promobaly.com.br` → aceite a
    sugestão de também adicionar `www.promobaly.com.br` redirecionando para `promobaly.com.br`. Os dois aparecem com
@@ -229,6 +231,11 @@ uns 15 minutos; a internet demora de minutos a algumas horas para enxergar.
      com um ponto no final, como `cname.vercel-dns.com.`);
    - se já existir um registro **A** na raiz ou um **CNAME** no `www` apontando para outro lugar (página de
      estacionamento, hospedagem antiga), troque pelo da Vercel em vez de criar um segundo;
+   - os do e-mail, **exatamente** como a tela da Resend mostra ((a)5.3): em geral, **Nova entrada** → tipo **MX** →
+     **Nome** `send` → o servidor e a prioridade mostrados; **Nova entrada** → tipo **TXT** → **Nome** `send` → o texto
+     que começa com `v=spf1`; **Nova entrada** → tipo **TXT** → **Nome** `resend._domainkey` → a chave que começa com
+     `p=`;
+   - o DMARC ((a)5.4): **Nova entrada** → tipo **TXT** → **Nome** `_dmarc` → `v=DMARC1; p=none;`;
    - **Salvar alterações**.
 6. **Cuidados (em qualquer painel):**
    - **Não apague** registros de e-mail que já existam (MX, e os TXT de SPF, DKIM e DMARC).
@@ -253,7 +260,7 @@ de verdade (não havia produção): na primeira vez, leia cada passo com atenç�
    (**Review deployments → producao → Approve and deploy**).
 2. Leia o registro do job **Plano**:
    - "Migrações que seriam aplicadas": na primeira vez, todas as de `supabase/migrations`;
-   - "Diferenças de configuração": precisa dizer `using [remotes.producao]` e mostrar, entre outros, `smtp-relay.gmail.com`,
+   - "Diferenças de configuração": precisa dizer `using [remotes.producao]` e mostrar, entre outros, `smtp.resend.com`,
      `site_url` de promobaly.com.br, código de 10 dígitos, CAPTCHA `turnstile` e os modelos de e-mail. Campos
      secretos aparecem como "set/differs", nunca com o valor. Nada de hook de e-mail.
 3. Tudo certo: **Run workflow** de novo, ação **`aplicar`** (aprove os jobs, se pedir). O job **Aplicar** roda o
@@ -318,7 +325,8 @@ Antes de divulgar o endereço. Use uma nota de compra feita **a partir de 05/11*
 P-177) e uma conta de e-mail real de quem testa.
 
 1. **Cadastro:** em `https://promobaly.com.br`, criar a conta. O e-mail "Seu código de confirmação" chega em até 1 min,
-   em português, do remetente da Baly, **fora do spam** (se cair no spam, revise SPF/DKIM do passo (a)5). Confirmar
+   em português, de `nao-responda@promobaly.com.br`, **fora do spam** (se cair no spam ou não chegar, confira na Resend
+se o domínio está **Verified** e os registros do passo (d)). Confirmar
    com o código.
 2. **CAPTCHA:** o desafio do Turnstile aparece e o cadastro passa. (Os ataques de CAPTCHA falso e chave legada já
    rodam no CI; aqui é só o caminho feliz.)
@@ -342,8 +350,8 @@ P-177) e uma conta de e-mail real de quem testa.
 
 ## (h) O que fica para antes da mídia
 
-- **P-214** e-mail: o relay do Google não aguenta um dia de mídia (15 a 30 mil códigos); mais remetentes ou outro
-  provedor, e o `email_sent` do `config.toml` ajustado.
+- **P-214** e-mail: um dia de mídia gera de 15 a 30 mil códigos; conferir o plano da Resend e o excedente ligado, e
+  ajustar o `email_sent` do `config.toml`.
 - **P-181 e P-207** limite de requisições no firewall da Vercel para `/app` e `/admin` (cookie de refresh forjado).
 - **Carga:** teste com k6 e dimensionamento do compute e do pool do banco (skill `escala-e-carga`; P-222).
 - **P-137** onde rodam na produção os jobs `limpar-fotos` e `limpar-pendentes` (sem eles, os originais das fotos ficam

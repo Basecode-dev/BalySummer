@@ -173,10 +173,10 @@ describe('supabase/config.toml', () => {
     ).toEqual([])
   })
 
-  test('SMTP do relay do Google declarado na base e desligado (pilha local e dev sem e-mail real)', () => {
+  test('SMTP da Resend declarado na base e desligado (pilha local e dev sem e-mail real)', () => {
     const valores = lerToml(TEXTO)
     expect(valores.get('auth.email.smtp.enabled')).toBe(false)
-    expect(valores.get('auth.email.smtp.host')).toBe('smtp-relay.gmail.com')
+    expect(valores.get('auth.email.smtp.host')).toBe('smtp.resend.com')
     expect(valores.get('auth.email.smtp.port')).toBe(587)
     for (const campo of ['user', 'pass', 'admin_email', 'sender_name']) {
       expect(valores.get(`auth.email.smtp.${campo}`), campo).toMatch(DE_AMBIENTE)
@@ -186,11 +186,11 @@ describe('supabase/config.toml', () => {
     expect(ligados.map(([k]) => k)).toEqual(['remotes.producao.auth.email.smtp.enabled'])
   })
 
-  test('e-mails por hora: 400 na produção (cota do relay) e 100 no dev, que o push não muda', () => {
+  test('e-mails por hora: 400 na produção (teto da abertura sem mídia) e 100 no dev, que o push não muda', () => {
     const valores = lerToml(TEXTO)
     expect(valores.get('auth.rate_limit.email_sent')).toBe(EMAILS_POR_HORA)
     expect(valores.get('remotes.dev.auth.rate_limit.email_sent')).toBe(100)
-    // 400 por hora em 24 h fica abaixo das 10 mil mensagens diárias do relay por remetente (P-214).
+    // 400 por hora dá no máximo 9.600 códigos por dia: teto da abertura sem mídia, que a mídia ajusta (P-214).
     expect(EMAILS_POR_HORA * 24).toBeLessThan(10_000)
   })
 

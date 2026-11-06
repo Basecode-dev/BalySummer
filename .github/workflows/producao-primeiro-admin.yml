@@ -97,7 +97,7 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: pnpm supabase link --project-ref "$BALY_REF_PRODUCAO"
 
-      # Sem a produção pronta (migrações, SMTP do relay, modelos em português), o convite não sairia: para aqui.
+      # Sem a produção pronta (migrações, SMTP da Resend, modelos em português), o convite não sairia: para aqui.
       - name: Conferir a produção antes de convidar
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

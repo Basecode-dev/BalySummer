@@ -164,7 +164,7 @@ describe('job enviar-emails: um lote', () => {
       m.respostas.push({ ok: false, codigo, permanente: false, interromper: true })
       const r = await enviarEmailsPendentes({ rpc: m.rpc, transporte: m.transporte, registrar: m.registrar }, {})
       expect(m.transporte.enviar).toHaveBeenCalledTimes(1)
-      // Senha errada ou relay fora do ar não é culpa do e-mail: nenhum item perde tentativa nem desiste por isso.
+      // Senha errada ou servidor SMTP fora do ar não é culpa do e-mail: nenhum item perde tentativa nem desiste por isso.
       expect(m.marcas).toEqual([
         { id: 1, resultado: 'devolvido' },
         { id: 2, resultado: 'devolvido' },
@@ -176,7 +176,7 @@ describe('job enviar-emails: um lote', () => {
     },
   )
 
-  test('limite do relay (4xx) interrompe, mas o item tentado conta a tentativa (pode ser só daquele destinatário)', async () => {
+  test('limite do servidor SMTP (4xx) interrompe, mas o item tentado conta a tentativa (pode ser só daquele destinatário)', async () => {
     const m = montar([
       { id: 1, email: 'fila-1@teste.local' },
       { id: 2, email: 'fila-2@teste.local' },

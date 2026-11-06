@@ -234,9 +234,9 @@ enabled = false
 
 [auth.rate_limit]
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-# Vai de Baly: valor da PRODUÇÃO (relay SMTP do Google Workspace da Baly, decisão de 04/11). O relay aceita cerca de
-# 10 mil mensagens por remetente a cada 24 h: 400 por hora dá no máximo 9.600 por dia, sem estourar a cota diária
-# mesmo com pico contínuo, e cobre a abertura sem mídia (150 a 750 códigos por dia). Dia de mídia pede mais (P-214).
+# Vai de Baly: valor da PRODUÇÃO (SMTP da Resend, decisão de 06/11, no lugar do relay do Google). 400 por hora dá no
+# máximo 9.600 códigos por dia: cobre a abertura sem mídia (150 a 750 por dia) e segura o custo e o abuso; a Resend
+# não tem limite diário no plano pago. Dia de mídia pede mais (P-214).
 # O push só envia este valor quando [auth.email.smtp] está declarado (está, abaixo); o dev fica com o dele em
 # [remotes.dev] e a pilha local (Mailpit) não usa o limite. Mudou aqui, muda EMAILS_POR_HORA em
 # apps/cli/src/producao/conferencia.ts (o teste confere os dois).
@@ -281,13 +281,13 @@ otp_length = 10
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 600
 
-# Vai de Baly: SMTP do Auth = relay do Google Workspace da Baly (decisão de 04/11), com autenticação SMTP e TLS
-# (STARTTLS na 587). DESLIGADO na base: ligado, a pilha local do CI mandaria os e-mails ao Google em vez do Mailpit, e
-# o dev não tem e-mail real. Só [remotes.producao] liga (`enabled = true`). Usuário (conta do Workspace), senha (senha
-# de app dessa conta), remetente e nome vêm do environment `producao` do GitHub; nunca literais aqui.
+# Vai de Baly: SMTP do Auth = Resend (decisão de 06/11, no lugar do relay do Google), com autenticação e TLS
+# (STARTTLS na 587). DESLIGADO na base: ligado, a pilha local do CI mandaria os e-mails à Resend em vez do Mailpit, e
+# o dev não tem e-mail real. Só [remotes.producao] liga (`enabled = true`). Usuário (`resend`), senha (chave de API só
+# de envio), remetente e nome vêm do environment `producao` do GitHub; nunca literais aqui.
 [auth.email.smtp]
 enabled = false
-host = "smtp-relay.gmail.com"
+host = "smtp.resend.com"
 port = 587
 user = "env(SMTP_USER)"
 pass = "env(SMTP_PASS)"
@@ -519,6 +519,6 @@ project_id = "trocadopeloworkflowx"
 [remotes.producao.auth]
 site_url = "env(BALY_SITE_URL)"
 
-# O relay do Google da Baly entrega os códigos (os campos estão na base, por variável).
+# A Resend entrega os códigos (os campos estão na base, por variável).
 [remotes.producao.auth.email.smtp]
 enabled = true

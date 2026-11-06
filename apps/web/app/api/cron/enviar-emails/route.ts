@@ -2,7 +2,7 @@ import { responderAoCron } from '@/lib/servicos'
 
 /**
  * Vercel Cron (resgate_confirmado; agenda em `vercel.json`, a cada 5 min): envia os e-mails de confirmação do resgate
- * que estão na fila (`private.email_saida`), até 20 por execução, pelo relay SMTP do Google Workspace. Sem SMTP
+ * que estão na fila (`private.email_saida`), até 20 por execução, pelo SMTP da Resend. Sem SMTP
  * configurado, responde `situacao: smtp_nao_configurado` e a fila fica como está. Só com
  * `Authorization: Bearer <CRON_SECRET>`; responde só contagens. Fora do `proxy.ts` (matcher só `/app` e `/admin`).
  * Só `GET`: os outros métodos recebem 405 do Next.
