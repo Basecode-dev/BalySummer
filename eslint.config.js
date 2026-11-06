@@ -84,25 +84,6 @@ export default defineConfig(
     },
   },
   {
-    // Front provisório de aceite (apps/aceite, descartável): JavaScript do navegador, sem build. Só acrescenta regras
-    // (globais do navegador e as básicas); ao descartar o front, apagar este bloco.
-    files: ['apps/aceite/publico/**/*.js'],
-    languageOptions: {
-      sourceType: 'module',
-      globals: {
-        document: 'readonly',
-        window: 'readonly',
-        navigator: 'readonly',
-        localStorage: 'readonly',
-        fetch: 'readonly',
-        setTimeout: 'readonly',
-        setInterval: 'readonly',
-        Node: 'readonly',
-      },
-    },
-    rules: { eqeqeq: 'error', 'no-console': 'error', 'no-undef': 'error', 'no-unused-vars': 'error' },
-  },
-  {
     // Só o adaptador (CLI ou Next.js) cria o IpConfiavel: um serviço nunca decide qual é o IP do cliente.
     files: ['packages/core/src/**/*.ts'],
     // Testes e dublês de teste (`*.fixture.ts`, que só os testes importam) montam o contexto como um adaptador.

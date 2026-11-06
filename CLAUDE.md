@@ -5,11 +5,13 @@ Hotsite nacional de pontos da Baly: comprou → cadastrou o cupom (QR + **foto**
 (D30). Campanha de ~4 meses, meta de **100 mil participantes** (D33), picos de mídia de até ~1.000 req/s. Dados
 pessoais (CPF, e-mail, celular, endereço, fotos de cupom): LGPD se aplica.
 
-**Agora (04/11):** backend pronto e **integração do front** em `apps/web` (Next.js 16), a partir do front estático do
-colega (base visual, reescrita sobre os serviços; plano em `specs/ARQUITETURA-WEB.md`). **Regulamento oficial** da Baly
-alinhado na S-09 (`specs/S-09-regulamento-e-faixas.md`): catálogo do Anexo I, teto de 200 pontos por CPF, faixas de
-brinde automáticas sem débito, NFC-e e NF-e. **O regulamento é publicado sem alteração e não é questionado por nós**
-(decisão do responsável). **Prazo: 05/11/2026, entrega à Baly pronta para a abertura sem mídia.**
+**Agora (06/11):** backend e front integrados em `apps/web` (Next.js 16), a partir do front do colega, que fica
+**exatamente igual** (plano em `specs/ARQUITETURA-WEB.md`). **Regulamento oficial** da Baly alinhado na S-09
+(`specs/S-09-regulamento-e-faixas.md`): catálogo do Anexo I, teto de 200 pontos por CPF, faixas de brinde automáticas
+sem débito, NFC-e e NF-e; o participante confirma cada brinde e a postagem é em até 30 dias da confirmação. **O
+regulamento é publicado sem alteração e não é questionado por nós** (decisão do responsável). **Próximo passo: a
+produção**, num projeto novo na organização da Baly e só pelos workflows, na ordem de `specs/PRODUCAO.md`; o
+repositório passa para o GitHub da Baly.
 
 **Documentos (ler antes de mudar regra de negócio):**
 - `PLANO-DESENVOLVIMENTO-v3-7-dias.md` (v3.0): **fonte da verdade da semana**: escopo (§3), regras que não mudam (§4),
@@ -72,7 +74,8 @@ Sans) · `BarcodeDetector` nativo (QR no navegador)
    às 13 h e às 18 h. Se atrasar, cai só o que a spec marca como "pode cair", **nunca** testes nem os itens do §6.
 7. **Ambiente (D37, substitui a D28):** o `BalySummer` é o desenvolvimento (Free, **só dados sintéticos**) e **nunca
    vira produção**. A produção será um projeto novo na org da Baly, criado e alterado só pelo CI. Nenhuma credencial
-   de produção existe nesta máquina.
+   de produção existe nesta máquina. **Agente de IA nunca dispara nem aprova os workflows de produção** e não recebe,
+   lê nem usa credencial dela: quem dispara é o responsável (`RESPONSAVEIS` nos workflows), pelo `specs/PRODUCAO.md`.
 
 ---
 
@@ -213,6 +216,9 @@ supabase/migrations/             migrações (aplicadas são imutáveis)
 supabase/tests/                  pgTAP: `000_invariantes` (RLS, matriz de GRANTs e de funções) + um arquivo por assunto
 supabase/certs/                  autoridade certificadora da Supabase (pública), usada para conferir o TLS do banco
 .github/                         CI (Actions por SHA), CODEOWNERS, Dependabot
+.github/workflows/producao*.yml  produção (banco e Auth; primeiro de cada cargo): só o responsável dispara, nunca um agente
+apps/cli/src/producao/           comandos `producao …`: só no Actions, a partir da `main`, e recusam o ref do dev
+specs/PRODUCAO.md                roteiro da produção, na ordem: contas, segredos, Vercel, DNS, workflows e teste de fumaça
 ```
 
 **Entra na semana** (plano de 7 dias §5): as pastas das frentes (Modo de trabalho, item 4), mais

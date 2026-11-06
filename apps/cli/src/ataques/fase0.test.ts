@@ -178,8 +178,8 @@ describe('pacotesDoWorkspace', () => {
     await rm(raiz, { recursive: true, force: true })
   })
 
-  test('pacote é a pasta com package.json, como no pnpm (ex.: apps/aceite, sem package.json, fica fora)', async () => {
-    for (const pasta of ['packages/core', 'apps/cli', 'apps/aceite/src']) {
+  test('pacote é a pasta com package.json, como no pnpm (uma pasta sem package.json fica fora)', async () => {
+    for (const pasta of ['packages/core', 'apps/cli', 'apps/sem-pacote/src']) {
       await mkdir(join(raiz, pasta), { recursive: true })
     }
     await writeFile(join(raiz, 'packages', 'core', 'package.json'), '{}')
