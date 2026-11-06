@@ -153,7 +153,7 @@ leitura listadas na matriz de `000_invariantes`, e o aviso de RLS sem política 
 
 ## 9. Relatório
 
-No Dia 6 (contrato fechado) e no Dia 7 ("o que falta", plano de 7 dias §9), em `relatorios/`:
+No Dia 6 (contrato fechado) e no Dia 7 ("o que falta", plano de 7 dias §9), em `revisoes/` (fora do Git):
 
 ```markdown
 # Relatório: <assunto>

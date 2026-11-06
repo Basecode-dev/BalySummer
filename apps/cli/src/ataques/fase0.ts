@@ -267,7 +267,7 @@ export function conferirWorkspace(yaml: string): string[] {
 
 /**
  * Os `package.json` dos pacotes internos. Pacote é a pasta de `packages/` ou `apps/` que tem `package.json`, como no
- * pnpm: uma pasta sem ele (ex.: `apps/aceite`, o front provisório de aceite) não instala nada e fica fora.
+ * pnpm: uma pasta sem ele não instala nada e fica fora.
  */
 export async function pacotesDoWorkspace(raiz: string): Promise<string[]> {
   const grupos = await Promise.all(

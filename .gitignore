@@ -38,6 +38,7 @@ Thumbs.db
 
 # Claude Code: configurações locais da máquina e worktrees das frentes em paralelo
 .claude/settings.local.json
+.claude/launch.json
 .claude/worktrees/
 
 # Testes rápidos descartáveis (Dia 0 do sprint); nunca versionar

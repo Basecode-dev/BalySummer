@@ -78,7 +78,7 @@ Quando a função que descarta e-mails estiver aplicada no `BalySummer`, eu te m
 - [ ] Me avisar: "hook ligado".
 
 **Por quê:** o dev não tem e-mail real; o hook descarta as mensagens, e a CLI pega o código por outro caminho. **Só no
-dev**: a produção usa o Resend.
+dev**: a produção usa o relay SMTP do Google Workspace da Baly.
 
 ### 4.3 Todo dia, às 18:00: revisão dos PRs
 
@@ -116,7 +116,7 @@ Mande hoje. Tudo vence em **29/10 (quinta)**, menos os pareceres.
 - [ ] **Contas da Supabase (plano Pro) e da Vercel (plano Pro) na org da Baly, com você como membro** (com permissão
       para criar projetos). A produção nasce nelas em 30/10, e a Baly fica dona das contas e da cobrança.
 - [ ] **Domínio e acesso ao DNS**, ou um contato da TI que crie os registros no mesmo dia. Servem para o SPF, o DKIM e
-      o DMARC do Resend (e-mail dos códigos) e para o endereço do site na Vercel.
+      o DMARC do remetente (e-mail dos códigos, pelo relay do Google) e para o endereço do site na Vercel.
 - [ ] **Conta da Cloudflare.** É onde fica o Turnstile, o anti-robô do cadastro, do login, do cupom e do resgate.
 - [ ] **Lista de CPFs dos funcionários (impedidos).** Eles são recusados já no cadastro. A entrega precisa ser segura
       (arquivo protegido por senha, com a senha por outro canal), **nunca pelo chat**, e-mail aberto ou WhatsApp.
@@ -161,7 +161,7 @@ Mande hoje. Tudo vence em **29/10 (quinta)**, menos os pareceres.
 | **25/10** (dom) | Backend, Dia 1 | Liga o Send Email Hook quando eu avisar (§4.2); revisão às 18:00 |
 | **26 a 28/10** (seg–qua) | Backend, Dias 2 a 4; funcionalidades congeladas na quarta, às 18 h | Revisão às 18:00; cobra a Baly e o colega |
 | **29/10** (qui) | Integração, segurança e aceite; **prazo da Baly** | Roda os 4 roteiros e dá o "ok" do backend (§4.4) |
-| **30/10** (sex) | Produção nova na org da Baly pelo CI; Resend; Turnstile; **chega o front** | Passos de produção (§8.1) |
+| **30/10** (sex) | Produção nova na org da Baly pelo CI; e-mail; Turnstile; **chega o front** | Passos de produção (§8.1) |
 | **31/10 e 01/11** (sáb–dom) | Integração do front; cookies, CSP e cabeçalhos; testes em tela de celular | Convites da equipe; testa no celular; revisão às 18:00 (§8.2) |
 | **02/11** (seg) | Piloto com a equipe da Baly (cupons e auditores reais); teste da produção | Coordena o piloto (§8.2) |
 | **03/11** (ter) | Correções do piloto; limpeza; troca de credenciais; checklist de lançamento | Passos de lançamento (§8.3) |
@@ -175,50 +175,30 @@ piloto dependem deles. Se algo atrasar, eu aviso no mesmo dia o que fica em risc
 
 ## 8. Produção e lançamento
 
-Eu (Claude) **não recebo nenhuma credencial da produção**: quem cria e altera a produção é o CI do GitHub. Em cada passo,
-eu te mando na hora a tela e o nome do item; o valor você cria e grava direto no destino.
+Eu (Claude) **não recebo nenhuma credencial da produção**: quem cria e altera a produção é o CI do GitHub, e quem
+dispara os workflows é você. Em cada passo, eu te mando na hora a tela e o nome do item; o valor você cria e grava
+direto no destino.
 
-### 8.1 Produção (30/10)
+### 8.1 Produção
 
-**Dar acesso ao CI (e não a mim):**
-- [ ] Supabase da Baly: gerar o token de acesso do CI e gravá-lo **direto** nos segredos do repositório no GitHub. A
-      senha do banco da produção vai só para o gerenciador de senhas e para os segredos do GitHub.
-- [ ] Vercel da Baly: importar o repositório do GitHub, autorizando o app da Vercel **só neste repositório**.
-- [ ] Não conectar o meu acesso ao Supabase pelo app (MCP) à produção.
+O passo a passo completo, na ordem, está em **`specs/PRODUCAO.md`**: contas da Baly (GitHub, Supabase, Vercel,
+Cloudflare, relay SMTP do Google Workspace e Registro.br), segredos no GitHub, variáveis na Vercel, DNS, workflows,
+dados iniciais e teste de fumaça. O e-mail sai pelo relay SMTP do Google Workspace da Baly (decisão de 04/11, no lugar
+do Resend).
 
-**Segredos na Vercel (nunca no chat):**
-- [ ] Criar cada variável da lista que eu mandar (só os nomes, sem valores), marcada como **Sensitive**, com o valor
-      gerado na hora.
-- [ ] Guardar cópia no gerenciador de senhas. É crítico para a **chave de criptografia** e a do HMAC do CPF: sem elas,
-      os CPFs e endereços cifrados ficam ilegíveis.
+### 8.2 Equipe e piloto
 
-**E-mail e anti-robô:**
-- [ ] Resend (conta da Baly, com verificação em duas etapas):
-  - adicionar o domínio de envio;
-  - mandar os registros DNS à TI e clicar em **Verify** quando estiverem criados;
-  - criar a chave **só de envio, só nesse domínio**, gravada direto no segredo que eu indicar.
-- [ ] Cloudflare → Turnstile: criar o widget no domínio do site, no modo **Managed**. A chave secreta vai direto para o
-      segredo que eu indicar.
-
-**Conferir o DNS:**
-- [ ] O Resend mostra o domínio como verificado (SPF, DKIM e DMARC).
-- [ ] A Vercel mostra o domínio do site como válido.
-
-Depois disso, eu rodo o teste da produção (o cadastro recebe o e-mail; CAPTCHA falso é recusado; chave legada dá
-401) e te mostro o resultado.
-
-### 8.2 Equipe e piloto (31/10 a 02/11)
-
-- [ ] Convidar a 1ª pessoa de gestão pelo caminho que eu indicar (um workflow do CI que você dispara). A gestão convida
-      os demais da lista do §5.
+- [ ] Convidar o primeiro de cada cargo (administrador, gestão e logística, pessoas diferentes) pelo workflow
+      **Produção · primeiro administrador** (`specs/PRODUCAO.md` (e)2). O resto da equipe depende da P-228 (tela de
+      convites ou workflow para os demais papéis).
 - [ ] Cada pessoa da equipe ativa a conta e cadastra o TOTP no próprio celular **antes do piloto**. Nada de conta
       compartilhada.
-- [ ] Testar o site no seu celular (cadastro, cupom, cartela) quando a integração estiver no ar.
-- [ ] **02/11:** coordenar o piloto com a equipe da Baly e anotar tudo o que travar ou demorar.
+- [ ] Testar o site no seu celular (cadastro, cupom, cartela).
+- [ ] Coordenar o piloto com a equipe da Baly e anotar tudo o que travar ou demorar.
 
-### 8.3 Lançamento (03 a 05/11)
+### 8.3 Lançamento
 
-- [ ] **03/11:** confirmar no chat, comando por comando, a limpeza da produção (dados de teste e do piloto).
+- [ ] Limpeza do teste de fumaça e do piloto como no `specs/PRODUCAO.md` (g): nada se apaga à mão no banco.
 - [ ] Importar a lista de impedidos na produção pelo caminho que eu indicar. Isso fica para depois do piloto, porque
       quem testa no piloto é funcionário. Depois, apague o arquivo de `baly-segredos`.
 - [ ] **Trocar as credenciais do dev:**
@@ -228,8 +208,9 @@ Depois disso, eu rodo o teste da produção (o cadastro recebe o e-mail; CAPTCHA
 
   Atualize o arquivo do dev e me avise.
 - [ ] Rodar comigo o checklist de lançamento (`/go-live`).
-- [ ] Conferir quem tem acesso a cada conta (Supabase, Vercel, Resend, Cloudflare, GitHub) e tirar quem não precisa.
-- [ ] **05/11:** entregar à Baly o sistema pronto para a abertura sem mídia, com:
+- [ ] Conferir quem tem acesso a cada conta (Supabase, Vercel, Cloudflare, Google Workspace, GitHub) e tirar quem não
+      precisa.
+- [ ] Entregar à Baly o sistema pronto para a abertura sem mídia, com:
   - o relatório do que falta antes da mídia (§9);
   - os contatos de emergência (você, a Baly e o DPO).
 
@@ -244,8 +225,9 @@ Antes da primeira mídia, a Baly precisa decidir e contratar:
       produção, com alertas.
 - [ ] **Teste de carga** a ~1.000 req/s, com aviso prévio ao suporte do Supabase. O teste completo pela Vercel só
       existe no plano Enterprise; sem ele, a carga vai direto no banco.
-- [ ] **Capacidade de e-mail:** um plano do Resend que aguente o pico (o 1º dia de mídia pode gerar de 14 mil a 28 mil
-      códigos), testado, com o domínio aquecido de 2 a 4 semanas antes.
+- [ ] **Capacidade de e-mail:** o relay do Google aceita cerca de 10 mil mensagens por remetente a cada 24 h, e o 1º dia
+      de mídia pode gerar de 14 mil a 28 mil códigos: mais remetentes ou outro provedor, testado, com o domínio aquecido
+      de 2 a 4 semanas antes (P-214).
 - [ ] **Auditores** em número suficiente (calculado com o tempo medido no piloto) e as **datas da mídia**.
 
 Do nosso lado, no mesmo período: ferramentas avançadas do auditor (detectores em massa, lotes, filtros salvos,

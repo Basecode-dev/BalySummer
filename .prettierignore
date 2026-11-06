@@ -2,7 +2,6 @@
 *.md
 *.html
 .claude/
-assets/
 
 # Gerados
 pnpm-lock.yaml
