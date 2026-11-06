@@ -231,6 +231,10 @@ uns 15 minutos; a internet demora de minutos a algumas horas para enxergar.
    CNPJ e senha, ou o contato técnico cadastrado), com o código de verificação, se pedir.
 3. **Abra o domínio:** no **Painel** aparece a lista de domínios; clique em `promobaly.com.br`.
 4. **Veja quem cuida do DNS:** na seção **DNS** aparecem os "servidores DNS".
+   **Situação em 06/11:** o `promobaly.com.br` está delegado a `ns6.sercomtel.com.br` e `ns7.sercomtel.com.br`, que **não
+   respondem** (o domínio não abre nada hoje). Em vez de procurar o painel da Sercomtel, troque para os servidores do
+   próprio Registro.br: **Alterar servidores DNS → Utilizar os servidores DNS do Registro.br → Salvar**. A edição da zona
+   (passo 5) libera em alguns minutos, e a internet passa a enxergar a troca de minutos a algumas horas.
    - Se forem `a.auto.dns.br` e `b.auto.dns.br` (os do próprio Registro.br), siga no passo 5 aqui mesmo.
    - Se forem de outra empresa (ex.: `*.cloudflare.com`, `*.locaweb.com.br`, `*.hostgator.com.br`), os registros vão
      **no painel dessa empresa**, com os mesmos tipos e valores; pule para o passo 6.
