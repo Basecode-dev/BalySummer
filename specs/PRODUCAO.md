@@ -62,14 +62,27 @@ caso o GitHub **não oferece environments** em repositório privado: nem segredo
 
 ### 3. Vercel (equipe da Baly, plano Pro)
 
-1. A Baly cria a equipe Pro e convida o responsável.
-2. **Add New → Project → Import** o repositório do GitHub, autorizando o app da Vercel **só neste repositório**.
-   **Root Directory** `apps/web`; framework Next.js; Node 24; a região `gru1` vem do `apps/web/vercel.json`.
-3. **Settings → Advanced:** ligar **Skew Protection**. **Observability Plus** ligado (sem ele, os registros duram só
+1. A Baly cria a equipe Pro e convida o responsável. A conta da Vercel do responsável precisa estar ligada ao GitHub
+   dele (**Account Settings → Authentication → GitHub**): no Pro, a Vercel bloqueia o deploy de commit cujo autor não é
+   da equipe.
+2. **Add New → Project → Import**, com a **equipe da Baly** escolhida no seletor (não a conta pessoal), autorizando o
+   app da Vercel **só neste repositório**. **Root Directory** `apps/web`; framework Next.js; a região `gru1` vem do
+   `apps/web/vercel.json`. Ainda na tela do import, em **Environment Variables**: `ENABLE_EXPERIMENTAL_COREPACK` = `1`.
+   Sem ela, a Vercel escolhe o pnpm 10 pelo `pnpm-lock.yaml`, e o projeto usa o pnpm 11 (`packageManager` e as travas de
+   instalação do `pnpm-workspace.yaml`). O primeiro deploy **falha** até as variáveis do passo (c) existirem: é
+   esperado.
+3. Em **Settings**, **Node.js Version**: `24.x`.
+4. **Settings → Advanced:** ligar **Skew Protection**. **Observability Plus** ligado (sem ele, os registros duram só
    1 dia).
-4. **Spend Management:** definir limite com **aviso por e-mail**; cuidado com a opção de **pausar** o projeto ao bater
+5. **Spend Management:** definir limite com **aviso por e-mail**; cuidado com a opção de **pausar** o projeto ao bater
    o limite, que tira o site do ar (decidir o valor com a Baly).
-5. Previews: as variáveis da produção vão **só** no ambiente Production (P-225).
+6. Previews (P-225): as variáveis da produção vão **só** no ambiente Production. Recomendado: **Settings → Git →
+   Ignored Build Step**, comando `if [ "$VERCEL_ENV" = "production" ]; then exit 1; else exit 0; fi` (só a `main` gera
+   deploy; as outras branches são ignoradas).
+7. **Se o repositório mudar de dono no GitHub depois do import** (a transferência para a organização da Baly): a
+   ligação com o Git quebra e os pushes deixam de gerar deploy. Em **Settings → Git**: **Disconnect** e depois
+   **Connect Git Repository**, escolhendo o repositório na organização nova (instale o app da Vercel nela, só neste
+   repositório). Variáveis, domínios e configurações continuam no projeto.
 
 ### 4. Cloudflare Turnstile (gratuito, sem cartão)
 
