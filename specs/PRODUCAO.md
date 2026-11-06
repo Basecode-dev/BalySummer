@@ -69,8 +69,10 @@ caso o GitHub **não oferece environments** em repositório privado: nem segredo
    app da Vercel **só neste repositório**. **Root Directory** `apps/web`; framework Next.js; a região `gru1` vem do
    `apps/web/vercel.json`. Ainda na tela do import, em **Environment Variables**: `ENABLE_EXPERIMENTAL_COREPACK` = `1`.
    Sem ela, a Vercel escolhe o pnpm 10 pelo `pnpm-lock.yaml`, e o projeto usa o pnpm 11 (`packageManager` e as travas de
-   instalação do `pnpm-workspace.yaml`). O primeiro deploy **falha** até as variáveis do passo (c) existirem: é
-   esperado.
+   instalação do `pnpm-workspace.yaml`). O primeiro deploy **passa** sem as variáveis (06/11): as páginas públicas são
+   estáticas e o servidor só lê as variáveis na primeira chamada. Até o passo (c) e o Redeploy dele, cadastro, login e
+   painel respondem erro, e o endereço `*.vercel.app` não deve ser divulgado. A chave pública do Turnstile e a origem
+   do Supabase na CSP das páginas públicas entram **no build**: sem o Redeploy, o anti-robô não carrega.
 3. Em **Settings**, **Node.js Version**: `24.x`.
 4. **Settings → Advanced:** ligar **Skew Protection**. **Observability Plus** ligado (sem ele, os registros duram só
    1 dia).
@@ -212,7 +214,8 @@ endereço cifrado nunca mais é lido). Para a `APP_ENCRYPTION_KEY`, troque `''` 
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); '' + [Convert]::ToBase64String($b) | Set-Clipboard
 ```
 
-Depois de salvar, **Deployments → Redeploy** a última produção para o site ler as variáveis.
+Depois de salvar, **Deployments → Redeploy** a última produção, desmarcando **Use existing Build Cache**, para o site
+ler as variáveis (a chave pública do Turnstile e a origem do Supabase na CSP só entram num build novo).
 
 ---
 
