@@ -62,14 +62,29 @@ caso o GitHub **não oferece environments** em repositório privado: nem segredo
 
 ### 3. Vercel (equipe da Baly, plano Pro)
 
-1. A Baly cria a equipe Pro e convida o responsável.
-2. **Add New → Project → Import** o repositório do GitHub, autorizando o app da Vercel **só neste repositório**.
-   **Root Directory** `apps/web`; framework Next.js; Node 24; a região `gru1` vem do `apps/web/vercel.json`.
-3. **Settings → Advanced:** ligar **Skew Protection**. **Observability Plus** ligado (sem ele, os registros duram só
+1. A Baly cria a equipe Pro e convida o responsável. A conta da Vercel do responsável precisa estar ligada ao GitHub
+   dele (**Account Settings → Authentication → GitHub**): no Pro, a Vercel bloqueia o deploy de commit cujo autor não é
+   da equipe.
+2. **Add New → Project → Import**, com a **equipe da Baly** escolhida no seletor (não a conta pessoal), autorizando o
+   app da Vercel **só neste repositório**. **Root Directory** `apps/web`; framework Next.js; a região `gru1` vem do
+   `apps/web/vercel.json`. Ainda na tela do import, em **Environment Variables**: `ENABLE_EXPERIMENTAL_COREPACK` = `1`.
+   Sem ela, a Vercel escolhe o pnpm 10 pelo `pnpm-lock.yaml`, e o projeto usa o pnpm 11 (`packageManager` e as travas de
+   instalação do `pnpm-workspace.yaml`). O primeiro deploy **passa** sem as variáveis (06/11): as páginas públicas são
+   estáticas e o servidor só lê as variáveis na primeira chamada. Até o passo (c) e o Redeploy dele, cadastro, login e
+   painel respondem erro, e o endereço `*.vercel.app` não deve ser divulgado. A chave pública do Turnstile e a origem
+   do Supabase na CSP das páginas públicas entram **no build**: sem o Redeploy, o anti-robô não carrega.
+3. Em **Settings**, **Node.js Version**: `24.x`.
+4. **Settings → Advanced:** ligar **Skew Protection**. **Observability Plus** ligado (sem ele, os registros duram só
    1 dia).
-4. **Spend Management:** definir limite com **aviso por e-mail**; cuidado com a opção de **pausar** o projeto ao bater
+5. **Spend Management:** definir limite com **aviso por e-mail**; cuidado com a opção de **pausar** o projeto ao bater
    o limite, que tira o site do ar (decidir o valor com a Baly).
-5. Previews: as variáveis da produção vão **só** no ambiente Production (P-225).
+6. Previews (P-225): as variáveis da produção vão **só** no ambiente Production. Recomendado: **Settings → Git →
+   Ignored Build Step**, comando `if [ "$VERCEL_ENV" = "production" ]; then exit 1; else exit 0; fi` (só a `main` gera
+   deploy; as outras branches são ignoradas).
+7. **Se o repositório mudar de dono no GitHub depois do import** (a transferência para a organização da Baly): a
+   ligação com o Git quebra e os pushes deixam de gerar deploy. Em **Settings → Git**: **Disconnect** e depois
+   **Connect Git Repository**, escolhendo o repositório na organização nova (instale o app da Vercel nela, só neste
+   repositório). Variáveis, domínios e configurações continuam no projeto.
 
 ### 4. Cloudflare Turnstile (gratuito, sem cartão)
 
@@ -199,7 +214,8 @@ endereço cifrado nunca mais é lido). Para a `APP_ENCRYPTION_KEY`, troque `''` 
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); '' + [Convert]::ToBase64String($b) | Set-Clipboard
 ```
 
-Depois de salvar, **Deployments → Redeploy** a última produção para o site ler as variáveis.
+Depois de salvar, **Deployments → Redeploy** a última produção, desmarcando **Use existing Build Cache**, para o site
+ler as variáveis (a chave pública do Turnstile e a origem do Supabase na CSP só entram num build novo).
 
 ---
 
@@ -218,6 +234,10 @@ uns 15 minutos; a internet demora de minutos a algumas horas para enxergar.
    CNPJ e senha, ou o contato técnico cadastrado), com o código de verificação, se pedir.
 3. **Abra o domínio:** no **Painel** aparece a lista de domínios; clique em `promobaly.com.br`.
 4. **Veja quem cuida do DNS:** na seção **DNS** aparecem os "servidores DNS".
+   **Situação em 06/11:** o `promobaly.com.br` está delegado a `ns6.sercomtel.com.br` e `ns7.sercomtel.com.br`, que **não
+   respondem** (o domínio não abre nada hoje). Em vez de procurar o painel da Sercomtel, troque para os servidores do
+   próprio Registro.br: **Alterar servidores DNS → Utilizar os servidores DNS do Registro.br → Salvar**. A edição da zona
+   (passo 5) libera em alguns minutos, e a internet passa a enxergar a troca de minutos a algumas horas.
    - Se forem `a.auto.dns.br` e `b.auto.dns.br` (os do próprio Registro.br), siga no passo 5 aqui mesmo.
    - Se forem de outra empresa (ex.: `*.cloudflare.com`, `*.locaweb.com.br`, `*.hostgator.com.br`), os registros vão
      **no painel dessa empresa**, com os mesmos tipos e valores; pule para o passo 6.
