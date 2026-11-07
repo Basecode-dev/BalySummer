@@ -372,6 +372,8 @@ export const rotulosDoSite = {
   ocultar_senha: 'Ocultar',
   regra_da_senha: 'Use 8 ou mais caracteres, com letras e números.',
   forca_da_senha: ['', 'Senha fraca', 'Senha razoável', 'Senha boa', 'Senha forte'],
+  senha_ja_aceita:
+    'Essa senha já pode ser usada. Para deixá-la mais forte, use 10 ou mais caracteres, maiúsculas ou símbolos.',
   minha_conta: 'Minha conta',
   entrar: 'Entrar',
   cadastrar: 'Cadastre-se',
