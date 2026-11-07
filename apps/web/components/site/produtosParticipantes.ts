@@ -6,7 +6,8 @@
  * açúcar (3 pontos), que a Promotora confirmou em 04/11 e está no catálogo que pontua os cupons (migração
  * `regulamento_oficial`), mas faltava na lista dele. E com quatro sabores Sem Açúcar só na lata de 473 ml (Abacaxi
  * com Hortelã, Limão, Jabuticaba e Bergamota): as latas de 250 ml e as garrafas de 1 L do Anexo I não existem no
- * mercado (ficha técnica da Baly, conferida pelo responsável em 07/11; P-257). O teste confere a lista contra esse
+ * mercado (ficha técnica da Baly, conferida pelo responsável em 07/11; P-257); nem a lata de 250 ml do Summer Loko Sem
+ * Açúcar. Todas ficam inativas no catálogo (migração `catalogo_fora_de_linha`). O teste confere a lista contra esse
  * catálogo.
  */
 
@@ -74,7 +75,7 @@ const LINHAS: readonly (readonly [string, readonly (readonly [string, readonly s
       ['Baly Uva Verde Sem Açúcar', LATAS_E_1L],
       ['Baly Abacaxi com Hortelã Sem Açúcar', ['473 ml']],
       ['Baly Amora com Hortelã Sem Açúcar', ['250 ml', '473 ml']],
-      ['Baly Summer Loko Sem Açúcar', LATAS_E_1L],
+      ['Baly Summer Loko Sem Açúcar', ['473 ml', '1 L']],
       ['Baly Limão Sem Açúcar', ['473 ml']],
       ['Baly Jabuticaba Sem Açúcar', ['473 ml']],
       ['Baly Bergamota Sem Açúcar', ['473 ml']],
