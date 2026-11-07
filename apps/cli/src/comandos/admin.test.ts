@@ -29,18 +29,35 @@ afterEach(() => {
 
 const CPF_CONVIDADO = '39053344705'
 const CPF_COM_MASCARA = /\d{3}\.?\d{3}\.?\d{3}-?\d{2}/
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
-/** S02-V4: nada de URI otpauth, SVG, base32 longo (segredo TOTP) nem CPF completo. */
+/**
+ * S02-V4: nada de URI otpauth, SVG, base32 longo (segredo TOTP) nem CPF completo. Na busca do CPF, os UUIDs saem antes:
+ * um id aleatório pode ter 11 dígitos seguidos por acaso e não é CPF (as outras checagens leem o texto inteiro).
+ */
 function semSegredos(texto: string) {
   expect(texto).not.toContain('otpauth://')
   expect(texto).not.toContain('<svg')
   expect(texto).not.toMatch(/[A-Z2-7]{16,}/)
   expect(texto).not.toContain(SEGREDO_TOTP)
-  expect(texto).not.toMatch(CPF_COM_MASCARA)
+  expect(texto.replaceAll(UUID, '<id>')).not.toMatch(CPF_COM_MASCARA)
   expect(texto).not.toContain(CPF_CONVIDADO)
 }
 
 describe('saída dos comandos admin (S02-V4)', () => {
+  test('a checagem de CPF não confunde um id aleatório com CPF, mas pega o CPF', () => {
+    // CI de 07/11: o fator do dublê saiu `…-a34715592329`, com 11 dígitos seguidos, e o teste abaixo falhou por acaso.
+    expect(() => {
+      semSegredos('{"fator_id":"a5dfa6b7-5c7e-448d-b8ee-a34715592329"}')
+    }).not.toThrow()
+    expect(() => {
+      semSegredos('cpf 123.456.789-09')
+    }).toThrow()
+    expect(() => {
+      semSegredos('id a5dfa6b7-5c7e-448d-b8ee-a34715592329 e cpf 12345678909')
+    }).toThrow()
+  })
+
   test('admin mfa, eu e convidar: nem segredo, nem QR, nem CPF, em --json e no texto legível', async () => {
     const eq = montarEquipe()
     const ctx = contexto()
