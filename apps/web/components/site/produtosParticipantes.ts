@@ -4,7 +4,10 @@
  *
  * A lista é a do colega (Anexo I do regulamento vs1 e o Baly Kids), com um item a mais: o **Baly Limão 2 L** com
  * açúcar (3 pontos), que a Promotora confirmou em 04/11 e está no catálogo que pontua os cupons (migração
- * `regulamento_oficial`), mas faltava na lista dele. O teste confere a lista contra esse catálogo.
+ * `regulamento_oficial`), mas faltava na lista dele. E com quatro sabores Sem Açúcar só na lata de 473 ml (Abacaxi
+ * com Hortelã, Limão, Jabuticaba e Bergamota): as latas de 250 ml e as garrafas de 1 L do Anexo I não existem no
+ * mercado (ficha técnica da Baly, conferida pelo responsável em 07/11; P-257). O teste confere a lista contra esse
+ * catálogo.
  */
 
 export type Pontos = 1 | 2 | 3
@@ -69,12 +72,12 @@ const LINHAS: readonly (readonly [string, readonly (readonly [string, readonly s
       ['Baly Morango e Pêssego Sem Açúcar', LATAS_E_1L],
       ['Baly Coco e Açaí Sem Açúcar', LATAS_E_1L],
       ['Baly Uva Verde Sem Açúcar', LATAS_E_1L],
-      ['Baly Abacaxi com Hortelã Sem Açúcar', LATAS_E_1L],
+      ['Baly Abacaxi com Hortelã Sem Açúcar', ['473 ml']],
       ['Baly Amora com Hortelã Sem Açúcar', ['250 ml', '473 ml']],
       ['Baly Summer Loko Sem Açúcar', LATAS_E_1L],
-      ['Baly Limão Sem Açúcar', LATAS_E_1L],
-      ['Baly Jabuticaba Sem Açúcar', LATAS_E_1L],
-      ['Baly Bergamota Sem Açúcar', LATAS_E_1L],
+      ['Baly Limão Sem Açúcar', ['473 ml']],
+      ['Baly Jabuticaba Sem Açúcar', ['473 ml']],
+      ['Baly Bergamota Sem Açúcar', ['473 ml']],
       ['Baly Cereja Sem Açúcar', ['250 ml', '473 ml', '1 L', '2 L']],
     ],
   ],

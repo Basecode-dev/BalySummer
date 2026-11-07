@@ -47,11 +47,27 @@ function catalogoDaJanela(): string[] {
   ).sort()
 }
 
+/**
+ * Apresentações do Anexo I que não existem no mercado (ficha técnica da Baly, conferida pelo responsável em 07/11:
+ * desses sabores Sem Açúcar só existe a lata de 473 ml). Ficam fora da janela; o catálogo ainda as tem (P-257).
+ */
+const FORA_DE_LINHA = [
+  'Baly Abacaxi com Hortelã Sem Açúcar | 250 ml | 2',
+  'Baly Abacaxi com Hortelã Sem Açúcar | 1 L | 1',
+  'Baly Limão Sem Açúcar | 250 ml | 3',
+  'Baly Limão Sem Açúcar | 1 L | 3',
+  'Baly Jabuticaba Sem Açúcar | 250 ml | 2',
+  'Baly Jabuticaba Sem Açúcar | 1 L | 1',
+  'Baly Bergamota Sem Açúcar | 250 ml | 2',
+  'Baly Bergamota Sem Açúcar | 1 L | 1',
+]
+
 describe('produtos participantes da página inicial', () => {
-  test('a janela tem os mesmos produtos, embalagens e pontos do catálogo do sistema', () => {
+  test('a janela tem os produtos, embalagens e pontos do catálogo, menos os que não existem no mercado', () => {
     const catalogo = catalogoDaMigracao()
     expect(catalogo).toHaveLength(84)
-    expect(catalogoDaJanela()).toStrictEqual(catalogo)
+    for (const item of FORA_DE_LINHA) expect(catalogo).toContain(item)
+    expect(catalogoDaJanela()).toStrictEqual(catalogo.filter((item) => !FORA_DE_LINHA.includes(item)))
   })
 
   test('pontos pela regra 6.2 e Anexo I: Tradicional e Limão 3; sabores 2 na lata e 1 na garrafa; Pro, Free e Kids', () => {
