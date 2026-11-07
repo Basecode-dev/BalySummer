@@ -32,16 +32,16 @@ convidado. Ao terminar, anote no gerenciador de senhas quem é dono de cada uma.
 
 ### 1. GitHub (antes de tudo: decide como guardar os segredos)
 
-O repositório `Basecode-dev/BalySummer` é **privado** e a organização `Basecode-dev` está no plano **Free**. Nesse
-caso o GitHub **não oferece environments** em repositório privado: nem segredos por environment, nem a regra "só a
-`main`", nem revisor obrigatório (P-219).
+O repositório `Basecode-dev/BalySummer` é **privado** e a organização `Basecode-dev` está no plano **Free**, sem
+plano pago (decisão de 06/11). Conferido em 06/11: mesmo no Free, o repositório privado tem o **environment
+`producao`** com segredos, variáveis e a regra "só a `main`" (nota do GitHub de 15/05/2025; a documentação ainda diz o
+contrário). O que o Free **não** tem é o revisor obrigatório; no lugar dele, os workflows rodam em duas rodadas
+(`plano` e `aplicar`) e só aceitam quem está em `RESPONSAVEIS` (P-219).
 
-- **Recomendado:** assinar o **GitHub Team** na organização (cobrança por usuário). Com ele: environment `producao`
-  com os segredos, só a `main`. O revisor obrigatório em repositório privado só existe no Enterprise Cloud; no lugar
-  dele, os workflows rodam em duas rodadas (`plano` e `aplicar`) e só aceitam quem está em `RESPONSAVEIS`.
-- **Sem o Team:** os segredos teriam de ser segredos do repositório, que **qualquer workflow de qualquer branch** lê.
-  Só faça isso se ninguém além do responsável tiver permissão de escrita no repositório (hoje o colega do front tem
-  acesso). Na dúvida, pare aqui e decida antes de pôr qualquer segredo.
+- Os segredos vão **só no environment**, nunca como segredo do repositório (esses, qualquer workflow de qualquer branch
+  lê).
+- Só o responsável tem escrita no repositório (conferido em 06/11). Antes de dar acesso a outra pessoa, releia este
+  passo.
 
 ### 2. Supabase (organização da Baly, plano Pro)
 
@@ -55,8 +55,16 @@ caso o GitHub **não oferece environments** em repositório privado: nem segredo
 4. **Settings → API Keys:** copie a chave **publicável** (`sb_publishable_…`) e crie **duas chaves secretas**
    (`sb_secret_…`): `vercel` (para o site) e `ci-equipe` (só para o workflow do primeiro administrador; revogue
    depois que a equipe inicial entrar, P-223). Chave legada (`anon`, `service_role`) não é usada.
-5. **Token de gestão** (Account → Access Tokens → Generate new token), com validade: é pessoal e vale para **todas** as
-   organizações da conta que o gera. De preferência numa conta que só pertença à organização da Baly (P-223).
+5. **Token de gestão** (Account → Access Tokens → Generate new token), com validade até o fim da campanha (revogar
+   então, P-223). Use o token **com escopo** (*Resource access* → **Project** → organização da Baly → `vai-de-baly`),
+   não o clássico, que vale para todas as organizações e projetos da conta. Permissões (o resto em *No access*;
+   tabela oficial em supabase.com/docs/guides/platform/personal-access-tokens):
+   - **Read-write:** Project Settings (a Supabase exige junto com o Auth Config para mudar o Auth), Auth Config, Data
+     API Config, Storage Config, Database Config e Connection Pooling (o `config push`);
+   - **Read:** Database, Migrations, API Keys (o `supabase link` lê as chaves), Network Restrictions e SSL Enforcement.
+
+   Se o `plano` parar com HTTP 403, o registro diz qual chamada faltou: gere outro token com a permissão a mais (nunca
+   o clássico) e troque o segredo.
 6. Não ligue nada à mão no painel do projeto: os workflows ligam o que falta (Auth, e-mail, CAPTCHA, encaminhamento
    de IP, senha vazada). Também não conecte ferramentas de IA (MCP) à produção.
 
@@ -146,10 +154,10 @@ passo (d).
 
 ## (b) Segredos e variáveis no GitHub
 
-**Repositório → Settings → Environments → New environment → `producao`** (com o GitHub Team; ver (a)1):
-- **Deployment branches and tags:** *Selected branches and tags* → `main`.
-- **Required reviewers:** se o plano oferecer, o responsável. (Sem ele, os gates são as duas rodadas e o
-  `RESPONSAVEIS`.)
+**Repositório → Settings → Environments → New environment → `producao`** (existe no Free; ver (a)1):
+- **Deployment branches and tags:** trocar *No restriction* por *Selected branches and tags* → **Add deployment
+  branch or tag rule** → `main`. Sem isso, um workflow de qualquer branch leria os segredos.
+- **Required reviewers:** não existe no Free; os gates são as duas rodadas e o `RESPONSAVEIS`.
 - Os nomes abaixo, **exatamente assim**. Em segredo, o GitHub nunca mostra o valor de volta.
 
 **Variáveis (não secretas)**
@@ -172,7 +180,7 @@ passo (d).
 | `SMTP_USER` | conta que autentica no relay (a)5.2 | SMTP do Auth |
 | `SMTP_PASS` | senha de app dessa conta (a)5.2 | SMTP do Auth |
 
-Nunca como segredo de repositório enquanto houver outra pessoa com escrita (ver (a)1). Nada disso vai para a Vercel,
+Só no environment `producao`, nunca como segredo de repositório (ver (a)1). Nada disso vai para a Vercel,
 exceto o `TURNSTILE_SECRET_KEY`, que também vai para lá.
 
 ---
