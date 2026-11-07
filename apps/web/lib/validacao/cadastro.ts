@@ -137,3 +137,11 @@ export function forcaDaSenha(senha: string): 0 | 1 | 2 | 3 | 4 {
   ].filter(Boolean).length
   return Math.min(4, 2 + extras) as 2 | 3 | 4
 }
+
+/**
+ * O aviso "essa senha já pode ser usada" (06/11, a pedido do responsável): com a regra cumprida e o medidor ainda fora
+ * do verde (2 ou 3 barras), para ninguém achar que precisa chegar ao verde.
+ */
+export function mostraAvisoDeSenhaAceita(nivel: 0 | 1 | 2 | 3 | 4): boolean {
+  return nivel === 2 || nivel === 3
+}

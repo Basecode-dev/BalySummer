@@ -10,6 +10,7 @@ import {
 } from '@baly/core/conta'
 import {
   forcaDaSenha,
+  mostraAvisoDeSenhaAceita,
   validarCadastro,
   validarCelular,
   validarCodigo,
@@ -227,6 +228,20 @@ describe('validação do cadastro inteiro', () => {
     expect(forcaDaSenha('abcdefghi1!')).toBe(4)
     expect(forcaDaSenha('Abcdefg1!')).toBe(4)
     expect(forcaDaSenha('abcdefghijklm1')).toBe(4)
+  })
+
+  test('aviso "já pode ser usada": com a regra cumprida e o medidor no laranja ou no amarelo; nunca fora da regra', () => {
+    expect([0, 1, 2, 3, 4].map((n) => mostraAvisoDeSenhaAceita(n as 0 | 1 | 2 | 3 | 4))).toStrictEqual([
+      false,
+      false,
+      true,
+      true,
+      false,
+    ])
+    expect(mostraAvisoDeSenhaAceita(forcaDaSenha('abcdefg1'))).toBe(true)
+    expect(mostraAvisoDeSenhaAceita(forcaDaSenha('abcdefghij12'))).toBe(true)
+    expect(mostraAvisoDeSenhaAceita(forcaDaSenha('abcdefgh'))).toBe(false)
+    expect(mostraAvisoDeSenhaAceita(forcaDaSenha('Abcdefghi1'))).toBe(false)
   })
 })
 
