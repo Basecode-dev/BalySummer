@@ -6,14 +6,18 @@ import { lerRegrasDoSite } from '@/components/site/dadosPublicos'
 import { cx } from '@/components/site/estilos'
 import { Fileira } from '@/components/site/Fileira'
 import { Gavetas } from '@/components/site/Gavetas'
-import { BotaoListaDePremios, JanelaListaDePremios } from '@/components/site/ListaDePremios'
+import { BotaoListaDeProdutos, JanelaListaDeProdutos } from '@/components/site/ListaDeProdutos'
+import { TRILHA_DE_FAIXAS } from '@/components/site/produtosParticipantes'
+import type { FaixaDaTrilha } from '@/components/site/produtosParticipantes'
 
 /**
  * Página inicial: a `index.html` do colega, com a mesma marcação, classes, artes e textos (decisão do responsável de
- * 04/11: igual ao colega, ao pé da letra). O que muda: as datas que ele marca como "Valor vem do serviço regras" vêm
- * do `regras` (pelo `publico()`, página estática revalidada a cada 60 s); o botão do WhatsApp só leva a algum lugar
- * quando o `regras` tem o canal (P-172); sem estilo nem script inline (atrasos em classes; comportamento em
- * `Gavetas`, `ListaDePremios` e `Revelar`).
+ * 04/11: igual ao colega, ao pé da letra; atualizada para a versão dele de 07/11: seção "Prêmios" com a trilha de
+ * faixas, produtos com fotos e a lista completa em pop-up, e as dúvidas pelo regulamento oficial). O que muda: as
+ * datas que ele marca como "Valor vem do serviço regras" vêm do `regras` (pelo `publico()`, página estática revalidada
+ * a cada 60 s); o botão do WhatsApp só leva a algum lugar quando o `regras` tem o canal (P-172); sem estilo nem script
+ * inline (atrasos em classes; comportamento em `Gavetas`, `ListaDeProdutos` e `Revelar`); as listas que ele gera
+ * (produtos e trilha) vêm de `produtosParticipantes.ts`.
  */
 export const revalidate = 60
 
@@ -28,6 +32,13 @@ export const metadata: Metadata = {
  */
 function Dado({ children }: { readonly children: string }) {
   return <span>{children}</span>
+}
+
+/** A pílula de cada faixa na trilha: creme, azul ou verde, como no colega. */
+const CLASSE_DA_FAIXA: Readonly<Record<NonNullable<FaixaDaTrilha['cor']> | 'creme', string>> = {
+  creme: 'trilha__faixa',
+  azul: 'trilha__faixa trilha__faixa--azul',
+  verde: 'trilha__faixa trilha__faixa--verde',
 }
 
 export default async function Inicio() {
@@ -131,7 +142,7 @@ export default async function Inicio() {
             <ol className={cx('como__passos')}>
               <li className={cx('passo passo--compre atraso-20')} data-anima="pop">
                 <span className={cx('passo__forma')} />
-                <img className={cx('passo__texto')} src="/img/como/compre.svg" alt="1. Compre Baly" />
+                <img className={cx('passo__texto')} src="/img/como/compre.svg" alt="1. Compre produtos participantes" />
               </li>
               <li className={cx('passo passo--cadastre atraso-70')} data-anima="pop">
                 <span className={cx('passo__forma')} />
@@ -160,7 +171,6 @@ export default async function Inicio() {
             <h2 className={cx('exclusivos__titulo')} id="t-premios" data-anima="pop">
               <img src="/img/premios/titulo.svg" width={1015} height={492} alt="Troque pontos por prêmios exclusivos" />
             </h2>
-            <BotaoListaDePremios />
           </div>
           <img
             className={cx('exclusivos__produtos atraso-20')}
@@ -174,7 +184,65 @@ export default async function Inicio() {
             alt="Prêmios da campanha: cooler Baly, maleta Baly, latas de Baly Energy Drink e ioiôs Baly"
           />
         </div>
-        <JanelaListaDePremios />
+      </section>
+      <Fileira />
+      <section className={cx('colecao')} id="colecao" aria-labelledby="t-colecao" data-grupo>
+        <div className={cx('colecao__conteudo')}>
+          <h2 className={cx('colecao__titulo')} id="t-colecao" data-anima="pop">
+            <img src="/img/colecao-titulo.svg" width={301} height={142} alt="Prêmios" />
+          </h2>
+          <p className={cx('subtitulo atraso-10')} data-anima="subir">
+            Cada faixa de pontos desbloqueia uma recompensa, sem descontar seus pontos. Chegou a 200, leva todas.
+          </p>
+          <ul className={cx('colecao__itens')}>
+            <li className={cx('colecao__item estrela--verde')} data-anima="pop">
+              <span className={cx('colecao__foto colecao__foto--ioios')}>
+                <img src="/img/premios/lista-ioios.webp" alt="" width={407} height={560} loading="lazy" />
+              </span>
+              <b>Ioiôs Baly</b>
+            </li>
+            <li className={cx('colecao__item estrela--laranja')} data-anima="pop">
+              <span className={cx('colecao__foto colecao__foto--energito')}>
+                <img src="/img/premios/lista-energito.webp" alt="" width={346} height={560} loading="lazy" />
+              </span>
+              <b>Energito</b>
+            </li>
+            <li className={cx('colecao__item estrela--azul')} data-anima="pop">
+              <span className={cx('colecao__foto colecao__foto--kit-baly')}>
+                <img src="/img/premios/lista-kit-baly.webp" alt="" width={611} height={560} loading="lazy" />
+              </span>
+              <b>Fardos Baly</b>
+            </li>
+            <li className={cx('colecao__item estrela--roxo')} data-anima="pop">
+              <span className={cx('colecao__foto colecao__foto--mini-cooler')}>
+                <img src="/img/premios/lista-mini-cooler.webp" alt="" width={310} height={560} loading="lazy" />
+              </span>
+              <b>Cooler</b>
+            </li>
+            <li className={cx('colecao__item estrela--verde-claro')} data-anima="pop">
+              <span className={cx('colecao__foto colecao__foto--frasqueira')}>
+                <img src="/img/premios/lista-frasqueira.webp" alt="" width={1000} height={453} loading="lazy" />
+              </span>
+              <b>Kit Caixa Baly Verão</b>
+            </li>
+          </ul>
+          <p className={cx('colecao__dica')} aria-hidden="true">
+            Arraste para ver todos →
+          </p>
+          <div className={cx('trilha atraso-25')} data-anima="subir">
+            <p className={cx('trilha__rotulo')}>Pontos para desbloquear</p>
+            <div className={cx('trilha__rolagem')}>
+              <ol className={cx('trilha__faixas')}>
+                {TRILHA_DE_FAIXAS.map((faixa) => (
+                  <li className={cx(CLASSE_DA_FAIXA[faixa.cor ?? 'creme'])} data-anima="subir" key={faixa.pontos}>
+                    <span className={cx('trilha__pts')}>{faixa.pontos}</span>
+                    <span className={cx('trilha__nome')}>{faixa.nome}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </div>
       </section>
       <Fileira />
       <section className={cx('secao secao--papel')} id="produtos" aria-labelledby="t-produtos" data-grupo>
@@ -187,35 +255,59 @@ export default async function Inicio() {
               Veja quantos pontos cada Baly vale e junte para desbloquear as recompensas.
             </p>
           </header>
-          <ul className={cx('cardapios')}>
-            <li className={cx('cardapio cardapio--azul')} data-anima="subir">
-              <h3 className={cx('cardapio__nome')}>
+          <ul className={cx('faixas-pts')}>
+            <li className={cx('faixa-pts faixa-pts--1')} data-anima="subir">
+              <h3 className={cx('faixa-pts__nome')}>
                 <img src="/img/pontos-1.svg" width={186} height={92} alt="1 ponto" />
               </h3>
-              <div className={cx('cardapio__foto')}>Foto das embalagens</div>
-              <p className={cx('cardapio__desc')}>Baly Sabores em garrafa de 1 L ou 2 L</p>
+              <p className={cx('faixa-pts__desc')}>Baly Sabores em garrafa de 1&nbsp;L ou 2&nbsp;L</p>
+              <img
+                className={cx('faixa-pts__foto')}
+                src="/img/produtos/pontos-1.webp"
+                width={426}
+                height={700}
+                alt=""
+              />
             </li>
-            <li className={cx('cardapio cardapio--verde')} data-anima="subir">
-              <h3 className={cx('cardapio__nome')}>
+            <li className={cx('faixa-pts faixa-pts--2')} data-anima="subir">
+              <h3 className={cx('faixa-pts__nome')}>
                 <img src="/img/pontos-2.svg" width={215} height={93} alt="2 pontos" />
               </h3>
-              <div className={cx('cardapio__foto')}>Foto das embalagens</div>
-              <p className={cx('cardapio__desc')}>Baly Sabores em lata de 250 ml ou 473 ml</p>
+              <p className={cx('faixa-pts__desc')}>
+                Baly Sabores em lata de 250&nbsp;ml ou 473&nbsp;ml, Kids Sabores, Pro ou Free
+              </p>
+              <img
+                className={cx('faixa-pts__foto')}
+                src="/img/produtos/pontos-2.webp"
+                width={849}
+                height={700}
+                alt=""
+              />
             </li>
-            <li className={cx('cardapio cardapio--roxo')} data-anima="subir">
-              <h3 className={cx('cardapio__nome')}>
+            <li className={cx('faixa-pts faixa-pts--3')} data-anima="subir">
+              <h3 className={cx('faixa-pts__nome')}>
                 <img src="/img/pontos-3.svg" width={218} height={93} alt="3 pontos" />
               </h3>
-              <div className={cx('cardapio__foto')}>Foto das embalagens</div>
-              <p className={cx('cardapio__desc')}>
-                Baly Tradicional ou Limão em garrafa de 2 L ou lata de 473 ml e 250 ml
+              <p className={cx('faixa-pts__desc')}>
+                Baly Tradicional ou Limão 1&nbsp;L, 2&nbsp;L, 473&nbsp;ml e 250&nbsp;ml ou Baly Kids Limão
               </p>
+              <img
+                className={cx('faixa-pts__foto')}
+                src="/img/produtos/pontos-3.webp"
+                width={897}
+                height={700}
+                alt=""
+              />
             </li>
           </ul>
           <p className={cx('produtos__nota')} data-anima="subir">
-            “Sabores” são todos os sabores Baly, exceto Tradicional e Limão. Versões com e sem açúcar contam igual.
-            Confira a <Link href="/regulamento#anexo">lista completa de produtos participantes</Link>.
+            “Sabores” são todos os sabores Baly, exceto Tradicional e Limão. As versões com e sem açúcar de um mesmo
+            sabor pertencem à mesma faixa de pontuação, sem distinção entre elas.
           </p>
+          <div className={cx('produtos__acao')} data-anima="subir">
+            <BotaoListaDeProdutos />
+          </div>
+          <JanelaListaDeProdutos />
         </div>
       </section>
       <Fileira />
@@ -235,36 +327,35 @@ export default async function Inicio() {
               envolvidas na execução do programa não participam.
             </Gaveta>
             <Gaveta numero="02" pergunta="Até quando vale?">
-              Compras feitas de <Dado>{datas.inicio}</Dado> a <Dado>{datas.fim}</Dado>. O cadastro dos cupons vai até{' '}
-              <Dado>{datas.cadastroFim}</Dado>, às 23h59 (horário de Brasília).
+              Compras e cadastros de cupons de <Dado>{datas.inicio}</Dado> a <Dado>{datas.fim}</Dado>. Cupons
+              cadastrados até essa data podem ser validados depois.
             </Gaveta>
             <Gaveta numero="03" pergunta="Quais compras valem?">
               Compras de produtos Baly participantes em lojas físicas ou on-line de todo o Brasil, com documento fiscal
               eletrônico válido (cupom NFC-e ou nota NF-e). Cada documento vale uma única vez.
             </Gaveta>
             <Gaveta numero="04" pergunta="Quando os pontos entram?">
-              Depois da validação do documento fiscal, em até <Dado>5</Dado> dias úteis. Enquanto isso, eles aparecem
-              como “em análise” na sua cartela.
+              Depois da análise e validação do documento fiscal. Enquanto isso, eles aparecem como “em análise” na sua
+              cartela.
             </Gaveta>
-            <Gaveta numero="05" pergunta="Os pontos são descontados quando eu ganho uma recompensa?">
-              Não. Cada faixa atingida desbloqueia uma recompensa e seus pontos continuam na cartela. As faixas são
-              cumulativas: chegando a 200 pontos, você recebe as 8 recompensas, uma de cada faixa.
+            <Gaveta numero="05" pergunta="Os pontos são descontados quando eu ganho um brinde?">
+              Não. Cada faixa atingida libera um brinde e seus pontos continuam na cartela. As faixas são cumulativas:
+              chegando a 200 pontos, você tem direito aos 8 brindes, um de cada faixa.
             </Gaveta>
             <Gaveta numero="06" pergunta="E se eu passar de 200 pontos?">
-              A cartela vai até 200 pontos. Pontos acima disso não geram recompensas extras e não viram dinheiro,
-              crédito ou desconto.
+              O limite é de 200 pontos por CPF. Ao chegar nele, novos cupons não somam pontos, e o excedente de um cupom
+              é desconsiderado. Seus brindes continuam garantidos.
             </Gaveta>
-            <Gaveta numero="07" pergunta="Como recebo a recompensa?">
-              Em casa, sem custo de frete, em até <Dado>90</Dado> dias depois do desbloqueio. Você confirma o endereço e
-              acompanha a entrega pela sua área.
+            <Gaveta numero="07" pergunta="Como recebo o brinde?">
+              Quando atingir uma faixa, entre na sua área e confirme o resgate e o endereço. O envio é sem custo de
+              frete, com postagem em até 30 dias depois da confirmação.
             </Gaveta>
             <Gaveta numero="08" pergunta="Meu cupom foi recusado. E agora?">
-              Você vê o motivo no histórico e pode pedir revisão em até <Dado>10</Dado> dias úteis. A resposta sai em
-              até <Dado>5</Dado> dias úteis.
+              Você vê o motivo no histórico. Quando der para corrigir, como uma foto ilegível, é só enviar de novo.
+              Dúvidas, fale com o atendimento.
             </Gaveta>
             <Gaveta numero="09" pergunta="Como falo com o atendimento?">
-              Pelos canais oficiais do programa. Tenha o protocolo em mãos e nunca envie sua senha. Para assuntos de
-              dados pessoais, escreva para sac@baly.com.br.
+              Pelos canais oficiais da campanha. Tenha o protocolo em mãos e nunca envie sua senha.
             </Gaveta>
           </Gavetas>
           <div className={cx('secao__acoes atraso-50')} data-anima="subir">

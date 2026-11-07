@@ -43,10 +43,9 @@ export async function Rodape() {
         </div>
       </div>
       <p className={cx('rodape__legal')}>
-        Programa de benefícios “Vai de Baly, Energia Boa Sempre Volta”. Compras e cadastros de{' '}
-        <span>{datas.inicio}</span> a <span>{datas.fim}</span>, até as 23h59 (horário de Brasília). Realização: Bebidas
-        Grassi do Brasil Ltda., CNPJ 01.731.172/0001-06. Consulte o regulamento completo. Imagens meramente
-        ilustrativas. © 2026 Baly Brasil.
+        Campanha “Baly Energia Boa Sempre Volta”, programa de pontos e recompensas. Compras e cadastros de{' '}
+        <span>{datas.inicio}</span> a <span>{datas.fim}</span>. Promotora: Bebidas Grassi do Brasil Ltda., CNPJ
+        01.731.172/0001-06. Consulte o regulamento completo. Imagens meramente ilustrativas. © 2026 Baly Brasil.
       </p>
     </footer>
   )
