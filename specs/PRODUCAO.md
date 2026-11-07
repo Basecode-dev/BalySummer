@@ -55,8 +55,16 @@ contrário). O que o Free **não** tem é o revisor obrigatório; no lugar dele,
 4. **Settings → API Keys:** copie a chave **publicável** (`sb_publishable_…`) e crie **duas chaves secretas**
    (`sb_secret_…`): `vercel` (para o site) e `ci-equipe` (só para o workflow do primeiro administrador; revogue
    depois que a equipe inicial entrar, P-223). Chave legada (`anon`, `service_role`) não é usada.
-5. **Token de gestão** (Account → Access Tokens → Generate new token), com validade: é pessoal e vale para **todas** as
-   organizações da conta que o gera. De preferência numa conta que só pertença à organização da Baly (P-223).
+5. **Token de gestão** (Account → Access Tokens → Generate new token), com validade até o fim da campanha (revogar
+   então, P-223). Use o token **com escopo** (*Resource access* → **Project** → organização da Baly → `vai-de-baly`),
+   não o clássico, que vale para todas as organizações e projetos da conta. Permissões (o resto em *No access*;
+   tabela oficial em supabase.com/docs/guides/platform/personal-access-tokens):
+   - **Read-write:** Project Settings (a Supabase exige junto com o Auth Config para mudar o Auth), Auth Config, Data
+     API Config, Storage Config, Database Config e Connection Pooling (o `config push`);
+   - **Read:** Database, Migrations, API Keys (o `supabase link` lê as chaves), Network Restrictions e SSL Enforcement.
+
+   Se o `plano` parar com HTTP 403, o registro diz qual chamada faltou: gere outro token com a permissão a mais (nunca
+   o clássico) e troque o segredo.
 6. Não ligue nada à mão no painel do projeto: os workflows ligam o que falta (Auth, e-mail, CAPTCHA, encaminhamento
    de IP, senha vazada). Também não conecte ferramentas de IA (MCP) à produção.
 
