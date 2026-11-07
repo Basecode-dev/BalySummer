@@ -60,10 +60,16 @@ insert into anexo_i values
 
 select is((select count(*) from anexo_i a cross join unnest(a.apresentacoes)), 84::bigint,
   'as 81 apresentações do Anexo I e as 3 da resposta da Promotora');
+-- Menos as 8 apresentações que não existem no mercado, desativadas pela `catalogo_fora_de_linha` (P-257, 07/11).
 select set_eq(
   $$ select nome, embalagem from public.products where ativo $$,
-  $$ select a.produto, e from anexo_i a cross join unnest(a.apresentacoes) as e $$,
-  'produtos ativos = exatamente as apresentações do Anexo I e da resposta da Promotora (nada fora pontua, 6.8)');
+  $$ select a.produto, e from anexo_i a cross join unnest(a.apresentacoes) as e
+     except values ('Baly Abacaxi com Hortelã Sem Açúcar', '250 ml'), ('Baly Abacaxi com Hortelã Sem Açúcar', '1 L'),
+                   ('Baly Limão Sem Açúcar', '250 ml'), ('Baly Limão Sem Açúcar', '1 L'),
+                   ('Baly Jabuticaba Sem Açúcar', '250 ml'), ('Baly Jabuticaba Sem Açúcar', '1 L'),
+                   ('Baly Bergamota Sem Açúcar', '250 ml'), ('Baly Bergamota Sem Açúcar', '1 L') $$,
+  'produtos ativos = as apresentações do Anexo I e da resposta da Promotora, menos as 8 fora de linha (nada fora '
+  'pontua, 6.8)');
 -- Regra 6.2 com as exceções do Anexo I §6.2 a §6.4 e a resposta da Promotora: Pro, Free e Kids 2; Tradicional (com ou
 -- sem açúcar), Limão (com ou sem açúcar) e Kids Limão 3; outros sabores 1 em 1 L e 2 L e 2 em lata.
 select is_empty(
