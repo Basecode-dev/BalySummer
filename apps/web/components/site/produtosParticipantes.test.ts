@@ -50,7 +50,8 @@ function catalogoDaJanela(): string[] {
 /**
  * Apresentações do Anexo I que não existem no mercado (ficha técnica da Baly, conferida pelo responsável em 07/11:
  * de quatro sabores Sem Açúcar só existe a lata de 473 ml, e o Summer Loko Sem Açúcar não tem lata de 250 ml). Ficam
- * fora da janela e inativas no catálogo (migração `catalogo_fora_de_linha`, P-257).
+ * fora da janela e inativas no catálogo (migrações `catalogo_fora_de_linha` e `catalogo_sem_summer_loko_sa_250`,
+ * P-257).
  */
 const FORA_DE_LINHA = [
   'Baly Summer Loko Sem Açúcar | 250 ml | 2',

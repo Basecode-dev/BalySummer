@@ -7,7 +7,8 @@
  * `regulamento_oficial`), mas faltava na lista dele. E com quatro sabores Sem Açúcar só na lata de 473 ml (Abacaxi
  * com Hortelã, Limão, Jabuticaba e Bergamota): as latas de 250 ml e as garrafas de 1 L do Anexo I não existem no
  * mercado (ficha técnica da Baly, conferida pelo responsável em 07/11; P-257); nem a lata de 250 ml do Summer Loko Sem
- * Açúcar. Todas ficam inativas no catálogo (migração `catalogo_fora_de_linha`). O teste confere a lista contra esse
+ * Açúcar. Todas ficam inativas no catálogo (migrações `catalogo_fora_de_linha` e
+ * `catalogo_sem_summer_loko_sa_250`). O teste confere a lista contra esse
  * catálogo.
  */
 

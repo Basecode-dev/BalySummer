@@ -2,7 +2,7 @@
 -- as latas de 250 ml e as garrafas de 1 L de Abacaxi com Hortelã, Limão, Jabuticaba e Bergamota Sem Açúcar e a lata de
 -- 250 ml do Summer Loko Sem Açúcar. Ficam inativas (fora do passo dos itens do cupom e de qualquer pontuação nova), sem
 -- apagar: o catálogo é referência do histórico. As outras apresentações desses sabores continuam ativas, com os mesmos
--- pontos.
+-- pontos. Migrações: `catalogo_fora_de_linha` (as 8 primeiras) e `catalogo_sem_summer_loko_sa_250`.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só os SKUs do catálogo oficial.
 begin;
 create extension if not exists pgtap with schema extensions;
