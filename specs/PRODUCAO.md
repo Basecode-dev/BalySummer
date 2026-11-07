@@ -32,16 +32,16 @@ convidado. Ao terminar, anote no gerenciador de senhas quem é dono de cada uma.
 
 ### 1. GitHub (antes de tudo: decide como guardar os segredos)
 
-O repositório `Basecode-dev/BalySummer` é **privado** e a organização `Basecode-dev` está no plano **Free**. Nesse
-caso o GitHub **não oferece environments** em repositório privado: nem segredos por environment, nem a regra "só a
-`main`", nem revisor obrigatório (P-219).
+O repositório `Basecode-dev/BalySummer` é **privado** e a organização `Basecode-dev` está no plano **Free**, sem
+plano pago (decisão de 06/11). Conferido em 06/11: mesmo no Free, o repositório privado tem o **environment
+`producao`** com segredos, variáveis e a regra "só a `main`" (nota do GitHub de 15/05/2025; a documentação ainda diz o
+contrário). O que o Free **não** tem é o revisor obrigatório; no lugar dele, os workflows rodam em duas rodadas
+(`plano` e `aplicar`) e só aceitam quem está em `RESPONSAVEIS` (P-219).
 
-- **Recomendado:** assinar o **GitHub Team** na organização (cobrança por usuário). Com ele: environment `producao`
-  com os segredos, só a `main`. O revisor obrigatório em repositório privado só existe no Enterprise Cloud; no lugar
-  dele, os workflows rodam em duas rodadas (`plano` e `aplicar`) e só aceitam quem está em `RESPONSAVEIS`.
-- **Sem o Team:** os segredos teriam de ser segredos do repositório, que **qualquer workflow de qualquer branch** lê.
-  Só faça isso se ninguém além do responsável tiver permissão de escrita no repositório (hoje o colega do front tem
-  acesso). Na dúvida, pare aqui e decida antes de pôr qualquer segredo.
+- Os segredos vão **só no environment**, nunca como segredo do repositório (esses, qualquer workflow de qualquer branch
+  lê).
+- Só o responsável tem escrita no repositório (conferido em 06/11). Antes de dar acesso a outra pessoa, releia este
+  passo.
 
 ### 2. Supabase (organização da Baly, plano Pro)
 
@@ -146,10 +146,10 @@ passo (d).
 
 ## (b) Segredos e variáveis no GitHub
 
-**Repositório → Settings → Environments → New environment → `producao`** (com o GitHub Team; ver (a)1):
-- **Deployment branches and tags:** *Selected branches and tags* → `main`.
-- **Required reviewers:** se o plano oferecer, o responsável. (Sem ele, os gates são as duas rodadas e o
-  `RESPONSAVEIS`.)
+**Repositório → Settings → Environments → New environment → `producao`** (existe no Free; ver (a)1):
+- **Deployment branches and tags:** trocar *No restriction* por *Selected branches and tags* → **Add deployment
+  branch or tag rule** → `main`. Sem isso, um workflow de qualquer branch leria os segredos.
+- **Required reviewers:** não existe no Free; os gates são as duas rodadas e o `RESPONSAVEIS`.
 - Os nomes abaixo, **exatamente assim**. Em segredo, o GitHub nunca mostra o valor de volta.
 
 **Variáveis (não secretas)**
@@ -172,7 +172,7 @@ passo (d).
 | `SMTP_USER` | conta que autentica no relay (a)5.2 | SMTP do Auth |
 | `SMTP_PASS` | senha de app dessa conta (a)5.2 | SMTP do Auth |
 
-Nunca como segredo de repositório enquanto houver outra pessoa com escrita (ver (a)1). Nada disso vai para a Vercel,
+Só no environment `producao`, nunca como segredo de repositório (ver (a)1). Nada disso vai para a Vercel,
 exceto o `TURNSTILE_SECRET_KEY`, que também vai para lá.
 
 ---
