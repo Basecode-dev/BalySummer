@@ -120,15 +120,20 @@ export function validarCadastro(valores: ValoresDoCadastro): ErrosDoCadastro {
 }
 
 /**
- * Medidor de 4 barras (protótipo 1048–1053): 8+ caracteres, letras e números, 12+ caracteres, símbolo. Só orienta;
- * a regra que vale é a do servidor (`validarSenha`).
+ * Medidor de 4 barras (protótipo 1048–1053; critério flexibilizado em 06/11 a pedido do colega, porque o verde exigia
+ * 12+ caracteres e símbolo ao mesmo tempo). Fora da regra do servidor (8+ caracteres, com letras e números): 1 barra.
+ * Cumprida: 2 barras, mais uma por extra (10+ caracteres, 14+ caracteres, maiúscula e minúscula, símbolo), até 4.
+ * Só orienta; a regra que vale é a do servidor (`validarSenha`).
  */
 export function forcaDaSenha(senha: string): 0 | 1 | 2 | 3 | 4 {
   if (senha === '') return 0
-  let pontos = 0
-  if (senha.length >= 8) pontos++
-  if (/[a-z]/i.test(senha) && /\d/.test(senha)) pontos++
-  if (senha.length >= 12) pontos++
-  if (/[^a-z0-9]/i.test(senha)) pontos++
-  return Math.max(1, pontos) as 1 | 2 | 3 | 4
+  const cumpreARegra = senha.length >= 8 && /[a-z]/i.test(senha) && /\d/.test(senha)
+  if (!cumpreARegra) return 1
+  const extras = [
+    senha.length >= 10,
+    senha.length >= 14,
+    /[a-z]/.test(senha) && /[A-Z]/.test(senha),
+    /[^a-z0-9]/i.test(senha),
+  ].filter(Boolean).length
+  return Math.min(4, 2 + extras) as 2 | 3 | 4
 }

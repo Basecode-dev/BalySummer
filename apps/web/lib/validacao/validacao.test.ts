@@ -208,13 +208,25 @@ describe('validação do cadastro inteiro', () => {
     })
   })
 
-  test('medidor de senha (4 barras do protótipo)', () => {
+  test('medidor de senha (4 barras): abaixo da regra é fraca; a regra cumprida já é razoável; o verde é alcançável', () => {
     expect(forcaDaSenha('')).toBe(0)
+    // Fora da regra do servidor (8+ caracteres, com letras e números): sempre 1 barra, mesmo longa ou com símbolo.
     expect(forcaDaSenha('a')).toBe(1)
     expect(forcaDaSenha('abcdefgh')).toBe(1)
+    expect(forcaDaSenha('Abcdefghijklmn!@')).toBe(1)
+    expect(forcaDaSenha('abc12')).toBe(1)
+    // A regra cumprida: 2 barras.
     expect(forcaDaSenha('abcdefg1')).toBe(2)
+    // Um extra (10+ caracteres, maiúscula e minúscula, ou símbolo): 3 barras.
+    expect(forcaDaSenha('abcdefghi1')).toBe(3)
+    expect(forcaDaSenha('Abcdefg1')).toBe(3)
+    expect(forcaDaSenha('abcdefg1!')).toBe(3)
     expect(forcaDaSenha('abcdefghij12')).toBe(3)
-    expect(forcaDaSenha('abcdefghij1!')).toBe(4)
+    // Dois extras: verde. Uma senha de 10 ou 11 caracteres com maiúscula ou símbolo já chega lá; 14+ também.
+    expect(forcaDaSenha('Abcdefghi1')).toBe(4)
+    expect(forcaDaSenha('abcdefghi1!')).toBe(4)
+    expect(forcaDaSenha('Abcdefg1!')).toBe(4)
+    expect(forcaDaSenha('abcdefghijklm1')).toBe(4)
   })
 })
 
