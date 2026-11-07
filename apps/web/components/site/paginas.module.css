@@ -689,9 +689,11 @@
   background: var(--cor-roxo);
 }
 
+/* 07/11: a arte nova "Compre produtos participantes" (434,19 × 188,2, duas linhas) no lugar de "Compre Baly"
+   (90,65 × 29,93); o topo passa de 23,21% a 15,17% para o texto continuar centrado no círculo, como o anterior */
 .passo--compre .passo__texto {
   left: 0%;
-  top: 23.21%;
+  top: 15.17%;
   width: 100%;
 }
 

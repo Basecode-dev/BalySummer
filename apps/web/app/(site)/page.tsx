@@ -142,7 +142,7 @@ export default async function Inicio() {
             <ol className={cx('como__passos')}>
               <li className={cx('passo passo--compre atraso-20')} data-anima="pop">
                 <span className={cx('passo__forma')} />
-                <img className={cx('passo__texto')} src="/img/como/compre.svg" alt="1. Compre Baly" />
+                <img className={cx('passo__texto')} src="/img/como/compre.svg" alt="1. Compre produtos participantes" />
               </li>
               <li className={cx('passo passo--cadastre atraso-70')} data-anima="pop">
                 <span className={cx('passo__forma')} />
