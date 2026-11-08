@@ -145,28 +145,28 @@ const DEFINICOES = {
     formato: '32 bytes em base64',
     esquema: z.string().refine(ehChaveDe32Bytes),
   },
-  // resgate_confirmado: o e-mail de confirmação do resgate sai pelo relay SMTP do Google Workspace da Baly, com os
+  // resgate_confirmado: o e-mail de confirmação do resgate sai pelo SMTP da Resend (08/11), com os
   // mesmos nomes do SMTP do Auth (`supabase/config.toml`, [auth.email.smtp]). Só o job do servidor lê (`lerConfigSmtp`);
   // sem elas (dev e testes), nada é enviado e a fila fica como está. Fase alta: nenhum comando exige.
   SMTP_USER: {
     fase: 9,
     origem: 'responsavel',
     secreta: false,
-    formato: 'e-mail da conta do Google Workspace que autentica no relay',
-    esquema: z.string().regex(/^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,253}$/),
+    formato: 'sempre `resend` (o usuário do SMTP da Resend)',
+    esquema: z.literal('resend'),
   },
   SMTP_PASS: {
     fase: 9,
     origem: 'responsavel',
     secreta: true,
-    formato: 'senha de app da conta (8 a 200 caracteres, sem quebra de linha)',
-    esquema: z.string().regex(/^[^\r\n]{8,200}$/),
+    formato: 'chave da Resend só de envio (`re_…`, até 200 caracteres)',
+    esquema: z.string().regex(/^re_[A-Za-z0-9_-]{8,197}$/),
   },
   SMTP_ADMIN_EMAIL: {
     fase: 9,
     origem: 'responsavel',
     secreta: false,
-    formato: 'e-mail do remetente (domínio da Baly, autorizado no relay)',
+    formato: 'e-mail do remetente (no domínio verificado na Resend)',
     esquema: z.string().regex(/^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,253}$/),
   },
   SMTP_SENDER_NAME: {
@@ -394,8 +394,8 @@ export function lerChaveSinais(fonte: FonteDeEnv = process.env): string {
   return fonte.SIGNALS_HMAC_KEY ?? ''
 }
 
-/** Relay SMTP do Google Workspace, o mesmo do Auth (`supabase/config.toml`): porta 587 com STARTTLS obrigatório. */
-export const SMTP_HOST = 'smtp-relay.gmail.com'
+/** SMTP da Resend (08/11), o mesmo do Auth (`supabase/config.toml`): porta 587 com STARTTLS obrigatório. */
+export const SMTP_HOST = 'smtp.resend.com'
 export const SMTP_PORTA = 587
 
 export interface ConfigSmtp {

@@ -390,10 +390,10 @@ function authCerto(): Record<string, unknown> {
     mfa_totp_enroll_enabled: true,
     mfa_totp_verify_enabled: true,
     hook_send_email_enabled: false,
-    smtp_host: 'smtp-relay.gmail.com',
+    smtp_host: 'smtp.resend.com',
     smtp_port: '587',
     smtp_admin_email: 'nao-responda@teste.local',
-    smtp_user: 'conta-do-relay@teste.local',
+    smtp_user: 'resend',
     rate_limit_email_sent: EMAILS_POR_HORA,
     site_url: 'https://promobaly.com.br',
     ...modelos,
@@ -406,7 +406,7 @@ describe('conferência do Auth', () => {
     const achados = avaliarAuth(authCerto())
     expect(achados.filter((a) => !a.ok)).toEqual([])
     const texto = JSON.stringify(achados)
-    for (const valor of [...Object.values(SEGREDOS_NA_RESPOSTA), 'nao-responda@teste.local', 'conta-do-relay']) {
+    for (const valor of [...Object.values(SEGREDOS_NA_RESPOSTA), 'nao-responda@teste.local']) {
       expect(texto).not.toContain(valor)
     }
   })
@@ -415,7 +415,8 @@ describe('conferência do Auth', () => {
     ['encaminhamento de IP desligado', { security_sb_forwarded_for_enabled: false }, 'auth.encaminhamento_de_ip'],
     ['senha vazada desligada', { password_hibp_enabled: false }, 'auth.senha_vazada'],
     ['código de 8 dígitos', { mailer_otp_length: 8 }, 'auth.codigo_10_digitos'],
-    ['sem SMTP próprio', { smtp_host: null }, 'auth.smtp_relay_google'],
+    ['sem SMTP próprio', { smtp_host: null }, 'auth.smtp_resend'],
+    ['ainda no relay do Google', { smtp_host: 'smtp-relay.gmail.com' }, 'auth.smtp_resend'],
     ['hook do dev ligado', { hook_send_email_enabled: true }, 'auth.sem_hook_de_email'],
     ['site do dev', { site_url: 'http://localhost:3000' }, 'auth.site'],
     ['limite de e-mails do dev', { rate_limit_email_sent: 2 }, 'auth.emails_por_hora'],
