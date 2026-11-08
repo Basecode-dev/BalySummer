@@ -125,8 +125,8 @@ export default async function Entregas({
         </>
       )}
       <p className={px('mini suave')}>
-        Prazo de entrega: até 90 dias corridos a partir do desbloqueio, sem custo de frete. Entregas podem ser
-        agrupadas, respeitando o prazo de cada recompensa.
+        Prazo (regulamento 9.2): postagem em até 30 dias corridos a partir da confirmação do resgate pelo participante,
+        sem custo de frete. Entregas podem ser agrupadas, respeitando o prazo de cada recompensa.
       </p>
     </>
   )

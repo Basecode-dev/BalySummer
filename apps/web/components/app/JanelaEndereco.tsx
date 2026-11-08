@@ -341,7 +341,9 @@ export function JanelaEndereco({
             <h3 className={cx('sr')} tabIndex={-1}>
               Endereço
             </h3>
-            <p className={cx('peq')}>Entrega grátis em qualquer endereço do Brasil, em até 90 dias.</p>
+            <p className={cx('peq')}>
+              Entrega grátis em qualquer endereço do Brasil, com postagem em até 30 dias após a confirmação.
+            </p>
             {usarCadastrado && enderecoCadastrado !== null ? (
               <>
                 <dl className={cx('dados')}>
@@ -455,7 +457,7 @@ export function JanelaEndereco({
               <dt>Entregar em</dt>
               <dd>{usarCadastrado && enderecoCadastrado !== null ? enderecoCadastrado : resumoDoEndereco(valores)}</dd>
               <dt>Prazo</dt>
-              <dd>até 90 dias, sem custo de frete</dd>
+              <dd>postagem em até 30 dias corridos após a confirmação, sem custo de frete</dd>
             </dl>
             <div className={cx('campo', erros.senha !== undefined && 'campo--erro')}>
               <label htmlFor="end-senha">Confirme sua senha</label>
@@ -529,7 +531,7 @@ export function JanelaEndereco({
                 {emailMascarado === null
                   ? 'Enviamos os detalhes para o seu e-mail. '
                   : `Enviamos os detalhes para ${emailMascarado}. `}
-                O prazo de entrega é de até 90 dias.
+                A postagem é feita em até 30 dias corridos a partir desta confirmação.
               </p>
               <ol className={cx('tempo')} style={{ width: '100%' }}>
                 {ETAPAS_DA_ENTREGA.map((rotulo, i) => (

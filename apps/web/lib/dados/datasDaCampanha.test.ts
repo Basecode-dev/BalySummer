@@ -32,3 +32,16 @@ describe('datas da campanha na área do participante (P-259)', () => {
     expect(achados).toEqual([])
   })
 })
+
+/**
+ * P-263 (08/11): o mockup prometia "entrega em até 90 dias" (no painel, contados do desbloqueio). O regulamento (9.2)
+ * diz postagem em até 30 dias corridos, contados da confirmação do resgate pelo participante, sem custo de frete (9.5).
+ */
+describe('prazo dos brindes nas telas (P-263)', () => {
+  test('nenhuma tela promete o prazo de 90 dias do mockup', () => {
+    const achados = PASTAS.flatMap((pasta) => fontes(join(RAIZ, pasta)))
+      .filter((arquivo) => /\b90\s+dias\b|noventa/i.test(readFileSync(arquivo, 'utf8')))
+      .map((arquivo) => relative(RAIZ, arquivo))
+    expect(achados).toEqual([])
+  })
+})
