@@ -217,10 +217,22 @@ export const redefinirSenha = servicoPublico({
       ajuda.registrar(detalheDoAuth('updateUserById', error))
       return falha('erro_interno')
     }
-    const aviso = await sessao.sql.chamar('aviso_senha_alterada')
+    // Trocar a senha pela API de administração já encerra todas as sessões da pessoa, inclusive a que o código abriu
+    // (experimento de 08/11): com a senha nova, ela entra de novo. O aviso do sino precisa de uma sessão válida: uma
+    // entrada com a senha nova, encerrada logo depois. Sem ela (Auth fora, limite), a senha já mudou: só sem o aviso.
+    const entrada = await ajuda.auth().signInWithPassword({ email: dados.email, password: dados.senha })
+    if (entrada.error !== null) {
+      ajuda.registrar(detalheDoAuth('signInWithPassword', entrada.error))
+      return ok({})
+    }
+    const depois = await ajuda.comSessao(entrada.data.session.access_token)
+    if (!depois.ok) {
+      await encerrarSemVerificar(ajuda, entrada.data.session.access_token)
+      return ok({})
+    }
+    const aviso = await depois.dados.sql.chamar('aviso_senha_alterada')
     if (!aviso.ok) ajuda.registrar('aviso_senha_alterada falhou')
-    // Todas as sessões, inclusive a que o código abriu: com a senha nova, a pessoa entra de novo.
-    if (!(await sessao.encerrar('global'))) return falha('erro_interno')
+    if (!(await depois.dados.encerrar('global'))) return falha('erro_interno')
     return ok({})
   },
 })

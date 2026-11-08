@@ -389,6 +389,8 @@ export function montarAmbiente() {
       }),
       signOut: vi.fn((jwt: string, escopo: string) => {
         const atual = sessoes.get(jwt)
+        // Como o Auth hospedado (experimento de 08/11): sessão já encerrada responde 400, sem código.
+        if (atual !== undefined && !atual.ativa) return Promise.resolve({ data: null, error: { status: 400 } })
         if (atual !== undefined) {
           for (const s of sessoes.values()) {
             if (escopo === 'global' ? s.uid === atual.uid : s === atual) s.ativa = false
@@ -399,6 +401,9 @@ export function montarAmbiente() {
       updateUserById: vi.fn((id: string, { password }: { password: string }) => {
         const u = porId(id)
         if (u !== undefined) u.senha = password
+        // Como o Auth hospedado (experimento de 08/11): trocar a senha pela API de administração encerra todas as
+        // sessões da pessoa, inclusive a que fez o pedido.
+        for (const s of sessoes.values()) if (s.uid === id) s.ativa = false
         return Promise.resolve({ data: { user: { id } }, error: null })
       }),
     },
