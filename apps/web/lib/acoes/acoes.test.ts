@@ -236,6 +236,29 @@ describe('perfil', () => {
     expect(ultimaChamada()[1]).toEqual({ tipo: 'acesso' })
   })
 
+  test('pedidos LGPD no regulamento: só protocolo, tipo e situação; sem sessão, "sem_sessao"', async () => {
+    chamar.mockResolvedValueOnce({
+      ok: true,
+      dados: {
+        nome: 'Ana',
+        email: 'a***@teste.local',
+        cpf: '***.456.789-**',
+        pedidos_lgpd: [
+          { protocolo: 'L-1', tipo: 'acesso', status: 'pendente', em: '2026-11-08T10:00:00Z', prazo_ate: '2026-11-23' },
+        ],
+      },
+    })
+    expect(await perfil.pedidosLgpdAcao()).toEqual({
+      estado: 'logado',
+      pedidos: [{ protocolo: 'L-1', tipo: 'acesso', status: 'pendente' }],
+    })
+    expect(ultimaChamada()).toEqual([conta.perfil, {}])
+    chamar.mockResolvedValueOnce({ ok: false, erro: 'nao_autenticado', mensagem: 'Entre de novo.' })
+    expect(await perfil.pedidosLgpdAcao()).toEqual({ estado: 'sem_sessao' })
+    chamar.mockResolvedValueOnce({ ok: false, erro: 'erro_interno', mensagem: 'Algo deu errado.' })
+    expect(await perfil.pedidosLgpdAcao()).toEqual({ estado: 'erro', mensagem: 'Algo deu errado.' })
+  })
+
   test('termos: o aceite vem da caixa marcada no formulário', async () => {
     const marcado = new FormData()
     marcado.set('aceite_termos', 'sim')

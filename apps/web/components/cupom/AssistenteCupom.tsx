@@ -14,7 +14,7 @@ import type { Produto, Quantidades } from '@/lib/cupom/catalogo'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
 import { mensagem } from '@/lib/mensagens'
 import { estadoDaRecusa, PassoChave } from './PassoChave.tsx'
-import type { EstadoDaChave } from './PassoChave.tsx'
+import type { EstadoDaChave, PeriodoDasCompras } from './PassoChave.tsx'
 import { PassoFoto, textoDaFoto } from './PassoFoto.tsx'
 import type { FotoEnviada } from './PassoFoto.tsx'
 import { nomeDoProduto, PassoItens } from './PassoItens.tsx'
@@ -30,6 +30,8 @@ import { nomeDoProduto, PassoItens } from './PassoItens.tsx'
 export interface RegrasDoAssistente {
   readonly max_cupons_dia: number | null
   readonly foto_max_bytes: number | null
+  /** Período das compras (`dd/mm/aaaa`), do `regras` ou do regulamento (P-259). */
+  readonly periodo: PeriodoDasCompras
 }
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
@@ -207,11 +209,12 @@ export function AssistenteCupom({
       <section className={cx('pilha')} style={g('16px')} hidden={passo !== 1} aria-label="Passo 1: cupom">
         <h2 tabIndex={-1}>Leia o QR code do cupom fiscal</h2>
         <p className={cx('suave peq')}>
-          Valem cupons e notas fiscais eletrônicas de lojas físicas ou on-line, com compra entre 03/11/2026 a
-          26/02/2027. Cada documento vale uma única vez.
+          Valem cupons e notas fiscais eletrônicas de lojas físicas ou on-line, com compra entre {regras.periodo.inicio}{' '}
+          a {regras.periodo.fim}. Cada documento vale uma única vez.
         </p>
         {passo === 1 ? (
           <PassoChave
+            periodo={regras.periodo}
             encontrada={nota}
             estadoInicial={estadoDaChave}
             aoEncontrar={(dados) => {

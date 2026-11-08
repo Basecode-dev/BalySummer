@@ -42,16 +42,30 @@ export function estadoDaRecusa(erro: string, texto: string): EstadoDaChave {
   return { tipo: 'outro', mensagem: texto }
 }
 
+/** Período das compras já formatado (`dd/mm/aaaa`), que o servidor lê do `regras` (P-259). */
+export interface PeriodoDasCompras {
+  readonly inicio: string
+  readonly fim: string
+}
+
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
-function Recusa({ estado, aoLerOutro }: { readonly estado: EstadoDaChave; readonly aoLerOutro: () => void }) {
+function Recusa({
+  estado,
+  periodo,
+  aoLerOutro,
+}: {
+  readonly estado: EstadoDaChave
+  readonly periodo: PeriodoDasCompras
+  readonly aoLerOutro: () => void
+}) {
   const textos: Record<EstadoDaChave['tipo'], readonly [string, string | null]> = {
     usado: ['Documento já utilizado', 'Cada documento fiscal vale uma única vez no programa, em um único CPF.'],
     invalida: [
       'Chave inválida',
       'Confira os números. A chave tem 44 dígitos e precisa ser de um documento fiscal eletrônico válido.',
     ],
-    periodo: ['Compra fora do período', 'Só valem compras feitas entre 03/11/2026 a 26/02/2027.'],
+    periodo: ['Compra fora do período', `Só valem compras feitas entre ${periodo.inicio} a ${periodo.fim}.`],
     qr: ['QR code não reconhecido', 'Este QR code não é de um documento fiscal eletrônico. Digite a chave de acesso.'],
     outro: [estado.tipo === 'outro' ? estado.mensagem : '', null],
   }
@@ -80,12 +94,14 @@ function Recusa({ estado, aoLerOutro }: { readonly estado: EstadoDaChave; readon
 }
 
 export function PassoChave({
+  periodo,
   encontrada,
   estadoInicial,
   aoEncontrar,
   aoLimpar,
   aoSessaoEncerrada,
 }: {
+  readonly periodo: PeriodoDasCompras
   readonly encontrada: SaidaChecarChave | null
   readonly estadoInicial: EstadoDaChave | null
   readonly aoEncontrar: (dados: SaidaChecarChave) => void
@@ -281,7 +297,9 @@ export function PassoChave({
           </div>
         </div>
       )}
-      {estado === null || encontrada !== null ? null : <Recusa estado={estado} aoLerOutro={lerOutro} />}
+      {estado === null || encontrada !== null ? null : (
+        <Recusa estado={estado} periodo={periodo} aoLerOutro={lerOutro} />
+      )}
 
       <dialog
         ref={janela}

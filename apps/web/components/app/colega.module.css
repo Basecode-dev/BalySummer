@@ -661,6 +661,18 @@
   border: 2px solid var(--laranja);
   border-radius: 6px;
 }
+/* 08/11 (decisão do responsável): a foto do brinde no selo de cada faixa, um pouco maior que o selo e por cima da
+   borda (no celular o selo tem uns 13 px; assim a foto continua visível sem cobrir os selos vizinhos) */
+.selo__brinde {
+  position: absolute;
+  z-index: 1;
+  inset: -18%;
+  width: 136%;
+  height: 136%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 35%));
+}
 .selo--novo {
   animation: selo-novo 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
   animation-delay: calc(var(--i) * 40ms);

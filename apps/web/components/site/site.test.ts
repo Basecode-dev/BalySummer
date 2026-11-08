@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import * as conteudo from './conteudo.ts'
-import { montarCartasDosPremios, nomesPorPontos } from './especificacoes.ts'
+import { imagensPorPontos, montarCartasDosPremios, nomesPorPontos } from './especificacoes.ts'
 import { errosNaTela } from './respostas.ts'
 
 /** Peças puras do site: dados do regulamento, prêmios por faixa e onde cada erro aparece. */
@@ -107,17 +107,18 @@ describe('prêmios por faixa (brindes_especificacao)', () => {
     ])
   })
 
-  test('sem cadastro: as 8 faixas com o nome do Anexo II (vs1), só pontos e nome', () => {
+  test('sem cadastro: as 8 faixas com o nome do Anexo II (vs1) e a arte do colega de cada brinde', () => {
     const cartas = montarCartasDosPremios(new Map())
+    const ioio = '/img/premios/lista-ioios.webp'
     expect(cartas).toStrictEqual([
-      { pontos: 30, nome: '01 ioiô BALY' },
-      { pontos: 45, nome: '01 FD BALY Limão + 01 Energito' },
-      { pontos: 60, nome: '01 ioiô BALY' },
-      { pontos: 75, nome: '01 FD BALY + 01 Cooler' },
-      { pontos: 90, nome: '01 ioiô BALY' },
-      { pontos: 120, nome: '01 ioiô BALY' },
-      { pontos: 150, nome: '01 ioiô BALY' },
-      { pontos: 200, nome: '01 Kit Caixa Baly Verão' },
+      { pontos: 30, nome: '01 ioiô BALY', imagem: ioio },
+      { pontos: 45, nome: '01 FD BALY Limão + 01 Energito', imagem: '/img/premios/lista-energito.webp' },
+      { pontos: 60, nome: '01 ioiô BALY', imagem: ioio },
+      { pontos: 75, nome: '01 FD BALY + 01 Cooler', imagem: '/img/premios/lista-mini-cooler.webp' },
+      { pontos: 90, nome: '01 ioiô BALY', imagem: ioio },
+      { pontos: 120, nome: '01 ioiô BALY', imagem: ioio },
+      { pontos: 150, nome: '01 ioiô BALY', imagem: ioio },
+      { pontos: 200, nome: '01 Kit Caixa Baly Verão', imagem: '/img/premios/lista-frasqueira.webp' },
     ])
     // O texto de exemplo do mockup ("modelo aleatório") não entra: o regulamento diz que a Promotora define a cor.
     expect(JSON.stringify(cartas).toLowerCase()).not.toContain('aleatóri')
@@ -125,7 +126,29 @@ describe('prêmios por faixa (brindes_especificacao)', () => {
 
   test('com cadastro: o nome do administrador; sem nome na faixa, o do Anexo II', () => {
     const cartas = montarCartasDosPremios(nomesPorPontos([{ faixa_pontos: 45, nome: 'Kit Limão' }]))
-    expect(cartas[1]).toStrictEqual({ pontos: 45, nome: 'Kit Limão' })
-    expect(cartas[3]).toStrictEqual({ pontos: 75, nome: '01 FD BALY + 01 Cooler' })
+    expect(cartas[1]).toMatchObject({ pontos: 45, nome: 'Kit Limão' })
+    expect(cartas[3]).toMatchObject({ pontos: 75, nome: '01 FD BALY + 01 Cooler' })
+  })
+
+  test('foto: a que o administrador subiu (a primeira de cada pontuação); sem foto, a arte do colega', () => {
+    const faixas = [
+      {
+        faixa_pontos: 45,
+        nome: 'Kit Limão',
+        imagem_url: 'https://ref.supabase.co/storage/v1/object/public/premios/45.webp',
+      },
+      {
+        faixa_pontos: 45,
+        nome: 'outro',
+        imagem_url: 'https://ref.supabase.co/storage/v1/object/public/premios/x.webp',
+      },
+      { faixa_pontos: 75, nome: 'Cooler', imagem_url: null },
+      { faixa_pontos: 90, nome: 'Ioiô', imagem_url: '' },
+    ]
+    const cartas = montarCartasDosPremios(nomesPorPontos(faixas), imagensPorPontos(faixas))
+    expect(cartas[1]?.imagem).toBe('https://ref.supabase.co/storage/v1/object/public/premios/45.webp')
+    expect(cartas[3]?.imagem).toBe('/img/premios/lista-mini-cooler.webp')
+    expect(cartas[4]?.imagem).toBe('/img/premios/lista-ioios.webp')
+    expect(cartas[7]?.imagem).toBe('/img/premios/lista-frasqueira.webp')
   })
 })

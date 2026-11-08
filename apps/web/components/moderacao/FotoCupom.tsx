@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Icone } from '@/components/app/Icone'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
@@ -9,6 +9,8 @@ import { useAcao } from '@/components/painel/useAcao'
 import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { normalizarChave } from '@baly/core/nfce'
 import { verFoto } from '@/lib/acoes/moderacao'
+import { limitarDeslocamento } from '@/lib/moderacao/visor'
+import type { Deslocamento } from '@/lib/moderacao/visor'
 import { rotulosDoPainel } from '@/lib/mensagens'
 import { chaveDoQr } from '@/lib/qr/chaveLida'
 
@@ -17,6 +19,7 @@ import { chaveDoQr } from '@/lib/qr/chaveLida'
  * por 60 segundos e cada abertura fica registrada"), pela `moderacao foto`, que registra a visualização só depois de
  * assinar a URL (P-171). A URL vai **só** no `src` de um `<img referrerPolicy="no-referrer">` direto do Storage: sem
  * `next/image`, sem passar a imagem pelo servidor, sem baixar, sem guardar a URL. "Zoom" e "Girar" na própria tela;
+ * com zoom, a foto se arrasta com o mouse, o dedo ou as setas do teclado (08/11, decisão do responsável);
  * com mais de uma foto, "Foto 1, 2…". Depois de carregar, o navegador lê o QR da foto (`BarcodeDetector`, se houver)
  * e compara com a chave, sem gravar nem enviar nada. Arquivo ausente do Storage (`foto_indisponivel`): aviso fixo.
  */
@@ -34,6 +37,14 @@ const ENCERRAM = new Set(['reserva_expirada', 'conflito_interesse', 'cupom_nao_e
 /** P-171: o arquivo não está no Storage. Pedir de novo não muda nada: fica o aviso e o "Liberar" do cupom. */
 const SEM_ARQUIVO = 'foto_indisponivel'
 const ZOOMS = [1, 1.5, 2, 3] as const
+/** Quanto as setas do teclado movem a foto com zoom. */
+const PASSO_DAS_SETAS = 40
+const SETAS: Readonly<Record<string, Deslocamento>> = {
+  ArrowLeft: { x: PASSO_DAS_SETAS, y: 0 },
+  ArrowRight: { x: -PASSO_DAS_SETAS, y: 0 },
+  ArrowUp: { x: 0, y: PASSO_DAS_SETAS },
+  ArrowDown: { x: 0, y: -PASSO_DAS_SETAS },
+}
 
 type LeituraDoQr = 'confere' | 'diverge' | 'sem_qr' | 'sem_leitor' | null
 
@@ -71,6 +82,9 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
   const [zoom, setZoom] = useState(0)
   const [giro, setGiro] = useState(0)
   const [qr, setQr] = useState<LeituraDoQr>(null)
+  const [desloc, setDesloc] = useState<Deslocamento>({ x: 0, y: 0 })
+  const [arrastando, setArrastando] = useState(false)
+  const arrasto = useRef<{ readonly x0: number; readonly y0: number; readonly base: Deslocamento } | null>(null)
   const repeticoes = useRef(0)
   const fotoId = ordenadas[indice]?.foto_id ?? null
 
@@ -79,6 +93,7 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
     setUrl(null)
     setFalha(null)
     setQr(null)
+    setDesloc({ x: 0, y: 0 })
     const r = await executar(() => verFoto(id, fotoId))
     if (!r.ok) {
       setFalha(r)
@@ -113,8 +128,41 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
 
   const escala = ZOOMS[zoom] ?? 1
 
+  /** Move a foto até o limite do visor, pelo tamanho dela na tela (antes do zoom). */
+  function mover(imagem: HTMLImageElement, desejado: Deslocamento, escalaAlvo = escala, giroAlvo = giro): void {
+    setDesloc(limitarDeslocamento(desejado, escalaAlvo, imagem.clientWidth, imagem.clientHeight, giroAlvo))
+  }
+
+  function comecarArrasto(evento: PointerEvent<HTMLImageElement>): void {
+    if (escala <= 1) return
+    evento.currentTarget.setPointerCapture(evento.pointerId)
+    arrasto.current = { x0: evento.clientX, y0: evento.clientY, base: desloc }
+    setArrastando(true)
+  }
+
+  function arrastar(evento: PointerEvent<HTMLImageElement>): void {
+    const inicio = arrasto.current
+    if (inicio === null) return
+    mover(evento.currentTarget, {
+      x: inicio.base.x + evento.clientX - inicio.x0,
+      y: inicio.base.y + evento.clientY - inicio.y0,
+    })
+  }
+
+  function soltar(): void {
+    arrasto.current = null
+    setArrastando(false)
+  }
+
+  function teclar(evento: KeyboardEvent<HTMLImageElement>): void {
+    const passo = SETAS[evento.key]
+    if (escala <= 1 || passo === undefined) return
+    evento.preventDefault()
+    mover(evento.currentTarget, { x: desloc.x + passo.x, y: desloc.y + passo.y })
+  }
+
   return (
-    <div className={px('visor')}>
+    <div className={px('visor')} data-visor>
       <div className={px('visor__foto')}>
         {url === null ? (
           falha === null ? (
@@ -134,12 +182,20 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
             alt={`Foto do cupom ${protocolo}`}
             referrerPolicy="no-referrer"
             draggable={false}
+            tabIndex={escala > 1 ? 0 : -1}
             style={{
               width: '100%',
               height: '100%',
               objectFit: 'contain',
-              transform: `rotate(${String(giro)}deg) scale(${String(escala)})`,
+              transform: `translate(${String(desloc.x)}px, ${String(desloc.y)}px) rotate(${String(giro)}deg) scale(${String(escala)})`,
+              cursor: escala > 1 ? (arrastando ? 'grabbing' : 'grab') : 'auto',
+              touchAction: escala > 1 ? 'none' : 'auto',
             }}
+            onPointerDown={comecarArrasto}
+            onPointerMove={arrastar}
+            onPointerUp={soltar}
+            onPointerCancel={soltar}
+            onKeyDown={teclar}
             onLoad={() => {
               aoVer()
               conferirQr(url)
@@ -174,8 +230,12 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
           className={px('botao botao--contorno botao--peq')}
           type="button"
           aria-label={`Zoom: ${String(escala)}x`}
-          onClick={() => {
-            setZoom((z) => (z + 1) % ZOOMS.length)
+          onClick={(evento) => {
+            const proximo = (zoom + 1) % ZOOMS.length
+            setZoom(proximo)
+            const imagem = evento.currentTarget.closest('[data-visor]')?.querySelector('img') ?? null
+            if (imagem === null) setDesloc({ x: 0, y: 0 })
+            else mover(imagem, desloc, ZOOMS[proximo] ?? 1)
           }}
         >
           <Icone nome="zoom" />
@@ -186,6 +246,7 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
           type="button"
           onClick={() => {
             setGiro((g) => (g + 90) % 360)
+            setDesloc({ x: 0, y: 0 })
           }}
         >
           <Icone nome="girar" />
@@ -201,6 +262,7 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
                 onClick={() => {
                   setIndice(i)
                   setAberta(true)
+                  setDesloc({ x: 0, y: 0 })
                 }}
               >
                 Foto {i + 1}
@@ -208,6 +270,9 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
             ))
           : null}
       </div>
+      {escala > 1 && url !== null ? (
+        <span className={px('mini suave')}>Arraste a foto (ou use as setas do teclado) para ver as outras partes.</span>
+      ) : null}
       {qr === null ? null : (
         <div className={px('linha')} style={{ '--g': '8px' } as CSSProperties}>
           {qr === 'confere' ? (

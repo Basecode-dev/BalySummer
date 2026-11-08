@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { conta } from '@baly/core/conta'
 import { texto, textoDoForm } from '@/lib/cupom/entrada'
+import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { mensagem } from '@/lib/mensagens'
 import { limpar, nucleo, participante } from '@/lib/servicos'
 import type { RespostaFalha } from '@/lib/servicos'
@@ -22,8 +23,24 @@ export async function alterarMarketingAcao(marketing: unknown) {
 /** F3/F4: só registra o pedido e devolve o prazo; repetido com outro aberto, o mesmo protocolo. */
 export async function pedirLgpdAcao(tipo: unknown) {
   const r = await (await participante()).chamar(conta.pedirLgpd, { tipo: tipo === 'exclusao' ? 'exclusao' : 'acesso' })
-  if (r.ok) revalidatePath('/app/perfil')
   return limpar(r)
+}
+
+/**
+ * Os pedidos de dados de quem está logado, para o bloco "Seus dados" do regulamento (08/11, decisão do responsável: o
+ * pedido sai do perfil e fica junto da política de privacidade). A página é pública e estática: sem sessão, só
+ * `sem_sessao`, sem redirecionar. Do perfil sai só protocolo, tipo e situação, nunca dado pessoal.
+ */
+export async function pedidosLgpdAcao() {
+  const r = await (await participante()).chamar(conta.perfil, {})
+  if (r.ok) {
+    return {
+      estado: 'logado' as const,
+      pedidos: r.dados.pedidos_lgpd.map(({ protocolo, tipo, status }) => ({ protocolo, tipo, status })),
+    }
+  }
+  if (ehErroDeSessao(r.erro)) return { estado: 'sem_sessao' as const }
+  return { estado: 'erro' as const, mensagem: r.mensagem }
 }
 
 /** F5: aceite das versões vigentes do regulamento e da privacidade (a caixa precisa estar marcada). */

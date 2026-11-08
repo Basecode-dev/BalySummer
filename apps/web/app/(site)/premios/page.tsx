@@ -1,16 +1,17 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { lerNomesDosBrindes } from '@/components/site/dadosPublicos'
+import { lerBrindesDoSite } from '@/components/site/dadosPublicos'
 import { montarCartasDosPremios } from '@/components/site/especificacoes'
 import { cx } from '@/components/site/estilos'
 import { Fileira } from '@/components/site/Fileira'
 
 /**
  * Lista de prêmios: a `premios.html` do colega, com a mesma marcação, classes e textos (decisão do responsável:
- * igual ao colega, ao pé da letra); cada carta só com os pontos e o nome, como a dele. O nome é dado do serviço: o que
- * o administrador cadastra (brindes_especificacao, pela leitura pública: sem cookie nem cabeçalho, a página continua
- * estática); sem cadastro, o nome do Anexo II do regulamento. A foto e a descrição ficam só no `/app` (Recompensas). O
- * "(modelo aleatório)" do mockup não entra (exemplo; o regulamento diz que a Promotora define a cor).
+ * igual ao colega, ao pé da letra). Cada carta tem os pontos, a foto do brinde (08/11, pedido do responsável: só com o
+ * nome ficava feio) e o nome. Nome e foto são dados do serviço: o que o administrador cadastra (brindes_especificacao,
+ * pela leitura pública: sem cookie nem cabeçalho, a página continua estática); sem cadastro, o nome do Anexo II e a
+ * arte do colega (a mesma da cartela). A descrição fica só no `/app` (Recompensas). O "(modelo aleatório)" do mockup
+ * não entra (exemplo; o regulamento diz que a Promotora define a cor).
  */
 export const metadata: Metadata = {
   title: { absolute: 'Prêmios · Vai e Volta Baly' },
@@ -19,7 +20,8 @@ export const metadata: Metadata = {
 const CORES = ['carta--roxo', 'carta--laranja', 'carta--azul', 'carta--verde'] as const
 
 export default async function Premios() {
-  const cartas = montarCartasDosPremios(await lerNomesDosBrindes())
+  const { nomes, imagens } = await lerBrindesDoSite()
+  const cartas = montarCartasDosPremios(nomes, imagens)
 
   return (
     <main id="conteudo" className={cx('pagina')}>
@@ -43,12 +45,23 @@ export default async function Premios() {
               <span className={cx('carta__pts')}>
                 <b>{carta.pontos}</b> pontos
               </span>
+              {carta.imagem === null ? null : (
+                <img
+                  className={cx('carta__foto')}
+                  src={carta.imagem}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                />
+              )}
               <span className={cx('carta__nome')}>{carta.nome}</span>
             </li>
           ))}
         </ul>
         <p className={cx('cartas__nota')} data-anima="subir">
-          Uma recompensa por faixa, por CPF. Entrega grátis em até 90 dias. Imagens meramente ilustrativas.
+          Uma recompensa por faixa, por CPF. Frete grátis, com postagem em até 30 dias após a confirmação do resgate.
+          Imagens meramente ilustrativas.
         </p>
         <Link className={cx('botao botao--azul cartas__cta')} data-anima="subir" href="/cadastro">
           Cadastre-se e comece a juntar
