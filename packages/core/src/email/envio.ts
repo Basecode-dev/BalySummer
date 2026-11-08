@@ -6,7 +6,7 @@ import { conteudoDoEmail } from './modelos.ts'
  * `job enviar-emails` (migração resgate_confirmado): esvazia, em lotes, a fila de saída de e-mails
  * (`private.email_saida`). O banco diz o que sai (`email_saida_reservar`: reserva um lote com o e-mail do destinatário
  * lido do Auth só nessa resposta) e guarda o resultado (`email_saida_marcar`); o envio é do transporte injetado (na
- * produção, o SMTP do Google Workspace em `email/smtp.ts`; nos testes e na CLI, um dublê). Sem transporte (SMTP não
+ * produção, o SMTP da Resend em `email/smtp.ts`; nos testes e na CLI, um dublê). Sem transporte (SMTP não
  * configurado: dev e testes), o job não reserva nada e devolve `smtp_nao_configurado`: a fila fica como está.
  *
  * Cada e-mail aceito é marcado na hora (se o job cair no meio, no máximo o e-mail em curso sai de novo quando a
@@ -98,9 +98,10 @@ const LIMITE_PADRAO = 20
 export const TEMPO_MAXIMO_DO_LOTE_MS = 20_000
 
 /**
- * Falhas que não são do e-mail, e sim da configuração ou do relay inteiro (senha errada, servidor fora do ar): o item
- * volta para a fila sem gastar tentativa, para uma senha errada por horas não fazer as confirmações desistirem em série.
- * O limite do relay (4xx) fica de fora: pode ser só daquele destinatário, e devolvê-lo sem custo travaria a fila nele.
+ * Falhas que não são do e-mail, e sim da configuração ou do servidor SMTP inteiro (senha errada, servidor fora do ar):
+ * o item volta para a fila sem gastar tentativa, para uma senha errada por horas não fazer as confirmações desistirem
+ * em série. O limite do servidor (4xx) fica de fora: pode ser só daquele destinatário, e devolvê-lo sem custo travaria
+ * a fila nele.
  */
 const FALHAS_DA_CONFIGURACAO: ReadonlySet<string> = new Set(['smtp_autenticacao', 'smtp_indisponivel'])
 

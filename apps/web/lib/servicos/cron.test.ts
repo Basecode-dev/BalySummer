@@ -71,8 +71,8 @@ const RESULTADO_DOS_EMAILS = {
   nao_marcados: 0,
 }
 const SMTP = {
-  SMTP_USER: 'relay@baly.test',
-  SMTP_PASS: 'senha-de-app-ficticia',
+  SMTP_USER: 'resend',
+  SMTP_PASS: 're_ChaveFicticia_123456789',
   SMTP_ADMIN_EMAIL: 'naoresponda@baly.test',
   SMTP_SENDER_NAME: 'Baly Energia Boa Sempre Volta',
 } as const
@@ -260,13 +260,13 @@ describe('rota do cron: enviar-emails (resgate_confirmado)', () => {
     expect(d.criarTransporteSmtp).not.toHaveBeenCalled()
   })
 
-  test('com as quatro variáveis: o transporte do relay do Google (587, STARTTLS) com a conta e o remetente', async () => {
+  test('com as quatro variáveis: o transporte da Resend (587, STARTTLS) com o usuário resend e o remetente', async () => {
     for (const [nome, valor] of Object.entries(SMTP)) vi.stubEnv(nome, valor)
     const { emails } = await rotas()
     const r = await emails.GET(pedido('/api/cron/enviar-emails', CERTO))
     expect(await corpo(r)).toEqual({ ok: true, job: 'enviar-emails', ...RESULTADO_DOS_EMAILS })
     expect(d.criarTransporteSmtp).toHaveBeenCalledWith({
-      host: 'smtp-relay.gmail.com',
+      host: 'smtp.resend.com',
       porta: 587,
       usuario: SMTP.SMTP_USER,
       senha: SMTP.SMTP_PASS,

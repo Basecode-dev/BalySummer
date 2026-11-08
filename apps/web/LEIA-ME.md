@@ -31,16 +31,17 @@ Da raiz, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` e `pnpm test` já co
 `APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`, `TURNSTILE_SECRET_KEY`, `SIGNALS_HMAC_KEY`, `TURNSTILE_HOSTNAMES`,
 `CRON_SECRET` (≥ 32 caracteres, ex.: `openssl rand -hex 32`; a Vercel o manda às rotas de cron), e as do e-mail de
 confirmação do resgate (resgate_confirmado), com os **mesmos nomes e valores do SMTP do Auth** (`supabase/config.toml`,
-[auth.email.smtp]; relay `smtp-relay.gmail.com`, porta 587, STARTTLS obrigatório, fixos no código): `SMTP_USER` (conta
-do Google Workspace que autentica), `SMTP_PASS` (senha de app), `SMTP_ADMIN_EMAIL` (remetente) e `SMTP_SENDER_NAME`;
+[auth.email.smtp]; Resend, `smtp.resend.com`, porta 587, STARTTLS obrigatório, fixos no código, desde 08/11):
+`SMTP_USER` (sempre `resend`), `SMTP_PASS` (chave da Resend só de envio, `re_…`), `SMTP_ADMIN_EMAIL` (remetente, no
+domínio verificado na Resend) e `SMTP_SENDER_NAME`;
 públicas:
 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (a real); e `NEXT_TELEMETRY_DISABLED=1`.
 
 **Cron (P-137, `vercel.json`):** `GET /api/cron/limpar-fotos` a cada 15 min (originais do `cupons-upload` 3 h depois
 da emissão e fotos órfãs 25 h depois, até 1.000 por execução) e `GET /api/cron/limpar-pendentes` a cada 30 min
 (cadastros não confirmados há mais de 24 h, até 100 por execução) e `GET /api/cron/enviar-emails` a cada 5 min (a fila
-`private.email_saida` dos e-mails de confirmação do resgate, até 20 por execução: no máximo ~5.800 por dia, abaixo do
-limite de ~10 mil por remetente do relay, que também leva os códigos do Auth, P-214; sem as quatro `SMTP_*`, responde
+`private.email_saida` dos e-mails de confirmação do resgate, até 20 por execução: no máximo ~5.800 por dia, que contam
+no teto do mês do plano da Resend junto com os códigos do Auth, P-214; sem as quatro `SMTP_*`, responde
 `situacao: smtp_nao_configurado` e a fila fica como está; com alguma faltando, 500 e só os nomes no registro). Só com `Authorization: Bearer <CRON_SECRET>`
 (conferido em tempo constante); sem o segredo, 503 (nada roda); resposta só com contagens. O Vercel Cron só chama o
 deploy de produção. No dev, sem `CRON_SECRET` no arquivo de ambiente as rotas respondem 503; com ele, chamar a rota

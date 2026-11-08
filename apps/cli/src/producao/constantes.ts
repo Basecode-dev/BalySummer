@@ -11,8 +11,8 @@
 export const MARCADOR_DO_REF_DE_PRODUCAO = 'trocadopeloworkflowx'
 
 /**
- * E-mails por hora do Auth na produção (`[auth.rate_limit] email_sent`): 400 × 24 h fica abaixo das cerca de 10 mil
- * mensagens por remetente a cada 24 h do relay do Google da Baly (decisão de 04/11; dia de mídia é a P-214).
+ * E-mails por hora do Auth na produção (`[auth.rate_limit] email_sent`): cobre a abertura sem mídia, bem abaixo dos 10
+ * envios por segundo da Resend (decisão de 08/11); dia de mídia e o teto do mês do plano são a P-214.
  */
 export const EMAILS_POR_HORA = 400
 

@@ -35,9 +35,9 @@ contas sejam guardados por mais de 6 meses.
 **O que acontece:** o `conta criar` responde como sempre, sem revelar quem tem conta (P-126). Quem é novo vê "código
 enviado", mas o e-mail não chega até a cota voltar. O incidente fica registrado.
 
-**O que fazer:** o SMTP é o relay do Google Workspace da Baly (cerca de 10 mil mensagens por remetente a cada 24 h):
-conferir no console do Google se o limite do remetente estourou; se for o caso, acrescentar um segundo remetente
-autorizado no relay (decisão da Baly) e subir o `rate_limit_email_sent` do Auth, pelo CI;
+**O que fazer:** o SMTP é a Resend (desde 08/11; 10 envios por segundo e, no plano Pro, 50 mil por mês): conferir na
+Resend (**Metrics** e **Logs**) se a cota do mês acabou, porque com o *pay-as-you-go* desligado o envio para; se for o
+caso, ligar o *pay-as-you-go* ou subir de plano (decisão da Baly) e subir o `rate_limit_email_sent` do Auth, pelo CI;
 avisar no site que o código pode demorar e que dá para pedir de novo ("Reenviar código").
 
 ## 3. Limpeza de fotos parada
@@ -99,9 +99,10 @@ ou trocar sem migração deixa os dados cifrados ilegíveis (a rotação da chav
 
 **Quando:** participantes dizem que o código não chegou, sem pico de cadastros (para o pico, ver o item 2).
 
-**O que fazer:** no console do Google Workspace da Baly, **Relatórios → Pesquisa de registros de e-mail**, filtrar pelo
-remetente: rejeição pelo relay (autenticação, TLS, remetente fora do domínio) ou entrega no spam. Conferir SPF, DKIM e
-DMARC do domínio do remetente (`specs/PRODUCAO.md` (a)5). Se a senha de app foi revogada, trocar o `SMTP_PASS` (item 7).
+**O que fazer:** na Resend, **Emails** (situação de cada envio: entregue, devolvido, marcado como spam) e **Domains**
+(o domínio de envio continua verificado?): rejeição (chave revogada, remetente fora do domínio verificado) ou entrega
+no spam. Conferir SPF, DKIM e DMARC do domínio de envio (`specs/PRODUCAO.md` (a)5). Se a chave foi revogada, criar
+outra só de envio e trocar o `SMTP_PASS` (item 7).
 
 **Nunca:** trocar o SMTP pelo painel do Supabase (o próximo push desfaz) nem ligar o envio padrão da Supabase (só
 entrega para a própria equipe do projeto e tem limite de poucos e-mails por hora).

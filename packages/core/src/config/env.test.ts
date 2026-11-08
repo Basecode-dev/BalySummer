@@ -290,8 +290,8 @@ describe('arquivoDeAmbiente', () => {
 
 describe('SMTP do e-mail do resgate (resgate_confirmado): os nomes do SMTP do Auth', () => {
   const SMTP = {
-    SMTP_USER: 'relay@baly.test',
-    SMTP_PASS: 'senha-de-app-ficticia',
+    SMTP_USER: 'resend',
+    SMTP_PASS: 're_ChaveFicticia_123456789',
     SMTP_ADMIN_EMAIL: 'naoresponda@baly.test',
     SMTP_SENDER_NAME: 'Baly Energia Boa Sempre Volta',
   }
@@ -301,11 +301,11 @@ describe('SMTP do e-mail do resgate (resgate_confirmado): os nomes do SMTP do Au
     expect(lerConfigSmtp({ SMTP_USER: '  ' })).toEqual({ estado: 'ausente' })
   })
 
-  test('as quatro → o relay do Google Workspace, porta 587', () => {
+  test('as quatro → o SMTP da Resend (08/11), porta 587', () => {
     expect(lerConfigSmtp(SMTP)).toEqual({
       estado: 'ok',
       config: {
-        host: 'smtp-relay.gmail.com',
+        host: 'smtp.resend.com',
         porta: 587,
         usuario: SMTP.SMTP_USER,
         senha: SMTP.SMTP_PASS,
@@ -323,7 +323,18 @@ describe('SMTP do e-mail do resgate (resgate_confirmado): os nomes do SMTP do Au
     expect(JSON.stringify(errado)).not.toContain(SMTP.SMTP_PASS)
   })
 
-  test('a senha de app é segredo (varredura de vazamento); o resto não', () => {
+  test('o usuário é sempre resend e a senha, uma chave da Resend (re_…): a conta e a senha de app do relay antigo não passam', () => {
+    expect(lerConfigSmtp({ ...SMTP, SMTP_USER: 'relay@baly.test' })).toEqual({
+      estado: 'invalido',
+      variaveis: ['SMTP_USER'],
+    })
+    expect(lerConfigSmtp({ ...SMTP, SMTP_PASS: 'senha-de-app-ficticia' })).toEqual({
+      estado: 'invalido',
+      variaveis: ['SMTP_PASS'],
+    })
+  })
+
+  test('a chave da Resend é segredo (varredura de vazamento); o resto não', () => {
     expect(segredosPresentes(SMTP)).toEqual([{ nome: 'SMTP_PASS', trechos: [SMTP.SMTP_PASS] }])
   })
 })
