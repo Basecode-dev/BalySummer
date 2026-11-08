@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { publico } from '@/lib/servicos'
-import { nomesPorPontos } from './especificacoes.ts'
+import { imagensPorPontos, nomesPorPontos } from './especificacoes.ts'
 import { PERIODO } from './conteudo.ts'
 import { montarDatas } from './datas.ts'
 import type { DatasDaCampanha } from './datas.ts'
@@ -17,13 +17,18 @@ export const lerRegras = cache(async () => {
 })
 
 /**
- * brindes_especificacao: o nome de cada faixa ativa (o que o administrador cadastrou no painel), por pontos. Falha da
- * leitura = mapa vazio: a página mostra os nomes do Anexo II.
+ * brindes_especificacao: o nome e a foto de cada faixa ativa (o que o administrador cadastrou no painel), por pontos.
+ * Falha da leitura = mapas vazios: a página mostra os nomes do Anexo II e as artes do colega.
  */
-export async function lerNomesDosBrindes(): Promise<ReadonlyMap<number, string>> {
+export async function lerBrindesDoSite(): Promise<{
+  readonly nomes: ReadonlyMap<number, string>
+  readonly imagens: ReadonlyMap<number, string>
+}> {
   const { chamar, leituras } = publico()
   const premios = await chamar(leituras.premios, {})
-  return premios.ok ? nomesPorPontos(premios.dados) : new Map()
+  return premios.ok
+    ? { nomes: nomesPorPontos(premios.dados), imagens: imagensPorPontos(premios.dados) }
+    : { nomes: new Map(), imagens: new Map() }
 }
 
 export interface RegrasDoSite {

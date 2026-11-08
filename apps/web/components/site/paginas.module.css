@@ -1769,6 +1769,16 @@
   letter-spacing: -0.03em;
 }
 
+/* 08/11, pedido do responsável: a foto do brinde no meio da carta (a do administrador ou a arte do colega). */
+.carta__foto {
+  display: block;
+  align-self: center;
+  width: 100%;
+  height: clamp(120px, 12vw, 160px);
+  object-fit: contain;
+  filter: drop-shadow(0 6px 8px rgb(0 0 0 / 18%));
+}
+
 /* (no colega, `.cartas__cta` não tem regra: o botão já fica centrado pela `.cartas`) */
 .cartas__cta {
   align-self: center;
