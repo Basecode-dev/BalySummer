@@ -3511,6 +3511,16 @@
   cursor: pointer;
 }
 
+/* O "Entrar" (sem sessão) é um link dentro do texto do regulamento: sem isto, o `.documento__texto a` o pinta de azul
+   sobre o azul, e a grade o estica na largura toda. */
+.seus-dados > .botao {
+  justify-self: start;
+}
+
+.seus-dados a.botao--azul {
+  color: var(--cor-creme);
+}
+
 .seus-dados button.botao:disabled {
   cursor: wait;
   opacity: 0.6;
