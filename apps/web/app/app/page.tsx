@@ -8,7 +8,7 @@ import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { acumuladoNaCartela, montarFaixas, pontosDasFaixas, proximaFaixa } from '@/lib/cartela/faixas'
 import { esperaConfirmacao, fotosDasFaixas, imagemDaFaixa, progressoAteAFaixa } from '@/lib/cartela/recompensas'
-import { lerCartela, lerResumo } from '@/lib/dados/participante'
+import { lerCartela, lerDatasDaCampanha, lerResumo } from '@/lib/dados/participante'
 
 export const metadata: Metadata = { title: 'Minha cartela' }
 
@@ -22,7 +22,7 @@ const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
  */
 export default async function Inicio() {
   await connection()
-  const [resumo, cartela] = await Promise.all([lerResumo(), lerCartela()])
+  const [resumo, cartela, datas] = await Promise.all([lerResumo(), lerCartela(), lerDatasDaCampanha()])
   const nome = resumo.ok ? resumo.dados.primeiro_nome : null
 
   const cabeca = (
@@ -31,7 +31,9 @@ export default async function Inicio() {
         <span className={cx('rotulo')}>Minha cartela</span>
         <h1>{nome === null ? 'Minha cartela' : `Olá, ${nome}`}</h1>
       </div>
-      <span className={cx('peq suave')}>Compras e cadastros de 03/11/2026 a 26/02/2027</span>
+      <span className={cx('peq suave')}>
+        Compras e cadastros de {datas.inicio} a {datas.fim}
+      </span>
     </div>
   )
 

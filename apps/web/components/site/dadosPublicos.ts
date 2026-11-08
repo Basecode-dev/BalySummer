@@ -33,7 +33,12 @@ export interface RegrasDoSite {
   readonly datas: DatasDaCampanha
 }
 
-const DATAS_DO_REGULAMENTO: DatasDaCampanha = { inicio: PERIODO.inicio, fim: PERIODO.fim, cadastroFim: PERIODO.fim }
+/** As datas do regulamento (4.1 e 12.6): a reserva quando a leitura do `regras` falha (site e área do participante). */
+export const DATAS_DO_REGULAMENTO: DatasDaCampanha = {
+  inicio: PERIODO.inicio,
+  fim: PERIODO.fim,
+  cadastroFim: PERIODO.fim,
+}
 
 /** O que o site usa do `regras`. Tudo opcional: falha da leitura = sem o link do atendimento e com as datas do regulamento. */
 export async function lerRegrasDoSite(): Promise<RegrasDoSite> {

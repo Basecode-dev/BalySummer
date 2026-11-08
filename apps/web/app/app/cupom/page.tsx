@@ -3,7 +3,7 @@ import { connection } from 'next/server'
 import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { AssistenteCupom } from '@/components/cupom/AssistenteCupom'
-import { lerCatalogo, lerRegras, lerResumo } from '@/lib/dados/participante'
+import { lerCatalogo, lerDatasDaCampanha, lerRegras, lerResumo } from '@/lib/dados/participante'
 import { lerNonce, origemDoSupabase } from '@/lib/servicos'
 
 export const metadata: Metadata = { title: 'Cadastrar cupom' }
@@ -17,7 +17,13 @@ export const metadata: Metadata = { title: 'Cadastrar cupom' }
 export default async function CadastrarCupom() {
   await connection()
   // O resumo (o mesmo do layout, pelo `cache()`) confere a sessão também nesta página.
-  const [, catalogo, regras, nonce] = await Promise.all([lerResumo(), lerCatalogo(), lerRegras(), lerNonce()])
+  const [, catalogo, regras, datas, nonce] = await Promise.all([
+    lerResumo(),
+    lerCatalogo(),
+    lerRegras(),
+    lerDatasDaCampanha(),
+    lerNonce(),
+  ])
   return (
     <>
       <div className={cx('cabeca')}>
@@ -25,7 +31,9 @@ export default async function CadastrarCupom() {
           <span className={cx('rotulo')}>Cupom em 4 passos</span>
           <h1>Cadastrar cupom</h1>
         </div>
-        <span className={cx('peq suave')}>Compras de 03/11/2026 a 26/02/2027</span>
+        <span className={cx('peq suave')}>
+          Compras de {datas.inicio} a {datas.fim}
+        </span>
       </div>
       {catalogo.ok ? (
         <AssistenteCupom
@@ -39,6 +47,7 @@ export default async function CadastrarCupom() {
           regras={{
             max_cupons_dia: regras.ok ? regras.dados.max_cupons_dia : null,
             foto_max_bytes: regras.ok ? regras.dados.foto_max_bytes : null,
+            periodo: { inicio: datas.inicio, fim: datas.fim },
           }}
           nonce={nonce}
           origemDoUpload={origemDoSupabase()}

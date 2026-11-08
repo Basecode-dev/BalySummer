@@ -12,6 +12,9 @@ import {
   rotuloDoResgate,
 } from '@baly/core/leituras'
 import type { FaixaDoParticipante, ItemHistoricoCupom, ItemHistoricoResgate } from '@baly/core/leituras/esquemas'
+import { DATAS_DO_REGULAMENTO } from '@/components/site/dadosPublicos'
+import { montarDatas } from '@/components/site/datas'
+import type { DatasDaCampanha } from '@/components/site/datas'
 import { etapasRestantes } from '@/lib/cartela/linhaDoTempo'
 import { exigirSessao, participante, publico } from '@/lib/servicos'
 import type { Resposta } from '@/lib/servicos'
@@ -90,6 +93,15 @@ export const lerPerfil = cache(async () =>
 export const lerRegras = cache(async () => {
   const { chamar, leituras } = publico()
   return chamar(leituras.regras, {})
+})
+
+/**
+ * As datas da campanha da área do participante (P-259, 08/11): do `regras`, como na página inicial; sem a leitura, as
+ * do regulamento. No lugar das datas de exemplo do mockup do colega (o teste `datasDaCampanha` barra a volta delas).
+ */
+export const lerDatasDaCampanha = cache(async (): Promise<DatasDaCampanha> => {
+  const regras = await lerRegras()
+  return montarDatas(regras.ok ? regras.dados : null, DATAS_DO_REGULAMENTO)
 })
 
 /** S3 (`catalogo`): só os produtos ativos. */
