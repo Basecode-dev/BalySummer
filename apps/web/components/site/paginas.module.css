@@ -3468,3 +3468,72 @@
 .faixas-pts > :nth-child(3) {
   --atraso: 0.32s;
 }
+
+/* ---------- Seus dados (LGPD) no regulamento ----------
+   08/11, decisão do responsável: o pedido de dados sai do perfil e fica depois da política de privacidade. Estilo nosso,
+   nos tokens do site; o `.botao` do colega foi feito para links, então aqui os `<button>` perdem a borda do navegador
+   e o foco vira azul (o branco do `.botao:focus-visible` some no papel creme). */
+.seus-dados {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.seus-dados__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid rgb(0 93 169 / 18%);
+}
+
+.seus-dados__item p {
+  margin: 2px 0 0;
+}
+
+.seus-dados__confirmar {
+  margin-top: 10px;
+  padding: 14px 16px;
+  border-left: 4px solid var(--cor-laranja);
+  background: rgb(236 104 7 / 8%);
+}
+
+.seus-dados__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.seus-dados button.botao {
+  border: 0;
+  cursor: pointer;
+}
+
+.seus-dados button.botao:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.seus-dados .botao:focus-visible {
+  outline-color: var(--cor-azul);
+}
+
+.seus-dados__cancelar {
+  background: transparent;
+  color: var(--cor-azul);
+  box-shadow: inset 0 0 0 2px var(--cor-azul);
+}
+
+.seus-dados__aviso {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--cor-verde);
+  background: rgb(0 126 93 / 8%);
+}
+
+.seus-dados__aviso--erro {
+  border-left-color: var(--cor-erro);
+  background: rgb(200 40 40 / 8%);
+}

@@ -5,6 +5,7 @@ import {
   emailDaResposta,
   esperaConfirmacao,
   etapasDaEntrega,
+  fotosDasFaixas,
   imagemDaFaixa,
   progressoAteAFaixa,
   seloDaRecompensa,
@@ -83,6 +84,23 @@ describe('recompensas com as palavras do front do colega', () => {
     expect(progressoAteAFaixa(66, 75)).toBe(88)
     expect(progressoAteAFaixa(300, 75)).toBe(100)
     expect(progressoAteAFaixa(-1, 75)).toBe(0)
+  })
+
+  test('foto do brinde em cada faixa da cartela (08/11): a do administrador, senão a arte; sem lista, o regulamento', () => {
+    const doServidor = [
+      { faixa_pontos: 30, nome: 'Ioiô Baly', imagem_url: null },
+      { faixa_pontos: 75, nome: 'FD Baly + Cooler', imagem_url: 'https://x.supabase.co/cooler.jpg' },
+      { faixa_pontos: 999, nome: 'Faixa sem arte', imagem_url: null },
+    ]
+    const fotos = fotosDasFaixas(doServidor)
+    expect([...fotos.entries()]).toEqual([
+      [30, { nome: 'Ioiô Baly', imagem: '/img/premios/lista-ioios.webp' }],
+      [75, { nome: 'FD Baly + Cooler', imagem: 'https://x.supabase.co/cooler.jpg' }],
+    ])
+    const doRegulamento = fotosDasFaixas([])
+    expect([...doRegulamento.keys()]).toEqual([30, 45, 60, 75, 90, 120, 150, 200])
+    expect(doRegulamento.get(200)).toEqual({ nome: null, imagem: '/img/premios/lista-frasqueira.webp' })
+    expect(fotosDasFaixas(null).size).toBe(8)
   })
 })
 

@@ -7,7 +7,7 @@ import { Cartela } from '@/components/app/Cartela'
 import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { acumuladoNaCartela, montarFaixas, pontosDasFaixas, proximaFaixa } from '@/lib/cartela/faixas'
-import { esperaConfirmacao, imagemDaFaixa, progressoAteAFaixa } from '@/lib/cartela/recompensas'
+import { esperaConfirmacao, fotosDasFaixas, imagemDaFaixa, progressoAteAFaixa } from '@/lib/cartela/recompensas'
 import { lerCartela, lerResumo } from '@/lib/dados/participante'
 
 export const metadata: Metadata = { title: 'Minha cartela' }
@@ -175,7 +175,13 @@ export default async function Inicio() {
             </section>
           )}
 
-          <Cartela acumulado={pontos} emAnalise={emAnalise} teto={teto} faixas={pontosDasFaixas(faixas)} />
+          <Cartela
+            acumulado={pontos}
+            emAnalise={emAnalise}
+            teto={teto}
+            faixas={pontosDasFaixas(faixas)}
+            fotos={fotosDasFaixas(faixas)}
+          />
         </div>
 
         <Atividade itens={atividade} />

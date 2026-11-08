@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { REGULAMENTO_PDF } from '@/components/site/conteudo'
 import { cx } from '@/components/site/estilos'
+import { PedidosLgpdDoSite } from '@/components/site/PedidosLgpdDoSite'
 
 /**
  * Regulamento: o layout da `regulamento.html` do colega (sumário fixo, tipografia da "página séria", âncoras) com o
@@ -85,6 +86,7 @@ const SUMARIO: readonly { readonly href: string; readonly rotulo: string }[] = [
   { href: '#r12', rotulo: '12 – Das disposições gerais' },
   { href: '#anexo', rotulo: 'Anexo I – Relação de produtos participantes' },
   { href: '#anexo-2', rotulo: 'Anexo II – Relação de brindes' },
+  { href: '#seus-dados', rotulo: 'Seus dados (LGPD)' },
 ]
 
 const FAIXAS_8_2 = [
@@ -739,6 +741,11 @@ export default function Regulamento() {
             <I n="13.9.">
               O aviso de privacidade completo deverá permanecer disponível para consulta no hotsite durante o Programa.
             </I>
+
+            <hr />
+            <p className={cx('documento__rotulo')}>Lei Geral de Proteção de Dados</p>
+            <h2 id="seus-dados">Seus dados (LGPD)</h2>
+            <PedidosLgpdDoSite />
           </article>
         </div>
       </section>

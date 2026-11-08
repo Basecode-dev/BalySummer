@@ -7,7 +7,6 @@ import { dataDoDia } from '@/components/app/datas'
 import { EnderecoDoPerfil } from '@/components/app/EnderecoDoPerfil'
 import { Icone } from '@/components/app/Icone'
 import { Marketing } from '@/components/app/Marketing'
-import { PedidosLgpd } from '@/components/app/PedidosLgpd'
 import { lerEndereco, lerPerfil, lerRegras } from '@/lib/dados/participante'
 import { lerNonce } from '@/lib/servicos'
 import { urlDeAtendimento } from '@/lib/validacao/url'
@@ -17,9 +16,11 @@ export const metadata: Metadata = { title: 'Perfil' }
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 /**
- * Perfil (F1 a F4, F6, E4; S-09), portado 1:1 do `app-perfil.html` do colega. Os dados chegam **mascarados** do
- * servidor (CPF, celular e o resumo do endereço); "Alterar" abre a janela do endereço (senha e Turnstile). "Atendimento"
- * só aparece com o canal configurado. `conta.perfil` ∥ `conta.endereco` ∥ `regras` ∥ nonce.
+ * Perfil (F1, F2, F6, E4; S-09), portado do `app-perfil.html` do colega. Os dados chegam **mascarados** do servidor
+ * (CPF, celular e o resumo do endereço); "Alterar" abre a janela do endereço (senha e Turnstile). "Atendimento" só
+ * aparece com o canal configurado. "Seus dados (LGPD)" (F3, F4) saiu daqui em 08/11, por decisão do responsável: fica
+ * no regulamento, depois da política de privacidade (`PedidosLgpdDoSite`). `conta.perfil` ∥ `conta.endereco` ∥ `regras`
+ * ∥ nonce.
  */
 export default async function Perfil() {
   await connection()
@@ -84,7 +85,6 @@ export default async function Perfil() {
           </section>
         </div>
         <div className={cx('pilha')} style={g('20px')}>
-          <PedidosLgpd pedidos={p.pedidos_lgpd} />
           {suporte === null ? null : (
             <section className={cx('cartao linha entre')} style={g('16px')}>
               <div>

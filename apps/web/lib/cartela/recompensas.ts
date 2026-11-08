@@ -147,6 +147,33 @@ export function imagemDaFaixa(faixaPontos: number, imagemUrl: string | null | un
   return ARTES[faixaPontos] ?? null
 }
 
+export interface FotoDaFaixa {
+  /** Nome do brinde (só com a lista do servidor). */
+  readonly nome: string | null
+  readonly imagem: string
+}
+
+/**
+ * A foto do brinde de cada faixa, para o selo da faixa na cartela (08/11, decisão do responsável): a que o
+ * administrador subiu ou, sem ela, a arte do colega. Sem nenhuma faixa ativa no servidor, as 8 do regulamento. Faixa
+ * sem foto nem arte fica de fora (o selo continua só com a borda).
+ */
+export function fotosDasFaixas(
+  doServidor?:
+    readonly { readonly faixa_pontos: number; readonly nome: string; readonly imagem_url?: string | null }[] | null,
+): ReadonlyMap<number, FotoDaFaixa> {
+  const fotos = new Map<number, FotoDaFaixa>()
+  if (doServidor === undefined || doServidor === null || doServidor.length === 0) {
+    for (const [pontos, imagem] of Object.entries(ARTES)) fotos.set(Number(pontos), { nome: null, imagem })
+    return fotos
+  }
+  for (const faixa of doServidor) {
+    const imagem = imagemDaFaixa(faixa.faixa_pontos, faixa.imagem_url)
+    if (imagem !== null) fotos.set(faixa.faixa_pontos, { nome: faixa.nome, imagem })
+  }
+  return fotos
+}
+
 /** Progresso (0 a 100) até a faixa, para a barra do card bloqueado ("Faltam N pontos"). */
 export function progressoAteAFaixa(pontos: number, faixa: number): number {
   if (faixa <= 0) return 100

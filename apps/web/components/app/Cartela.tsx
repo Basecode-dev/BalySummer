@@ -6,6 +6,7 @@ import {
   seloDeFaixa,
   TETO_DE_PONTOS,
 } from '@/lib/cartela/faixas'
+import type { FotoDaFaixa } from '@/lib/cartela/recompensas'
 import { cx } from './colega.ts'
 
 /** Teto da cartela desenhada: o do servidor (`max_pontos_cpf`, 200 no regulamento), limitado a 1.000 selos. */
@@ -19,17 +20,21 @@ const CLASSE_DO_ESTADO = { ok: 'selo--ok', analise: 'selo--analise', vazio: '' }
 /**
  * A cartela de selos do `app.html` do colega (A5, regulamento 6.6: 200): validados até o acumulado, em análise depois
  * deles, o resto vazio; as faixas com a borda laranja (`selo--meta`). O leitor de tela recebe o resumo em `aria-label`.
+ * Desde 08/11 (decisão do responsável), o selo de cada faixa mostra a foto do brinde daquela faixa (`fotos`).
  */
 export function Cartela({
   acumulado,
   emAnalise,
   teto = TETO_DE_PONTOS,
   faixas = FAIXAS_DO_REGULAMENTO,
+  fotos,
 }: {
   readonly acumulado: number
   readonly emAnalise: number
   readonly teto?: number
   readonly faixas?: readonly number[]
+  /** A foto do brinde de cada faixa (`fotosDasFaixas`); sem ela, o selo da faixa fica só com a borda. */
+  readonly fotos?: ReadonlyMap<number, FotoDaFaixa>
 }) {
   const selos = selosAte(teto)
   const total = selos.length
@@ -48,12 +53,27 @@ export function Cartela({
       >
         {selos.map((i) => {
           const meta = seloDeFaixa(i, faixas)
+          const foto = meta ? fotos?.get(i) : undefined
+          const titulo =
+            foto?.nome === null || foto?.nome === undefined
+              ? `Faixa de prêmio: ${String(i)} pontos`
+              : `Faixa de prêmio: ${String(i)} pontos, ${foto.nome}`
           return (
             <span
               key={i}
               className={cx('selo', CLASSE_DO_ESTADO[estadoDoSelo(i, validados, analise, total)], meta && 'selo--meta')}
-              title={meta ? `Faixa de prêmio: ${String(i)} pontos` : undefined}
-            />
+              title={meta ? titulo : undefined}
+            >
+              {foto === undefined ? null : (
+                <img
+                  className={cx('selo__brinde')}
+                  src={foto.imagem}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+              )}
+            </span>
           )
         })}
       </div>
