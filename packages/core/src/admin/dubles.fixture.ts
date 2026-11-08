@@ -377,12 +377,17 @@ export function montarEquipe() {
     admin: {
       signOut: vi.fn((jwt: string, escopo: string) => {
         const t = tokens.get(jwt)
+        // Como o Auth hospedado (experimento de 08/11): sessão já encerrada responde 400, sem código.
+        if (t !== undefined && !t.sessao.ativa) return Promise.resolve({ data: null, error: { status: 400 } })
         if (t !== undefined) encerrarSessoes(t.sessao, escopo)
         return Promise.resolve({ data: null, error: null })
       }),
       updateUserById: vi.fn((id: string, { password }: { password: string }) => {
         const u = porId(id)
         if (u !== undefined) u.senha = password
+        // Como o Auth hospedado (experimento de 08/11): trocar a senha pela API de administração encerra todas as
+        // sessões da pessoa, inclusive a que fez o pedido.
+        for (const s of sessoes) if (s.uid === id) s.ativa = false
         return Promise.resolve({ data: { user: { id } }, error: null })
       }),
       inviteUserByEmail: vi.fn((email: string) => {

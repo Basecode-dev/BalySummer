@@ -205,10 +205,22 @@ export const ativar = servicoPublico({
       ajuda.registrar(detalheDoAuth('updateUserById', error))
       return falha('erro_interno')
     }
-    if (!(await sessao.registrarAcesso('admin.ativar'))) {
-      await sessao.encerrar('local')
+    // Trocar a senha pela API de administração encerra todas as sessões da pessoa, inclusive a do código (experimento
+    // de 08/11, no dev e na produção). A sessão `aal1` que cadastra o TOTP vem de uma entrada com a senha recém-criada.
+    const entrada = await ajuda.auth().signInWithPassword({ email: dados.email, password: dados.senha })
+    if (entrada.error !== null) {
+      const tipo = classificarErroDoAuth(entrada.error)
+      if (tipo === 'pausado') return falha('servico_pausado')
+      if (tipo === 'limite') return falha('limite_excedido')
+      ajuda.registrar(detalheDoAuth('signInWithPassword', entrada.error))
+      return falha('erro_interno')
+    }
+    const depois = await ajuda.comSessao(entrada.data.session.access_token)
+    if (!depois.ok) return encerrarSemVerificar(ajuda, entrada.data.session.access_token)
+    if (!(await depois.dados.registrarAcesso('admin.ativar'))) {
+      await depois.dados.encerrar('local')
       return falha('tente_novamente')
     }
-    return ok({ proximo: 'cadastrar_totp' as const, sessao: sessaoDoAuth(nova) })
+    return ok({ proximo: 'cadastrar_totp' as const, sessao: sessaoDoAuth(entrada.data.session) })
   },
 })
