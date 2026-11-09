@@ -43,7 +43,8 @@ describe.each([
   test('token mínimo, sem cancelar no meio e um de cada vez com o outro workflow de produção', () => {
     expect(texto).toMatch(/\npermissions:\n {2}contents: read\n/)
     expect(texto).not.toMatch(/:\s*write\b/)
-    expect(texto).toMatch(/\nconcurrency:\n {2}group: producao\n {2}cancel-in-progress: false\n/)
+    // Fila `producao-v2` desde 09/11: a `producao` ficou presa numa execução travada do GitHub.
+    expect(texto).toMatch(/\nconcurrency:\n {2}group: producao-v2\n {2}cancel-in-progress: false\n/)
     expect(texto).not.toContain('secrets: inherit')
   })
 
