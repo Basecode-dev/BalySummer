@@ -2,13 +2,15 @@
 
 import { useEffect, useRef } from 'react'
 import { cx } from '@/components/app/colega'
+import { criarControleDaCamera } from '@/lib/qr/camera'
 import { lerDaCamera } from '@/lib/qr/leitor'
 import type { Detector } from '@/lib/qr/leitor'
 
 /**
  * O leitor do `app-cupom.html` do colega (`.leitor`: a moldura, a linha que varre e "Aponte a câmera para o QR code"),
- * com a câmera de verdade por baixo da moldura. Pede a câmera quando `ativa`, lê a cada ~200 ms e para as trilhas ao
- * ler, ao desligar, ao desmontar e quando a aba fica oculta. O texto lido vai para `aoLer` e não sai do aparelho.
+ * com a câmera de verdade por baixo da moldura. Pede a câmera quando `ativa` e lê a cada ~200 ms; o ciclo (parar com a
+ * aba oculta e abrir de novo quando ela volta; seguir lendo depois de um código recusado) é o `criarControleDaCamera`
+ * (09/11). O texto lido vai para `aoLer` e não sai do aparelho.
  * Nunca troca de rota durante a leitura (iPhone instalado revoga a câmera a cada navegação).
  */
 export function LeitorCamera({
@@ -39,55 +41,49 @@ export function LeitorCamera({
   useEffect(() => {
     if (!ativa || detector === null) return
     const leitor = detector
-    const controle = new AbortController()
-    let fluxo: MediaStream | null = null
-
-    function parar(): void {
-      controle.abort()
-      for (const trilha of fluxo?.getTracks() ?? []) trilha.stop()
-      fluxo = null
-      if (video.current !== null) video.current.srcObject = null
-    }
-
-    function aoMudarVisibilidade(): void {
-      if (document.visibilityState === 'hidden') {
-        parar()
-        avisos.current.aoFalhar()
-      }
-    }
-
-    async function iniciar(): Promise<void> {
-      const el = video.current
-      if (el === null) return
-      try {
-        fluxo = await navigator.mediaDevices.getUserMedia({
+    const camera = criarControleDaCamera({
+      async abrir() {
+        const el = video.current
+        if (el === null) throw new Error('sem_video')
+        const fluxo = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
           audio: false,
         })
-        if (controle.signal.aborted) {
-          parar()
-          return
+        const pararTrilhas = () => {
+          for (const trilha of fluxo.getTracks()) trilha.stop()
+          if (video.current !== null) video.current.srcObject = null
         }
-        el.srcObject = fluxo
-        await el.play()
-        let texto = await lerDaCamera(el, leitor, controle.signal)
-        while (texto !== null && avisos.current.ignorar?.(texto) === true) {
-          await new Promise((resolver) => setTimeout(resolver, 300))
-          texto = await lerDaCamera(el, leitor, controle.signal)
+        try {
+          el.srcObject = fluxo
+          await el.play()
+        } catch (erro) {
+          pararTrilhas()
+          throw erro
         }
-        parar()
-        if (texto !== null) avisos.current.aoLer(texto)
-      } catch {
-        parar()
-        if (!controle.signal.aborted) avisos.current.aoFalhar()
-      }
+        return { parar: pararTrilhas }
+      },
+      ler(sinal) {
+        const el = video.current
+        return el === null ? Promise.resolve(null) : lerDaCamera(el, leitor, sinal)
+      },
+      aoLer: (texto) => {
+        avisos.current.aoLer(texto)
+      },
+      ignorar: (texto) => avisos.current.ignorar?.(texto) === true,
+      aoFalhar: () => {
+        avisos.current.aoFalhar()
+      },
+    })
+
+    function aoMudarVisibilidade(): void {
+      camera.visibilidade(document.visibilityState === 'hidden' ? 'hidden' : 'visible')
     }
 
     document.addEventListener('visibilitychange', aoMudarVisibilidade)
-    void iniciar()
+    camera.iniciar()
     return () => {
       document.removeEventListener('visibilitychange', aoMudarVisibilidade)
-      parar()
+      camera.encerrar()
     }
   }, [detector, ativa])
 
