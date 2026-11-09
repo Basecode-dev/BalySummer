@@ -6,7 +6,8 @@ import { ax } from '@/components/site/estilos'
 
 /**
  * Telas de conta (cadastro, verificar, entrar, recuperar a senha): a tela dividida do colega (`cadastro.html`,
- * `entrar.html`…), sem o cabeçalho do site: à esquerda, o quadro azul reservado para a imagem da campanha; à direita,
+ * `entrar.html`…), sem o cabeçalho do site: à esquerda, a arte da campanha que o colega fez para o quadro reservado
+ * (08/11; no celular, uma faixa no topo); à direita,
  * a marca, o formulário da página e o rodapé simples. Estática (○): o `regras` vem pelo `publico()` e só dá o destino
  * do link "Suporte" (P-172; sem o canal, o texto aparece sem destino).
  */
@@ -18,22 +19,28 @@ export default async function LayoutDeAcesso({ children }: { readonly children: 
 
   return (
     <div className={ax('split')}>
-      <div className={ax('split__imagem')} role="img" aria-label="Espaço reservado para imagem da campanha">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="4" width="18" height="16" rx="2" />
-          <circle cx="9" cy="10" r="2" />
-          <path d="m21 16-5-5-8 9" />
-        </svg>
-        <b>Imagem da campanha</b>
-        <span>Espaço reservado para a imagem</span>
+      <div className={ax('split__imagem')}>
+        {/* A arte da campanha (08/11): a vertical na tela larga, a faixa de 200 px no celular (até 900 px); cada uma
+            em dois tamanhos, e o navegador escolhe pelo tamanho e pela densidade da tela. */}
+        <picture>
+          <source
+            media="(max-width: 900px)"
+            srcSet="/img/acesso/capa-mobile-860.webp 860w, /img/acesso/capa-mobile-1290.webp 1290w"
+            sizes="100vw"
+            width={1290}
+            height={600}
+          />
+          <img
+            className={ax('split__capa')}
+            src="/img/acesso/capa-desktop-1000.webp"
+            srcSet="/img/acesso/capa-desktop-1000.webp 1000w, /img/acesso/capa-desktop-1800.webp 1800w"
+            sizes="50vw"
+            width={1800}
+            height={1600}
+            alt="Campanha Vai e Volta Baly: compre e troque"
+            fetchPriority="high"
+          />
+        </picture>
       </div>
       <div className={ax('split__lado')}>
         <header className={ax('split__topo')}>

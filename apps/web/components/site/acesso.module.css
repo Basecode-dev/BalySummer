@@ -22,41 +22,30 @@
 }
 
 /* ---------- Telas de acesso do participante (tela dividida) ---------- */
+/* 08/11: a arte da campanha do colega (CAPA-REGISTRO) no lugar do quadro reservado; preenche o quadro e o que sobra é
+   cortado nas bordas, nunca esticado. O azul fica de fundo enquanto a imagem carrega. */
 .split__imagem {
   position: sticky;
   top: 0;
   height: 100vh;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 10px;
-  padding: 32px;
   background: var(--cor-azul);
-  color: rgb(255 255 255 / 80%);
-  text-align: center;
   overflow: hidden;
 }
 
-.split__imagem::before {
-  content: '';
-  position: absolute;
-  inset: 24px;
-  border: 2px dashed rgb(255 255 255 / 35%);
-  border-radius: 14px;
+.split__imagem picture {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-.split__imagem svg {
-  width: 56px;
-  height: 56px;
-}
-
-.split__imagem b {
-  color: #fff;
-  font-size: 17px;
-}
-
-.split__imagem span {
-  font-size: 14px;
+.split__capa {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* A arte da tela larga é mais larga que o quadro: o corte puxa para a direita para o ioiô aparecer, sem cortar o
+     título, que fica um pouco à esquerda do centro. */
+  object-position: 72% 50%;
 }
 
 .split__lado {
@@ -124,11 +113,10 @@
   .split__imagem {
     position: relative;
     height: 200px;
-    padding: 20px;
   }
 
-  .split__imagem::before {
-    inset: 12px;
+  .split__capa {
+    object-position: center;
   }
 
   .split__lado {
