@@ -197,6 +197,7 @@ export function FormRecuperar() {
               if (erros.codigo !== undefined) setErros((v) => ({ ...v, codigo: undefined }))
             }}
             erro={erros.codigo}
+            dica={rotulosDoSite.confira_o_spam}
           />
           <CampoSenha
             rotulo="Nova senha"

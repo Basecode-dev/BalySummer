@@ -125,9 +125,10 @@ const AUTH_ALVO: readonly (readonly [string, Valor])[] = [
   ['auth.enable_anonymous_sign_ins', false],
   ['auth.passkey.enabled', false],
   ['auth.web3.solana.enabled', false],
-  ['auth.rate_limit.token_verifications', 30],
-  ['auth.rate_limit.sign_in_sign_ups', 30],
-  ['auth.rate_limit.token_refresh', 150],
+  // 08/11, decisão do responsável: limites por IP mais altos desde a abertura (operadoras móveis dividem o IP, CGNAT).
+  ['auth.rate_limit.token_verifications', 100],
+  ['auth.rate_limit.sign_in_sign_ups', 100],
+  ['auth.rate_limit.token_refresh', 300],
 ]
 
 const TEXTO = readFileSync(resolve(import.meta.dirname, 'config.toml'), 'utf8')
@@ -186,8 +187,9 @@ describe('supabase/config.toml', () => {
     expect(ligados.map(([k]) => k)).toEqual(['remotes.producao.auth.email.smtp.enabled'])
   })
 
-  test('e-mails por hora: 400 na produção e 100 no dev, que o push não muda', () => {
+  test('e-mails por hora: 3.000 na produção (08/11, decisão do responsável) e 100 no dev, que o push não muda', () => {
     const valores = lerToml(TEXTO)
+    expect(EMAILS_POR_HORA).toBe(3000)
     expect(valores.get('auth.rate_limit.email_sent')).toBe(EMAILS_POR_HORA)
     expect(valores.get('remotes.dev.auth.rate_limit.email_sent')).toBe(100)
     // A Resend aceita 10 envios por segundo por equipe, também pelo SMTP: os códigos do Auth e o job do resgate (até

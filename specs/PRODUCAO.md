@@ -366,10 +366,13 @@ P-177) e uma conta de e-mail real de quem testa.
 
 ## (h) O que fica para antes da mídia
 
-- **P-214** e-mail: um dia de mídia (15 a 30 mil códigos) passa do `email_sent` de 400 por hora do `config.toml` e
-  come a cota de 50 mil por mês do plano Pro da Resend: subir o `email_sent`, ligar o *pay-as-you-go* (ou plano maior)
-  e aquecer o domínio de envio antes.
-- **P-181 e P-207** limite de requisições no firewall da Vercel para `/app` e `/admin` (cookie de refresh forjado).
+- **P-214** e-mail: o `email_sent` já está em 3.000 por hora (08/11), mas um dia de mídia (15 a 30 mil códigos) come a
+  cota de 50 mil por mês do plano Pro da Resend: ligar o *pay-as-you-go* (ou plano maior) e aquecer o domínio de envio
+  antes.
+- **[IMPORTANTÍSSIMO] P-181 e P-207** limite de requisições no firewall da Vercel para `/app` e `/admin` (cookie de
+  refresh forjado).
+- **[IMPORTANTÍSSIMO] P-202 (B)** leitor reserva do QR em WebAssembly (`barcode-detector`): sem ele, no iPhone a
+  câmera do site não lê o QR (hoje a pessoa cola o link do QR ou digita a chave).
 - **Carga:** teste com k6 e dimensionamento do compute e do pool do banco (skill `escala-e-carga`; P-222).
 - **P-137** onde rodam na produção os jobs `limpar-fotos` e `limpar-pendentes` (sem eles, os originais das fotos ficam
   no bucket): decidir **logo depois da abertura**, não só antes da mídia.
