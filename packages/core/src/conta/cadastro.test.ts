@@ -88,6 +88,14 @@ describe('conta criar (C3): Turnstile, CPF impedido e idade antes do Auth', () =
     })
   })
 
+  test('limite por faixa de IP: 120 cadastros por minuto (08/11: operadoras móveis dividem o IP, CGNAT)', async () => {
+    await criar()
+    const doIp = amb.chamadasSql.filter(
+      (c) => c.funcao === 'rate_hit_srv' && String(c.args.p_chave).startsWith('cadastro_ip:'),
+    )
+    expect(doIp.map((c) => [c.args.p_limite, c.args.p_janela])).toEqual([[120, '60 seconds']])
+  })
+
   test('caminho feliz: signUp pela chave secreta, pendente cifrado e resposta com e-mail mascarado', async () => {
     const r = await criar()
     expect(r.ok).toBe(true)

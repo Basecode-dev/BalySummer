@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { completarChave, gerarChave, sorteioComSemente } from '@baly/core/nfce/sintetico'
-import { documentoDaChave, formatarChave, normalizarDigitada, prevalidarChave } from './chave.ts'
+import { chaveDoTextoColado, documentoDaChave, formatarChave, normalizarDigitada, prevalidarChave } from './chave.ts'
 
 const sorteio = sorteioComSemente(7)
 const NFCE = gerarChave({ sorteio })
@@ -42,5 +42,23 @@ describe('pré-validação (a mesma regra do banco, sem período)', () => {
     expect(documentoDaChave(NFCE)).toBe('nfce')
     expect(documentoDaChave(NFE)).toBe('nfe')
     expect(documentoDaChave('123')).toBeNull()
+  })
+})
+
+describe('colar o link do QR no campo da chave (08/11: no iPhone, a câmera lê o QR e copia o link)', () => {
+  const link = (p: string) => `https://www.nfce.fazenda.sp.gov.br/qrcode?p=${p}`
+
+  test('link do QR da NFC-e (v2 e v3), com espaços ou quebra de linha em volta → só a chave', () => {
+    expect(chaveDoTextoColado(link(`${NFCE}|2|1|1|ABCDEF0123`))).toEqual({ chave: NFCE })
+    expect(chaveDoTextoColado(`  ${link(`${NFCE}|3|1`)}\n`)).toEqual({ chave: NFCE })
+  })
+
+  test('texto que não é link: o mesmo da digitação (só letras e números, até 44)', () => {
+    expect(chaveDoTextoColado('35 26-11ab.cd')).toEqual({ chave: normalizarDigitada('35 26-11ab.cd') })
+  })
+
+  test('link que não é de NFC-e de produção → recusado, sem virar chave com as letras do link', () => {
+    expect(chaveDoTextoColado('https://exemplo.com/qualquer?coisa=1')).toEqual({ erro: 'link_nao_reconhecido' })
+    expect(chaveDoTextoColado(link(`${NFCE}|2|2|1|ABCDEF0123`))).toEqual({ erro: 'link_nao_reconhecido' })
   })
 })

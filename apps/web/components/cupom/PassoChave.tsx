@@ -6,7 +6,7 @@ import type { SaidaChecarChave } from '@baly/core/cupom/esquemas'
 import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { checarChaveAcao } from '@/lib/acoes/cupom'
-import { formatarChave, normalizarDigitada, prevalidarChave, TAMANHO_DA_CHAVE } from '@/lib/cupom/chave'
+import { chaveDoTextoColado, formatarChave, prevalidarChave, TAMANHO_DA_CHAVE } from '@/lib/cupom/chave'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { mensagem } from '@/lib/mensagens'
 import { chaveDoCodigoDeBarras, chaveDoQr } from '@/lib/qr/chaveLida'
@@ -328,6 +328,10 @@ export function PassoChave({
             A chave de acesso tem 44 números. No cupom (NFC-e) fica abaixo do QR code; na nota de compra on-line (NF-e)
             fica no topo do documento.
           </p>
+          <p className={cx('suave peq')}>
+            No iPhone: aponte a câmera do celular para o QR code, toque e segure o link que aparece, escolha
+            &quot;Copiar&quot; e cole aqui.
+          </p>
           <form className={cx('pilha')} style={g('14px')} onSubmit={aoEnviarDigitada} noValidate>
             <div className={cx('campo', erroDoCampo !== null && 'campo--erro')}>
               <label htmlFor="chave">Chave de acesso</label>
@@ -343,8 +347,15 @@ export function PassoChave({
                 aria-invalid={erroDoCampo === null ? undefined : true}
                 aria-describedby={erroDoCampo === null ? 'chave-conta' : 'chave-conta chave-erro'}
                 onChange={(evento) => {
+                  // Os 44 caracteres ou o link do QR colado (iPhone): o link é lido aqui e só a chave fica.
+                  const colado = chaveDoTextoColado(evento.currentTarget.value)
+                  if ('erro' in colado) {
+                    setDigitada('')
+                    setErroDoCampo(mensagem('qr_nao_reconhecido'))
+                    return
+                  }
                   setErroDoCampo(null)
-                  setDigitada(normalizarDigitada(evento.currentTarget.value))
+                  setDigitada(colado.chave)
                 }}
               />
               <small id="chave-conta">{digitada.length} de 44 números</small>

@@ -360,6 +360,8 @@ export const rotulosDoSite = {
   codigo_validade: 'O código expira em 10 minutos.',
   codigo_reenviado: 'Enviamos um novo código.',
   nao_recebeu: 'Não recebeu? Confira a caixa de spam ou peça um novo código.',
+  /** 08/11, decisão do responsável: nas três telas em que se digita o código (domínio de envio novo cai no spam). */
+  confira_o_spam: 'Não chegou? Confira a pasta de spam ou de lixo eletrônico.',
   cadastrar_de_novo: 'Fazer o cadastro de novo',
   reenviar_codigo: 'Reenviar código',
   reenviar_em: 'Reenviar em {s}s',

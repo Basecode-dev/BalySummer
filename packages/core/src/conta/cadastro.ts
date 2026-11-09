@@ -178,9 +178,10 @@ export const criar = servicoPublico({
   erros: ['cpf_impedido'],
   turnstile: 'cadastro',
   semSessao: ['cpf_impedido_srv', 'signup_pending_status', 'signup_pending_save', 'rate_hit_srv'],
-  // 30/min por faixa de IP (CGNAT: generoso); 3/h e 5/dia por caixa de e-mail, os mesmos contadores do reenvio.
+  // 120/min por faixa de IP (08/11, decisão do responsável; eram 30: no 4G a operadora divide o IP, CGNAT); 3/h e 5/dia
+  // por caixa de e-mail, os mesmos contadores do reenvio.
   limite: (dados, { ctx }) => [
-    { uso: 'cadastro_ip', valor: faixaDoIp(ctx.ip), maximo: 30, janela_s: 60 },
+    { uso: 'cadastro_ip', valor: faixaDoIp(ctx.ip), maximo: 120, janela_s: 60 },
     { uso: USO_ENVIO_HORA, valor: emailCanonico(dados.email), maximo: ENVIOS_POR_HORA, janela_s: 3600 },
     { uso: USO_ENVIO_DIA, valor: emailCanonico(dados.email), maximo: ENVIOS_POR_DIA, janela_s: 86_400 },
   ],

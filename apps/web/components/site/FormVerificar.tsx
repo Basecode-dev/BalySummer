@@ -121,7 +121,7 @@ export function FormVerificar() {
           }}
           erro={erroDoCodigo}
           erroAntesDaDica
-          dica="Dica: cole o código direto no campo."
+          dica={`${rotulosDoSite.confira_o_spam} Dica: cole o código direto no campo.`}
         />
         {reenvio?.ok === true && alerta === null ? (
           <div className={ax('aviso aviso--ok')} role="status">

@@ -235,22 +235,28 @@ enabled = false
 [auth.rate_limit]
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
 # Vai de Baly: valor da PRODUÇÃO (SMTP da Resend, decisão de 08/11, no lugar do relay do Google de 04/11). A Resend
-# aceita 10 envios por segundo por equipe (também pelo SMTP) e, no plano Pro, 50 mil por mês, sem limite diário: 400
-# por hora cobre a abertura sem mídia (150 a 750 códigos por dia). Dia de mídia pede mais, e o teto do mês também (P-214).
+# aceita 10 envios por segundo por equipe (também pelo SMTP) e, no plano Pro, 50 mil por mês, sem limite diário. 3.000
+# por hora (decisão do responsável de 08/11, no lugar dos 400 do relay): cerca de 1 por segundo, folga para um pico
+# sem chegar perto dos 10 por segundo. Contra abuso continuam o Turnstile, o limite por e-mail e o por faixa de IP; o
+# teto do mês do plano é a P-214.
 # O push só envia este valor quando [auth.email.smtp] está declarado (está, abaixo); o dev fica com o dele em
 # [remotes.dev] e a pilha local (Mailpit) não usa o limite. Mudou aqui, muda EMAILS_POR_HORA em
 # apps/cli/src/producao/conferencia.ts (o teste confere os dois).
-email_sent = 400
+email_sent = 3000
 # Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
 sms_sent = 30
 # Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
 anonymous_users = 30
+# Vai de Baly (08/11, decisão do responsável): os três limites por IP abaixo subiram (eram 150, 30 e 30). No 4G, muita
+# gente sai pelo mesmo IP da operadora (CGNAT) e o servidor manda o IP real de cada um (Sb-Forwarded-For): num pico,
+# pessoas de verdade bateriam no limite. Contra robôs continuam o Turnstile, o bloqueio por e-mail depois de erros e o
+# código de 10 dígitos com tentativas contadas por e-mail.
 # Number of sessions that can be refreshed in a 5 minute interval per IP address.
-token_refresh = 150
+token_refresh = 300
 # Number of sign up and sign-in requests that can be made in a 5 minute interval per IP address (excludes anonymous users).
-sign_in_sign_ups = 30
+sign_in_sign_ups = 100
 # Number of OTP / Magic link verifications that can be made in a 5 minute interval per IP address.
-token_verifications = 30
+token_verifications = 100
 # Number of Web3 logins that can be made in a 5 minute interval per IP address.
 web3 = 30
 

@@ -11,10 +11,10 @@
 export const MARCADOR_DO_REF_DE_PRODUCAO = 'trocadopeloworkflowx'
 
 /**
- * E-mails por hora do Auth na produção (`[auth.rate_limit] email_sent`): cobre a abertura sem mídia, bem abaixo dos 10
- * envios por segundo da Resend (decisão de 08/11); dia de mídia e o teto do mês do plano são a P-214.
+ * E-mails por hora do Auth na produção (`[auth.rate_limit] email_sent`): 3.000 (decisão do responsável de 08/11), cerca
+ * de 1 por segundo, bem abaixo dos 10 envios por segundo da Resend; o teto do mês do plano é a P-214.
  */
-export const EMAILS_POR_HORA = 400
+export const EMAILS_POR_HORA = 3000
 
 /** Modelo de e-mail do Auth → arquivo em `supabase/templates/` (todos só com o código de 10 dígitos). */
 export const MODELOS_DE_EMAIL = {

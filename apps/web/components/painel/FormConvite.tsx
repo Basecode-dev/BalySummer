@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import { ativar } from '@/lib/acoes/equipe'
+import { rotulosDoSite } from '@/lib/mensagens'
 import { Aviso } from './Aviso.tsx'
 import { Campo } from './Campo.tsx'
 import { px } from './colega.ts'
@@ -79,10 +80,12 @@ export function FormConvite() {
             maxLength={10}
             placeholder="0000000000"
             required
+            aria-describedby="cod-dica"
             onInput={(e) => {
               e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '')
             }}
           />
+          <small id="cod-dica">{rotulosDoSite.confira_o_spam}</small>
         </div>
         {erroDoCodigo === null ? null : <Aviso tipo="erro">{erroDoCodigo}</Aviso>}
         <div className={px('campo', erroDaSenha !== null && 'campo--erro')}>
