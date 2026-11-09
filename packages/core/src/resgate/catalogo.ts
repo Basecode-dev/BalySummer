@@ -10,12 +10,14 @@ import {
   entradaCriarPremio,
   entradaEditarPremio,
   entradaId,
+  entradaNomeDoProduto,
   entradaPontosDoProduto,
   entradaRepor,
   entradaSku,
   saidaEstoque,
   saidaEstoqueListar,
   saidaHistoricoDePontos,
+  saidaNomeDoProduto,
   saidaPontosDoProduto,
   saidaPremioApagado,
   saidaPremioAtivo,
@@ -177,6 +179,29 @@ export const produtosPontos = servico({
     if (!lido.success) return falha('erro_interno')
     const { sku, pontos_antes, pontos_depois, vale_desde } = lido.data
     return ok({ sku, pontos_antes, pontos_depois, vale_desde })
+  },
+})
+
+const NOME = z.object({ ok: z.literal(true), sku: z.string(), nome_antes: z.string(), nome_depois: z.string() })
+
+/**
+ * Mudar o nome do produto (09/11, auditor e gestão): só o nome, a embalagem fica. O banco trava a linha e alerta a
+ * gestão com o antes e o depois (`produto_renomeado`); o mesmo nome não gera alerta. Cupons guardam o SKU, não o nome.
+ */
+export const produtosNome = servico({
+  nome: 'produtos.nome',
+  entrada: entradaNomeDoProduto,
+  saida: saidaNomeDoProduto,
+  erros: ['sku_inexistente', 'nome_do_produto_invalido'],
+  papeis: EDITORES,
+  registrarAcesso: 'produtos.nome',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('set_product_name', { p_sku: dados.sku, p_nome: dados.nome })
+    if (!r.ok) return r
+    const lido = NOME.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const { sku, nome_antes, nome_depois } = lido.data
+    return ok({ sku, nome_antes, nome_depois })
   },
 })
 

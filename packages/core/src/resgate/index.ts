@@ -16,6 +16,7 @@ import {
   produtosDesativar,
   produtosHistorico,
   produtosListar,
+  produtosNome,
   produtosPontos,
 } from './catalogo.ts'
 import { avancar, cancelar, conferir, listar, sinalizar, ver } from './logistica.ts'
@@ -40,6 +41,7 @@ export const estoque = { listar: estoqueListar, repor: estoqueRepor, ajustar: es
 export const produtosEquipe = {
   listar: produtosListar,
   pontos: produtosPontos,
+  nome: produtosNome,
   ativar: produtosAtivar,
   desativar: produtosDesativar,
   historico: produtosHistorico,

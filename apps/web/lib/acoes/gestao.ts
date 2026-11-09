@@ -152,6 +152,16 @@ export async function mudarPontosDoProduto(sku: unknown, form: FormData) {
   return limpar(r)
 }
 
+/**
+ * Mudar o nome do produto (09/11; só o SKU e o nome, a embalagem fica). O `/app/cupom` lê o catálogo a cada visita;
+ * a lista da página inicial é a do colega, fixa.
+ */
+export async function mudarNomeDoProduto(sku: unknown, form: FormData) {
+  const r = await (await equipe()).chamar(produtosEquipe.nome, { sku: comoTexto(sku), nome: texto(form, 'nome') })
+  if (r.ok) revalidatePath('/admin/catalogo')
+  return limpar(r)
+}
+
 /** G3: ativar ou desativar o produto (só o SKU e o liga/desliga fechado). */
 export async function ativarProduto(sku: unknown, ativo: unknown) {
   const servico = ativo === true ? produtosEquipe.ativar : produtosEquipe.desativar
