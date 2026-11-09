@@ -87,6 +87,7 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
   test.each([
     ['product_not_found', 'sku_inexistente'],
     ['invalid_points', 'pontos_invalidos'],
+    ['invalid_product_name', 'nome_do_produto_invalido'],
     ['setting_invalid_type', 'entrada_invalida'],
   ])('P-048: %s vira %s', (sql, contrato) => {
     expect(codigoDoErroSql({ code: 'P0001', message: sql })).toBe(contrato)

@@ -128,6 +128,8 @@ export type CodigoLogisticaCatalogo =
   | 'estoque_abaixo_reservado'
   | 'sku_inexistente'
   | 'pontos_invalidos'
+  /** Mudar o nome do produto (09/11): de 2 a 80 caracteres, sem caractere de controle */
+  | 'nome_do_produto_invalido'
   | 'premio_com_resgate'
   /** P-130: o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
   | 'idem_reutilizado'

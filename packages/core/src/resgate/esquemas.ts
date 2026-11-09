@@ -369,6 +369,27 @@ export const saidaHistoricoDePontos = z.array(
 
 export const saidaProdutoAtivo = z.object({ sku: z.string(), ativo: z.boolean() })
 
+/**
+ * Mudar o nome do produto (09/11): só o nome, a embalagem fica. Espaços nas pontas e repetidos saem (o banco faz o
+ * mesmo); de 2 a 80 caracteres, como a tabela, e sem caractere de controle.
+ */
+export const entradaNomeDoProduto = z.strictObject({
+  sku: esquemaSku,
+  nome: z
+    .string({ error: 'nome_do_produto_invalido' })
+    .max(200, { error: 'nome_do_produto_invalido' })
+    .transform((nome) => nome.trim().replace(/\s+/g, ' '))
+    .pipe(
+      z
+        .string()
+        .min(2, { error: 'nome_do_produto_invalido' })
+        .max(80, { error: 'nome_do_produto_invalido' })
+        .regex(/^\P{Cc}*$/u, { error: 'nome_do_produto_invalido' }),
+    ),
+})
+
+export const saidaNomeDoProduto = z.object({ sku: z.string(), nome_antes: z.string(), nome_depois: z.string() })
+
 // ── Prêmios (G5 a G7 e apagar) ──────────────────────────────────────────────────────────────────────────────────
 
 const nomeDoPremio = z.string().trim().min(2).max(80)
