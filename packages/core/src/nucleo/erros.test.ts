@@ -115,6 +115,7 @@ const DO_CONTRATO = [
   'estoque_abaixo_reservado',
   'sku_inexistente',
   'pontos_invalidos',
+  'nome_do_produto_invalido',
   'premio_com_resgate',
   'idem_reutilizado',
   'alerta_nao_encontrado',
@@ -156,9 +157,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 118 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(118)
-    expect(new Set(DO_CONTRATO).size).toBe(118)
+  test('são exatamente os 119 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(119)
+    expect(new Set(DO_CONTRATO).size).toBe(119)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

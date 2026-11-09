@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import type { SaidaProdutosEquipe } from '@baly/core/resgate/esquemas'
-import { ativarProduto, historicoDoProduto, mudarPontosDoProduto } from '@/lib/acoes/gestao'
+import { ativarProduto, historicoDoProduto, mudarNomeDoProduto, mudarPontosDoProduto } from '@/lib/acoes/gestao'
 import { diaMes, diaMesHora } from '@/components/app/datas'
 import { Aviso } from './Aviso.tsx'
 import { useAvisos } from './Avisos'
@@ -18,7 +18,8 @@ import type { FalhaDaAcao } from './useAcao'
  * A aba "Produtos participantes" do `admin-catalogo.html` do colega (G1 a G3): SKU, produto, pontos, a última
  * mudança de pontos, o interruptor "Ativo" e "Mudar pontos" (a janela dele, com o histórico do SKU). Os pontos valem
  * só para cupons enviados depois da mudança (o banco congela os pontos no envio). Quem barra é o serviço (auditor e
- * gestão); a tela só monta a entrada com o SKU e o valor.
+ * gestão); a tela só monta a entrada com o SKU e o valor. "Mudar nome" (09/11, pedido do responsável): só o nome, a
+ * embalagem fica; vale na hora no cadastro de cupom e nos históricos, e gera alerta à gestão.
  */
 type Produto = SaidaProdutosEquipe[number]
 interface Historico {
@@ -39,6 +40,30 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
   const [ativos, setAtivos] = useState<Readonly<Record<string, boolean>>>({})
+  const [renomeando, setRenomeando] = useState<Produto | null>(null)
+
+  function abrirNome(produto: Produto) {
+    setFalha(null)
+    setRenomeando(produto)
+  }
+
+  async function salvarNome(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    if (renomeando === null) return
+    const form = new FormData(evento.currentTarget)
+    setEnviando(true)
+    setFalha(null)
+    const sku = renomeando.sku
+    const r = await executar(() => mudarNomeDoProduto(sku, form))
+    setEnviando(false)
+    if (!r.ok) {
+      setFalha(r)
+      return
+    }
+    avisar(r.dados.nome_antes === r.dados.nome_depois ? 'O nome já era esse.' : 'Nome alterado.')
+    setRenomeando(null)
+    router.refresh()
+  }
 
   async function abrir(produto: Produto) {
     setFalha(null)
@@ -120,13 +145,24 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
                       </label>
                     </td>
                     <td className={px('dir')}>
-                      <button
-                        className={px('botao botao--contorno botao--peq')}
-                        type="button"
-                        onClick={() => void abrir(p)}
-                      >
-                        Mudar pontos
-                      </button>
+                      <div className={px('linha')} style={{ ...g('8px'), justifyContent: 'flex-end' }}>
+                        <button
+                          className={px('botao botao--contorno botao--peq')}
+                          type="button"
+                          onClick={() => {
+                            abrirNome(p)
+                          }}
+                        >
+                          Mudar nome
+                        </button>
+                        <button
+                          className={px('botao botao--contorno botao--peq')}
+                          type="button"
+                          onClick={() => void abrir(p)}
+                        >
+                          Mudar pontos
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )
@@ -202,6 +238,45 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
                 </table>
               </div>
             )}
+          </>
+        )}
+      </Folha>
+
+      <Folha
+        aberta={renomeando !== null}
+        titulo="Mudar nome"
+        aoFechar={() => {
+          setRenomeando(null)
+        }}
+      >
+        {renomeando === null ? null : (
+          <>
+            <p>
+              <b>
+                {renomeando.nome} {renomeando.embalagem}
+              </b>{' '}
+              · <span className={px('mono mini')}>{renomeando.sku}</span>
+            </p>
+            <form className={px('pilha')} style={g('14px')} onSubmit={(e) => void salvarNome(e)} noValidate>
+              {falha === null || falha.campos !== undefined ? null : <Aviso tipo="erro">{falha.mensagem}</Aviso>}
+              <Campo
+                id="pn"
+                rotulo="Nome do produto"
+                name="nome"
+                type="text"
+                placeholder="De 2 a 80 caracteres"
+                minLength={2}
+                maxLength={80}
+                autoComplete="off"
+                required
+                defaultValue={renomeando.nome}
+                dica={`Só o nome: a embalagem (${renomeando.embalagem}) não muda. Vale na hora no cadastro de cupom e nos históricos; a lista da página inicial é fixa.`}
+                erro={erroDoCampo(falha, 'nome')}
+              />
+              <button className={px('botao botao--bloco')} type="submit" disabled={enviando}>
+                Salvar
+              </button>
+            </form>
           </>
         )}
       </Folha>

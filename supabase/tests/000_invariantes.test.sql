@@ -203,6 +203,7 @@ select results_eq(
             ('resubmit_receipt',             'service_role'),
             ('review_receipt',               'service_role'),
             ('set_product_active',           'service_role'),
+            ('set_product_name',             'service_role'),
             ('set_product_points',           'service_role'),
             ('set_profile_address',          'service_role'),
             ('set_reward_active',            'service_role'),

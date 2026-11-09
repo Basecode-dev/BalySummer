@@ -467,6 +467,7 @@ const FUNCOES = [
   'claim_next_receipt',
   'set_setting',
   'set_product_points',
+  'set_product_name',
   'register_receipt_photo',
   'restock',
   'cancel_redemption',
