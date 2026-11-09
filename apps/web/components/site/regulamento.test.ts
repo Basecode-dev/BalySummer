@@ -15,4 +15,16 @@ describe('regulamento oficial publicado', () => {
     const pdf = readFileSync(join(import.meta.dirname, '..', '..', 'public', 'regulamento.pdf'))
     expect(createHash('sha256').update(pdf).digest('hex')).toBe(SHA256_DO_REGULAMENTO_VS1)
   })
+
+  // 08/11, decisão do responsável: o 13.8 da vs1 dava sac@baly.com.br como canal da LGPD, e esse não é o SAC da Baly.
+  // O item saiu da página (o 13.9 virou 13.8) e o e-mail não aparece em nenhuma tela; o PDF vs1 ainda o traz (P-268).
+  test('nenhuma tela cita o e-mail sac@baly.com.br, e a seção 13 vai até o 13.8', () => {
+    const raiz = join(import.meta.dirname, '..', '..')
+    const regulamento = readFileSync(join(raiz, 'app', '(site)', 'regulamento', 'page.tsx'), 'utf8')
+    const termos = readFileSync(join(raiz, 'app', 'app', 'termos', 'page.tsx'), 'utf8')
+    expect(regulamento).not.toContain('sac@baly')
+    expect(termos).not.toContain('sac@baly')
+    expect(regulamento).toContain('<I n="13.8.">')
+    expect(regulamento).not.toContain('<I n="13.9.">')
+  })
 })
