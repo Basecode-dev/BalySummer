@@ -34,8 +34,10 @@ on:
 permissions:
   contents: read
 
+# Fila `producao-v2` (09/11): a execução #3 do primeiro administrador ficou presa em "waiting" no GitHub (não
+# cancela nem apaga) e segurava a fila `producao`. Os dois workflows de produção seguem um de cada vez.
 concurrency:
-  group: producao
+  group: producao-v2
   cancel-in-progress: false
 
 defaults:
