@@ -9,7 +9,8 @@ pessoais (CPF, e-mail, celular, endereço, fotos de cupom): LGPD se aplica.
 **exatamente igual** (plano em `specs/ARQUITETURA-WEB.md`). **Regulamento oficial** da Baly alinhado na S-09
 (`specs/S-09-regulamento-e-faixas.md`): catálogo do Anexo I, teto de 200 pontos por CPF, faixas de brinde automáticas
 sem débito, NFC-e e NF-e; o participante confirma cada brinde e a postagem é em até 30 dias da confirmação. **O
-regulamento é publicado sem alteração e não é questionado por nós** (decisão do responsável). **Próximo passo: a
+regulamento é publicado sem alteração e não é questionado por nós** (decisão do responsável; única exceção, de 08/11:
+o 13.8, com um e-mail que não é o SAC da Baly, saiu da página, e o PDF vs1 ainda o traz: P-268). **Próximo passo: a
 produção**, num projeto novo na organização da Baly e só pelos workflows, na ordem de `specs/PRODUCAO.md`; o
 repositório passa para o GitHub da Baly.
 

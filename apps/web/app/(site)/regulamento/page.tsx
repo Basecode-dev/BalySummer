@@ -11,6 +11,10 @@ import { PedidosLgpdDoSite } from '@/components/site/PedidosLgpdDoSite'
  * numeração, títulos, parágrafos, alíneas, tabelas e anexos do PDF. Mudou o PDF, muda a transcrição (e o hash). Depois
  * dos anexos, a política de privacidade: a seção 13 do regulamento do colega, palavra por palavra, com a âncora
  * `#privacidade` (decisão do responsável de 04/11). Estática.
+ *
+ * Única exceção à transcrição (08/11, decisão do responsável): o 13.8 da política de privacidade, que dava como canal
+ * da LGPD um e-mail que não é o SAC da Baly, saiu, e o 13.9 virou 13.8. O PDF vs1 ainda traz o item
+ * (P-268): quando a Baly mandar a versão corrigida, o PDF, o hash e a transcrição são trocados juntos.
  */
 export const metadata: Metadata = {
   title: { absolute: 'Regulamento · Vai e Volta Baly' },
@@ -735,10 +739,6 @@ export default function Regulamento() {
               legais e ao exercício regular de direitos, observada a política de retenção aplicável.
             </I>
             <I n="13.8.">
-              O participante poderá exercer os direitos previstos na LGPD pelos canais indicados no aviso de
-              privacidade, incluindo o e-mail <a href="mailto:sac@baly.com.br">sac@baly.com.br</a>.
-            </I>
-            <I n="13.9.">
               O aviso de privacidade completo deverá permanecer disponível para consulta no hotsite durante o Programa.
             </I>
 

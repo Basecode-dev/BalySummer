@@ -47,10 +47,6 @@ export default async function Termos() {
             Item 7 (Validação):{' '}
             <span className={cx('mudou')}>a análise dos documentos fiscais leva até 5 dias úteis</span>.
           </p>
-          <p>
-            Item 13 (Dados pessoais):{' '}
-            <span className={cx('mudou')}>inclusão do e-mail sac@baly.com.br para pedidos sobre seus dados</span>.
-          </p>
           <p className={cx('suave mini')}>
             Os demais itens não mudaram. O texto completo está no <a href="/regulamento">regulamento</a>.
           </p>
