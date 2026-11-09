@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { urlDeAtendimento } from '@/lib/validacao/url'
 import { lerRegrasDoSite } from '@/components/site/dadosPublicos'
 import { cx } from '@/components/site/estilos'
 import { Fileira } from '@/components/site/Fileira'
@@ -15,7 +14,8 @@ import type { FaixaDaTrilha } from '@/components/site/produtosParticipantes'
  * 04/11: igual ao colega, ao pé da letra; atualizada para a versão dele de 07/11: seção "Prêmios" com a trilha de
  * faixas, produtos com fotos e a lista completa em pop-up, e as dúvidas pelo regulamento oficial). O que muda: as
  * datas que ele marca como "Valor vem do serviço regras" vêm do `regras` (pelo `publico()`, página estática revalidada
- * a cada 60 s); o botão do WhatsApp só leva a algum lugar quando o `regras` tem o canal (P-172); sem estilo nem script
+ * a cada 60 s); as dúvidas ficam só com "Ler o regulamento" (09/11, decisão do responsável: saiu o "Falar no
+ * WhatsApp"); sem estilo nem script
  * inline (atrasos em classes; comportamento em `Gavetas`, `ListaDeProdutos` e `Revelar`); as listas que ele gera
  * (produtos e trilha) vêm de `produtosParticipantes.ts`.
  */
@@ -42,8 +42,7 @@ const CLASSE_DA_FAIXA: Readonly<Record<NonNullable<FaixaDaTrilha['cor']> | 'crem
 }
 
 export default async function Inicio() {
-  const { datas, suporteUrl } = await lerRegrasDoSite()
-  const suporte = urlDeAtendimento(suporteUrl)
+  const { datas } = await lerRegrasDoSite()
 
   return (
     <main id="conteudo" className={cx('pagina')}>
@@ -362,15 +361,6 @@ export default async function Inicio() {
             <Link className={cx('cta-svg cta-svg--faq')} href="/regulamento">
               <img src="/img/cta-regulamento.svg" width={672} height={156} alt="Ler o regulamento" />
             </Link>
-            {suporte === null ? (
-              <a className={cx('cta-svg cta-svg--faq')}>
-                <img src="/img/cta-whatsapp.svg" width={672} height={156} alt="Falar no WhatsApp" />
-              </a>
-            ) : (
-              <a className={cx('cta-svg cta-svg--faq')} href={suporte}>
-                <img src="/img/cta-whatsapp.svg" width={672} height={156} alt="Falar no WhatsApp" />
-              </a>
-            )}
           </div>
         </div>
       </section>
