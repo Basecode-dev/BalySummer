@@ -73,6 +73,31 @@ describe('página de espera do promobaly.com.br', () => {
     expect((await destino(`https://vai-de-baly.vercel.app${caminho}`)).para).toBeNull()
   })
 
+  // 09/11: no ar, o JavaScript e o CSS do painel (`/_next/static/…`) iam para a espera e o login do painel quebrava
+  // ("Algo deu errado"). O teste acima não via: o testador do Next protege o `/_next/` sozinho, e a Vercel monta o
+  // redirecionamento do padrão bruto, sem essa proteção. Aqui, o padrão como a Vercel o usa.
+  test.each([
+    '/_next/static/immutable/chunks/2pt369w5x5gqk.js',
+    '/_next/static/immutable/chunks/0qtqas2t2213a.css',
+    '/_next/static/media/fonte.woff2',
+    '/_next/image',
+    '/admin/entrar',
+    '/api/cron/enviar-emails',
+    '/img/selo-mini.webp',
+    '/fonts/montserrat-400.woff2',
+    '/espera',
+  ])('o padrão bruto (como a Vercel o usa) deixa %s de fora', (caminho) => {
+    for (const r of redirecionamentosDaEspera(true)) {
+      expect(new RegExp(`^${r.source}$`, 'i').test(caminho)).toBe(false)
+    }
+  })
+
+  test.each(['/', '/app/cupom', '/entrar', '/regulamento.pdf'])('o padrão bruto pega %s', (caminho) => {
+    const [r] = redirecionamentosDaEspera(true)
+    expect(r).toBeDefined()
+    expect(new RegExp(`^${r?.source ?? ''}$`, 'i').test(caminho)).toBe(true)
+  })
+
   test('desligada, não redireciona nada; ligada, nunca é permanente', () => {
     expect(redirecionamentosDaEspera(false)).toEqual([])
     for (const r of redirecionamentosDaEspera(true)) expect(r.permanent).toBe(false)
