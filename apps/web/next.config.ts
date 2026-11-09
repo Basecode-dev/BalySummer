@@ -7,6 +7,7 @@ import {
   cspPublica,
   origemSupabaseDoProcesso,
 } from './lib/cabecalhos.ts'
+import { redirecionamentosDaEspera } from './lib/espera.ts'
 
 /**
  * Configuração do site (arquitetura do apps/web §4 e §6).
@@ -32,6 +33,10 @@ const config: NextConfig = {
   images: { unoptimized: true },
   agentRules: false,
   experimental: { serverActions: { allowedOrigins: [] } },
+  // Página de espera do promobaly.com.br (09/11, P-280): `lib/espera.ts`.
+  redirects() {
+    return Promise.resolve(redirecionamentosDaEspera())
+  },
   headers() {
     return Promise.resolve([
       { source: '/:caminho*', headers: [...CABECALHOS_GLOBAIS] },
