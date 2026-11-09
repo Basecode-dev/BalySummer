@@ -147,6 +147,64 @@ describe('producao.yml', () => {
   })
 })
 
+/** O passo (do `- name:` até o próximo) que contém o trecho. */
+function passo(bloco: string, trecho: string): string {
+  const fim = bloco.indexOf(trecho)
+  if (fim < 0) return ''
+  const inicio = bloco.lastIndexOf('\n      - name:', fim)
+  const proximo = bloco.indexOf('\n      - name:', fim)
+  return bloco.slice(inicio, proximo < 0 ? undefined : proximo)
+}
+
+describe('SMTP alternável: Google (principal) ou Resend (reserva) por SMTP_PROVEDOR (09/11)', () => {
+  const ESCOLHA = "vars.SMTP_PROVEDOR == 'google'"
+
+  test.each([
+    ['plano', 'pnpm supabase config diff'],
+    ['aplicar', 'pnpm supabase config push'],
+  ])('%s: confere as variáveis do serviço escolhido antes e monta o SMTP dele no config', (nome, comando) => {
+    const bloco = jobs(PRODUCAO).get(nome) ?? ''
+    const conferencia = bloco.indexOf('pnpm cli producao smtp')
+    expect(conferencia, nome).toBeGreaterThan(-1)
+    expect(conferencia, nome).toBeLessThan(bloco.indexOf('pnpm supabase config diff'))
+    const config = passo(bloco, comando)
+    expect(config).toContain(`SMTP_HOST: \${{ ${ESCOLHA} && vars.SMTP_HOST_GOOGLE || 'smtp.resend.com' }}`)
+    expect(config).toContain(`SMTP_USER: \${{ ${ESCOLHA} && secrets.SMTP_USER_GOOGLE || secrets.SMTP_USER }}`)
+    expect(config).toContain(`SMTP_PASS: \${{ ${ESCOLHA} && secrets.SMTP_PASS_GOOGLE || secrets.SMTP_PASS }}`)
+    expect(config).toContain(
+      `SMTP_ADMIN_EMAIL: \${{ ${ESCOLHA} && vars.SMTP_ADMIN_EMAIL_GOOGLE || vars.SMTP_ADMIN_EMAIL }}`,
+    )
+    // A conferência recebe as duas contas, para acusar o Google escolhido sem as variáveis dele (o `||` cairia na
+    // Resend sem aviso).
+    const smtp = passo(bloco, 'pnpm cli producao smtp')
+    for (const nomeDaVariavel of [
+      'SMTP_PROVEDOR',
+      'SMTP_USER',
+      'SMTP_PASS',
+      'SMTP_ADMIN_EMAIL',
+      'SMTP_SENDER_NAME',
+      'SMTP_HOST_GOOGLE',
+      'SMTP_USER_GOOGLE',
+      'SMTP_PASS_GOOGLE',
+      'SMTP_ADMIN_EMAIL_GOOGLE',
+    ]) {
+      expect(smtp, nomeDaVariavel).toMatch(
+        new RegExp(`\\n {10}${nomeDaVariavel}: \\$\\{\\{ (vars|secrets)\\.${nomeDaVariavel} \\}\\}`),
+      )
+    }
+  })
+
+  test.each([
+    ['producao.yml', PRODUCAO, 'aplicar'],
+    ['producao-primeiro-admin.yml', PRIMEIRO_ADMIN, 'convidar'],
+  ])('%s: a conferência sabe qual servidor cobrar', (_nome, texto, job) => {
+    const conferir = passo(jobs(texto).get(job) ?? '', 'pnpm cli producao conferir')
+    expect(conferir).toContain('SMTP_PROVEDOR: ${{ vars.SMTP_PROVEDOR }}')
+    expect(conferir).toContain('SMTP_HOST_GOOGLE: ${{ vars.SMTP_HOST_GOOGLE }}')
+    expect(conferir).not.toContain('SMTP_PASS')
+  })
+})
+
 describe('producao-primeiro-admin.yml', () => {
   test('entradas email, nome e papel (os mesmos cargos do comando), lidas do evento pelo comando', () => {
     expect(PRIMEIRO_ADMIN).toMatch(/\n {6}email:\n {8}description: .+\n {8}required: true\n {8}type: string\n/)

@@ -174,12 +174,12 @@ describe('supabase/config.toml', () => {
     ).toEqual([])
   })
 
-  test('SMTP da Resend declarado na base e desligado (pilha local e dev sem e-mail real)', () => {
+  test('SMTP declarado na base e desligado (pilha local e dev sem e-mail real); servidor e conta por variável', () => {
     const valores = lerToml(TEXTO)
     expect(valores.get('auth.email.smtp.enabled')).toBe(false)
-    expect(valores.get('auth.email.smtp.host')).toBe('smtp.resend.com')
     expect(valores.get('auth.email.smtp.port')).toBe(587)
-    for (const campo of ['user', 'pass', 'admin_email', 'sender_name']) {
+    // 09/11: o servidor também vem do workflow, que monta o SMTP do serviço escolhido (Google ou Resend).
+    for (const campo of ['host', 'user', 'pass', 'admin_email', 'sender_name']) {
       expect(valores.get(`auth.email.smtp.${campo}`), campo).toMatch(DE_AMBIENTE)
     }
     // Só a produção liga o SMTP; o dev nunca.

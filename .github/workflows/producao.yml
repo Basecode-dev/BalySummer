@@ -111,14 +111,31 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: pnpm supabase db push --linked --dry-run
 
+      # 09/11: Google (principal) ou Resend (reserva), por SMTP_PROVEDOR. Confere as variáveis do serviço escolhido
+      # antes de montar o SMTP no config (o `||` abaixo cairia na Resend sem aviso); nunca imprime senha.
+      - name: Conferir o SMTP escolhido (Google ou Resend)
+        env:
+          SMTP_PROVEDOR: ${{ vars.SMTP_PROVEDOR }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_ADMIN_EMAIL }}
+          SMTP_SENDER_NAME: ${{ vars.SMTP_SENDER_NAME }}
+          SMTP_HOST_GOOGLE: ${{ vars.SMTP_HOST_GOOGLE }}
+          SMTP_USER_GOOGLE: ${{ secrets.SMTP_USER_GOOGLE }}
+          SMTP_PASS_GOOGLE: ${{ secrets.SMTP_PASS_GOOGLE }}
+          SMTP_ADMIN_EMAIL_GOOGLE: ${{ vars.SMTP_ADMIN_EMAIL_GOOGLE }}
+        run: pnpm cli producao smtp
+
       # Só leitura. Os campos secretos aparecem como "set/differs", nunca com o valor.
       - name: Diferenças de configuração (config diff)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_ADMIN_EMAIL }}
+          # O SMTP do serviço escolhido (Google ou Resend; conferido no passo anterior).
+          SMTP_HOST: ${{ vars.SMTP_PROVEDOR == 'google' && vars.SMTP_HOST_GOOGLE || 'smtp.resend.com' }}
+          SMTP_USER: ${{ vars.SMTP_PROVEDOR == 'google' && secrets.SMTP_USER_GOOGLE || secrets.SMTP_USER }}
+          SMTP_PASS: ${{ vars.SMTP_PROVEDOR == 'google' && secrets.SMTP_PASS_GOOGLE || secrets.SMTP_PASS }}
+          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_PROVEDOR == 'google' && vars.SMTP_ADMIN_EMAIL_GOOGLE || vars.SMTP_ADMIN_EMAIL }}
           SMTP_SENDER_NAME: ${{ vars.SMTP_SENDER_NAME }}
           BALY_SITE_URL: ${{ vars.BALY_SITE_URL }}
         run: |
@@ -195,13 +212,30 @@ jobs:
           pnpm supabase db push --linked --dry-run
           pnpm supabase db push --linked --yes
 
+      # 09/11: Google (principal) ou Resend (reserva), por SMTP_PROVEDOR. Confere as variáveis do serviço escolhido
+      # antes de montar o SMTP no config (o `||` abaixo cairia na Resend sem aviso); nunca imprime senha.
+      - name: Conferir o SMTP escolhido (Google ou Resend)
+        env:
+          SMTP_PROVEDOR: ${{ vars.SMTP_PROVEDOR }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_ADMIN_EMAIL }}
+          SMTP_SENDER_NAME: ${{ vars.SMTP_SENDER_NAME }}
+          SMTP_HOST_GOOGLE: ${{ vars.SMTP_HOST_GOOGLE }}
+          SMTP_USER_GOOGLE: ${{ secrets.SMTP_USER_GOOGLE }}
+          SMTP_PASS_GOOGLE: ${{ secrets.SMTP_PASS_GOOGLE }}
+          SMTP_ADMIN_EMAIL_GOOGLE: ${{ vars.SMTP_ADMIN_EMAIL_GOOGLE }}
+        run: pnpm cli producao smtp
+
       - name: Configuração do Auth, da API e do Storage (config diff e config push)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_ADMIN_EMAIL }}
+          # O SMTP do serviço escolhido (Google ou Resend; conferido no passo anterior).
+          SMTP_HOST: ${{ vars.SMTP_PROVEDOR == 'google' && vars.SMTP_HOST_GOOGLE || 'smtp.resend.com' }}
+          SMTP_USER: ${{ vars.SMTP_PROVEDOR == 'google' && secrets.SMTP_USER_GOOGLE || secrets.SMTP_USER }}
+          SMTP_PASS: ${{ vars.SMTP_PROVEDOR == 'google' && secrets.SMTP_PASS_GOOGLE || secrets.SMTP_PASS }}
+          SMTP_ADMIN_EMAIL: ${{ vars.SMTP_PROVEDOR == 'google' && vars.SMTP_ADMIN_EMAIL_GOOGLE || vars.SMTP_ADMIN_EMAIL }}
           SMTP_SENDER_NAME: ${{ vars.SMTP_SENDER_NAME }}
           BALY_SITE_URL: ${{ vars.BALY_SITE_URL }}
         run: |
@@ -230,4 +264,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          # Qual servidor SMTP cobrar (09/11): só as variáveis, sem senha.
+          SMTP_PROVEDOR: ${{ vars.SMTP_PROVEDOR }}
+          SMTP_HOST_GOOGLE: ${{ vars.SMTP_HOST_GOOGLE }}
         run: pnpm cli producao conferir

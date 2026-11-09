@@ -4,9 +4,9 @@ import { classificarFalhaSmtp } from './envio.ts'
 import type { MensagemDeEmail, ResultadoDoTransporte, TransporteDeEmail } from './envio.ts'
 
 /**
- * O transporte de verdade do `job enviar-emails`: o SMTP da Resend (`smtp.resend.com`, porta 587, STARTTLS
- * obrigatório e certificado conferido; decisão de 08/11), autenticado com o usuário `resend` e a chave só de envio (as
- * mesmas do SMTP do Auth). Separado de `@baly/core/email` (`@baly/core/email/smtp`) para que só o servidor do site carregue o
+ * O transporte de verdade do `job enviar-emails`: o SMTP escolhido em `SMTP_PROVEDOR` (09/11: o Google Workspace da
+ * Baly, principal, ou a Resend, reserva), porta 587, STARTTLS obrigatório e certificado conferido, com a conta e a
+ * senha do serviço escolhido (as mesmas do SMTP do Auth). Separado de `@baly/core/email` (`@baly/core/email/smtp`) para que só o servidor do site carregue o
  * nodemailer; a CLI e os testes usam dublês e nunca enviam e-mail de verdade.
  *
  * Endurecido: um pool de uma conexão por execução (fechado no fim do lote), tempos curtos (a rota do cron tem 60 s),

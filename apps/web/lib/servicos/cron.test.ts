@@ -266,6 +266,7 @@ describe('rota do cron: enviar-emails (resgate_confirmado)', () => {
     const r = await emails.GET(pedido('/api/cron/enviar-emails', CERTO))
     expect(await corpo(r)).toEqual({ ok: true, job: 'enviar-emails', ...RESULTADO_DOS_EMAILS })
     expect(d.criarTransporteSmtp).toHaveBeenCalledWith({
+      provedor: 'resend',
       host: 'smtp.resend.com',
       porta: 587,
       usuario: SMTP.SMTP_USER,
@@ -275,6 +276,30 @@ describe('rota do cron: enviar-emails (resgate_confirmado)', () => {
     })
     const [deps] = d.enviarEmailsPendentes.mock.calls[0] ?? []
     expect(deps).toMatchObject({ transporte: { config: { porta: 587 } } })
+  })
+
+  // 09/11: com SMTP_PROVEDOR=google, o e-mail do resgate sai pelo Google Workspace da Baly (a Resend fica de reserva).
+  test('com o Google escolhido: o transporte do Google, com a conta e a senha de app dele', async () => {
+    const google = {
+      SMTP_PROVEDOR: 'google',
+      SMTP_HOST_GOOGLE: 'smtp-relay.gmail.com',
+      SMTP_USER_GOOGLE: 'nao-responda@baly.test',
+      SMTP_PASS_GOOGLE: 'abcdefghijklmnop',
+      SMTP_ADMIN_EMAIL_GOOGLE: 'nao-responda@baly.test',
+    }
+    for (const [nome, valor] of Object.entries({ ...SMTP, ...google })) vi.stubEnv(nome, valor)
+    const { emails } = await rotas()
+    const r = await emails.GET(pedido('/api/cron/enviar-emails', CERTO))
+    expect(await corpo(r)).toEqual({ ok: true, job: 'enviar-emails', ...RESULTADO_DOS_EMAILS })
+    expect(d.criarTransporteSmtp).toHaveBeenCalledWith({
+      provedor: 'google',
+      host: 'smtp-relay.gmail.com',
+      porta: 587,
+      usuario: google.SMTP_USER_GOOGLE,
+      senha: google.SMTP_PASS_GOOGLE,
+      remetente: google.SMTP_ADMIN_EMAIL_GOOGLE,
+      remetenteNome: SMTP.SMTP_SENDER_NAME,
+    })
   })
 
   test('SMTP pela metade → 500, a fila não é tocada e o registro leva só os nomes (nunca a senha)', async () => {

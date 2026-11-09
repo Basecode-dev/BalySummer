@@ -6,7 +6,7 @@ import { conteudoDoEmail } from './modelos.ts'
  * `job enviar-emails` (migração resgate_confirmado): esvazia, em lotes, a fila de saída de e-mails
  * (`private.email_saida`). O banco diz o que sai (`email_saida_reservar`: reserva um lote com o e-mail do destinatário
  * lido do Auth só nessa resposta) e guarda o resultado (`email_saida_marcar`); o envio é do transporte injetado (na
- * produção, o SMTP da Resend em `email/smtp.ts`; nos testes e na CLI, um dublê). Sem transporte (SMTP não
+ * produção, o SMTP escolhido (Google ou Resend) em `email/smtp.ts`; nos testes e na CLI, um dublê). Sem transporte (SMTP não
  * configurado: dev e testes), o job não reserva nada e devolve `smtp_nao_configurado`: a fila fica como está.
  *
  * Cada e-mail aceito é marcado na hora (se o job cair no meio, no máximo o e-mail em curso sai de novo quando a

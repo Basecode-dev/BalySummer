@@ -1,7 +1,8 @@
 # Roteiro da produção (05/11/2026)
 
 Passo a passo para pôr o Vai de Baly no ar, **na ordem**, da criação das contas ao teste de fumaça. Vale no lugar do
-`GUIA-MANUAL.md` §8.1 onde os dois divergem (o e-mail é a Resend, decisão de 08/11; o relay do Google de 04/11 saiu).
+`GUIA-MANUAL.md` §8.1 onde os dois divergem (o e-mail é o Google Workspace da Baly com a Resend de reserva, decisão de
+09/11; ver (a)5).
 
 **Regras do dia (D37):**
 - A produção é um **projeto novo na organização da Baly** e é alterada **só pelos workflows do GitHub**. Ninguém muda
@@ -118,10 +119,32 @@ tem limite de desafios e **não pede cartão de crédito**. Não é preciso pass
 6. Para trocar a secret key depois (vazamento, saída de alguém): **Turnstile → `promobaly` → Settings → Rotate secret
    key** e siga o `RUNBOOK.md` item 7.
 
-### 5. Resend (e-mail dos códigos e da confirmação do resgate)
+### 5. E-mail dos códigos e da confirmação do resgate: Google (principal) e Resend (reserva)
 
-Decisão de 08/11: a Resend no lugar do relay do Google (o TI da Baly não entregou o relay). O site usa o **SMTP** da
-Resend (`smtp.resend.com`, porta 587, fixos no código); nada de API nem pacote.
+Decisão de 09/11: o **Google Workspace da Baly** é o SMTP principal (a Baly não paga a Resend) e a **Resend** fica
+configurada de reserva. A variável `SMTP_PROVEDOR` (`google` ou `resend`; vazia = `resend`) escolhe; as variáveis do
+Google são as da Resend com `_GOOGLE` (o nome do remetente é comum). O Supabase só aceita **um** SMTP por vez, então
+a troca é manual (5C). Porta 587 com STARTTLS nos dois; nada de API nem pacote.
+
+#### 5A. Google Workspace (principal)
+
+O domínio já está no Workspace (MX, SPF `include:_spf.google.com` e DKIM `google._domainkey` conferidos em 09/11).
+
+1. **Conta que envia:** `nao-responda@promobaly.com.br` (`SMTP_USER_GOOGLE` e, como remetente, `SMTP_ADMIN_EMAIL_GOOGLE`).
+2. **Senha de app (obrigatória):** desde 14/03/2025 o Google **não aceita a senha da conta** em SMTP. Na conta, em
+   myaccount.google.com → **Segurança**: ligar a **Verificação em duas etapas** e criar uma **Senha de app** (nome
+   "Site promobaly"). As 16 letras, **sem os espaços**, são o `SMTP_PASS_GOOGLE`: direto no GitHub e na Vercel,
+   nunca em chat, e-mail ou arquivo.
+3. **Servidor (`SMTP_HOST_GOOGLE`):** `smtp-relay.gmail.com` se o administrador do Workspace ligar o **relay** no
+   Admin Console (Apps → Google Workspace → Gmail → Roteamento → **Serviço de redirecionamento SMTP**: só endereços
+   dos meus domínios, exigir autenticação SMTP e exigir TLS), com cerca de **10 mil e-mails por dia** por conta; sem o
+   relay, `smtp.gmail.com`, com cerca de **2 mil por dia**. Passou do limite, o Google recusa até completar 24 horas
+   (e os códigos de cadastro param junto; P-214, P-285).
+
+#### 5B. Resend (reserva)
+
+Decisão de 08/11, hoje a reserva. No plano gratuito, só **100 e-mails por dia**: serve para algumas horas de
+emergência, não para um dia de mídia.
 
 1. **Conta:** de preferência em nome da Baly, como as outras contas (D37); se nascer na conta pessoal de quem cuida,
    anotar para transferir. Ligar a verificação em duas etapas.
@@ -140,6 +163,18 @@ Resend (`smtp.resend.com`, porta 587, fixos no código); nada de API nem pacote.
    (`SMTP_ADMIN_EMAIL`). O usuário do SMTP é sempre `resend` (`SMTP_USER`).
 6. **Não ligue o MCP da Resend em agente de IA:** ele daria acesso aos registros de envio (e-mails dos participantes) e
    a criar chaves e enviar em nome da Baly (D37: nenhum agente usa credencial da produção).
+
+#### 5C. Alternar entre o Google e a Resend
+
+As duas contas ficam cadastradas ((b) e (c)); só muda a escolha. Quem troca é o responsável (D37):
+
+1. **GitHub** → environment `producao` → variável `SMTP_PROVEDOR` = `google` ou `resend`.
+2. **Vercel** → Environment Variables → `SMTP_PROVEDOR` com o mesmo valor (o e-mail do resgate sai pelo site).
+3. Rodar o workflow **Produção** em `plano` e depois em `aplicar`. O passo "Conferir o SMTP escolhido" para tudo se
+   faltar alguma variável do serviço escolhido (diz os nomes, nunca os valores), e a conferência final cobra o
+   servidor dele (`auth.smtp_servidor`).
+4. **Vercel** → Deployments → **Create Deployment** da `main` (variável nova só vale num deploy novo).
+5. Testar: um cadastro de teste recebe o código, e o remetente é o do serviço escolhido.
 
 ### 6. Registro.br
 
@@ -162,8 +197,11 @@ passo (d).
 |---|---|---|
 | `REF_PRODUCAO` | ref do projeto (20 letras) | os dois workflows |
 | `BALY_SITE_URL` | `https://promobaly.com.br` | `site_url` do Auth |
-| `SMTP_ADMIN_EMAIL` | o endereço do remetente (a)5.5 | remetente dos códigos |
-| `SMTP_SENDER_NAME` | `Baly Energia Boa Sempre Volta` | nome do remetente |
+| `SMTP_PROVEDOR` | `google` ou `resend` (a)5 | qual SMTP vale (vazia = `resend`) |
+| `SMTP_ADMIN_EMAIL` | o endereço do remetente na Resend (a)5B.5 | remetente dos códigos (Resend) |
+| `SMTP_ADMIN_EMAIL_GOOGLE` | `nao-responda@promobaly.com.br` (a)5A.1 | remetente dos códigos (Google) |
+| `SMTP_HOST_GOOGLE` | `smtp-relay.gmail.com` ou `smtp.gmail.com` (a)5A.3 | servidor do Google |
+| `SMTP_SENDER_NAME` | `Baly Energia Boa Sempre Volta` | nome do remetente (os dois) |
 
 **Segredos**
 
@@ -173,8 +211,10 @@ passo (d).
 | `SUPABASE_DB_PASSWORD` | senha do banco (a)2.2 | link, push, ajustes, conferência |
 | `SUPABASE_SECRET_KEY` | chave secreta `ci-equipe` (a)2.4 | só o workflow do primeiro administrador |
 | `TURNSTILE_SECRET_KEY` | secret key do Turnstile (a)4.3 | CAPTCHA do Auth |
-| `SMTP_USER` | `resend` (a)5.5 | SMTP do Auth |
-| `SMTP_PASS` | a chave da Resend só de envio (a)5.4 | SMTP do Auth |
+| `SMTP_USER` | `resend` (a)5B.5 | SMTP do Auth (Resend) |
+| `SMTP_PASS` | a chave da Resend só de envio (a)5B.4 | SMTP do Auth (Resend) |
+| `SMTP_USER_GOOGLE` | `nao-responda@promobaly.com.br` (a)5A.1 | SMTP do Auth (Google) |
+| `SMTP_PASS_GOOGLE` | a senha de app, 16 letras sem espaços (a)5A.2 | SMTP do Auth (Google) |
 
 Só no environment `producao`, nunca como segredo de repositório (ver (a)1). Nada disso vai para a Vercel,
 exceto o `TURNSTILE_SECRET_KEY`, que também vai para lá.
@@ -200,15 +240,20 @@ site estão em `apps/web/LEIA-ME.md`; a lista completa:
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | site key do Turnstile (pública) |
 | `NEXT_TELEMETRY_DISABLED` | `1` |
 | `CRON_SECRET` | 32 bytes aleatórios em hexadecimal ou base64 (gerar, abaixo); a Vercel o manda às rotas de cron (fotos, pendentes e e-mails) |
-| `SMTP_USER` | `resend` (o mesmo do GitHub, (a)5.5): e-mail do resgate |
-| `SMTP_PASS` | a chave da Resend só de envio (a mesma do GitHub, (a)5.4) |
-| `SMTP_ADMIN_EMAIL` | o endereço do remetente (o mesmo do GitHub) |
+| `SMTP_PROVEDOR` | `google` ou `resend` (o mesmo do GitHub): e-mail do resgate |
+| `SMTP_USER` | `resend` (o mesmo do GitHub, (a)5B.5) |
+| `SMTP_PASS` | a chave da Resend só de envio (a mesma do GitHub, (a)5B.4) |
+| `SMTP_ADMIN_EMAIL` | o remetente na Resend (o mesmo do GitHub) |
+| `SMTP_HOST_GOOGLE` | o servidor do Google (o mesmo do GitHub, (a)5A.3) |
+| `SMTP_USER_GOOGLE` | a conta do Google (a mesma do GitHub, (a)5A.1) |
+| `SMTP_PASS_GOOGLE` | a senha de app do Google (a mesma do GitHub, (a)5A.2) |
+| `SMTP_ADMIN_EMAIL_GOOGLE` | o remetente no Google (o mesmo do GitHub) |
 | `SMTP_SENDER_NAME` | `Baly Energia Boa Sempre Volta` |
 
 **Nunca na Vercel:** `SUPABASE_DB_PASSWORD`, `SUPABASE_ACCESS_TOKEN`, a chave `ci-equipe`, `BALY_MODO`, `BALY_API_URL`,
-`BALY_PUBLISHABLE_KEY`, `BALY_SECRET_KEY`, `BALY_ENV_FILE`. Nenhum valor do dev é reaproveitado. As quatro `SMTP_*`
+`BALY_PUBLISHABLE_KEY`, `BALY_SECRET_KEY`, `BALY_ENV_FILE`. Nenhum valor do dev é reaproveitado. As `SMTP_*`
 são as mesmas do GitHub: o Auth manda os códigos e o site manda a confirmação do resgate pelo mesmo remetente, que divide
-a cota do mês do plano da Resend (P-214).
+o limite do serviço escolhido (Google: por dia; Resend: o do plano; P-214).
 
 **Gerar as três chaves (e o `CRON_SECRET`)** sem que o valor apareça na tela: no PowerShell, o comando abaixo copia para a área de
 transferência; cole direto no campo da Vercel **e** no gerenciador de senhas da Baly (sem cópia guardada, um CPF ou
@@ -277,7 +322,8 @@ de verdade (não havia produção): na primeira vez, leia cada passo com atenç�
    (**Review deployments → producao → Approve and deploy**).
 2. Leia o registro do job **Plano**:
    - "Migrações que seriam aplicadas": na primeira vez, todas as de `supabase/migrations`;
-   - "Diferenças de configuração": precisa dizer `using [remotes.producao]` e mostrar, entre outros, `smtp.resend.com`,
+   - "Conferir o SMTP escolhido": o serviço (`google` ou `resend`), o servidor e o remetente mascarado;
+   - "Diferenças de configuração": precisa dizer `using [remotes.producao]` e mostrar, entre outros, o servidor SMTP,
      `site_url` de promobaly.com.br, código de 10 dígitos, CAPTCHA `turnstile` e os modelos de e-mail. Campos
      secretos aparecem como "set/differs", nunca com o valor. Nada de hook de e-mail.
 3. Tudo certo: **Run workflow** de novo, ação **`aplicar`** (aprove os jobs, se pedir). O job **Aplicar** roda o
@@ -285,7 +331,8 @@ de verdade (não havia produção): na primeira vez, leia cada passo com atenç�
    encaminhamento de IP e a recusa de senha vazada, P-044), o linter do banco e a **conferência**.
 4. A conferência precisa terminar com **"Produção conferida: tudo certo."** Cada item com ✗ diz o que falta, por
    exemplo: `auth.senha_vazada` (a organização ainda não é Pro), `auth.site` (falta a variável `BALY_SITE_URL`),
-   `auth.smtp_remetente` (falta `SMTP_ADMIN_EMAIL`), `banco.migracoes` (migração nova na `main`: rode de novo).
+   `auth.smtp_remetente` (falta o remetente do serviço escolhido), `auth.smtp_servidor` (o SMTP no ar não é o do
+   `SMTP_PROVEDOR`), `banco.migracoes` (migração nova na `main`: rode de novo).
 
 Sempre que entrar migração nova ou mudar o `supabase/config.toml` na `main`, repita (plano e depois aplicar).
 

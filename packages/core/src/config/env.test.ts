@@ -305,6 +305,7 @@ describe('SMTP do e-mail do resgate (resgate_confirmado): os nomes do SMTP do Au
     expect(lerConfigSmtp(SMTP)).toEqual({
       estado: 'ok',
       config: {
+        provedor: 'resend',
         host: 'smtp.resend.com',
         porta: 587,
         usuario: SMTP.SMTP_USER,
@@ -336,5 +337,71 @@ describe('SMTP do e-mail do resgate (resgate_confirmado): os nomes do SMTP do Au
 
   test('a chave da Resend é segredo (varredura de vazamento); o resto não', () => {
     expect(segredosPresentes(SMTP)).toEqual([{ nome: 'SMTP_PASS', trechos: [SMTP.SMTP_PASS] }])
+  })
+
+  // 09/11: o Google como SMTP principal e a Resend de reserva; `SMTP_PROVEDOR` escolhe, e as do Google têm `_GOOGLE`.
+  const GOOGLE = {
+    SMTP_PROVEDOR: 'google',
+    SMTP_HOST_GOOGLE: 'smtp-relay.gmail.com',
+    SMTP_USER_GOOGLE: 'nao-responda@baly.test',
+    SMTP_PASS_GOOGLE: 'abcdefghijklmnop',
+    SMTP_ADMIN_EMAIL_GOOGLE: 'nao-responda@baly.test',
+    SMTP_SENDER_NAME: 'Baly Energia Boa Sempre Volta',
+  }
+
+  test('SMTP_PROVEDOR vazia ou resend → a Resend, como antes', () => {
+    const resend = { ...SMTP, ...GOOGLE, SMTP_PROVEDOR: 'resend' }
+    expect(lerConfigSmtp(resend)).toEqual(lerConfigSmtp({ ...SMTP, ...GOOGLE, SMTP_PROVEDOR: '' }))
+    const lida = lerConfigSmtp(resend)
+    expect(lida.estado === 'ok' && [lida.config.provedor, lida.config.host]).toEqual(['resend', 'smtp.resend.com'])
+  })
+
+  test('google → as variáveis _GOOGLE, porta 587, com o nome do remetente comum', () => {
+    expect(lerConfigSmtp({ ...SMTP, ...GOOGLE })).toEqual({
+      estado: 'ok',
+      config: {
+        provedor: 'google',
+        host: 'smtp-relay.gmail.com',
+        porta: 587,
+        usuario: GOOGLE.SMTP_USER_GOOGLE,
+        senha: GOOGLE.SMTP_PASS_GOOGLE,
+        remetente: GOOGLE.SMTP_ADMIN_EMAIL_GOOGLE,
+        remetenteNome: GOOGLE.SMTP_SENDER_NAME,
+      },
+    })
+    const gmail = lerConfigSmtp({ ...GOOGLE, SMTP_HOST_GOOGLE: 'smtp.gmail.com' })
+    expect(gmail.estado === 'ok' && gmail.config.host).toBe('smtp.gmail.com')
+  })
+
+  test('google escolhido sem as variáveis dele → invalido com os nomes _GOOGLE (as da Resend não servem)', () => {
+    expect(lerConfigSmtp({ ...SMTP, SMTP_PROVEDOR: 'google' })).toEqual({
+      estado: 'invalido',
+      variaveis: ['SMTP_HOST_GOOGLE', 'SMTP_USER_GOOGLE', 'SMTP_PASS_GOOGLE', 'SMTP_ADMIN_EMAIL_GOOGLE'],
+    })
+    expect(lerConfigSmtp({ SMTP_PROVEDOR: 'resend' })).toEqual({
+      estado: 'invalido',
+      variaveis: ['SMTP_USER', 'SMTP_PASS', 'SMTP_ADMIN_EMAIL', 'SMTP_SENDER_NAME'],
+    })
+  })
+
+  test('serviço desconhecido, host fora da lista ou senha que não é de app → invalido, sem o valor', () => {
+    expect(lerConfigSmtp({ ...GOOGLE, SMTP_PROVEDOR: 'gmail' })).toEqual({
+      estado: 'invalido',
+      variaveis: ['SMTP_PROVEDOR'],
+    })
+    expect(lerConfigSmtp({ ...GOOGLE, SMTP_HOST_GOOGLE: 'smtp.resend.com' })).toEqual({
+      estado: 'invalido',
+      variaveis: ['SMTP_HOST_GOOGLE'],
+    })
+    // A senha da conta não serve (o Google recusa usuário e senha comuns desde 14/03/2025); com espaços, também não.
+    for (const senha of ['Senha@DaConta1', 'abcd efgh ijkl mnop', 'ABCDEFGHIJKLMNOP']) {
+      const lida = lerConfigSmtp({ ...GOOGLE, SMTP_PASS_GOOGLE: senha })
+      expect(lida).toEqual({ estado: 'invalido', variaveis: ['SMTP_PASS_GOOGLE'] })
+      expect(JSON.stringify(lida)).not.toContain(senha)
+    }
+  })
+
+  test('a senha de app do Google também é segredo (varredura de vazamento)', () => {
+    expect(segredosPresentes(GOOGLE)).toEqual([{ nome: 'SMTP_PASS_GOOGLE', trechos: [GOOGLE.SMTP_PASS_GOOGLE] }])
   })
 })

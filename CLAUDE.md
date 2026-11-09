@@ -34,9 +34,10 @@ em **Node 24** na Vercel (`gru1`, Skew Protection, Observability Plus) · **pnpm
 `apps/cli`, depois `apps/web`) · Supabase (`sa-east-1`, **Postgres 17**, chaves `sb_publishable_`/`sb_secret_`,
 GRANTs explícitos): Postgres + RLS, Auth (e-mail + senha, código de 10 dígitos, CAPTCHA, TOTP na equipe), Storage,
 `pg_cron` · **Dev:** `BalySummer` (Free) · **Produção:** projeto novo na org da Baly (Pro), só pelo CI (D37) ·
-**E-mail:** SMTP da Resend (`smtp.resend.com`, usuário `resend`, chave só de envio) como SMTP do Auth para os códigos
-e para a confirmação do resgate (decisão de 08/11, no lugar do relay do Google de 04/11; MCP da Resend nunca ligado no
-agente; no dev, sem e-mail real) · Turnstile da Cloudflare (gratuito e sem limite de desafios; a Baly cria a conta e o
+**E-mail:** SMTP do Auth para os códigos e para a confirmação do resgate, alternável por `SMTP_PROVEDOR` (decisão de
+09/11): o Google Workspace da Baly como principal (`nao-responda@promobaly.com.br`, só senha de app; relay ~10 mil por
+dia, Gmail comum ~2 mil) e a Resend de reserva (`smtp.resend.com`, gratuita: 100 por dia); a troca é do responsável
+(`specs/PRODUCAO.md` (a)5C; MCP da Resend nunca ligado no agente; no dev, sem e-mail real) · Turnstile da Cloudflare (gratuito e sem limite de desafios; a Baly cria a conta e o
 widget de promobaly.com.br; a mesma chave secreta vai no serviço e no CAPTCHA do Supabase Auth, que só aceita Turnstile ou
 hCaptcha; reCAPTCHA descartado por custo: 10 mil verificações grátis por mês) · Web Push · Sentry · Zod · CSS puro com tokens (sem Tailwind; fontes OFL do colega: Montserrat e Fira
 Sans) · `BarcodeDetector` nativo (QR no navegador)

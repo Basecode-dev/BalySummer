@@ -20,10 +20,10 @@ import { nucleo, registrarFalha } from './nucleo.ts'
  * - `limpar-pendentes`: apaga do Auth os cadastros não confirmados há mais de 24 h (`signup_pending_expired`). Mesmo
  *   serviço do `pnpm cli job limpar-pendentes`.
  * - `enviar-emails` (resgate_confirmado): esvazia a fila de e-mails de confirmação do resgate (`private.email_saida`)
- *   pelo SMTP da Resend (`SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME`, os mesmos do SMTP do Auth;
- *   08/11). Sem as quatro (dev), responde `situacao: smtp_nao_configurado` e não mexe na fila; com alguma faltando ou
+ *   pelo SMTP escolhido em `SMTP_PROVEDOR` (09/11: Google ou Resend; as mesmas variáveis do SMTP do Auth). Sem
+ *   nenhuma (dev), responde `situacao: smtp_nao_configurado` e não mexe na fila; com alguma faltando ou
  *   fora do formato, falha (500) e registra só os nomes. Até 20 por execução, a cada 5 min (no máximo ~5.800 por dia,
- *   que contam no teto do mês do plano da Resend junto com os códigos do Auth: P-214).
+ *   que contam no limite do serviço escolhido junto com os códigos do Auth: P-214).
  *
  * A resposta tem só contagens (nunca caminho, bucket, e-mail ou id); a falha vai para o `registrarFalha`, sem dado
  * pessoal. Rodar duas vezes sobre a mesma lista não faz mal: arquivo ou usuário que já saiu conta como apagado.

@@ -6,6 +6,7 @@
  * - `producao ajustar`: depois do `db push` e do `config push`, tira o schema `tests` e liga o encaminhamento de IP e
  *   a senha vazada no Auth (`producao/ajuste.ts`).
  * - `producao conferir`: conferência só de leitura do banco e do Auth (`producao/conferencia.ts`).
+ * - `producao smtp` (09/11): confere as variáveis do SMTP escolhido (Google ou Resend) antes do `config push`.
  * - `producao primeiro-admin`: convida o primeiro administrador ou a primeira gestão (`producao/primeiroAdmin.ts`).
  */
 import { parseArgs } from 'node:util'
@@ -16,7 +17,15 @@ import type { Comando } from '../comando.ts'
 import { tirarSchemaTests, ligarProtecoesDoAuth } from '../producao/ajuste.ts'
 import type { AlvoDaProducao } from '../producao/alvo.ts'
 import { conectarNaProducao, exigirAlvoDaProducao, senhaDoBanco } from '../producao/alvo.ts'
-import { avaliarAuth, avaliarBanco, lerAuth, lerDadosDoBanco, tokenDeGestao } from '../producao/conferencia.ts'
+import {
+  avaliarAuth,
+  avaliarBanco,
+  conferirSmtpEscolhido,
+  lerAuth,
+  lerDadosDoBanco,
+  smtpEsperado,
+  tokenDeGestao,
+} from '../producao/conferencia.ts'
 import type { Achado } from '../producao/conferencia.ts'
 import { WORKFLOW_DE_PRODUCAO, WORKFLOW_DO_PRIMEIRO_ADMIN } from '../producao/constantes.ts'
 import {
@@ -69,10 +78,24 @@ export const conferirComando: Comando = {
         lerAuth(alvo, token),
       ])
       const locais = migracoes.map((m) => versaoDaMigracao(m.caminho)).filter((v) => v !== null)
-      return imprimirAchados([...avaliarBanco(dados, locais), ...avaliarAuth(auth)], values.json)
+      // 09/11: o servidor SMTP cobrado é o do serviço escolhido (`SMTP_PROVEDOR`, Google ou Resend).
+      return imprimirAchados([...avaliarBanco(dados, locais), ...avaliarAuth(auth, smtpEsperado(env))], values.json)
     } finally {
       await sql.end({ timeout: 5 })
     }
+  },
+}
+
+// ── producao smtp ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const smtpComando: Comando = {
+  uso: 'producao smtp [--json]',
+  resumo: 'Só no CI de produção: confere as variáveis do SMTP escolhido (Google ou Resend) antes do config push',
+  executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: { json: { type: 'boolean', default: false } } })
+    const env = process.env
+    exigirAlvoDaProducao(env, WORKFLOW_DE_PRODUCAO)
+    return Promise.resolve(imprimirAchados([conferirSmtpEscolhido(env)], values.json))
   },
 }
 
@@ -216,6 +239,7 @@ export const primeiroAdminComando: Comando = {
 
 export const comandosDaProducao = {
   conferir: conferirComando,
+  smtp: smtpComando,
   ajustar: ajustarComando,
   primeiroAdmin: primeiroAdminComando,
 }
