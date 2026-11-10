@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(138);
+select plan(141);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -359,16 +359,26 @@ select results_eq(
        from (select current_setting('t.ficha')::jsonb as f) y $$,
   $$ values ('ativo', pg_temp.u(20), 2, true, array['endereco']) $$,
   'ficha: situação, cupons por keyset de id (limite 2, cursor = menor id) e contas ligadas a um salto (endereço com PD)');
+-- ficha_contato (10/11): o e-mail e o celular (cifrado; o serviço decifra) do dono do cupom, para a equipe falar com ele.
+select is(current_setting('t.ficha')::jsonb -> 'participante' ->> 'email', 'modv2-20@teste.local',
+  'ficha: o e-mail do dono do cupom');
+select ok((current_setting('t.ficha')::jsonb -> 'participante') ? 'telefone_enc'
+          and current_setting('t.ficha')::jsonb -> 'participante' ->> 'telefone_enc' is null,
+  'ficha: sem celular cadastrado, telefone_enc nulo (a tela mostra "Não cadastrado")');
+update public.profiles set telefone_enc = 'v1:dGVs:Y2VsdWxhcg==:dGFn' where id = pg_temp.u(20);
 select set_config('t.ficha2', public.participant_sheet_for_review(pg_temp.uid('a1'), pg_temp.sid('a1'), current_setting('t.c_abrir')::bigint,
                                                                   (current_setting('t.ficha')::jsonb ->> 'proximo_antes_de')::bigint, 200)::text, true);
 select is((select count(*)::integer from jsonb_array_elements(current_setting('t.ficha')::jsonb -> 'cupons') as a,
                                        jsonb_array_elements(current_setting('t.ficha2')::jsonb -> 'cupons') as b
             where a ->> 'id' = b ->> 'id'), 0, 'a página seguinte da ficha não repete cupons');
+select is(current_setting('t.ficha2')::jsonb -> 'participante' ->> 'telefone_enc', 'v1:dGVs:Y2VsdWxhcg==:dGFn',
+  'ficha: com celular cadastrado, o celular cifrado, como está no perfil');
 select is((select count(*)::integer from public.audit_log where acao = 'ficha_aberta' and entidade_id = current_setting('t.c_abrir')
             and actor = pg_temp.u(1)), 2, 'cada abertura da ficha gera uma linha de auditoria');
-select ok(current_setting('t.ficha')::text !~ '"(path|qr_url|ip_hash|device_hash|telefone_enc|email|endereco_enc|endereco_hash)"'
-          and current_setting('t.ficha')::jsonb -> 'contas_ligadas' -> 0 ->> 'cpf_enc' is null,
-  'a ficha não traz caminho, IP, aparelho, celular, e-mail, endereço nem CPF das contas ligadas');
+select ok(current_setting('t.ficha')::text !~ '"(path|qr_url|ip_hash|device_hash|endereco_enc|endereco_hash)"'
+          and (current_setting('t.ficha')::jsonb -> 'contas_ligadas')::text !~ '"(cpf_enc|email|telefone_enc)"'
+          and jsonb_array_length(current_setting('t.ficha')::jsonb -> 'contas_ligadas') > 0,
+  'a ficha não traz caminho, IP, aparelho nem endereço; das contas ligadas, nem CPF, nem e-mail, nem celular');
 -- Foto vista antes da reserva atual não vale.
 select pg_temp.liberar('a1', current_setting('t.c_abrir')::bigint);
 select pg_temp.abrir('a1', current_setting('t.c_abrir')::bigint);

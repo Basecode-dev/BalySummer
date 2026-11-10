@@ -104,6 +104,7 @@ export function textoDaFicha(d: SaidaFicha): string {
   return [
     `${p.nome} · CPF ${p.cpf} · ${situacao(p.situacao)} · conta há ${String(p.conta_dias)} dias · ` +
       `${String(p.cupons_aprovados)} cupons aprovados`,
+    `E-mail: ${p.email ?? 'Não cadastrado'} · Celular: ${p.celular ?? 'Não cadastrado'}`,
     '',
     'Cupons:',
     ...d.cupons.itens.map(

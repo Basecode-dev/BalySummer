@@ -188,6 +188,9 @@ export const saidaFicha = z.object({
   participante: z.object({
     nome: z.string(),
     cpf: z.string(),
+    /** ficha_contato (10/11): completos, para a equipe falar com a pessoa; `null` = não cadastrado. */
+    email: z.string().nullable(),
+    celular: z.string().nullable(),
     conta_dias: contagem,
     situacao: z.enum(SITUACOES_DA_CONTA),
     cupons_aprovados: contagem,

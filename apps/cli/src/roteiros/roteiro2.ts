@@ -148,11 +148,13 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
   const json = (args: readonly string[], ...opcoes: string[]) => [...args, ...opcoes, '--json']
   const cpfMascarado = mascararCpf(p.cpf)
   // O auditor vê o participante só mascarado (S06-03): nome abreviado, CPF parcial, nunca e-mail nem a chave inteira.
-  const doAuditor = [
+  // Exceção, a ficha (ficha_contato, 10/11): ela traz o e-mail e o celular do dono do cupom, para a equipe falar com
+  // ele; o resto continua proibido nela.
+  const naFicha = [
     { nome: 'a chave inteira', valor: e.chave },
-    { nome: 'o e-mail do participante', valor: p.email },
     { nome: 'o nome completo do participante', valor: NOME_DO_PARTICIPANTE },
   ]
+  const doAuditor = [...naFicha, { nome: 'o e-mail do participante', valor: p.email }]
   const id = (m: Memoria) => String(m.id ?? '')
   const protocolo = (m: Memoria) => String(m.protocolo ?? '')
 
@@ -341,13 +343,14 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
           const cupons = lista(objeto(d.cupons)?.itens).map((cupom) => objeto(cupom)?.protocolo)
           if (objeto(d.participante)?.cpf !== cpfMascarado)
             return falhou('o CPF da ficha não saiu mascarado como o contrato')
+          if (objeto(d.participante)?.email !== p.email) return falhou('a ficha não trouxe o e-mail do participante')
           if (!cupons.includes(m.protocolo)) return falhou('o cupom reservado não está na ficha')
           return {
             ok: true,
-            evidencia: `ficha aberta (auditada): ${String(cupons.length)} cupons, ${String(lista(d.contas_ligadas).length)} contas ligadas`,
+            evidencia: `ficha aberta (auditada): e-mail do participante, ${String(cupons.length)} cupons, ${String(lista(d.contas_ligadas).length)} contas ligadas`,
           }
         }),
-      proibidos: doAuditor,
+      proibidos: naFicha,
     },
     {
       comando: 'moderacao decidir',

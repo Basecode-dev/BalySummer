@@ -12,9 +12,12 @@ import { textosDaModeracao } from '@/lib/mensagens'
 
 /**
  * A ficha do participante do `admin-moderacao-cupom.html` do colega (M16), na janela lateral, carregada **só no
- * clique** (cada abertura vai para a auditoria), com o protocolo do cupom reservado. Tudo mascarado como chega:
- * nunca nome completo, CPF, e-mail, celular ou endereço.
+ * clique** (cada abertura vai para a auditoria), com o protocolo do cupom reservado. Nome e CPF mascarados como
+ * chegam; o e-mail e o celular do dono do cupom completos, para a equipe falar com a pessoa (10/11), ou "Não
+ * cadastrado"; endereço, nunca.
  */
+const NAO_CADASTRADO = 'Não cadastrado'
+
 const SITUACAO_DA_CONTA = { ativo: 'status--ok', sinalizado: 'status--erro', bloqueado: 'status--erro' } as const
 
 const SITUACAO_DO_CUPOM = {
@@ -83,6 +86,10 @@ export function FichaParticipante({ protocolo }: { readonly protocolo: string })
         <dd>{p.nome}</dd>
         <dt>CPF</dt>
         <dd className={px('mono')}>{p.cpf}</dd>
+        <dt>E-mail</dt>
+        <dd>{p.email ?? NAO_CADASTRADO}</dd>
+        <dt>Celular</dt>
+        <dd className={p.celular === null ? undefined : px('mono')}>{p.celular ?? NAO_CADASTRADO}</dd>
         <dt>Conta</dt>
         <dd>criada há {p.conta_dias} dias</dd>
         <dt>Situação</dt>

@@ -94,6 +94,8 @@ describe('S06-V3: a saída da CLI nunca tem URL assinada, caminho, CPF inteiro n
       participante: {
         nome: 'Carlos M.',
         cpf: '***.982.247-**',
+        email: 'carlos@teste.local',
+        celular: null,
         conta_dias: 12,
         situacao: 'ativo',
         cupons_aprovados: 3,
@@ -109,6 +111,7 @@ describe('S06-V3: a saída da CLI nunca tem URL assinada, caminho, CPF inteiro n
     const texto = textoDaFicha(d)
     expect(texto).toContain('Mesmo aparelho')
     expect(texto).toContain('Sinalizada')
+    expect(texto).toContain('E-mail: carlos@teste.local · Celular: Não cadastrado')
     expect(texto).not.toMatch(/\d{3}\.\d{3}\.\d{3}-\d{2}/)
   })
 

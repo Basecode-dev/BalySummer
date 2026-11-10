@@ -33,7 +33,8 @@ import { ehSinal, gravidadeDoSinal, parametrosSeguros } from './textos.ts'
 /**
  * O cupom reservado (M4 a M8), a foto (M5) e a ficha do participante (M16). Tudo só com a reserva vigente do auditor,
  * conferida no banco. O que é pessoal sai mascarado daqui: o banco devolve o `cpf_enc` só ao serviço, que decifra,
- * mascara e descarta. Nunca saem `*_enc`, caminho da foto, `qr_url`, e-mail, celular, endereço, aparelho nem IP.
+ * mascara e descarta. Nunca saem `*_enc`, caminho da foto, `qr_url`, endereço, aparelho nem IP; e-mail e celular, só
+ * do dono do cupom e só na ficha (ficha_contato, 10/11: para a equipe falar com a pessoa).
  */
 
 const PAPEIS = ['auditor'] as const
@@ -200,6 +201,32 @@ export function criarFoto(fotos: AssinadorDeFotos): Servico<SaidaFoto, (typeof E
   })
 }
 
+/**
+ * Ficha (ficha_contato, 10/11): o celular do dono do cupom, decifrado com o AAD da linha (`profiles.telefone_enc:<id>`)
+ * e formatado, `(11) 98765-4321`. Sem celular, `null` ("Não cadastrado"); cifra que não abre também vira `null` e fica
+ * registrada, sem derrubar a ficha.
+ */
+function celularDaFicha(
+  ajuda: { cripto(): Cripto; registrar(detalhe: string): void },
+  participante: { id: string; telefone_enc?: string | null | undefined },
+): string | null {
+  const cifrado = participante.telefone_enc
+  if (cifrado === undefined || cifrado === null) return null
+  let celular: string
+  try {
+    celular = ajuda.cripto().decifrar(cifrado, `profiles.telefone_enc:${participante.id}`)
+  } catch {
+    ajuda.registrar('telefone_enc_nao_abre')
+    return null
+  }
+  const d = celular.replace(/\D/g, '')
+  if (!/^\d{11}$/.test(d)) {
+    ajuda.registrar('telefone_fora_do_formato')
+    return null
+  }
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+}
+
 /** Cursor opaco dos cupons da ficha: o id do último cupom da página anterior, em base64url. */
 export function cursorDoCupom(id: number): string {
   return Buffer.from(`f${String(id)}`).toString('base64url')
@@ -216,6 +243,7 @@ function idDoCursor(cursor: string): number | null {
 /**
  * M16: só com o cupom do protocolo reservado pelo auditor (o que já barra conta própria ou ligada); cada abertura vai
  * para a auditoria no banco; a gestão não abre (papel auditor). Contas ligadas: um salto, por aparelho ou endereço.
+ * O e-mail e o celular do dono do cupom saem completos (decisão do responsável, 10/11); das contas ligadas, nunca.
  */
 export const ficha = servico({
   nome: 'moderacao.ficha',
@@ -241,6 +269,8 @@ export const ficha = servico({
       participante: {
         nome: nomeAbreviado(p.nome ?? ''),
         cpf: cpfMascarado(ajuda, p),
+        email: p.email ?? null,
+        celular: celularDaFicha(ajuda, p),
         conta_dias: p.conta_dias,
         situacao: p.situacao,
         cupons_aprovados: p.cupons_aprovados,
