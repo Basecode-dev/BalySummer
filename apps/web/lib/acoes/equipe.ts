@@ -71,7 +71,7 @@ function papelDe(valor: unknown): string {
   return typeof valor === 'string' && PAPEIS.has(valor) ? valor : comoTexto(valor)
 }
 
-/** X2 (só gestão): convite com nome, e-mail, CPF e papel; o código vai por e-mail e o convite vale 72 h no banco. */
+/** X2 (só gestão): convite com nome, e-mail, CPF e papel; o código vai por e-mail e o convite vale 24 h no banco. */
 export async function convidar(form: FormData) {
   const r = await (
     await equipe()

@@ -73,7 +73,7 @@ export function Equipe({
     }
     formulario.reset()
     setConvidando(false)
-    avisar('Convite enviado. Vale por 72 horas.')
+    avisar('Convite enviado. Vale por 24 horas.')
     router.refresh()
   }
 
