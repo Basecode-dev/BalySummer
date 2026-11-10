@@ -30,7 +30,8 @@ export const STATUS_DO_RESGATE = [
 export type StatusDoResgate = (typeof STATUS_DO_RESGATE)[number]
 
 /** O que a logística filtra (L1): só o resgate confirmado entra na fila dela (resgate_confirmado). */
-export const STATUS_DA_LOGISTICA = ['solicitado', 'aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
+/** auditoria_resgates (10/11): `solicitado` (em conferência) é do auditor; a logística começa no `aprovado`. */
+export const STATUS_DA_LOGISTICA = ['aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
 export type StatusDaLogistica = (typeof STATUS_DA_LOGISTICA)[number]
 
 /** Motivos do ajuste de estoque (G8): lista fechada, nada de texto livre na auditoria. */
@@ -278,6 +279,90 @@ export const esquemaMotivo = z
 export const entradaCancelar = z.strictObject({ id, motivo: esquemaMotivo })
 
 export const saidaCancelar = z.object({ id, status: z.literal('cancelado'), pontos_devolvidos: z.int() })
+
+// ── Conferência dos pedidos pelo auditor (auditoria_resgates, 10/11) ─────────────────────────────────────────────
+
+/** A situação da conta do participante (`profiles.status`). */
+export const SITUACOES_DO_PERFIL = ['ativo', 'sinalizado', 'bloqueado'] as const
+
+export const entradaConferenciaListar = z.strictObject({
+  cursor: esquemaCursor.optional(),
+  limite: esquemaLimite.optional(),
+})
+
+const brindeDaPessoa = z.object({
+  id,
+  protocolo: z.string(),
+  modelo: z.string(),
+  status: z.enum(STATUS_DO_RESGATE),
+  prazo_postagem_ate: ts.nullable(),
+})
+
+export const saidaConferenciaListar = z.object({
+  itens: z.array(
+    z.object({
+      id,
+      protocolo: z.string(),
+      /** Nome abreviado ("Juliana P."): o completo só no `conferencia ver`. */
+      participante: z.string(),
+      situacao: z.enum(SITUACOES_DO_PERFIL),
+      premio: z.object({ nome: z.string(), modelo: z.string() }),
+      /** A faixa (pontos) do brinde. */
+      pontos: z.int(),
+      confirmado_em: ts.nullable(),
+      prazo_postagem_ate: ts.nullable(),
+      atrasado: z.boolean(),
+      abertos_da_pessoa: z.int().min(0),
+    }),
+  ),
+  proximo_cursor: z.string().nullable(),
+})
+export type SaidaConferenciaListar = z.output<typeof saidaConferenciaListar>
+
+export const saidaConferenciaVer = z.object({
+  id,
+  protocolo: z.string(),
+  status: z.enum(STATUS_DO_RESGATE),
+  pontos: z.int(),
+  premio: z.object({ nome: z.string(), modelo: z.string() }),
+  confirmado_em: ts.nullable(),
+  prazo_postagem_ate: ts.nullable(),
+  atrasado: z.boolean(),
+  participante: z.object({
+    /** Completo, para conferir a entrega (como a logística). */
+    nome: z.string(),
+    /** Mascarado. */
+    cpf: z.string(),
+    email: z.string().nullable(),
+    /** Completo, `(11) 98765-4321`; nulo se não houver ou a cifra não abrir. */
+    celular: z.string().nullable(),
+    situacao: z.enum(SITUACOES_DO_PERFIL),
+    conta_dias: z.int().min(0),
+    /** Pontos acumulados (até o teto por CPF). */
+    acumulado: z.int().min(0),
+    cupons_aprovados: z.int().min(0),
+  }),
+  endereco: enderecoDecifrado.nullable(),
+  enderecos_outras_contas: z.int().min(0),
+  outros_brindes: z.array(brindeDaPessoa),
+})
+export type SaidaConferenciaVer = z.output<typeof saidaConferenciaVer>
+
+/** Devolver: o texto para o participante corrigir (10 a 400 caracteres; vai só para ele). */
+export const entradaDevolver = z.strictObject({
+  id,
+  texto: z
+    .string({ error: 'motivo_obrigatorio' })
+    .transform((texto) => texto.replace(/\s+/g, ' ').trim())
+    .pipe(
+      z
+        .string()
+        .min(10, { error: 'motivo_obrigatorio' })
+        .max(400, { error: 'motivo_obrigatorio' })
+        .refine((texto) => !/\p{Cc}/u.test(texto), { error: 'motivo_obrigatorio' }),
+    ),
+})
+export const saidaDevolver = z.object({ id, status: z.literal('disponivel') })
 
 /** U4: protocolo de um cupom (`C-123`) ou de um resgate (`BALY-2026-000123`) do participante. */
 export const entradaSinalizar = z.strictObject({

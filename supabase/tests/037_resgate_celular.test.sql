@@ -23,18 +23,20 @@ $$;
 update public.settings set valor = 'false' where chave = 'modo_instabilidade';
 
 insert into auth.users (id, email, email_confirmed_at)
-select pg_temp.u(n), 'celular-' || n || '@teste.local', now() from unnest(array[1, 2, 9]) as n;
+select pg_temp.u(n), 'celular-' || n || '@teste.local', now() from unnest(array[1, 2, 8, 9]) as n;
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem)
 select pg_temp.u(n), 'Celular Sintética ' || n, pg_temp.h('cpf-' || n), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo',
        'teste'
   from unnest(array[1, 2]) as n;
 update public.profiles set telefone_enc = pg_temp.cifra('perfil-2'), uf = 'SP' where id = pg_temp.u(2);
-insert into public.admin_roles (user_id, papel, nome, cpf_hash, origem, ativado_em)
-values (pg_temp.u(9), 'logistica', 'Lia Logística', pg_temp.h('cpf-l'), 'teste', now());
+insert into public.admin_roles (user_id, papel, nome, cpf_hash, origem, ativado_em) values
+  (pg_temp.u(8), 'auditor', 'Ana Auditora', pg_temp.h('cpf-a'), 'teste', now()),
+  (pg_temp.u(9), 'logistica', 'Lia Logística', pg_temp.h('cpf-l'), 'teste', now());
 create temp table s (n integer primary key, uid uuid not null, sid uuid not null) on commit drop;
 insert into s values
   (1, pg_temp.u(1), tests.sessao(pg_temp.u(1))),
   (2, pg_temp.u(2), tests.sessao(pg_temp.u(2))),
+  (8, pg_temp.u(8), tests.sessao(pg_temp.u(8), 'aal2', interval '0', true)),
   (9, pg_temp.u(9), tests.sessao(pg_temp.u(9), 'aal2', interval '0', true));
 
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, ativo) values
@@ -86,6 +88,8 @@ select pg_temp.confirmar('p1b', 1, pg_temp.cifra('cel-1'), 'RJ');
 -- P2 confirmou antes desta migração: o pedido fica sem celular (simulado: confirmado e a cifra do pedido apagada).
 select pg_temp.confirmar('p2a', 2, pg_temp.cifra('perfil-2'), 'SP');
 update public.redemptions set telefone_enc = null where id = (select id from b where nome = 'p2a');
+-- auditoria_resgates: a logística só vê o que o auditor aprovou.
+select public.release_redemption(pg_temp.u(8), (select sid from s where n = 8), b.id) from b;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Lista e detalhe da logística
@@ -103,7 +107,7 @@ select is(current_setting('t.d')::jsonb ->> 'telefone_enc', pg_temp.cifra('cel-1
 select results_eq(
   $$ select o ->> 'protocolo', o ->> 'modelo', o ->> 'status'
        from jsonb_array_elements(current_setting('t.d')::jsonb -> 'outros_brindes') as o $$,
-  $$ select d.protocolo, 'Modelo B', 'solicitado' from public.redemptions d where d.id = (select id from b where nome = 'p1b') $$,
+  $$ select d.protocolo, 'Modelo B', 'aprovado' from public.redemptions d where d.id = (select id from b where nome = 'p1b') $$,
   'detalhe: os outros brindes da mesma pessoa (sem o próprio e sem os de outra pessoa)');
 select is((public.redemption_detail_logistics(pg_temp.u(9), (select sid from s where n = 9),
                                               (select id from b where nome = 'p2a'), null, 20)) ->> 'telefone_enc',

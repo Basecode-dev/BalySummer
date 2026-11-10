@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { admin } from '@baly/core/admin'
 import { alertaVisto } from '@baly/core/painel'
-import { estoque, logistica, premios, produtosEquipe } from '@baly/core/resgate'
+import { conferencia, estoque, logistica, premios, produtosEquipe } from '@baly/core/resgate'
 
 /**
  * Ações da moderação, da logística, dos prêmios e do estoque com `@/lib/servicos` dublado: cada uma monta a entrada
@@ -53,6 +53,7 @@ vi.mock('next/cache', () => ({ revalidatePath: d.revalidatePath }))
 
 const moderacaoAcoes = await import('./moderacao.ts')
 const logisticaAcoes = await import('./logistica.ts')
+const conferenciaAcoes = await import('./conferencia.ts')
 const gestaoAcoes = await import('./gestao.ts')
 const impedidosAcoes = await import('./impedidos.ts')
 const atendimentoAcoes = await import('./atendimento.ts')
@@ -161,29 +162,46 @@ describe('moderação', () => {
 })
 
 describe('logística', () => {
-  test('conferir, avançar (com e sem rastreio) e cancelar: campo a campo, e a lista é relida', async () => {
-    await logisticaAcoes.conferir('5')
+  test('avançar (com e sem rastreio) e cancelar: campo a campo, e a lista é relida', async () => {
     await logisticaAcoes.avancar(5, formulario({ rastreio: 'BR123', status: 'entregue' }))
     await logisticaAcoes.avancar(5, formulario({ rastreio: '  ' }))
     await logisticaAcoes.cancelar(5, formulario({ motivo: 'Endereço inexistente', pontos: '10' }))
     expect(d.chamadas).toEqual([
-      { area: 'equipe', servico: logistica.conferir, entrada: { id: 5 } },
       { area: 'equipe', servico: logistica.avancar, entrada: { id: 5, rastreio: 'BR123' } },
       { area: 'equipe', servico: logistica.avancar, entrada: { id: 5 } },
       { area: 'equipe', servico: logistica.cancelar, entrada: { id: 5, motivo: 'Endereço inexistente' } },
     ])
     // Um `revalidatePath` por passo, só da lista: com `'layout'`, o detalhe (leitura auditada) seria relido também.
-    expect(d.revalidatePath.mock.calls).toEqual([
-      ['/admin/resgates'],
-      ['/admin/resgates'],
-      ['/admin/resgates'],
-      ['/admin/resgates'],
-    ])
+    expect(d.revalidatePath.mock.calls).toEqual([['/admin/resgates'], ['/admin/resgates'], ['/admin/resgates']])
   })
 
   test('falha: não relê', async () => {
     d.estado.resposta = { ok: false, erro: 'resgate_final', mensagem: 'Concluído' }
-    await logisticaAcoes.conferir(5)
+    await logisticaAcoes.avancar(5, formulario({}))
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe('conferência dos pedidos (auditoria_resgates)', () => {
+  test('confirmar, devolver e cancelar: campo a campo (nada além do id e do texto), e a fila é relida', async () => {
+    await conferenciaAcoes.confirmarPedido('7')
+    await conferenciaAcoes.devolverPedido(7, formulario({ texto: 'O CEP não bate com a cidade.', status: 'aprovado' }))
+    await conferenciaAcoes.cancelarPedido(7, formulario({ motivo: 'suspeita de fraude', pontos: '10' }))
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: conferencia.confirmar, entrada: { id: 7 } },
+      { area: 'equipe', servico: conferencia.devolver, entrada: { id: 7, texto: 'O CEP não bate com a cidade.' } },
+      { area: 'equipe', servico: conferencia.cancelar, entrada: { id: 7, motivo: 'suspeita de fraude' } },
+    ])
+    expect(d.revalidatePath.mock.calls).toEqual([
+      ['/admin/conferencia'],
+      ['/admin/conferencia'],
+      ['/admin/conferencia'],
+    ])
+  })
+
+  test('falha: não relê', async () => {
+    d.estado.resposta = { ok: false, erro: 'conflito_interesse', mensagem: 'Conflito' }
+    await conferenciaAcoes.confirmarPedido(7)
     expect(d.revalidatePath).not.toHaveBeenCalled()
   })
 })

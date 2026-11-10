@@ -166,6 +166,8 @@ export const brindeDaFaixa = z.object({
   confirmado_em: ts.nullable(),
   /** Postagem até esta data: confirmação + 30 dias (regulamento 4.4 e 9.2); nulo enquanto `disponivel`. */
   prazo_postagem_ate: ts.nullable(),
+  /** auditoria_resgates (10/11): o que o auditor pediu para corrigir; nulo se não houve devolução. */
+  correcao: z.string().nullable(),
 })
 
 /** Uma faixa para quem está logado (S-09): atingida pelo acumulado e o brinde dela, se já concedido. */

@@ -11,6 +11,7 @@ export type RotaDoPainel = `/admin${string}`
 const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
   dashboard: '/admin',
   moderacao: '/admin/moderacao',
+  conferencia: '/admin/conferencia',
   resgates: '/admin/resgates',
   estoque: '/admin/estoque',
   catalogo: '/admin/catalogo',
@@ -24,6 +25,7 @@ const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
 export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
   dashboard: 'Dashboard',
   moderacao: 'Moderação',
+  conferencia: 'Auditar resgates',
   resgates: 'Entregas',
   estoque: 'Estoque',
   catalogo: 'Produtos e prêmios',
@@ -38,6 +40,7 @@ export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
 export const ICONES_DAS_TELAS = {
   dashboard: 'dashboard',
   moderacao: 'lista',
+  conferencia: 'presente',
   resgates: 'caminhao',
   estoque: 'caixa',
   catalogo: 'etiqueta',

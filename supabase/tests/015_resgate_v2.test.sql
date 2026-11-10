@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(71);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -164,19 +164,20 @@ $$;
 create function pg_temp.cancelar(p text, p_id text, p_motivo text default 'endereço fora da área de entrega') returns jsonb language sql as $$
   select public.cancel_redemption(pg_temp.uid(p), pg_temp.sid(p), p_id::bigint, p_motivo);
 $$;
-select throws_ok($$ select pg_temp.conferir('a', current_setting('t.id1')) $$, '42501', 'forbidden', 'auditor não confere resgate');
-select throws_ok($$ select pg_temp.conferir('g', current_setting('t.id1')) $$, '42501', 'forbidden', 'a gestão não confere resgate (só a logística)');
+select throws_ok($$ select pg_temp.conferir('l', current_setting('t.id1')) $$, '42501', 'forbidden',
+  'a logística não confere mais o resgate (auditoria_resgates: é o auditor)');
+select throws_ok($$ select pg_temp.conferir('g', current_setting('t.id1')) $$, '42501', 'forbidden', 'a gestão não confere resgate (só o auditor)');
 select throws_ok($$ select pg_temp.conferir('l1', current_setting('t.id1')) $$, '42501', 'forbidden', 'logística sem MFA não confere');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, 'P0001', 'not_released',
   'em solicitado, avançar é recusado: passa antes pela conferência');
-select is(pg_temp.conferir('l', current_setting('t.id1')),
+select is(pg_temp.conferir('a', current_setting('t.id1')),
   jsonb_build_object('ok', true, 'id', current_setting('t.id1')::bigint, 'status', 'aprovado'), 'a logística confere: solicitado → aprovado');
 select results_eq(
   $$ select (select por from public.redemption_events where redemption_id = current_setting('t.id1')::bigint and status = 'aprovado'),
             (select count(*)::integer from public.notifications where user_id = pg_temp.u(1) and tipo = 'resgate_aprovado'),
             (select count(*)::integer from public.audit_log where acao = 'resgate_conferido' and entidade_id = current_setting('t.id1')) $$,
-  $$ values (pg_temp.u(20), 1, 1) $$, 'evento com quem conferiu, aviso "Seu resgate foi aprovado" e auditoria');
-select throws_ok($$ select pg_temp.conferir('l', current_setting('t.id1')) $$, 'P0001', 'not_in_review', 'conferir fora de solicitado');
+  $$ values (pg_temp.u(21), 1, 1) $$, 'evento com quem conferiu (o auditor), aviso "Seu resgate foi aprovado" e auditoria');
+select throws_ok($$ select pg_temp.conferir('a', current_setting('t.id1')) $$, 'P0001', 'not_in_review', 'conferir fora de solicitado');
 select is(pg_temp.avancar('l', current_setting('t.id1')) ->> 'status', 'separado', 'aprovado → separado');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, '22023', 'tracking_required', '"enviado" exige o rastreio');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1'), 'AB') $$, '22023', 'invalid_input', 'rastreio curto demais');
@@ -196,11 +197,12 @@ select is((select texto from public.notifications where user_id = pg_temp.u(1) a
 select throws_ok($$ select pg_temp.cancelar('l', current_setting('t.id2'), '123456789') $$, '22023', 'reason_required', 'motivo com 9 caracteres');
 select throws_ok(format($$ select pg_temp.cancelar('l', current_setting('t.id2'), %L) $$, repeat('m', 201)), '22023', 'reason_required',
   'motivo com 201 caracteres');
-select throws_ok($$ select pg_temp.cancelar('a', current_setting('t.id2')) $$, '42501', 'forbidden', 'auditor não cancela resgate');
-select throws_ok($$ select pg_temp.cancelar('g', current_setting('t.id2')) $$, '42501', 'forbidden', 'a gestão não cancela resgate (só a logística)');
-select is(pg_temp.cancelar('l', current_setting('t.id2')),
+select throws_ok($$ select pg_temp.cancelar('l', current_setting('t.id2')) $$, 'P0001', 'redemption_not_cancellable',
+  'a logística não cancela o pedido em conferência (auditoria_resgates: é o auditor)');
+select throws_ok($$ select pg_temp.cancelar('g', current_setting('t.id2')) $$, '42501', 'forbidden', 'a gestão não cancela resgate (só o auditor e a logística)');
+select is(pg_temp.cancelar('a', current_setting('t.id2')),
   jsonb_build_object('ok', true, 'id', current_setting('t.id2')::bigint, 'status', 'cancelado', 'pontos_devolvidos', 0),
-  'a logística cancela com motivo: o brinde não debitou, nada volta ao livro-razão');
+  'o auditor cancela com motivo o pedido em conferência: o brinde não debitou, nada volta ao livro-razão');
 select results_eq(
   $$ select d.cancelado_motivo, w.reservado, b.saldo,
             (select count(*)::integer from public.audit_log a where a.acao = 'resgate_cancelado' and a.entidade_id = current_setting('t.id2') and a.alerta)
@@ -218,7 +220,7 @@ select is((select dados from public.audit_log where acao = 'resgate_cancelado' a
 -- =====================================================================================================================
 select set_config('t.q1', (pg_temp.conceder('p8', 5) ->> 'id'), true);
 select set_config('t.q2', (pg_temp.conceder('p8', 2) ->> 'id'), true);
-select pg_temp.conferir('l', current_setting('t.q2'));
+select pg_temp.conferir('a', current_setting('t.q2'));
 create function pg_temp.sinalizar(p text, p_protocolo text, p_motivo text default 'cancelamento na conferência') returns jsonb language sql as $$
   select public.flag_participant(pg_temp.uid(p), pg_temp.sid(p), p_protocolo, p_motivo);
 $$;
@@ -244,11 +246,12 @@ select results_eq(
   'auditoria sem o motivo, e nenhum aviso ao participante');
 select is(pg_temp.sinalizar('g', 'C-' || current_setting('t.c_pq')) ->> 'novo', 'false', 'sinalizar de novo é idempotente');
 select is((select count(*)::integer from private.account_flags where user_id = pg_temp.u(8)), 1, 'sem linha nova na repetição');
-select throws_ok($$ select pg_temp.conferir('l', current_setting('t.q1')) $$, '42501', 'account_flagged',
+select throws_ok($$ select pg_temp.conferir('a', current_setting('t.q1')) $$, '42501', 'account_flagged',
   'resgate aberto antes da sinalização: a conferência é recusada (conta_sinalizada para a equipe)');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.q2')) $$, '42501', 'account_flagged',
   'resgate já aprovado: o avanço também é recusado');
-select is(pg_temp.cancelar('l', current_setting('t.q1')) ->> 'status', 'cancelado', 'só resta cancelar: funciona com a conta sinalizada');
+select is(pg_temp.cancelar('a', current_setting('t.q1')) ->> 'status', 'cancelado',
+  'só resta cancelar (o auditor, no pedido em conferência): funciona com a conta sinalizada');
 select set_config('t.w3', public.set_reward_active(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.w(3), true)::text, true);
 select is((select count(*)::integer from public.redemptions d where d.user_id = pg_temp.u(8) and d.reward_product_id = pg_temp.w(3)), 0,
   'a conta sinalizada não recebe brinde novo (nem retroativo, ao ativar uma faixa)');
@@ -266,10 +269,12 @@ $$;
 select throws_ok($$ select pg_temp.lista('a') $$, '42501', 'forbidden', 'auditor não lista a logística');
 select throws_ok($$ select pg_temp.lista('r') $$, '42501', 'forbidden', 'leitura não lista a logística');
 select throws_ok($$ select pg_temp.lista('l', 'perdido') $$, '22023', 'invalid_input', 'estado desconhecido');
+select throws_ok($$ select pg_temp.lista('l', 'solicitado') $$, '22023', 'invalid_input',
+  'em conferência não é estado da logística (auditoria_resgates: ela só vê o que o auditor aprovou)');
 select ok(
-  (select bool_and(x ->> 'status' = 'solicitado') from jsonb_array_elements(pg_temp.lista('g', 'solicitado') -> 'itens') as x)
+  (select bool_and(x ->> 'status' = 'aprovado') from jsonb_array_elements(pg_temp.lista('g', 'aprovado') -> 'itens') as x)
   and (select array_agg((x ->> 'id')::bigint order by n) = array_agg((x ->> 'id')::bigint order by (x ->> 'id')::bigint)
-         from jsonb_array_elements(pg_temp.lista('g', 'solicitado') -> 'itens') with ordinality as a (x, n)),
+         from jsonb_array_elements(pg_temp.lista('g', 'aprovado') -> 'itens') with ordinality as a (x, n)),
   'a gestão lista; com estado aberto, só esse estado, do mais antigo para o mais novo');
 select results_eq(
   $$ select x ->> 'participante', x -> 'premio' ->> 'modelo', x ->> 'status'
@@ -284,7 +289,7 @@ select results_eq(
             (select array_agg(c ->> 'pontos' order by c ->> 'id') from jsonb_array_elements(d -> 'cupons_aprovados' -> 'itens') as c),
             d -> 'eventos' -> 2 ->> 'por'
        from (select current_setting('t.det')::jsonb as d) x $$,
-  $$ values ('v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.u(1), 'Paula Um', 1, array['100'], 'Lia Logística') $$,
+  $$ values ('v1:aXY=:ZW5kZXJlY28=:dGFn', pg_temp.u(1), 'Paula Um', 1, array['100'], 'Ana Auditora') $$,
   'detalhe: endereço cifrado e o id (AAD) só para o serviço, só os cupons aprovados do dono, outra conta com o mesmo endereço');
 select is((select count(*)::integer from public.audit_log where acao = 'endereco_visto' and entidade_id = current_setting('t.id1')
             and actor = pg_temp.u(20)), 1, 'cada leitura do endereço vai para a auditoria');

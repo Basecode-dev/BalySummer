@@ -36,7 +36,7 @@ export const QR_SVG = 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/20
 const OITO_HORAS = 8 * 3600_000
 /** private.telas_do_papel da frente B (contrato §2.15: a leitura também vê a auditoria). */
 const TELAS_DO_PAPEL: Readonly<Record<Papel, readonly string[]>> = {
-  auditor: ['moderacao', 'estoque', 'catalogo'],
+  auditor: ['moderacao', 'conferencia', 'estoque', 'catalogo'],
   logistica: ['resgates', 'estoque'],
   gestao: ['dashboard', 'resgates', 'estoque', 'catalogo', 'auditoria', 'usuarios', 'lgpd'],
   leitura: ['dashboard', 'auditoria'],

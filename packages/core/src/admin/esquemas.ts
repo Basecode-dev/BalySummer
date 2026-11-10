@@ -21,6 +21,8 @@ export const PAPEIS = ['auditor', 'logistica', 'gestao', 'leitura'] as const sat
 export const TELAS = [
   'dashboard',
   'moderacao',
+  /** auditoria_resgates (10/11): a conferência dos pedidos de resgate, do auditor. */
+  'conferencia',
   'resgates',
   'estoque',
   'catalogo',

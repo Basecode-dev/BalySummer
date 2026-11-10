@@ -88,6 +88,7 @@ function faixaDoBanco(f: z.output<typeof respostaFaixa>, urlDaImagem: UrlDaImage
       status: brinde.status,
       confirmado_em,
       prazo_postagem_ate: prazo,
+      correcao: brinde.correcao ?? null,
     },
   }
 }

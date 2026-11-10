@@ -108,7 +108,7 @@ function padrao(): Record<string, Resposta> {
         email: 'p***@teste.local',
       })
     },
-    'logistica conferir': () => {
+    'conferencia confirmar': () => {
       status = 'aprovado'
       return okJson({ id: 9, status })
     },
@@ -167,10 +167,10 @@ const SEQUENCIA = [
   'conta endereco',
   'brindes confirmar',
   'historico resgates',
+  'conferencia confirmar',
   'admin entrar',
   'admin mfa',
   'admin entrar',
-  'logistica conferir',
   'logistica avancar',
   'logistica avancar',
   'historico resgates',
@@ -203,7 +203,7 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     expect(valorDe(por('premios ativar'), '--id')).toBe('77')
     expect(por('premios listar')?.args).toContain('--logado')
     expect(valorDe(por('brindes confirmar'), '--id')).toBe('9')
-    expect(valorDe(por('logistica conferir'), '--id')).toBe('9')
+    expect(valorDe(por('conferencia confirmar'), '--id')).toBe('9')
     expect(valorDe(por('logistica avancar', 1), '--rastreio')).toBeUndefined()
     expect(valorDe(por('logistica avancar', 2), '--rastreio')).toBe(rastreioDoRoteiro3(resultado.execucao))
     expect(valorDe(por('premios desativar'), '--id')).toBe('77')
@@ -303,7 +303,7 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     for (const erro of ['senha_incorreta', 'resgate_ja_confirmado', 'conta_restrita']) {
       const { resultado, chamadas } = await rodar({ 'brindes confirmar': () => erroJson(erro) })
       expect(resultado.passos[indice('brindes confirmar')]).toMatchObject({ estado: 'falhou', codigo_erro: erro })
-      expect(chamadas.some((c) => nomeDoComando(c) === 'logistica conferir')).toBe(false)
+      expect(chamadas.some((c) => nomeDoComando(c) === 'conferencia confirmar')).toBe(false)
       // Mesmo com a falha, o prêmio de teste sai da vitrine.
       expect(nomeDoComando(chamadas.at(-1) ?? { args: [] })).toBe('premios desativar')
     }
@@ -334,8 +334,8 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
   })
 
   test('conferência recusada (conta sinalizada) ou avanço sem rastreio reprova o passo', async () => {
-    const sinalizada = await rodar({ 'logistica conferir': () => erroJson('conta_sinalizada') })
-    expect(sinalizada.resultado.passos[indice('logistica conferir')]?.codigo_erro).toBe('conta_sinalizada')
+    const sinalizada = await rodar({ 'conferencia confirmar': () => erroJson('conta_sinalizada') })
+    expect(sinalizada.resultado.passos[indice('conferencia confirmar')]?.codigo_erro).toBe('conta_sinalizada')
     const semRastreio = await rodar({
       'logistica avancar': (_c, vez) =>
         vez === 1 ? okJson({ id: 9, status: 'separado' }) : okJson({ id: 9, status: 'enviado', rastreio: null }),
@@ -372,10 +372,10 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
       logradouro = valorDe(c, '--logradouro') ?? logradouro
       return confirmar === undefined ? erroJson('sem_resposta') : confirmar(c, vez)
     }
-    respostas['logistica conferir'] = () => okJson({ id: 9, status: 'aprovado', endereco: { logradouro } })
+    respostas['conferencia confirmar'] = () => okJson({ id: 9, status: 'aprovado', endereco: { logradouro } })
     const cli = cliFalsa(respostas)
     const resultado = await rodarRoteiro3({ alvo: ALVO_DEV, executor: cli.executor, ...dublesDoMotor(cli.chamadas) })
-    expect(resultado.passos[indice('logistica conferir')]?.evidencia).toBe('a saída trouxe o endereço')
+    expect(resultado.passos[indice('conferencia confirmar')]?.evidencia).toBe('a saída trouxe o endereço')
   })
 
   test('prêmio não desativado na limpeza: a limpeza falha e o roteiro não passa', async () => {

@@ -17,6 +17,7 @@ import { limparFotosComando } from './comandos/jobFotos.ts'
 import { comandosDasLeituras } from './comandos/leituras.ts'
 import { diagnostico } from './comandos/diagnostico.ts'
 import { comandosDoEstoque } from './comandos/estoque.ts'
+import { comandosDaConferencia } from './comandos/conferencia.ts'
 import { comandosDaLogistica, comandosDoParticipante } from './comandos/logistica.ts'
 import { comandosDaModeracao } from './comandos/moderacao.ts'
 import { comandosDaAuditoria } from './comandos/auditoria.ts'
@@ -100,7 +101,11 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'resgate pedir': comandosDoResgate.pedir,
   'logistica listar': comandosDaLogistica.listar,
   'logistica ver': comandosDaLogistica.ver,
-  'logistica conferir': comandosDaLogistica.conferir,
+  'conferencia listar': comandosDaConferencia.listar,
+  'conferencia ver': comandosDaConferencia.ver,
+  'conferencia confirmar': comandosDaConferencia.confirmar,
+  'conferencia devolver': comandosDaConferencia.devolver,
+  'conferencia cancelar': comandosDaConferencia.cancelar,
   'logistica avancar': comandosDaLogistica.avancar,
   'logistica cancelar': comandosDaLogistica.cancelar,
   'participante sinalizar': comandosDoParticipante.sinalizar,

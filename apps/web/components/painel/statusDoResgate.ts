@@ -10,7 +10,7 @@ export const SELO_DO_RESGATE: Readonly<Record<StatusDoResgate, { readonly rotulo
   {
     disponivel: { rotulo: 'Aguardando endereço', classe: 'status--neutro' },
     aguardando_endereco: { rotulo: 'Aguardando endereço', classe: 'status--neutro' },
-    solicitado: { rotulo: 'Endereço confirmado', classe: 'status--alerta' },
+    solicitado: { rotulo: 'Em conferência', classe: 'status--alerta' },
     aprovado: { rotulo: 'Endereço conferido', classe: 'status--alerta' },
     separado: { rotulo: 'Separada', classe: 'status--info' },
     enviado: { rotulo: 'Enviada', classe: 'status--info' },
@@ -24,7 +24,7 @@ export const ACAO_DO_RESGATE: Readonly<
 > = {
   disponivel: { rotulo: 'Ver', destaque: false },
   aguardando_endereco: { rotulo: 'Ver', destaque: false },
-  solicitado: { rotulo: 'Conferir', destaque: true },
+  solicitado: { rotulo: 'Ver', destaque: false },
   aprovado: { rotulo: 'Separar', destaque: true },
   separado: { rotulo: 'Enviar', destaque: true },
   enviado: { rotulo: 'Entregue', destaque: true },

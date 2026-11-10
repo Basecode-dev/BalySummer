@@ -8,7 +8,7 @@
 -- ativas e a fila de antes saem do caminho dentro da transação (desfeita no fim).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(63);
+select plan(64);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -227,9 +227,11 @@ select is(pg_temp.lista((pg_temp.brinde('p6', 'WA')).protocolo), '[]'::jsonb, 'a
 select throws_ok($$ select public.redemption_detail_logistics(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p6', 'WA')).id, null, 20) $$,
   'P0002', 'redemption_not_found', 'nem pelo detalhe');
 select results_eq(
-  $$ select x ->> 'status', (x ->> 'prazo_postagem_ate')::timestamptz = now() + interval '30 days'
-       from jsonb_array_elements(pg_temp.lista((pg_temp.brinde('p1', 'WA')).protocolo)) as x $$,
-  $$ values ('solicitado', true) $$, 'o resgate confirmado entra na fila da logística, com o prazo da confirmação');
+  $$ select d.status, d.prazo_postagem_ate = now() + interval '30 days'
+       from public.redemptions d where d.id = (pg_temp.brinde('p1', 'WA')).id $$,
+  $$ values ('solicitado', true) $$, 'o resgate confirmado fica solicitado, com o prazo da confirmação');
+select is(pg_temp.lista((pg_temp.brinde('p1', 'WA')).protocolo), '[]'::jsonb,
+  'auditoria_resgates: o confirmado vai para a conferência do auditor; a logística ainda não o vê');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Reservar: lote com o e-mail lido do Auth só aqui

@@ -63,10 +63,14 @@ $$;
 create function pg_temp.logistica(p_acao text, p_id bigint) returns text language plpgsql as $$
 declare
   v_l s;
+  v_a s;
 begin
   select * into v_l from s where s.nome = 'l';
+  select * into v_a from s where s.nome = 'adm';
   return case p_acao
-    when 'conferir' then public.release_redemption(v_l.uid, v_l.sid, p_id) ->> 'status'
+    -- auditoria_resgates: a conferência e o cancelamento do pedido em conferência são do auditor.
+    when 'conferir' then public.release_redemption(v_a.uid, v_a.sid, p_id) ->> 'status'
+    when 'cancelar_em_conferencia' then public.cancel_redemption(v_a.uid, v_a.sid, p_id, 'conta impedida pelo regulamento') ->> 'status'
     when 'avancar'  then public.advance_redemption(v_l.uid, v_l.sid, p_id, null) ->> 'status'
     when 'cancelar' then public.cancel_redemption(v_l.uid, v_l.sid, p_id, 'conta impedida pelo regulamento') ->> 'status'
   end;
@@ -91,7 +95,7 @@ select throws_ok($$ select pg_temp.logistica('avancar', current_setting('t.p2'):
   'resgate já conferido de conta que ficou impedida: o avanço também é recusado');
 select throws_ok($$ select pg_temp.logistica('conferir', current_setting('t.q1')::bigint) $$, '42501', 'account_blocked',
   'CPF de alguém da equipe (mesmo revogado): a conferência é recusada');
-select is(pg_temp.logistica('cancelar', current_setting('t.p1')::bigint), 'cancelado',
+select is(pg_temp.logistica('cancelar_em_conferencia', current_setting('t.p1')::bigint), 'cancelado',
   'só resta cancelar: funciona com a conta impedida');
 select is(pg_temp.logistica('cancelar', current_setting('t.p2')::bigint), 'cancelado',
   'o resgate já conferido também pode ser cancelado');

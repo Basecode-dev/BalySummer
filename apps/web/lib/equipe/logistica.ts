@@ -31,7 +31,8 @@ export function filtroDaLogistica(
   const status = um(busca.status)
   const protocolo = um(busca.protocolo)?.toUpperCase()
   const cursor = um(busca.cursor)
-  const escolhido = ehStatus(status) ? status : status === undefined && ehLogistica ? 'solicitado' : undefined
+  // auditoria_resgates: a fila da logística começa no que o auditor aprovou.
+  const escolhido = ehStatus(status) ? status : status === undefined && ehLogistica ? 'aprovado' : undefined
   return {
     ...(escolhido === undefined ? {} : { status: escolhido }),
     ...(protocolo !== undefined && PROTOCOLO.test(protocolo) ? { protocolo } : {}),
@@ -49,10 +50,8 @@ export function urlDaLogistica(filtro: FiltroDaLista, cursor: string): `/admin/r
 }
 
 /** O próximo passo da logística a partir do status (L3, L4). `null` nos finais e no brinde que espera o endereço. */
-export function proximoPasso(status: StatusDoResgate): 'conferir' | 'separado' | 'enviado' | 'entregue' | null {
+export function proximoPasso(status: StatusDoResgate): 'separado' | 'enviado' | 'entregue' | null {
   switch (status) {
-    case 'solicitado':
-      return 'conferir'
     case 'aprovado':
       return 'separado'
     case 'separado':
@@ -64,7 +63,7 @@ export function proximoPasso(status: StatusDoResgate): 'conferir' | 'separado' |
   }
 }
 
-/** L5: cancelável de `aguardando_endereco` (S-09), `solicitado`, `aprovado` ou `separado`. */
+/** L5: cancelável de `aguardando_endereco` (S-09), `aprovado` ou `separado` (o `solicitado` é do auditor). */
 export function cancelavel(status: StatusDoResgate): boolean {
-  return status === 'aguardando_endereco' || status === 'solicitado' || status === 'aprovado' || status === 'separado'
+  return status === 'aguardando_endereco' || status === 'aprovado' || status === 'separado'
 }

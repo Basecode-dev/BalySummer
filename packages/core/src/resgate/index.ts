@@ -19,7 +19,14 @@ import {
   produtosNome,
   produtosPontos,
 } from './catalogo.ts'
-import { avancar, cancelar, conferir, listar, sinalizar, ver } from './logistica.ts'
+import {
+  cancelar as conferenciaCancelar,
+  confirmar as conferenciaConfirmar,
+  devolver as conferenciaDevolver,
+  listar as conferenciaListar,
+  ver as conferenciaVer,
+} from './conferencia.ts'
+import { avancar, cancelar, listar, sinalizar, ver } from './logistica.ts'
 import { confirmar } from './confirmar.ts'
 import { pedir } from './pedir.ts'
 
@@ -30,7 +37,16 @@ import { pedir } from './pedir.ts'
 export const resgate = { pedir, confirmar } as const
 export { CONFIRMACOES_POR_HORA } from './confirmar.ts'
 
-export const logistica = { listar, ver, conferir, avancar, cancelar } as const
+/** auditoria_resgates (10/11): a conferência saiu da logística e é do auditor (`conferencia`). */
+export const logistica = { listar, ver, avancar, cancelar } as const
+
+export const conferencia = {
+  listar: conferenciaListar,
+  ver: conferenciaVer,
+  confirmar: conferenciaConfirmar,
+  devolver: conferenciaDevolver,
+  cancelar: conferenciaCancelar,
+} as const
 
 /** U4 (gestão). */
 export const participante = { sinalizar } as const

@@ -162,8 +162,8 @@ create function pg_temp.avancar(p text, p_rastreio text default null) returns js
 $$;
 select throws_ok($$ select pg_temp.avancar('aud') $$, '42501', 'forbidden', 'auditor não avança resgate (não é logística)');
 select throws_ok($$ select pg_temp.avancar('log_aal1') $$, '42501', 'forbidden', 'logística sem MFA não avança resgate');
-select is(public.release_redemption(pg_temp.uid('log'), pg_temp.sid('log'), current_setting('t.red1')::bigint) ->> 'status', 'aprovado',
-  'solicitado → aprovado (a conferência da logística)');
+select is(public.release_redemption(pg_temp.uid('aud'), pg_temp.sid('aud'), current_setting('t.red1')::bigint) ->> 'status', 'aprovado',
+  'solicitado → aprovado (a conferência do auditor, auditoria_resgates)');
 select is(pg_temp.avancar('log') ->> 'status', 'separado', 'aprovado → separado');
 select throws_ok($$ select pg_temp.avancar('log') $$, '22023', 'tracking_required', 'entrega em casa não vira "enviado" sem código de rastreio');
 select is(pg_temp.avancar('log', 'AB123456789BR') ->> 'status', 'enviado', 'separado → enviado, com rastreio');
@@ -173,16 +173,17 @@ select is(pg_temp.avancar('log') ->> 'status', 'entregue', 'enviado → entregue
 select throws_ok($$ select pg_temp.avancar('log') $$, 'P0001', 'redemption_final', 'resgate entregue não avança mais');
 select throws_ok($$ select public.advance_redemption(pg_temp.uid('log'), pg_temp.sid('log'), 999999999, null) $$, 'P0002', 'redemption_not_found',
   'resgate inexistente é recusado');
-select throws_ok($$ select public.release_redemption(pg_temp.uid('log'), pg_temp.sid('log'), current_setting('t.red3')::bigint) $$,
+select throws_ok($$ select public.release_redemption(pg_temp.uid('aud'), pg_temp.sid('aud'), current_setting('t.red3')::bigint) $$,
   '42501', 'account_blocked', 'brinde de conta bloqueada não é conferido');
 
--- Cancelamento do brinde de P2 (ainda "solicitado"): nada a devolver no livro-razão.
+-- Cancelamento do brinde de P2 (ainda "solicitado", em conferência: é o auditor quem cancela, auditoria_resgates):
+-- nada a devolver no livro-razão.
 create function pg_temp.cancelar(p_motivo text) returns jsonb language sql as $$
-  select public.cancel_redemption(pg_temp.uid('log'), pg_temp.sid('log'), current_setting('t.red2')::bigint, p_motivo);
+  select public.cancel_redemption(pg_temp.uid('aud'), pg_temp.sid('aud'), current_setting('t.red2')::bigint, p_motivo);
 $$;
 select throws_ok($$ select pg_temp.cancelar(' ') $$, '22023', 'reason_required', 'cancelar sem motivo é recusado');
 select is(pg_temp.cancelar('Endereço fora da área de entrega') - 'id',
-  '{"ok": true, "status": "cancelado", "pontos_devolvidos": 0}'::jsonb, 'a logística cancela o brinde de P2 (sem pontos a devolver)');
+  '{"ok": true, "status": "cancelado", "pontos_devolvidos": 0}'::jsonb, 'o auditor cancela o pedido de P2 em conferência (sem pontos a devolver)');
 select throws_ok($$ select pg_temp.cancelar('de novo, outra vez') $$, 'P0001', 'redemption_not_cancellable', 'cancelar duas vezes é recusado');
 select throws_ok($$ select public.advance_redemption(pg_temp.uid('log'), pg_temp.sid('log'), current_setting('t.red2')::bigint, null) $$,
   'P0001', 'redemption_final', 'resgate cancelado não avança');
