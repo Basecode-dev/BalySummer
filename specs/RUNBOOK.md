@@ -35,10 +35,11 @@ contas sejam guardados por mais de 6 meses.
 **O que acontece:** o `conta criar` responde como sempre, sem revelar quem tem conta (P-126). Quem é novo vê "código
 enviado", mas o e-mail não chega até a cota voltar. O incidente fica registrado.
 
-**O que fazer:** o SMTP é a Resend (desde 08/11; 10 envios por segundo e, no plano Pro, 50 mil por mês): conferir na
-Resend (**Metrics** e **Logs**) se a cota do mês acabou, porque com o *pay-as-you-go* desligado o envio para; se for o
-caso, ligar o *pay-as-you-go* ou subir de plano (decisão da Baly) e subir o `rate_limit_email_sent` do Auth, pelo CI;
-avisar no site que o código pode demorar e que dá para pedir de novo ("Reenviar código").
+**O que fazer:** desde 09/11 o SMTP principal é o Google Workspace da Baly (relay ~10 mil por dia; Gmail comum ~2 mil)
+e a Resend é a reserva (gratuita: 100 por dia). Se o Google recusar (limite do dia: erro `5.4.5` nos registros do
+Auth), **alternar para a Resend** pelo `specs/PRODUCAO.md` (a)5C (`SMTP_PROVEDOR` = `resend`, `aplicar` e deploy), e
+voltar ao Google quando completar 24 horas. Se for a Resend que parou, conferir **Metrics** e **Logs** dela (cota do
+plano). Nos dois casos, avisar no site que o código pode demorar e que dá para pedir de novo ("Reenviar código").
 
 ## 3. Limpeza de fotos parada
 

@@ -99,11 +99,14 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: pnpm supabase link --project-ref "$BALY_REF_PRODUCAO"
 
-      # Sem a produção pronta (migrações, SMTP do relay, modelos em português), o convite não sairia: para aqui.
+      # Sem a produção pronta (migrações, SMTP escolhido, modelos em português), o convite não sairia: para aqui.
       - name: Conferir a produção antes de convidar
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          # Qual servidor SMTP cobrar (09/11): só as variáveis, sem senha.
+          SMTP_PROVEDOR: ${{ vars.SMTP_PROVEDOR }}
+          SMTP_HOST_GOOGLE: ${{ vars.SMTP_HOST_GOOGLE }}
         run: pnpm cli producao conferir
 
       - name: Convidar (e-mail e nome lidos do evento, nunca impressos)

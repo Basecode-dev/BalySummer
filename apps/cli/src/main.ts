@@ -124,6 +124,7 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'admin canal': comandosDoCanal.canal,
   // Frente de produção (D37, P-122, P-185): só rodam nos workflows de produção do GitHub Actions
   'producao conferir': comandosDaProducao.conferir,
+  'producao smtp': comandosDaProducao.smtp,
   'producao ajustar': comandosDaProducao.ajustar,
   'producao primeiro-admin': comandosDaProducao.primeiroAdmin,
   // resgate_confirmado: o participante confirma o resgate de cada brinde disponível; fila dos e-mails do resgate

@@ -70,6 +70,11 @@ interface DefinicaoVariavel {
   readonly esquema: z.ZodType<string>
 }
 
+/** Os dois SMTP (09/11): o Google Workspace da Baly (principal) e a Resend (reserva). */
+export const PROVEDORES_DO_SMTP = ['google', 'resend'] as const
+/** Relay do Workspace (ligado no Admin Console, ~10 mil por dia) ou o Gmail comum (~2 mil por dia). */
+export const HOSTS_SMTP_DO_GOOGLE = ['smtp-relay.gmail.com', 'smtp.gmail.com'] as const
+
 const DEFINICOES = {
   SUPABASE_PROJECT_REF: {
     fase: 0,
@@ -173,8 +178,46 @@ const DEFINICOES = {
     fase: 9,
     origem: 'responsavel',
     secreta: false,
-    formato: 'nome do remetente, até 80 caracteres, sem aspas nem < >',
+    formato: 'nome do remetente, até 80 caracteres, sem aspas nem < > (o mesmo nos dois serviços)',
     esquema: z.string().regex(/^[^\r\n<>"\\]{1,80}$/),
+  },
+  // 09/11 (decisão do responsável): o Google Workspace da Baly como SMTP principal e a Resend de reserva. A escolha é
+  // `SMTP_PROVEDOR`; as do Google são as da Resend com `_GOOGLE` (o nome do remetente é comum). O Google não aceita a
+  // senha da conta desde 14/03/2025: só a senha de app (com a verificação em duas etapas ligada na conta).
+  SMTP_PROVEDOR: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: false,
+    formato: '`google` ou `resend`: o SMTP que vale (vazia = `resend`)',
+    esquema: z.enum(PROVEDORES_DO_SMTP),
+  },
+  SMTP_HOST_GOOGLE: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: false,
+    formato: '`smtp-relay.gmail.com` (relay ligado no Admin Console, ~10 mil por dia) ou `smtp.gmail.com` (~2 mil)',
+    esquema: z.enum(HOSTS_SMTP_DO_GOOGLE),
+  },
+  SMTP_USER_GOOGLE: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: false,
+    formato: 'e-mail da conta do Google Workspace que envia',
+    esquema: z.string().regex(/^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,253}$/),
+  },
+  SMTP_PASS_GOOGLE: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: true,
+    formato: 'senha de app do Google: 16 letras minúsculas, sem os espaços (nunca a senha da conta)',
+    esquema: z.string().regex(/^[a-z]{16}$/),
+  },
+  SMTP_ADMIN_EMAIL_GOOGLE: {
+    fase: 9,
+    origem: 'responsavel',
+    secreta: false,
+    formato: 'e-mail do remetente (do domínio da conta do Google)',
+    esquema: z.string().regex(/^[^\s@<>"',;]{1,64}@[A-Za-z0-9.-]{1,253}$/),
   },
 } as const satisfies Record<string, DefinicaoVariavel>
 
@@ -394,11 +437,16 @@ export function lerChaveSinais(fonte: FonteDeEnv = process.env): string {
   return fonte.SIGNALS_HMAC_KEY ?? ''
 }
 
-/** SMTP da Resend (08/11), o mesmo do Auth (`supabase/config.toml`): porta 587 com STARTTLS obrigatório. */
-export const SMTP_HOST = 'smtp.resend.com'
+/**
+ * SMTP do e-mail (o mesmo do Auth, `supabase/config.toml`): porta 587 com STARTTLS obrigatório. Desde 09/11, dois
+ * serviços: o Google Workspace da Baly (principal) e a Resend (reserva), escolhidos por `SMTP_PROVEDOR`.
+ */
+export const SMTP_HOST_RESEND = 'smtp.resend.com'
 export const SMTP_PORTA = 587
+export type ProvedorDoSmtp = (typeof PROVEDORES_DO_SMTP)[number]
 
 export interface ConfigSmtp {
+  readonly provedor: ProvedorDoSmtp
   readonly host: string
   readonly porta: number
   readonly usuario: string
@@ -412,26 +460,49 @@ export type LeituraSmtp =
   | { readonly estado: 'invalido'; readonly variaveis: readonly NomeVariavel[] }
   | { readonly estado: 'ok'; readonly config: ConfigSmtp }
 
-const NOMES_DO_SMTP = ['SMTP_USER', 'SMTP_PASS', 'SMTP_ADMIN_EMAIL', 'SMTP_SENDER_NAME'] as const
+/** As variáveis de cada serviço; o nome do remetente é comum aos dois. */
+const NOMES_DO_SMTP = {
+  resend: ['SMTP_USER', 'SMTP_PASS', 'SMTP_ADMIN_EMAIL', 'SMTP_SENDER_NAME'],
+  google: ['SMTP_HOST_GOOGLE', 'SMTP_USER_GOOGLE', 'SMTP_PASS_GOOGLE', 'SMTP_ADMIN_EMAIL_GOOGLE', 'SMTP_SENDER_NAME'],
+} as const satisfies Record<ProvedorDoSmtp, readonly NomeVariavel[]>
+
+export type EscolhaDoSmtp =
+  { readonly ok: true; readonly provedor: ProvedorDoSmtp; readonly explicita: boolean } | { readonly ok: false }
 
 /**
- * SMTP do e-mail do resgate (resgate_confirmado), lido só pelo job do servidor. Nenhuma das quatro preenchida →
- * `ausente` (dev e testes: o job não envia e não mexe na fila); alguma faltando ou fora do formato → `invalido`, com os
- * nomes (nunca os valores).
+ * O serviço escolhido em `SMTP_PROVEDOR` (09/11). Vazia = a Resend, como antes da escolha existir. Preenchida, só o
+ * valor exato (`google` ou `resend`): o workflow compara assim, e um espaço ou maiúscula mudaria o serviço sem aviso.
+ */
+export function lerProvedorDoSmtp(fonte: FonteDeEnv = process.env): EscolhaDoSmtp {
+  const valor = fonte.SMTP_PROVEDOR ?? ''
+  if (valor.trim() === '') return { ok: true, provedor: 'resend', explicita: false }
+  const provedor = PROVEDORES_DO_SMTP.find((p) => p === valor)
+  return provedor === undefined ? { ok: false } : { ok: true, provedor, explicita: true }
+}
+
+/**
+ * SMTP do e-mail do resgate (resgate_confirmado), lido pelo job do servidor e conferido pelo workflow de produção.
+ * Sem `SMTP_PROVEDOR` e sem nenhuma da Resend → `ausente` (dev e testes: o job não envia e não mexe na fila); alguma do
+ * serviço escolhido faltando ou fora do formato → `invalido`, com os nomes (nunca os valores). Com o serviço escolhido
+ * por extenso, as dele são obrigatórias.
  */
 export function lerConfigSmtp(fonte: FonteDeEnv = process.env): LeituraSmtp {
-  const conferencia = conferir(fonte, NOMES_DO_SMTP)
-  if (conferencia.every((v) => v.estado === 'em_branco')) return { estado: 'ausente' }
+  const escolha = lerProvedorDoSmtp(fonte)
+  if (!escolha.ok) return { estado: 'invalido', variaveis: ['SMTP_PROVEDOR'] }
+  const conferencia = conferir(fonte, NOMES_DO_SMTP[escolha.provedor])
+  if (!escolha.explicita && conferencia.every((v) => v.estado === 'em_branco')) return { estado: 'ausente' }
   const comProblema = conferencia.filter((v) => v.estado !== 'ok').map((v) => v.nome)
   if (comProblema.length > 0) return { estado: 'invalido', variaveis: comProblema }
+  const google = escolha.provedor === 'google'
   return {
     estado: 'ok',
     config: {
-      host: SMTP_HOST,
+      provedor: escolha.provedor,
+      host: google ? (fonte.SMTP_HOST_GOOGLE ?? '') : SMTP_HOST_RESEND,
       porta: SMTP_PORTA,
-      usuario: fonte.SMTP_USER ?? '',
-      senha: fonte.SMTP_PASS ?? '',
-      remetente: fonte.SMTP_ADMIN_EMAIL ?? '',
+      usuario: (google ? fonte.SMTP_USER_GOOGLE : fonte.SMTP_USER) ?? '',
+      senha: (google ? fonte.SMTP_PASS_GOOGLE : fonte.SMTP_PASS) ?? '',
+      remetente: (google ? fonte.SMTP_ADMIN_EMAIL_GOOGLE : fonte.SMTP_ADMIN_EMAIL) ?? '',
       remetenteNome: fonte.SMTP_SENDER_NAME ?? '',
     },
   }

@@ -238,7 +238,9 @@ enabled = false
 # aceita 10 envios por segundo por equipe (também pelo SMTP) e, no plano Pro, 50 mil por mês, sem limite diário. 3.000
 # por hora (decisão do responsável de 08/11, no lugar dos 400 do relay): cerca de 1 por segundo, folga para um pico
 # sem chegar perto dos 10 por segundo. Contra abuso continuam o Turnstile, o limite por e-mail e o por faixa de IP; o
-# teto do mês do plano é a P-214.
+# teto do mês do plano é a P-214. 09/11: com o Google como principal, o limite é dele (relay do Workspace ~10 mil
+# por dia; Gmail comum ~2 mil): 3.000 por hora esgota o dia do relay em pouco mais de 3 horas de pico, e depois o
+# Google recusa até completar 24 horas. Manter ou baixar é decisão do responsável (P-285).
 # O push só envia este valor quando [auth.email.smtp] está declarado (está, abaixo); o dev fica com o dele em
 # [remotes.dev] e a pilha local (Mailpit) não usa o limite. Mudou aqui, muda EMAILS_POR_HORA em
 # apps/cli/src/producao/conferencia.ts (o teste confere os dois).
@@ -287,14 +289,14 @@ otp_length = 10
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 600
 
-# Vai de Baly: SMTP do Auth = Resend (decisão de 08/11, no lugar do relay do Google de 04/11), com autenticação SMTP e
-# TLS (STARTTLS na 587). DESLIGADO na base: ligado, a pilha local do CI mandaria os e-mails à Resend em vez do Mailpit,
-# e o dev não tem e-mail real. Só [remotes.producao] liga (`enabled = true`). Usuário (sempre `resend`), senha (chave
-# da Resend só de envio), remetente (no domínio verificado na Resend) e nome vêm do environment `producao` do GitHub;
-# nunca literais aqui.
+# Vai de Baly: SMTP do Auth com autenticação SMTP e TLS (STARTTLS na 587). Desde 09/11, dois serviços: o Google
+# Workspace da Baly (principal) e a Resend (reserva, decisão de 08/11). O workflow de produção escolhe pelo
+# `SMTP_PROVEDOR` e monta servidor, usuário, senha e remetente do serviço escolhido (specs/PRODUCAO.md). DESLIGADO na
+# base: ligado, a pilha local do CI mandaria os e-mails para fora em vez do Mailpit, e o dev não tem e-mail real. Só
+# [remotes.producao] liga (`enabled = true`). Tudo vem do environment `producao` do GitHub; nunca literais aqui.
 [auth.email.smtp]
 enabled = false
-host = "smtp.resend.com"
+host = "env(SMTP_HOST)"
 port = 587
 user = "env(SMTP_USER)"
 pass = "env(SMTP_PASS)"
@@ -526,6 +528,6 @@ project_id = "trocadopeloworkflowx"
 [remotes.producao.auth]
 site_url = "env(BALY_SITE_URL)"
 
-# A Resend entrega os códigos (os campos estão na base, por variável).
+# O SMTP escolhido (Google ou Resend) entrega os códigos (os campos estão na base, por variável).
 [remotes.producao.auth.email.smtp]
 enabled = true

@@ -12,7 +12,7 @@ import type { DependenciasDoPrimeiroAdmin } from '../comandos/producao.ts'
 import { ErroDeUso } from '../saida.ts'
 import { ligarProtecoesDoAuth, PROTECOES_DO_AUTH } from './ajuste.ts'
 import { exigirAlvoDaProducao, exigirPoolerDaProducao } from './alvo.ts'
-import { avaliarAuth, avaliarBanco, EMAILS_POR_HORA } from './conferencia.ts'
+import { avaliarAuth, avaliarBanco, conferirSmtpEscolhido, EMAILS_POR_HORA, smtpEsperado } from './conferencia.ts'
 import { MODELOS_DE_EMAIL, WORKFLOW_DE_PRODUCAO, WORKFLOW_DO_PRIMEIRO_ADMIN } from './constantes.ts'
 import { criarPrimeiroAdmin, lerPedido, pedidoDoEvento } from './primeiroAdmin.ts'
 import type { AuthDoPrimeiroAdmin, BancoDoPrimeiroAdmin, PedidoDoPrimeiroAdmin } from './primeiroAdmin.ts'
@@ -415,8 +415,8 @@ describe('conferência do Auth', () => {
     ['encaminhamento de IP desligado', { security_sb_forwarded_for_enabled: false }, 'auth.encaminhamento_de_ip'],
     ['senha vazada desligada', { password_hibp_enabled: false }, 'auth.senha_vazada'],
     ['código de 8 dígitos', { mailer_otp_length: 8 }, 'auth.codigo_10_digitos'],
-    ['sem SMTP próprio', { smtp_host: null }, 'auth.smtp_resend'],
-    ['ainda no relay do Google', { smtp_host: 'smtp-relay.gmail.com' }, 'auth.smtp_resend'],
+    ['sem SMTP próprio', { smtp_host: null }, 'auth.smtp_servidor'],
+    ['no Google com a Resend escolhida', { smtp_host: 'smtp-relay.gmail.com' }, 'auth.smtp_servidor'],
     ['hook do dev ligado', { hook_send_email_enabled: true }, 'auth.sem_hook_de_email'],
     ['site do dev', { site_url: 'http://localhost:3000' }, 'auth.site'],
     ['limite de e-mails do dev', { rate_limit_email_sent: 2 }, 'auth.emails_por_hora'],
@@ -428,6 +428,75 @@ describe('conferência do Auth', () => {
   ])('acusa: %s', (_caso, mudanca, item) => {
     const falhas = avaliarAuth({ ...authCerto(), ...mudanca }).filter((a) => !a.ok)
     expect(falhas.map((a) => a.item)).toEqual([item])
+  })
+
+  // 09/11: o Google como principal e a Resend de reserva; a conferência cobra o servidor do serviço escolhido.
+  test('com o Google escolhido, cobra o servidor dele; sem escolha válida, acusa', () => {
+    const google = smtpEsperado({ SMTP_PROVEDOR: 'google', SMTP_HOST_GOOGLE: 'smtp-relay.gmail.com' })
+    expect(google).toEqual({ provedor: 'google', host: 'smtp-relay.gmail.com' })
+    const noGoogle = { ...authCerto(), smtp_host: 'smtp-relay.gmail.com', smtp_user: 'nao-responda@teste.local' }
+    expect(avaliarAuth(noGoogle, google).filter((a) => !a.ok)).toEqual([])
+    expect(
+      avaliarAuth(authCerto(), google)
+        .filter((a) => !a.ok)
+        .map((a) => a.item),
+    ).toEqual(['auth.smtp_servidor'])
+    expect(
+      avaliarAuth(authCerto(), null)
+        .filter((a) => !a.ok)
+        .map((a) => a.item),
+    ).toEqual(['auth.smtp_servidor'])
+  })
+
+  test.each([
+    [{}, { provedor: 'resend', host: 'smtp.resend.com' }],
+    [
+      { SMTP_PROVEDOR: 'resend', SMTP_HOST_GOOGLE: 'smtp.gmail.com' },
+      { provedor: 'resend', host: 'smtp.resend.com' },
+    ],
+    [
+      { SMTP_PROVEDOR: 'google', SMTP_HOST_GOOGLE: 'smtp.gmail.com' },
+      { provedor: 'google', host: 'smtp.gmail.com' },
+    ],
+    [{ SMTP_PROVEDOR: 'google' }, null],
+    [{ SMTP_PROVEDOR: 'Google', SMTP_HOST_GOOGLE: 'smtp.gmail.com' }, null],
+    [{ SMTP_PROVEDOR: ' google', SMTP_HOST_GOOGLE: 'smtp.gmail.com' }, null],
+  ])('o servidor esperado de %j', (env, esperado) => {
+    expect(smtpEsperado(env)).toEqual(esperado)
+  })
+})
+
+describe('producao smtp: o serviço escolhido antes do config push (09/11)', () => {
+  const RESEND = {
+    SMTP_USER: 'resend',
+    SMTP_PASS: 're_ChaveFicticia_123456789',
+    SMTP_ADMIN_EMAIL: 'nao-responda@email.teste.local',
+    SMTP_SENDER_NAME: 'Baly Energia Boa Sempre Volta',
+  }
+  const GOOGLE = {
+    SMTP_HOST_GOOGLE: 'smtp-relay.gmail.com',
+    SMTP_USER_GOOGLE: 'nao-responda@teste.local',
+    SMTP_PASS_GOOGLE: 'abcdefghijklmnop',
+    SMTP_ADMIN_EMAIL_GOOGLE: 'nao-responda@teste.local',
+  }
+
+  test('google com as variáveis dele → ok, com o serviço e o servidor, sem senha nem e-mail inteiro', () => {
+    const achado = conferirSmtpEscolhido({ ...RESEND, ...GOOGLE, SMTP_PROVEDOR: 'google' })
+    expect(achado.ok).toBe(true)
+    expect(achado.detalhe).toContain('google')
+    expect(achado.detalhe).toContain('smtp-relay.gmail.com')
+    for (const valor of [GOOGLE.SMTP_PASS_GOOGLE, RESEND.SMTP_PASS, GOOGLE.SMTP_ADMIN_EMAIL_GOOGLE]) {
+      expect(achado.detalhe).not.toContain(valor)
+    }
+  })
+
+  test('sem escolha, a Resend de antes; com o Google escolhido e sem as variáveis dele, para com os nomes', () => {
+    expect(conferirSmtpEscolhido(RESEND)).toMatchObject({ ok: true })
+    const semGoogle = conferirSmtpEscolhido({ ...RESEND, SMTP_PROVEDOR: 'google' })
+    expect(semGoogle.ok).toBe(false)
+    expect(semGoogle.detalhe).toContain('SMTP_PASS_GOOGLE')
+    expect(semGoogle.detalhe).not.toContain(RESEND.SMTP_PASS)
+    expect(conferirSmtpEscolhido({}).ok).toBe(false)
   })
 })
 

@@ -4,6 +4,9 @@
  * Auth está como o `config.toml` declara mais o que o arquivo não cobre (encaminhamento de IP e senha vazada). Nada
  * aqui grava, e a saída nunca traz segredo, e-mail ou conteúdo de configuração sensível: só nomes e números.
  */
+import { HOSTS_SMTP_DO_GOOGLE, lerConfigSmtp, lerProvedorDoSmtp, SMTP_HOST_RESEND } from '@baly/core/config'
+import type { FonteDeEnv, ProvedorDoSmtp } from '@baly/core/config'
+import { mascararEmail } from '@baly/core/cripto'
 import type { Sql } from '../banco/executor.ts'
 import { versoesAplicadas } from '../banco/executor.ts'
 import { ErroDeUso } from '../saida.ts'
@@ -149,7 +152,48 @@ function valor(v: unknown): string {
   return typeof v === 'string' ? `"${v.slice(0, 60)}"` : typeof v
 }
 
-export function avaliarAuth(config: Readonly<Record<string, unknown>>): Achado[] {
+/** O servidor SMTP que a produção deve ter (09/11): o do serviço escolhido em `SMTP_PROVEDOR`. */
+export interface SmtpEsperado {
+  readonly provedor: ProvedorDoSmtp
+  readonly host: string
+}
+
+const RESEND: SmtpEsperado = { provedor: 'resend', host: SMTP_HOST_RESEND }
+
+/**
+ * Lê só as variáveis (sem segredo): `SMTP_PROVEDOR` e `SMTP_HOST_GOOGLE`. `null` quando a escolha está fora do
+ * formato: a conferência acusa, em vez de cobrar o servidor errado.
+ */
+export function smtpEsperado(env: FonteDeEnv): SmtpEsperado | null {
+  const escolha = lerProvedorDoSmtp(env)
+  if (!escolha.ok) return null
+  if (escolha.provedor === 'resend') return RESEND
+  const host = HOSTS_SMTP_DO_GOOGLE.find((h) => h === env.SMTP_HOST_GOOGLE)
+  return host === undefined ? null : { provedor: 'google', host }
+}
+
+/**
+ * `producao smtp` (09/11): antes do `config diff` e do `config push`, confere as variáveis do serviço escolhido (o
+ * workflow monta o SMTP com elas). Diz o serviço, o servidor e o remetente mascarado; nunca a senha.
+ */
+export function conferirSmtpEscolhido(env: FonteDeEnv): Achado {
+  const lida = lerConfigSmtp(env)
+  if (lida.estado === 'ok') {
+    const { provedor, host, remetente } = lida.config
+    return {
+      item: 'smtp.escolhido',
+      ok: true,
+      detalhe: `${provedor} · ${host} · remetente ${mascararEmail(remetente)}`,
+    }
+  }
+  const detalhe =
+    lida.estado === 'ausente'
+      ? 'nenhuma variável do SMTP (SMTP_PROVEDOR e as do serviço escolhido)'
+      : `fora do formato ou faltando: ${lida.variaveis.join(', ')}`
+  return { item: 'smtp.escolhido', ok: false, detalhe }
+}
+
+export function avaliarAuth(config: Readonly<Record<string, unknown>>, smtp: SmtpEsperado | null = RESEND): Achado[] {
   const igual = (item: string, campo: string, esperado: boolean | number | string): Achado => ({
     item,
     ok: config[campo] === esperado,
@@ -176,7 +220,14 @@ export function avaliarAuth(config: Readonly<Record<string, unknown>>): Achado[]
       ok: config.hook_send_email_enabled !== true,
       detalhe: `hook_send_email_enabled = ${valor(config.hook_send_email_enabled)} (o hook que descarta e-mails é só do dev)`,
     },
-    igual('auth.smtp_resend', 'smtp_host', 'smtp.resend.com'),
+    {
+      item: 'auth.smtp_servidor',
+      ok: smtp !== null && config.smtp_host === smtp.host,
+      detalhe:
+        smtp === null
+          ? 'SMTP_PROVEDOR ou SMTP_HOST_GOOGLE fora do formato'
+          : `smtp_host = ${valor(config.smtp_host)} (esperado ${smtp.host}, ${smtp.provedor})`,
+    },
     {
       item: 'auth.smtp_porta',
       ok: String(porta) === '587',
