@@ -39,7 +39,7 @@ vi.mock('@/lib/servicos', async () => {
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
-const { ativar, confirmarMfa, convidar, definirPapel, entrar, entrarTotp, iniciarMfa, sair } =
+const { ativar, confirmarMfa, convidar, definirPapel, entrar, entrarTotp, iniciarMfa, reenviarConvite, sair } =
   await import('./equipe.ts')
 
 const SESSAO = {
@@ -195,5 +195,14 @@ describe('equipe (X2, X3; só gestão)', () => {
       { usuario_id: id, papel: 'gestao', acao: 'dar' },
     ])
     expect(d.chamadas.every((c) => c.servico === servicosDaEquipe.definirPapel)).toBe(true)
+  })
+
+  test('reenviar convite: só o id da pessoa (texto); nada de e-mail, CPF ou papel', async () => {
+    d.estado.resposta = { ok: true, dados: { convidado: true, expira_em: 't' } }
+    const id = '8f8b1c2e-0000-4000-8000-000000000002'
+    expect(await reenviarConvite(id)).toEqual({ ok: true, dados: { convidado: true, expira_em: 't' } })
+    await reenviarConvite({ usuario_id: id, email: 'outra@teste.local' })
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([{ usuario_id: id }, { usuario_id: '' }])
+    expect(d.chamadas.every((c) => c.area === 'equipe' && c.servico === servicosDaEquipe.reenviarConvite)).toBe(true)
   })
 })

@@ -36,6 +36,8 @@ export const MAPA_SQL = {
   staff_not_found: 'papel_invalido',
   ja_na_equipe: 'ja_na_equipe',
   cpf_ja_na_equipe: 'cpf_ja_na_equipe',
+  // convite_reenviar (10/11): `staff_invite_resend`.
+  invite_not_pending: 'convite_nao_pendente',
   cpf_participante: 'cpf_participante',
   email_indisponivel: 'email_indisponivel',
   proprio_papel: 'proprio_papel',

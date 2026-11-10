@@ -90,6 +90,8 @@ export type CodigoEquipe =
   | 'convite_invalido'
   | 'ja_na_equipe'
   | 'cpf_ja_na_equipe'
+  /** Reenviar convite (10/11): o convite já foi aceito, revogado ou não existe. */
+  | 'convite_nao_pendente'
   | 'cpf_participante'
   | 'email_indisponivel'
   | 'papel_invalido'

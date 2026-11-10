@@ -295,6 +295,25 @@ const convidar: Comando = {
   },
 }
 
+const reenviarConvite: Comando = {
+  uso: 'admin reenviar-convite --usuario-id <uuid>',
+  resumo: 'Reenvia o convite pendente (10/11, gestão): renova as 24 h; o id sai do admin usuarios',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, 'usuario-id': { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await equipe.reenviarConvite(amb.deps, {
+      entrada: { usuario_id: exigirOpcao(values['usuario-id'], '--usuario-id') },
+      token,
+      ctx,
+    })
+    return imprimirResultado(r, values.json, (d) => `Convite reenviado; vale até ${d.expira_em}.`)
+  },
+}
+
 const papel: Comando = {
   uso: 'admin papel (--usuario-id <uuid> | --sessao-alvo <r>) --papel <p> --acao dar|tirar',
   resumo: 'Dá ou tira um papel (X3, gestão); tirar vale na hora',
@@ -389,4 +408,4 @@ const usuarios: Comando = {
   },
 }
 
-export const comandosDaEquipe = { entrar, ativar, mfa, eu, convidar, papel, lgpd, usuarios }
+export const comandosDaEquipe = { entrar, ativar, mfa, eu, convidar, reenviarConvite, papel, lgpd, usuarios }

@@ -62,6 +62,7 @@ export const mensagens = {
   convite_invalido: 'Convite inválido ou expirado.',
   ja_na_equipe: 'Esta pessoa já está na equipe.',
   cpf_ja_na_equipe: 'Este CPF já está na equipe.',
+  convite_nao_pendente: 'Este convite não está mais pendente: a pessoa já entrou ou o acesso foi revogado.',
   cpf_participante: 'Este CPF já tem conta de participante. Uma conta por pessoa.',
   email_indisponivel: 'Este e-mail já é usado por outra conta.',
   papel_invalido: 'Papel inválido.',

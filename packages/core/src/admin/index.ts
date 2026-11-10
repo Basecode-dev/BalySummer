@@ -7,7 +7,7 @@
  */
 import { ativar, entrar, entrarTotp } from './acesso.ts'
 import { canalAtendimento } from './atendimento.ts'
-import { convidar, definirPapel, eu, lgpdListar, usuarios } from './gestao.ts'
+import { convidar, definirPapel, eu, lgpdListar, reenviarConvite, usuarios } from './gestao.ts'
 import { impedidoAdicionar, impedidoRemover, impedidosListar } from './impedidos.ts'
 import { cadastrarTotp } from './mfa.ts'
 
@@ -18,6 +18,7 @@ export const equipe = {
   cadastrarTotp,
   eu,
   convidar,
+  reenviarConvite,
   definirPapel,
 } as const
 

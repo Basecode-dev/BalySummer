@@ -547,6 +547,84 @@ describe('admin convidar (X2): só gestão com MFA', () => {
   })
 })
 
+describe('admin reenviar-convite (10/11): o botão "Reenviar convite" da tela Equipe', () => {
+  const ALVO = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
+  const reenviar = (token: string, dados: unknown = { usuario_id: ALVO }) =>
+    chamar(equipe.reenviarConvite)(token, dados)
+  /** `staff_invite_resend` respondendo `resposta`; o resto do banco segue o dublê. */
+  function banco(resposta: unknown) {
+    const original = eq.deps.sql.rpc.getMockImplementation()
+    eq.deps.sql.rpc.mockImplementation((funcao, args) =>
+      funcao === 'staff_invite_resend'
+        ? Promise.resolve({ data: resposta, error: null })
+        : (original?.(funcao, args) ?? Promise.resolve({ data: null, error: null })),
+    )
+  }
+  const pendente = () => ({
+    ok: true,
+    email: 'nina@teste.local',
+    expira_em: new Date(Date.now() + 24 * 3600_000).toISOString(),
+  })
+  const chamouOBanco = () => eq.deps.sql.rpc.mock.calls.some(([funcao]) => funcao === 'staff_invite_resend')
+
+  test('só gestão: auditor → sem_permissao; gestão aal1 → mfa_obrigatorio; nada chega ao banco nem ao Auth', async () => {
+    banco(pendente())
+    const auditor = eq.membro('auditor@teste.local', 'auditor', { cpf: CPF_NOVO })
+    expect(await reenviar(eq.sessao(auditor, 'aal2'))).toEqual({ ok: false, erro: 'sem_permissao' })
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    expect(await reenviar(eq.sessao(gestao, 'aal1'))).toEqual({ ok: false, erro: 'mfa_obrigatorio' })
+    expect(chamouOBanco()).toBe(false)
+    expect(eq.auth.admin.inviteUserByEmail).not.toHaveBeenCalled()
+  })
+
+  test('caminho feliz: o banco confere e devolve o e-mail, o Auth reenvia; a resposta não traz o e-mail', async () => {
+    banco(pendente())
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const r = await reenviar(eq.sessao(gestao, 'aal2'))
+    expect(r).toEqual({ ok: true, dados: { convidado: true, expira_em: expect.any(String) as string } })
+    expect(JSON.stringify(r)).not.toContain('nina@teste.local')
+    const chamada = eq.deps.sql.rpc.mock.calls.find(([funcao]) => funcao === 'staff_invite_resend')
+    expect(chamada?.[1]).toMatchObject({ p_actor: gestao, p_user_id: ALVO })
+    expect(eq.auth.admin.inviteUserByEmail).toHaveBeenCalledTimes(1)
+    expect(eq.auth.admin.inviteUserByEmail.mock.calls[0]?.[0]).toBe('nina@teste.local')
+  })
+
+  test('convite que não está pendente (aceito, revogado, desconhecido) → convite_nao_pendente, sem e-mail', async () => {
+    banco({ ok: false, motivo: 'invite_not_pending' })
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    expect(await reenviar(eq.sessao(gestao, 'aal2'))).toEqual({ ok: false, erro: 'convite_nao_pendente' })
+    expect(eq.auth.admin.inviteUserByEmail).not.toHaveBeenCalled()
+  })
+
+  test('confirmou o e-mail entre a conferência e o envio (Auth: email_exists) → convite_nao_pendente', async () => {
+    // A pessoa já tem conta confirmada: o dublê do Auth recusa o convite como o hospedado.
+    eq.membro('nina@teste.local', 'auditor', { cpf: '86288366757' })
+    banco(pendente())
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    expect(await reenviar(eq.sessao(gestao, 'aal2'))).toEqual({ ok: false, erro: 'convite_nao_pendente' })
+  })
+
+  test('limite dos convites e resposta fora do formato do banco', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const token = eq.sessao(gestao, 'aal2')
+    banco({ ok: false, motivo: 'rate_limited', aguarde_s: 600 })
+    expect(await reenviar(token)).toMatchObject({ ok: false, erro: 'limite_excedido' })
+    banco({ ok: true, email: null })
+    expect(await reenviar(token)).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(eq.auth.admin.inviteUserByEmail).not.toHaveBeenCalled()
+  })
+
+  test('entrada: só o id da pessoa, em UUID (nada de e-mail, CPF ou papel vindo da tela)', async () => {
+    banco(pendente())
+    const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
+    const token = eq.sessao(gestao, 'aal2')
+    expect(erro(await reenviar(token, { usuario_id: 'nao-e-uuid' }))).toBe('entrada_invalida')
+    expect(erro(await reenviar(token, { usuario_id: ALVO, email: 'outra@teste.local' }))).toBe('entrada_invalida')
+    expect(erro(await reenviar(token, {}))).toBe('entrada_invalida')
+    expect(chamouOBanco()).toBe(false)
+  })
+})
+
 describe('admin papel (X3): dar e tirar', () => {
   test('S02-05: próprio papel → proprio_papel; tirar a última gestão → ultimo_gestor', async () => {
     const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
