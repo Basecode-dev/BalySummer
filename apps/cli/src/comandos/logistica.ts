@@ -9,12 +9,13 @@
  *   `{itens[{id, protocolo, participante, premio{modelo}, em, status, rastreio, origem, prazo_postagem_ate,
  *   atrasado}], proximo_cursor}` (S-09: `--status aguardando_endereco` lista os brindes sem endereço);
  * - `logistica ver --id n [--cursor c] [--limite n]` → L2 com `endereco` mascarado (`endereco_decifrado: bool`);
- * - `logistica conferir --id n` → `{id, status:'aprovado'}`;
+ * - (a conferência saiu da logística: `conferencia confirmar`, do auditor, auditoria_resgates);
  * - `logistica avancar --id n [--rastreio r]` → `{id, status, rastreio}`;
  * - `logistica cancelar --id n --motivo "10 a 200"` → `{id, status:'cancelado', pontos_devolvidos}`;
  * - `participante sinalizar --protocolo C-n|BALY-2026-n --motivo "10 a 200"` → `{situacao}`.
  */
 import { parseArgs } from 'node:util'
+import { mascararCelular } from '@baly/core/cripto'
 import { logistica, participante } from '@baly/core/resgate'
 import type { SaidaLogisticaVer } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
@@ -50,6 +51,8 @@ export function detalheParaImprimir(d: SaidaLogisticaVer) {
     ...d,
     endereco: d.endereco === null ? null : enderecoMascarado(d.endereco),
     endereco_decifrado: d.endereco !== null,
+    // resgate_celular: o celular também não sai inteiro na CLI (a tela da logística mostra).
+    celular: d.celular === null ? null : mascararCelular(d.celular),
   }
 }
 
@@ -132,18 +135,6 @@ const ver: Comando = {
   },
 }
 
-const conferir: Comando = {
-  uso: 'logistica conferir --id <n>',
-  resumo: 'Confere o resgate (L3; só logística): solicitado → aprovado',
-  async executar({ args }) {
-    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, id: { type: 'string' } } })
-    const amb = ambienteDaEquipe()
-    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
-    const r = await logistica.conferir(amb.deps, { entrada: { id: numeroOuTexto(values.id) }, token, ctx })
-    return imprimirResultado(r, values.json, (d) => `Resgate ${String(d.id)} conferido: ${d.status}.`)
-  },
-}
-
 const avancar: Comando = {
   uso: 'logistica avancar --id <n> [--rastreio <código>]',
   resumo: 'Avança o resgate (L4; só logística): aprovado → separado → enviado (rastreio) → entregue',
@@ -203,5 +194,5 @@ const sinalizar: Comando = {
   },
 }
 
-export const comandosDaLogistica = { listar, ver, conferir, avancar, cancelar }
+export const comandosDaLogistica = { listar, ver, avancar, cancelar }
 export const comandosDoParticipante = { sinalizar }

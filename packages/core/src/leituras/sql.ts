@@ -59,6 +59,8 @@ export const respostaFaixa = z.object({
       status: z.enum(STATUS_DO_RESGATE),
       confirmado_em: tsDoBanco.nullish(),
       prazo_postagem_ate: tsDoBanco.nullable(),
+      /** auditoria_resgates: o que corrigir, se o auditor devolveu (só enquanto `disponivel`). */
+      correcao: z.string().max(500).nullish(),
     })
     .nullable(),
 })

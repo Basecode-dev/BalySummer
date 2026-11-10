@@ -76,7 +76,7 @@ describe('logistica listar (L1): logística e gestão; nome abreviado; cursor op
       },
       error: null,
     }))
-    const r = await chamar(logistica.listar, amb, amb.logistica.token, { status: 'solicitado', limite: 1 })
+    const r = await chamar(logistica.listar, amb, amb.logistica.token, { status: 'aprovado', limite: 1 })
     expect(r).toEqual({
       ok: true,
       dados: {
@@ -101,7 +101,7 @@ describe('logistica listar (L1): logística e gestão; nome abreviado; cursor op
       },
     })
     expect(amb.chamadasDe('redemptions_for_logistics')[0]?.args).toMatchObject({
-      p_status: 'solicitado',
+      p_status: 'aprovado',
       p_protocolo: null,
       p_cursor: null,
       p_limite: 1,
@@ -257,31 +257,7 @@ describe('logistica ver (L2): só logística; endereço decifrado só aqui; teto
   })
 })
 
-describe('logistica conferir, avancar e cancelar (L3 a L5)', () => {
-  test('conferir: solicitado → aprovado', async () => {
-    const amb = montarResgate()
-    amb.responder('release_redemption', () => ({ data: { ok: true, id: 123, status: 'aprovado' }, error: null }))
-    expect(await chamar(logistica.conferir, amb, amb.logistica.token, { id: 123 })).toEqual({
-      ok: true,
-      dados: { id: 123, status: 'aprovado' },
-    })
-    expect(amb.acessos).toEqual(['logistica.conferir'])
-  })
-
-  test.each([
-    ['not_in_review', 'resgate_fora_de_conferencia'],
-    ['redemption_not_found', 'resgate_nao_encontrado'],
-    ['account_flagged', 'conta_sinalizada'],
-    ['account_blocked', 'conta_restrita'],
-  ])('conferir: %s → %s', async (sql, contrato) => {
-    const amb = montarResgate()
-    amb.lancar('release_redemption', sql)
-    expect(await chamar(logistica.conferir, amb, amb.logistica.token, { id: 123 })).toEqual({
-      ok: false,
-      erro: contrato,
-    })
-  })
-
+describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor desde a auditoria_resgates)', () => {
   test('avancar com rastreio: aprovado → separado → enviado', async () => {
     const amb = montarResgate()
     amb.responder('advance_redemption', (args) => ({
@@ -359,12 +335,9 @@ describe('logistica conferir, avancar e cancelar (L3 a L5)', () => {
     }
   })
 
-  test('gestão não confere nem avança (só logística)', async () => {
+  test('gestão não avança (só logística); a logística não tem mais o conferir', async () => {
     const amb = montarResgate()
-    expect(await chamar(logistica.conferir, amb, amb.gestao.token, { id: 1 })).toEqual({
-      ok: false,
-      erro: 'sem_permissao',
-    })
+    expect(Object.keys(logistica)).not.toContain('conferir')
     expect(await chamar(logistica.avancar, amb, amb.gestao.token, { id: 1 })).toEqual({
       ok: false,
       erro: 'sem_permissao',

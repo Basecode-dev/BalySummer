@@ -165,8 +165,10 @@ describe('papéis (só para esconder botões; quem barra é o serviço)', () => 
 })
 
 describe('filtros da logística (L1)', () => {
-  it('logística abre em solicitado; gestão em todos; status=todos tira o filtro', () => {
-    expect(filtroDaLogistica({}, true)).toEqual({ status: 'solicitado' })
+  it('logística abre em aprovado (o que o auditor aprovou); gestão em todos; status=todos tira o filtro', () => {
+    expect(filtroDaLogistica({}, true)).toEqual({ status: 'aprovado' })
+    // auditoria_resgates: o pedido em conferência não é estado da logística.
+    expect(filtroDaLogistica({ status: 'solicitado' }, true)).toEqual({})
     expect(filtroDaLogistica({}, false)).toEqual({})
     expect(filtroDaLogistica({ status: 'todos' }, true)).toEqual({})
     expect(filtroDaLogistica({ status: 'enviado' }, false)).toEqual({ status: 'enviado' })
@@ -188,7 +190,7 @@ describe('filtros da logística (L1)', () => {
   })
 
   it('próximo passo e cancelável', () => {
-    expect(proximoPasso('solicitado')).toBe('conferir')
+    expect(proximoPasso('solicitado')).toBeNull()
     expect(proximoPasso('aprovado')).toBe('separado')
     expect(proximoPasso('separado')).toBe('enviado')
     expect(proximoPasso('enviado')).toBe('entregue')
@@ -196,6 +198,6 @@ describe('filtros da logística (L1)', () => {
     expect(proximoPasso('aguardando_endereco')).toBeNull()
     expect(
       (['aguardando_endereco', 'solicitado', 'aprovado', 'separado', 'enviado', 'entregue'] as const).map(cancelavel),
-    ).toEqual([true, true, true, true, false, false])
+    ).toEqual([true, false, true, true, false, false])
   })
 })

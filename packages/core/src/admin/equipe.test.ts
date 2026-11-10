@@ -732,7 +732,7 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
         adm: false,
         mfa_ativo: true,
         sessao_expira_em: new Date(AGORA.getTime() + 8 * 3600_000).toISOString(),
-        telas: ['moderacao', 'estoque', 'catalogo'],
+        telas: ['moderacao', 'conferencia', 'estoque', 'catalogo'],
       },
     })
   })

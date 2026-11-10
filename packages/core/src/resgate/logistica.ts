@@ -10,13 +10,11 @@ import { decifrarEndereco } from './endereco.ts'
 import {
   entradaAvancar,
   entradaCancelar,
-  entradaId,
   entradaLogisticaListar,
   entradaLogisticaVer,
   entradaSinalizar,
   saidaAvancar,
   saidaCancelar,
-  saidaConferir,
   saidaLogisticaListar,
   saidaLogisticaVer,
   saidaSinalizar,
@@ -197,20 +195,6 @@ const ERROS_DO_ESTADO = [
   'conta_sinalizada',
   'conta_restrita',
 ] as const satisfies readonly CodigoErro[]
-
-/** L3 (só logística): a conferência é a passagem `solicitado` → `aprovado`, depois de ver os cupons aprovados. */
-export const conferir = servico({
-  nome: 'logistica.conferir',
-  entrada: entradaId,
-  saida: saidaConferir,
-  erros: [...ERROS_DO_ESTADO, 'resgate_fora_de_conferencia'],
-  papeis: ['logistica'],
-  registrarAcesso: 'logistica.conferir',
-  executar: async (dados, { sql }) => {
-    const r = await sql.chamar('release_redemption', { p_id: dados.id }, { sobrescrita: SINALIZADA })
-    return r.ok ? ok({ id: dados.id, status: 'aprovado' as const }) : r
-  },
-})
 
 const AVANCO = z.object({
   ok: z.literal(true),

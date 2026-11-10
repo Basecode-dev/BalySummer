@@ -4,7 +4,7 @@ import { admin, equipe as servicosDaEquipe } from '@baly/core/admin'
 import { textoDoSinal } from '@baly/core/moderacao'
 import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
 import { auditoriaListar, painel } from '@baly/core/painel'
-import { estoque, logistica, produtosEquipe } from '@baly/core/resgate'
+import { conferencia, estoque, logistica, produtosEquipe } from '@baly/core/resgate'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 import { equipe, exigirSessao, nucleo, publico } from '@/lib/servicos'
 
@@ -80,6 +80,16 @@ export const lerResgate = cache(async (id: number, cursor: string | undefined) =
     await (await equipe()).chamar(logistica.ver, { id, ...(cursor === undefined ? {} : { cursor }) }),
     'equipe',
   ),
+)
+
+/** auditoria_resgates (10/11): a fila dos pedidos em conferência (só auditor), por cursor. */
+export const lerConferencia = cache(async (cursor: string | undefined) =>
+  exigirSessao(await (await equipe()).chamar(conferencia.listar, cursor === undefined ? {} : { cursor }), 'equipe'),
+)
+
+/** O pedido para conferir (só auditor): leitura auditada, uma por render. */
+export const lerPedido = cache(async (id: number) =>
+  exigirSessao(await (await equipe()).chamar(conferencia.ver, { id }), 'equipe'),
 )
 
 /** `admin painel` (D1): só agregados do instantâneo de 60 s (leitura e gestão). Dashboard e contadores do menu. */

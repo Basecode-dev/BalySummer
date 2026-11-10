@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { cx } from '@/components/app/colega'
+import { Icone } from '@/components/app/Icone'
 import { JanelaEndereco } from '@/components/app/JanelaEndereco'
 import type { RecompensaDaJanela } from '@/components/app/JanelaEndereco'
 import { esperaConfirmacao, imagemDaFaixa, progressoAteAFaixa, seloDaRecompensa } from '@/lib/cartela/recompensas'
@@ -22,7 +23,13 @@ export interface FaixaDaGrade {
   readonly imagem_url: string | null
   readonly atingida: boolean
   /** `id`: a concessão, para confirmar o resgate (nulo enquanto a `cartela` não o trouxer). */
-  readonly brinde: { readonly id: number | null; readonly protocolo: string; readonly status: string } | null
+  readonly brinde: {
+    readonly id: number | null
+    readonly protocolo: string
+    readonly status: string
+    /** auditoria_resgates: o que o auditor pediu para corrigir (só no brinde devolvido). */
+    readonly correcao?: string | null
+  } | null
 }
 
 export function Recompensas({
@@ -81,23 +88,33 @@ export function Recompensas({
                     </p>
                   </>
                 ) : esperaConfirmacao(f.brinde?.status) ? (
-                  <button
-                    className={cx('botao botao--destaque botao--bloco')}
-                    type="button"
-                    onClick={() => {
-                      setEscolhida({
-                        nome: f.nome ?? `Faixa de ${String(f.faixa_pontos)} pontos`,
-                        faixa: f.faixa_pontos,
-                        descricao: f.descricao,
-                        imagem,
-                        protocolo: f.brinde?.protocolo ?? null,
-                        id: f.brinde?.id ?? null,
-                      })
-                      setAberta(true)
-                    }}
-                  >
-                    Confirmar entrega
-                  </button>
+                  <>
+                    {(f.brinde?.correcao ?? null) === null ? null : (
+                      <div className={cx('aviso aviso--alerta')} role="status">
+                        <Icone nome="alerta" />
+                        <div>
+                          <b>Precisamos de uma correção:</b> {f.brinde?.correcao}
+                        </div>
+                      </div>
+                    )}
+                    <button
+                      className={cx('botao botao--destaque botao--bloco')}
+                      type="button"
+                      onClick={() => {
+                        setEscolhida({
+                          nome: f.nome ?? `Faixa de ${String(f.faixa_pontos)} pontos`,
+                          faixa: f.faixa_pontos,
+                          descricao: f.descricao,
+                          imagem,
+                          protocolo: f.brinde?.protocolo ?? null,
+                          id: f.brinde?.id ?? null,
+                        })
+                        setAberta(true)
+                      }}
+                    >
+                      Confirmar entrega
+                    </button>
+                  </>
                 ) : f.brinde === null ? null : (
                   <Link className={cx('botao botao--contorno botao--bloco')} href="/app/historico#recompensas">
                     Acompanhar entrega

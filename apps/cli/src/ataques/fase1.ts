@@ -473,6 +473,9 @@ const FUNCOES = [
   'cancel_redemption',
   'log_access_srv',
   'staff_invite_resend',
+  'redemptions_for_review',
+  'redemption_review_detail',
+  'return_redemption',
 ] as const
 
 const apiAnonima: Cenario = {

@@ -13,7 +13,8 @@
  *    regulamento 8.6.1: senha de novo pela entrada padrão, Turnstile de teste, endereço sintético; volta `solicitado`,
  *    o prazo de 30 dias da confirmação e o e-mail mascarado do aviso na fila) → `historico resgates` (disponível →
  *    solicitado);
- * 4. logística de teste: `admin entrar` (TOTP) → `logistica conferir` (`solicitado` → `aprovado`) →
+ * 4. auditor: `conferencia confirmar` (`solicitado` → `aprovado`; auditoria_resgates); logística de teste: `admin
+ *    entrar` (TOTP) →
  *    `logistica avancar` (→ `separado`) → `logistica avancar --rastreio` (→ `enviado`);
  * 5. participante: `historico resgates` (enviado, com o rastreio) → `conta sair`;
  * 6. limpeza: `premios desativar` do prêmio de teste (com brinde, ele nunca é apagado), e o resto do motor comum.
@@ -67,7 +68,7 @@ export const CONTRATO_DA_CLI_3 = {
     premiosLogado: ['premios', 'listar'],
     endereco: ['conta', 'endereco'],
     confirmar: ['brindes', 'confirmar'],
-    conferir: ['logistica', 'conferir'],
+    conferir: ['conferencia', 'confirmar'],
     avancar: ['logistica', 'avancar'],
     historicoResgates: ['historico', 'resgates'],
   },
@@ -241,10 +242,11 @@ function passoBrindeSolicitado(p: Ator): DefinicaoDoPasso {
   }
 }
 
-function passoConferir(l: Ator): DefinicaoDoPasso {
+/** auditoria_resgates (10/11): o auditor confere o pedido; só então ele entra na fila da logística. */
+function passoConferir(a: Ator): DefinicaoDoPasso {
   return {
-    comando: 'logistica conferir',
-    chamada: (m) => ({ args: json(CONTRATO_DA_CLI_3.comandos.conferir, '--id', lido(m, 'resgate')), env: l.env }),
+    comando: 'conferencia confirmar',
+    chamada: (m) => ({ args: json(CONTRATO_DA_CLI_3.comandos.conferir, '--id', lido(m, 'resgate')), env: a.env }),
     verificar: (r, m) =>
       exigirSucesso(r, (d) =>
         d.id === m.resgate && d.status === 'aprovado'
@@ -320,8 +322,8 @@ export function passosDoRoteiro3(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoSemEndereco(p),
     passoConfirmarResgate(p, e),
     passoBrindeSolicitado(p),
+    passoConferir(a),
     ...passosDeEntrada(l, e.turnstile),
-    passoConferir(l),
     passoAvancar(l, 'separado', null),
     passoAvancar(l, 'enviado', rastreio),
     passoHistoricoResgates(p, rastreio),

@@ -268,7 +268,7 @@ select throws_ok($$ select public.profile_address(pg_temp.uid('p1'), pg_temp.sid
   'ler o endereço com a sessão de outra pessoa');
 
 -- Trocar o endereço do perfil: nenhum resgate muda (o endereço de cada brinde é o confirmado no resgate).
-select is(public.release_redemption(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p1', 'T45')).id) ->> 'status', 'aprovado',
+select is(public.release_redemption(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p1', 'T45')).id) ->> 'status', 'aprovado',
   'a logística confere a concessão (solicitado → aprovado)');
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-b'), pg_temp.h('end-p1-b')) - 'atualizado_em',
   '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb, 'P1 troca o endereço');
@@ -359,6 +359,8 @@ select throws_ok($$ select pg_temp.lista('disponivel') $$, '22023', 'invalid_inp
   'disponivel não é estado da logística (resgate_confirmado): o filtro é recusado');
 select is(pg_temp.lista(null, current_setting('t.r1')) -> 'itens', '[]'::jsonb,
   'a concessão ainda não confirmada não entra na fila da logística');
+-- auditoria_resgates: a logística só vê o que o auditor aprovou.
+select public.release_redemption(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p2', 'T30')).id);
 select results_eq(
   $$ select x ->> 'origem', x ->> 'prazo_postagem_ate' is not null, (x ->> 'atrasado')::boolean
        from jsonb_array_elements(pg_temp.lista(null, (pg_temp.brinde('p2', 'T30')).protocolo) -> 'itens') as x $$,
@@ -371,8 +373,8 @@ select results_eq(
 select is(private.postagem_atrasada('disponivel', null), false, 'a concessão disponível não atrasa (o prazo conta da confirmação)');
 select throws_ok($$ select public.redemption_detail_logistics(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p6', 'T90000')).id, null, 20) $$,
   'P0002', 'redemption_not_found', 'o detalhe da concessão não confirmada não existe para a logística');
-select throws_ok($$ select public.release_redemption(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp.brinde('p6', 'T90000')).id) $$,
-  'P0001', 'not_in_review', 'sem confirmação, a logística não confere');
+select throws_ok($$ select public.release_redemption(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p6', 'T90000')).id) $$,
+  'P0001', 'not_in_review', 'sem confirmação, o auditor não confere');
 
 -- =====================================================================================================================
 -- Leituras do participante pelas faixas

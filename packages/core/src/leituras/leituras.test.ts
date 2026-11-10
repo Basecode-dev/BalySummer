@@ -464,6 +464,7 @@ describe('S05-02 premios listar logado (S-09: as faixas do participante)', () =>
             status: 'solicitado',
             confirmado_em: '2026-10-26T14:00:00.500Z',
             prazo_postagem_ate: '2026-11-25T14:00:00.500Z',
+            correcao: null,
           },
         },
         {
@@ -506,6 +507,22 @@ describe('S05-02 premios listar logado (S-09: as faixas do participante)', () =>
     expect(r).toMatchObject({ ok: true, dados: [{ brinde: disponivel }] })
   })
 
+  test('auditoria_resgates: o brinde devolvido traz o que corrigir; sem devolução, nulo', async () => {
+    const devolvido = {
+      id: 44,
+      protocolo: 'BALY-2026-000044',
+      status: 'disponivel',
+      confirmado_em: null,
+      prazo_postagem_ate: null,
+      correcao: 'O CEP não bate com a cidade.',
+    }
+    const { deps } = dublesDoCupom({ premios_logado: okSql([faixaDoBanco(1, 30, devolvido)]) })
+    expect(await premiosLogado(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toMatchObject({
+      ok: true,
+      dados: [{ brinde: { status: 'disponivel', correcao: 'O CEP não bate com a cidade.' } }],
+    })
+  })
+
   test('banco ainda sem a resgate_confirmado (sem id nem confirmação): nulos, nada inventado', async () => {
     const antigo = {
       protocolo: 'BALY-2026-000043',
@@ -546,6 +563,7 @@ describe('S05-03 cartela (S-09: faixas, teto e brindes)', () => {
               status: 'solicitado',
               confirmado_em: '2026-10-26T14:00:00.500Z',
               prazo_postagem_ate: '2026-11-25T14:00:00.500Z',
+              correcao: null,
             },
           },
           {

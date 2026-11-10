@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import { Icone } from '@/components/app/Icone'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
-import { avancar, cancelar, conferir } from '@/lib/acoes/logistica'
+import { avancar, cancelar } from '@/lib/acoes/logistica'
 import { cancelavel, proximoPasso } from '@/lib/equipe/logistica'
 import { rotulosDaLogistica } from '@/lib/mensagens'
 import { Aviso } from './Aviso.tsx'
@@ -51,18 +51,6 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
   const passo = proximoPasso(status)
   const soCancelar = falha?.erro === 'conta_sinalizada' || falha?.erro === 'conta_restrita'
-
-  async function fazerConferencia() {
-    setEnviando(true)
-    setFalha(null)
-    const r = await executar(() => conferir(id))
-    setEnviando(false)
-    if (!r.ok) {
-      setFalha(r)
-      return
-    }
-    avisar(`${protocolo} conferida.`)
-  }
 
   async function avancarCom(form: FormData) {
     setEnviando(true)
@@ -146,12 +134,6 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
         </form>
       ) : passo === null && !cancelavel(status) ? null : (
         <div className={px('linha')} style={g('8px')}>
-          {passo === 'conferir' && !soCancelar ? (
-            <button className={px('botao')} type="button" disabled={enviando} onClick={() => void fazerConferencia()}>
-              <Icone nome="check" />
-              Conferir e aprovar
-            </button>
-          ) : null}
           {passo === 'separado' && !soCancelar ? (
             <button
               className={px('botao')}
@@ -187,7 +169,6 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
           {botaoCancelar}
         </div>
       )}
-      {passo === 'conferir' ? <p className={px('peq')}>{rotulosDaLogistica.conferir_dica}</p> : null}
       <p className={px('mini suave')}>
         Desbloqueada → Endereço confirmado → Separada → Enviada (com rastreio) → Entregue. Em falta de estoque, a
         recompensa pode ser substituída por produtos Baly ou outra recompensa de valor equivalente, com aviso prévio ao
