@@ -220,6 +220,18 @@ export const saidaMotivos = z.array(
   z.object({ id: z.int().positive(), texto: z.string(), permite_reenvio: z.boolean(), sinaliza_conta: z.boolean() }),
 )
 
+/**
+ * Recusa única (10/11, pedido da Baly, decisão do responsável): o auditor só recusa, sem escolher motivo. Toda recusa do
+ * painel usa este motivo, criado pela migração `recusa_unica` (sem reenvio e sem sinalizar a conta). O participante não
+ * vê motivo no histórico; o aviso dele leva este texto. Os motivos antigos continuam no banco, fora do painel.
+ */
+export const TEXTO_DA_RECUSA = 'O cupom não foi aprovado na análise.'
+
+/** O motivo da recusa única na lista do `motivos` (só se for o genérico de verdade: sem reenvio, sem sinalizar). */
+export function motivoDaRecusa(motivos: readonly z.output<typeof saidaMotivos>[number][]) {
+  return motivos.find((m) => m.texto === TEXTO_DA_RECUSA && !m.permite_reenvio && !m.sinaliza_conta) ?? null
+}
+
 /** M9 a M12. */
 export const saidaDecisao = z.object({
   id: idDoCupom,

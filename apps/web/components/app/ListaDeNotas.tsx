@@ -13,8 +13,9 @@ import { Icone } from './Icone.tsx'
 
 /**
  * A aba "Cupons" do `app-historico.html` do colega (H2, H3): cada cupom com a loja (ou o CNPJ), o estado, a compra
- * (mês/ano: a chave só traz isso), quando foi enviado, os itens e o protocolo; recusado com o motivo e, quando o motivo
- * permite, "Enviar nova foto" (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor.
+ * (mês/ano: a chave só traz isso), quando foi enviado, os itens e o protocolo. Recusado aparece só como "Reprovado",
+ * **sem o motivo** (10/11, pedido da Baly: o auditor só recusa); "Enviar nova foto" só nos cupons antigos cujo motivo
+ * permitia (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor.
  */
 
 export type NotaDaLista = ItemHistoricoCupom
@@ -61,26 +62,15 @@ function Nota({ nota }: { readonly nota: NotaDaLista }) {
       <span className={cx('pts', nota.status === 'aprovado' && 'pts--mais')}>
         {zerado ? '0' : `+${String(nota.pontos)}`} pts
       </span>
-      {nota.status === 'reprovado' ? (
+      {nota.status === 'reprovado' && nota.pode_reenviar ? (
         <div className={cx('aviso aviso--erro')}>
           <Icone nome="alerta" />
           <div className={cx('pilha')} style={g('8px')}>
-            {nota.motivo === null ? null : (
-              <span>
-                Motivo: <b>{nota.motivo}</b>
-              </span>
-            )}
-            {nota.pode_reenviar ? (
-              <div className={cx('linha')} style={g('8px')}>
-                <Link
-                  className={cx('botao botao--peq')}
-                  href={`/app/cupom/reenviar/${nota.protocolo}`}
-                  prefetch={false}
-                >
-                  Enviar nova foto
-                </Link>
-              </div>
-            ) : null}
+            <div className={cx('linha')} style={g('8px')}>
+              <Link className={cx('botao botao--peq')} href={`/app/cupom/reenviar/${nota.protocolo}`} prefetch={false}>
+                Enviar nova foto
+              </Link>
+            </div>
           </div>
         </div>
       ) : null}

@@ -349,11 +349,7 @@ export default async function Inicio() {
               Quando atingir uma faixa, entre na sua área e confirme o resgate e o endereço. O envio é sem custo de
               frete, com postagem em até 30 dias depois da confirmação.
             </Gaveta>
-            <Gaveta numero="08" pergunta="Meu cupom foi recusado. E agora?">
-              Você vê o motivo no histórico. Quando der para corrigir, como uma foto ilegível, é só enviar de novo.
-              Dúvidas, fale com o atendimento.
-            </Gaveta>
-            <Gaveta numero="09" pergunta="Como falo com o atendimento?">
+            <Gaveta numero="08" pergunta="Como falo com o atendimento?">
               Pelos canais oficiais da campanha. Tenha o protocolo em mãos e nunca envie sua senha.
             </Gaveta>
           </Gavetas>
