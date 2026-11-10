@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { connection } from 'next/server'
 import type { ReactNode } from 'react'
 import { cx } from '@/components/app/colega'
+import { DocumentoDaArea } from '@/components/app/DocumentoDaArea'
 import { Icone } from '@/components/app/Icone'
 import { NavegacaoAbas, NavegacaoTopo } from '@/components/app/Navegacao'
 import { Sino } from '@/components/app/Sino'
@@ -33,6 +34,7 @@ export default async function LayoutDoParticipante({ children }: { readonly chil
 
   return (
     <div className={cx('raiz')}>
+      <DocumentoDaArea />
       <ProvedorDeToast>
         <header className={cx('topo')}>
           <div className={cx('topo__faixa')} />

@@ -1,6 +1,5 @@
 'use server'
 
-import { redirect } from 'next/navigation'
 import { conta } from '@baly/core/conta'
 import type { CodigoErro } from '@baly/core/erros'
 import { mensagem } from '@/lib/mensagens'
@@ -32,9 +31,9 @@ import { CAMPO_DO_TURNSTILE, marcado, texto } from '@/lib/validacao/formulario'
 export type EstadoDaAcao<T> = Limpo<Resposta<T, CodigoErro>> | null
 
 export type EstadoCadastro = EstadoDaAcao<{ email: string; reenviar_em: string; expira_em: string }>
-export type EstadoConfirmar = EstadoDaAcao<never>
+export type EstadoConfirmar = EstadoDaAcao<Record<string, never>>
 export type EstadoReenvio = EstadoDaAcao<{ reenviar_em: string; expira_em: string }>
-export type EstadoEntrar = EstadoDaAcao<never>
+export type EstadoEntrar = EstadoDaAcao<Record<string, never>>
 export type EstadoRecuperar = EstadoDaAcao<{ reenviar_em: string }>
 export type EstadoRedefinir = EstadoDaAcao<Record<string, never>>
 
@@ -109,7 +108,9 @@ export async function confirmarCadastro(_anterior: EstadoConfirmar, form: FormDa
   }
   await apagarTokenCadastro()
   await gravarSessao('participante', r.dados.sessao)
-  redirect('/app')
+  // Sem o redirecionamento do Next: ele navega sem recarregar, e a CSP da página pública seguiria valendo na área (P-286).
+  // O formulário entra na área recarregando a página (`entrarNaArea`).
+  return limpar({ ok: true, dados: {} })
 }
 
 export async function reenviarCodigo(_anterior: EstadoReenvio, form: FormData): Promise<EstadoReenvio> {
@@ -137,7 +138,8 @@ export async function entrar(_anterior: EstadoEntrar, form: FormData): Promise<E
   })
   if (!r.ok) return limpar(r)
   await gravarSessao('participante', r.dados.sessao)
-  redirect('/app')
+  // Como na confirmação: o formulário entra na área recarregando a página (P-286).
+  return limpar({ ok: true, dados: {} })
 }
 
 // ── Recuperar a senha (E2, E3) ───────────────────────────────────────────────────────────────────────────────────

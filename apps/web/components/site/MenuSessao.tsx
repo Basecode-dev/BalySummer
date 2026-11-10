@@ -22,9 +22,10 @@ export function MenuSessao() {
   const logado = useSyncExternalStore(assinar, lerNoCliente, lerNoServidor)
   if (logado) {
     return (
-      <Link className={cx('botao botao--azul botao--pequeno')} href="/app">
+      // `<a>`, não `<Link>`: a área abre recarregando a página, com a CSP dela (P-286, `lib/navegacao/area.ts`).
+      <a className={cx('botao botao--azul botao--pequeno')} href="/app">
         {rotulosDoSite.minha_conta}
-      </Link>
+      </a>
     )
   }
   return (
