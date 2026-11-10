@@ -11,9 +11,9 @@ import type { NextConfig } from 'next'
  *
  * O `vai-de-baly.vercel.app` não entra: segue com o site inteiro para os testes, que gravam na produção (P-266).
  * Redirecionamento temporário (307), nunca permanente: o navegador não o guarda, e o site volta no deploy que desligar.
- * Para reabrir: `ESPERA_LIGADA = false`.
+ * Desligada em 09/11, na reabertura (o SMTP do Google funcionando; P-280). Para ligar de novo: `ESPERA_LIGADA = true`.
  */
-export const ESPERA_LIGADA = true
+export const ESPERA_LIGADA = false
 
 type Redirecionamento = Awaited<ReturnType<NonNullable<NextConfig['redirects']>>>[number]
 

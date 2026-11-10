@@ -7,16 +7,29 @@ import { redirecionamentosDaEspera } from './espera.ts'
 
 /**
  * 09/11 (P-280): página de espera no promobaly.com.br. Todo o site, até a área de quem está logado, vai para `/espera`;
- * o painel da equipe e o `vai-de-baly.vercel.app` (testes) continuam. Testado pela configuração de verdade do site.
+ * o painel da equipe e o `vai-de-baly.vercel.app` (testes) continuam. Desligada no mesmo dia, na reabertura: os testes
+ * do redirecionamento usam a configuração do site com a espera ligada à força, para valerem se ela voltar.
  */
+const COM_ESPERA = { ...config, redirects: () => Promise.resolve(redirecionamentosDaEspera(true)) }
+
 async function destino(url: string): Promise<{ status: number; para: string | null }> {
-  const resposta = await unstable_getResponseFromNextConfig({ url, nextConfig: config })
+  const resposta = await unstable_getResponseFromNextConfig({ url, nextConfig: COM_ESPERA })
   return { status: resposta.status, para: getRedirectUrl(resposta) }
 }
 
 const OFICIAL = 'https://promobaly.com.br'
 
-describe('página de espera do promobaly.com.br', () => {
+describe('reabertura (09/11): a espera está desligada no site de verdade', () => {
+  test.each(['/', '/entrar', '/cadastro', '/app/cupom', '/regulamento', '/recuperar-senha'])(
+    '%s no promobaly.com.br não vai para a espera',
+    async (caminho) => {
+      const resposta = await unstable_getResponseFromNextConfig({ url: OFICIAL + caminho, nextConfig: config })
+      expect(getRedirectUrl(resposta)).toBeNull()
+    },
+  )
+})
+
+describe('página de espera do promobaly.com.br (quando ligada)', () => {
   test.each([
     '/',
     '/entrar',
@@ -41,7 +54,7 @@ describe('página de espera do promobaly.com.br', () => {
   test('quem já está logado também cai na espera', async () => {
     const resposta = await unstable_getResponseFromNextConfig({
       url: `${OFICIAL}/app/brindes`,
-      nextConfig: config,
+      nextConfig: COM_ESPERA,
       cookies: { 'sb-sessao': 'qualquer' },
     })
     expect(resposta.status).toBe(307)
