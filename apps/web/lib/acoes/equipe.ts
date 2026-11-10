@@ -85,6 +85,16 @@ export async function convidar(form: FormData) {
   return limpar(r)
 }
 
+/**
+ * Reenviar convite (10/11, só gestão): só o id da pessoa. O banco confere que o convite ainda está pendente (vencido ou
+ * não), renova as 24 h e o servidor reenvia o código pelo Auth; o e-mail não volta ao cliente.
+ */
+export async function reenviarConvite(usuarioId: unknown) {
+  const r = await (await equipe()).chamar(servicosDaEquipe.reenviarConvite, { usuario_id: comoTexto(usuarioId) })
+  if (r.ok) revalidatePath('/admin/usuarios')
+  return limpar(r)
+}
+
 /** X3 (só gestão): dar ou tirar um papel (uma pessoa tem um papel por vez; ninguém muda o próprio, o banco confere). */
 export async function definirPapel(usuarioId: unknown, papel: unknown, acao: unknown) {
   const r = await (

@@ -98,6 +98,7 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
   test.each([
     ['ja_na_equipe', 'ja_na_equipe'],
     ['cpf_ja_na_equipe', 'cpf_ja_na_equipe'],
+    ['invite_not_pending', 'convite_nao_pendente'],
     ['cpf_participante', 'cpf_participante'],
     ['email_indisponivel', 'email_indisponivel'],
     ['proprio_papel', 'proprio_papel'],

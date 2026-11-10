@@ -10,6 +10,7 @@ import { linhaDaEquipe } from './comum.ts'
 import {
   entradaConvidar,
   entradaPapel,
+  entradaReenviarConvite,
   PAPEIS,
   saidaConvidar,
   saidaEu,
@@ -150,6 +151,39 @@ export const convidar = servico({
       return gravado
     }
     return ok({ convidado: true as const, expira_em: expiraEm(gravado.dados) })
+  },
+})
+
+const REENVIO = z.object({ ok: z.literal(true), email: z.string().min(3), expira_em: z.string() })
+
+/**
+ * `admin reenviar-convite` (10/11, pedido da Baly): o botão "Reenviar convite" da tela Equipe. Só gestão. Recebe só o
+ * id da pessoa (a tela não tem o CPF de ninguém): `staff_invite_resend` confere que o convite está pendente (vencido ou
+ * não), renova as 24 h, conta no limite dos convites e devolve o e-mail; então `auth.admin.inviteUserByEmail` reenvia o
+ * código (o Auth reenvia o convite de quem ainda não confirmou). O e-mail fica só no servidor: não sai na resposta.
+ */
+export const reenviarConvite = servico({
+  nome: 'equipe.reenviarConvite',
+  entrada: entradaReenviarConvite,
+  saida: saidaConvidar,
+  papeis: ['gestao'],
+  erros: ['convite_nao_pendente'],
+  executar: async (dados, ajuda) => {
+    const r = await ajuda.sql.chamar('staff_invite_resend', { p_user_id: dados.usuario_id }, { ator: 'p_actor' })
+    if (!r.ok) return r
+    const lido = REENVIO.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const { error } = await ajuda.auth().admin.inviteUserByEmail(lido.data.email)
+    if (error !== null) {
+      // Confirmou o e-mail entre a conferência e o envio: não é mais convite.
+      if (error.code === 'email_exists' || error.code === 'user_already_exists') return falha('convite_nao_pendente')
+      const tipo = classificarErroDoAuth(error)
+      if (tipo === 'limite') return falha('limite_excedido')
+      if (tipo === 'pausado') return falha('servico_pausado')
+      ajuda.registrar(detalheDoAuth('inviteUserByEmail', error))
+      return falha('erro_interno')
+    }
+    return ok({ convidado: true as const, expira_em: lido.data.expira_em })
   },
 })
 

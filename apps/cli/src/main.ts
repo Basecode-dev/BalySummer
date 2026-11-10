@@ -91,6 +91,7 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'admin mfa': comandosDaEquipe.mfa,
   'admin eu': comandosDaEquipe.eu,
   'admin convidar': comandosDaEquipe.convidar,
+  'admin reenviar-convite': comandosDaEquipe.reenviarConvite,
   'admin papel': comandosDaEquipe.papel,
   'admin lgpd': comandosDaEquipe.lgpd,
   'admin usuarios': comandosDaEquipe.usuarios,

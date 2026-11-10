@@ -6,7 +6,7 @@ import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import { acessoRelativo } from '@/components/app/datas'
 import { Icone } from '@/components/app/Icone'
-import { convidar, definirPapel } from '@/lib/acoes/equipe'
+import { convidar, definirPapel, reenviarConvite } from '@/lib/acoes/equipe'
 import { rotuloDoPapel } from '@/lib/equipe/auditoria'
 import { Aviso } from './Aviso.tsx'
 import { useAvisos } from './Avisos'
@@ -18,7 +18,8 @@ import type { FalhaDaAcao } from './useAcao'
 
 /**
  * A equipe do `admin-usuarios.html` do colega (X1 a X3; só a gestão): a tabela (nome, e-mail, papel, autenticador e
- * último acesso), "Convidar pessoa" (nome, e-mail, CPF e papel; o código vai por e-mail) e "Papéis" (as opções dele;
+ * último acesso), "Convidar pessoa" (nome, e-mail, CPF e papel; o código vai por e-mail), "Reenviar convite" (só de
+ * quem ainda não entrou; 10/11) e "Papéis" (as opções dele;
  * uma pessoa tem **um** papel por vez, então marcar um desmarca os outros; ninguém muda o próprio papel, o banco
  * confere). Quem barra tudo é o serviço.
  */
@@ -56,6 +57,7 @@ export function Equipe({
   const [escolhido, setEscolhido] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
+  const [reenviando, setReenviando] = useState<string | null>(null)
 
   async function enviarConvite(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -72,6 +74,18 @@ export function Equipe({
     formulario.reset()
     setConvidando(false)
     avisar('Convite enviado. Vale por 72 horas.')
+    router.refresh()
+  }
+
+  async function reenviar(id: string) {
+    setReenviando(id)
+    const r = await executar(() => reenviarConvite(id))
+    setReenviando(null)
+    if (!r.ok) {
+      avisar(r.mensagem, { erro: true })
+      return
+    }
+    avisar('Convite reenviado. Vale por 24 horas.')
     router.refresh()
   }
 
@@ -159,17 +173,29 @@ export function Equipe({
                           : '—'}
                   </td>
                   <td className={px('dir')}>
-                    <button
-                      className={px('botao botao--contorno botao--peq')}
-                      type="button"
-                      onClick={() => {
-                        setFalha(null)
-                        setEscolhido(p.papeis[0] ?? null)
-                        setPessoa(p)
-                      }}
-                    >
-                      Papéis
-                    </button>
+                    <div className={px('linha')} style={{ ...g('8px'), justifyContent: 'flex-end' }}>
+                      {p.situacao === 'convidado' ? (
+                        <button
+                          className={px('botao botao--contorno botao--peq')}
+                          type="button"
+                          disabled={reenviando !== null}
+                          onClick={() => void reenviar(p.usuario_id)}
+                        >
+                          {reenviando === p.usuario_id ? 'Reenviando…' : 'Reenviar convite'}
+                        </button>
+                      ) : null}
+                      <button
+                        className={px('botao botao--contorno botao--peq')}
+                        type="button"
+                        onClick={() => {
+                          setFalha(null)
+                          setEscolhido(p.papeis[0] ?? null)
+                          setPessoa(p)
+                        }}
+                      >
+                        Papéis
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

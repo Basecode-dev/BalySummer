@@ -72,6 +72,9 @@ export const entradaConvidar = z.strictObject({
 })
 
 /** X3: dar ou tirar um papel. Uma pessoa tem um papel por vez (`admin_roles.user_id` é a chave). */
+/** Reenviar convite (10/11): só o id da pessoa (a tela não tem o CPF de ninguém). */
+export const entradaReenviarConvite = z.strictObject({ usuario_id: z.uuid() })
+
 export const entradaPapel = z.strictObject({
   usuario_id: z.uuid(),
   papel: esquemaPapel,

@@ -219,6 +219,7 @@ select results_eq(
             ('staff_activate',               'service_role'),
             ('staff_invite',                 'service_role'),
             ('staff_invite_check',           'service_role'),
+            ('staff_invite_resend',          'service_role'),
             ('staff_list',                   'service_role'),
             ('staff_me',                     'service_role'),
             ('staff_totp_check',             'service_role'),

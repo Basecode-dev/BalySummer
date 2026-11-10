@@ -86,6 +86,7 @@ const DO_CONTRATO = [
   'papel_invalido',
   'ultimo_gestor',
   'cpf_ja_na_equipe',
+  'convite_nao_pendente',
   'cpf_participante',
   'email_indisponivel',
   'proprio_papel',
@@ -157,9 +158,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 119 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(119)
-    expect(new Set(DO_CONTRATO).size).toBe(119)
+  test('são exatamente os 120 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(120)
+    expect(new Set(DO_CONTRATO).size).toBe(120)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

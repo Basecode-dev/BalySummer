@@ -472,6 +472,7 @@ const FUNCOES = [
   'restock',
   'cancel_redemption',
   'log_access_srv',
+  'staff_invite_resend',
 ] as const
 
 const apiAnonima: Cenario = {
