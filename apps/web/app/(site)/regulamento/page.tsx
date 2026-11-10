@@ -6,15 +6,16 @@ import { PedidosLgpdDoSite } from '@/components/site/PedidosLgpdDoSite'
 
 /**
  * Regulamento: o layout da `regulamento.html` do colega (sumário fixo, tipografia da "página séria", âncoras) com o
- * **texto do regulamento oficial** (`public/regulamento.pdf`, a versão "vs1" mandada pela Baly em 05/11, copiada sem
- * alteração; sha256 92313a104bb48925f70e0fe8281a9e5232598c90f36a51fee8f77edff5124db3) transcrito sem alteração: mesma
+ * **texto do regulamento oficial** (`public/regulamento.pdf`, a versão "vs2" mandada pela Baly em 10/11, copiada sem
+ * alteração; sha256 07c7553ecef086193d1fb824f752c2ecac5c1f0a6c50b62934c91dd10b57457c) transcrito sem alteração: mesma
  * numeração, títulos, parágrafos, alíneas, tabelas e anexos do PDF. Mudou o PDF, muda a transcrição (e o hash). Depois
  * dos anexos, a política de privacidade: a seção 13 do regulamento do colega, palavra por palavra, com a âncora
  * `#privacidade` (decisão do responsável de 04/11). Estática.
  *
  * Única exceção à transcrição (08/11, decisão do responsável): o 13.8 da política de privacidade, que dava como canal
- * da LGPD um e-mail que não é o SAC da Baly, saiu, e o 13.9 virou 13.8. O PDF vs1 ainda traz o item
- * (P-268): quando a Baly mandar a versão corrigida, o PDF, o hash e a transcrição são trocados juntos.
+ * da LGPD um e-mail que não é o SAC da Baly, saiu, e o 13.9 virou 13.8. A seção 13 não vem do PDF oficial (vs1 e vs2
+ * vão até o item 12 e os anexos, sem e-mail nenhum; conferido em 10/11), então o PDF não tem esse item (P-268).
+ * Regulamento novo: o PDF, o hash (`regulamento.test.ts`) e a transcrição são trocados juntos.
  */
 export const metadata: Metadata = {
   title: { absolute: 'Regulamento · Vai e Volta Baly' },
@@ -247,8 +248,10 @@ export default function Regulamento() {
               período estabelecido no item 4.1.
             </I>
             <I n="4.3.">
-              Os documentos fiscais regularmente cadastrados dentro do período de participação poderão ser validados
-              posteriormente, para fins de reconhecimento dos pontos e concessão dos respectivos brindes.
+              Os documentos fiscais regularmente cadastrados dentro do período de participação serão analisados e
+              validados pela Promotora no prazo de até 10 (dez) dias úteis, contado da data de seu envio na plataforma
+              oficial, podendo a validação ocorrer após o encerramento da campanha, desde que observado o prazo
+              estabelecido neste regulamento.
             </I>
             <I n="4.4.">
               A postagem dos brindes ocorrerá no prazo máximo de 30 (trinta) dias corridos, contado da confirmação do
@@ -279,9 +282,11 @@ export default function Regulamento() {
               necessários à entrega.
             </A>
             <I n="5.3.">
-              Cada participante deverá realizar seu cadastro utilizando dados pessoais verdadeiros, completos e
-              atualizados, especialmente nome completo, CPF, data de nascimento, endereço, telefone e endereço
-              eletrônico, conforme os campos exigidos pela plataforma.
+              Para participar da campanha, será obrigatória a realização de cadastro na plataforma oficial, mediante
+              informação do CPF e preenchimento integral de todos os campos cadastrais exigidos, incluindo nome
+              completo, data de nascimento, endereço completo, telefone e endereço eletrônico (e-mail). O participante
+              deverá fornecer informações verdadeiras, completas e atualizadas, sendo indispensável a conclusão do
+              cadastro para o envio e a validação dos documentos fiscais e a atribuição dos respectivos pontos.
             </I>
             <I n="5.4.">
               Será permitida apenas uma conta por CPF, sendo os pontos provenientes de diferentes documentos fiscais
@@ -380,6 +385,12 @@ export default function Regulamento() {
               A Promotora poderá solicitar informações complementares ou a apresentação do documento fiscal original,
               físico ou eletrônico, sempre que necessário para verificar a autenticidade e a regularidade da
               participação.
+            </I>
+            <I n="7.4.1.">
+              A Promotora realizará a análise e a validação dos documentos fiscais cadastrados na plataforma oficial da
+              campanha no prazo de até 10 (dez) dias úteis, contado da data de seu envio pelo participante, desde que os
+              documentos estejam completos, legíveis e contenham todas as informações necessárias à conferência de sua
+              autenticidade e regularidade.
             </I>
             <I n="7.5.">Não serão aceitos documentos fiscais:</I>
             <A l="a)">Emitidos fora do período de aquisição estabelecido neste regulamento;</A>
