@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { cursorDoId } from '../conta/avisos.ts'
+import { decifrarCelular } from '../cripto/celular.ts'
 import { nomeAbreviado } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { CodigoErro } from '../nucleo/erros.ts'
@@ -53,6 +54,9 @@ const LISTA = z.object({
       status,
       rastreio: z.string().nullable(),
       ...prazo,
+      // resgate_celular (10/11): com padrão, para a lista não cair entre o deploy e o `aplicar`.
+      confirmado_em: z.string().nullable().default(null),
+      abertos_da_pessoa: z.int().min(0).default(1),
     }),
   ),
   proximo: z.int().positive().nullable(),
@@ -95,6 +99,20 @@ const DETALHE = z.object({
   participante: z.object({ id: z.uuid(), nome: z.string() }),
   endereco_enc: z.string().nullable(),
   enderecos_outras_contas: z.int().min(0),
+  // resgate_celular (10/11): com padrão, para o detalhe não cair entre o deploy e o `aplicar`.
+  telefone_enc: z.string().nullable().default(null),
+  confirmado_em: z.string().nullable().default(null),
+  outros_brindes: z
+    .array(
+      z.object({
+        id: z.int().positive(),
+        protocolo: z.string(),
+        modelo: z.string(),
+        status,
+        prazo_postagem_ate: z.string().nullable(),
+      }),
+    )
+    .default([]),
   eventos: z.array(z.object({ status, em: z.string(), por: z.string().nullable() })),
   cupons_aprovados: z.object({
     itens: z.array(
@@ -113,6 +131,8 @@ const DETALHE = z.object({
 /**
  * L2 (só logística): o endereço é decifrado aqui, com a AAD do dono; cada leitura vai para a auditoria e conta no
  * teto de 120 por hora (`address_cap` devolvido → `limite_excedido`). Cifra que não abre → `endereco: null`.
+ * resgate_celular (10/11): o celular do pedido (ou o do perfil, no pedido antigo), decifrado e completo; o ponto de
+ * referência vem no endereço; os outros brindes da mesma pessoa, para juntar num envio só.
  */
 export const ver = servico({
   nome: 'logistica.ver',
@@ -134,6 +154,12 @@ export const ver = servico({
     const endereco =
       d.endereco_enc === null ? null : decifrarEndereco(ajuda.cripto(), d.participante.id, d.endereco_enc)
     if (d.endereco_enc !== null && endereco === null) ajuda.registrar('endereco_nao_decifrado')
+    let celular: string | null = null
+    if (d.telefone_enc !== null) {
+      const lido = decifrarCelular(ajuda.cripto(), d.participante.id, d.telefone_enc)
+      if (lido.ok) celular = lido.celular
+      else ajuda.registrar(lido.motivo)
+    }
     const proximo = d.cupons_aprovados.proximo_antes_de
     return ok<SaidaLogisticaVer>({
       id: d.id,
@@ -144,6 +170,9 @@ export const ver = servico({
       destinatario: d.participante.nome,
       endereco,
       enderecos_outras_contas: d.enderecos_outras_contas,
+      celular,
+      confirmado_em: d.confirmado_em,
+      outros_brindes: d.outros_brindes,
       eventos: d.eventos,
       rastreio: d.rastreio,
       origem: d.origem,

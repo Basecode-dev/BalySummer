@@ -6,6 +6,7 @@ import { diaMes, diaMesAno } from '@/components/app/datas'
 import { Icone } from '@/components/app/Icone'
 import { AcoesDoResgate } from '@/components/painel/AcoesDoResgate'
 import { Aviso } from '@/components/painel/Aviso'
+import { PrazoDaPostagem } from '@/components/painel/PrazoDaPostagem'
 import { px } from '@/components/painel/colega'
 import { seloDoResgate } from '@/components/painel/statusDoResgate'
 import { etapasDaEntrega, imagemDaFaixa } from '@/lib/cartela/recompensas'
@@ -23,7 +24,8 @@ const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
  * L2 a L5, portada 1:1 do `admin-resgate.html` do colega: o detalhe para a conferência e o despacho (só logística).
  * **Única tela com endereço**: cada carga vai para a auditoria (`endereco_visto`) e conta no teto de 120 por hora, por
  * isso nada de recarregar sozinha. Os cupons validados do participante ajudam a conferir; "Carregar mais" segue o
- * cursor deles.
+ * cursor deles. 10/11 (pedido da logística): o celular, o ponto de referência, a barra do prazo e os outros brindes
+ * da mesma pessoa (para juntar num envio só).
  */
 export default async function DetalheDaEntrega({
   params,
@@ -57,6 +59,7 @@ export default async function DetalheDaEntrega({
 
   const d = r.dados
   const e = d.endereco
+  const referencia = e?.referencia ?? null
   const selo = seloDoResgate(d.status)
   const desbloqueio = d.eventos[0]?.em ?? null
   const imagem = imagemDaFaixa(d.pontos, null)
@@ -109,7 +112,7 @@ export default async function DetalheDaEntrega({
                 }}
               />
             )}
-            <div>
+            <div style={{ flex: 1 }}>
               <b>{d.premio.nome === d.premio.modelo ? d.premio.nome : `${d.premio.nome} · ${d.premio.modelo}`}</b>
               <p className={px('peq suave')}>
                 Faixa de {d.pontos} pontos
@@ -122,6 +125,7 @@ export default async function DetalheDaEntrega({
                   </>
                 )}
               </p>
+              <PrazoDaPostagem status={d.status} confirmadoEm={d.confirmado_em} prazoAte={d.prazo_postagem_ate} />
             </div>
           </section>
           <section className={px('cartao pilha')} style={g('12px')}>
@@ -143,9 +147,42 @@ export default async function DetalheDaEntrega({
                     : rotulosDaLogistica.endereco_indisponivel
                   : `${e.logradouro}, ${e.numero}${e.complemento === null || e.complemento === '' ? '' : `, ${e.complemento}`} · ${e.bairro} · ${e.cidade}/${e.uf} · ${e.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')}`}
               </dd>
+              {referencia === null ? null : (
+                <>
+                  <dt>Referência</dt>
+                  <dd>{referencia}</dd>
+                </>
+              )}
+              <dt>Celular</dt>
+              <dd className={d.celular === null ? undefined : px('mono')}>{d.celular ?? 'Não cadastrado'}</dd>
             </dl>
             <p className={px('mini suave')}>Cada leitura do endereço fica registrada na auditoria.</p>
           </section>
+          {d.outros_brindes.length === 0 ? null : (
+            <section className={px('cartao pilha')} style={g('12px')}>
+              <h2>Outros brindes desta pessoa</h2>
+              <p className={px('peq suave')}>Dá para juntar no mesmo envio, respeitando o prazo que vence primeiro.</p>
+              <div className={px('lista')}>
+                {d.outros_brindes.map((o) => {
+                  const seloDoOutro = seloDoResgate(o.status)
+                  return (
+                    <div key={o.id} className={px('item')}>
+                      <div>
+                        <b>{o.modelo}</b>
+                        <p className={px('mini suave')}>
+                          <Link className={px('mono')} href={`/admin/resgates/${String(o.id)}`} prefetch={false}>
+                            {o.protocolo}
+                          </Link>
+                          {o.prazo_postagem_ate === null ? null : <> · postar até {diaMes(o.prazo_postagem_ate)}</>}
+                        </p>
+                      </div>
+                      <span className={px('status', seloDoOutro.classe)}>{seloDoOutro.rotulo}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
           <section className={px('cartao pilha')} style={g('12px')}>
             <h2>Andamento</h2>
             <ol className={px('tempo')}>

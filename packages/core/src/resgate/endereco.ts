@@ -20,9 +20,10 @@ export function aadDoEndereco(userId: string): string {
 
 /** Ordem fixa das chaves: a cifra não depende da ordem em que o cliente mandou os campos. */
 function serializar(endereco: Endereco): string {
-  const { cep, logradouro, numero, complemento, bairro, cidade, uf } = endereco
+  const { cep, logradouro, numero, complemento, bairro, cidade, uf, referencia } = endereco
   const resto = complemento === undefined || complemento === '' ? null : complemento
-  return JSON.stringify({ cep, logradouro, numero, complemento: resto, bairro, cidade, uf })
+  const ponto = referencia === undefined || referencia === '' ? null : referencia
+  return JSON.stringify({ cep, logradouro, numero, complemento: resto, bairro, cidade, uf, referencia: ponto })
 }
 
 export function cifrarEndereco(cripto: Cripto, userId: string, endereco: Endereco): string {
@@ -37,6 +38,8 @@ const DECIFRADO = z.strictObject({
   bairro: z.string(),
   cidade: z.string(),
   uf: z.string(),
+  /** 10/11: o endereço cifrado antes dele não tem a chave. */
+  referencia: z.string().nullable().default(null),
 })
 export type EnderecoDecifrado = z.output<typeof DECIFRADO>
 
@@ -62,7 +65,9 @@ function logradouroMascarado(logradouro: string): string {
  * do logradouro, só o primeiro caractere do número, bairro, cidade/UF e só os 5 primeiros dígitos do CEP; o
  * complemento não sai. Ex.: "Avenida P***, 1*** · Bela Vista · São Paulo/SP · CEP 01310-***".
  */
-export function resumoDoEndereco(endereco: EnderecoDecifrado): string {
+export function resumoDoEndereco(
+  endereco: Pick<EnderecoDecifrado, 'cep' | 'logradouro' | 'numero' | 'bairro' | 'cidade' | 'uf'>,
+): string {
   const numero = endereco.numero === 'S/N' ? 'S/N' : endereco.numero.charAt(0) + '*'.repeat(endereco.numero.length - 1)
   const cep = endereco.cep.replace(/\D/g, '').slice(0, 5)
   const { bairro, cidade, uf } = endereco

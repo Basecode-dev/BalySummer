@@ -1,5 +1,7 @@
 import { z } from 'zod'
+import { ufDoCelular } from '../conta/esquemas.ts'
 import { reautenticar } from '../conta/reautenticacao.ts'
+import { aadDoCelular } from '../cripto/celular.ts'
 import { mascararEmail } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import { servico } from '../nucleo/servico.ts'
@@ -14,8 +16,9 @@ import type { SaidaConfirmarResgate } from './esquemas.ts'
  * min); (3) o endereço informado, se veio, cifrado com a AAD do dono e o HMAC calculado aqui (sem endereço, o banco usa
  * o do perfil); (4) `confirm_redemption`, que trava perfil → resgate, aceita só a concessão `disponivel` do próprio
  * participante e uma vez só, grava a confirmação e o prazo (30 dias dela) e enfileira o e-mail de confirmação na
- * mesma transação (sem dado pessoal na fila). A resposta traz o e-mail da conta só mascarado; a senha e o endereço
- * nunca voltam.
+ * mesma transação (sem dado pessoal na fila). A resposta traz o e-mail da conta só mascarado; a senha, o endereço e
+ * o celular nunca voltam. O celular é obrigatório (resgate_celular, 10/11): cifrado com a AAD do perfil, vira o do
+ * perfil (com a UF do DDD, como no cadastro) e vai para a logística.
  */
 
 /** Confirmações por participante por hora (há no máximo 8 faixas; o resto é erro ou abuso). */
@@ -56,12 +59,17 @@ export const confirmar = servico({
 
     const uid = ajuda.sessao.user_id
     const endereco = dados.endereco
+    // O esquema já recusa DDD que não existe; a conferência fica para o tipo.
+    const uf = ufDoCelular(dados.celular)
+    if (uf === null) return falha('entrada_invalida', { campos: { celular: 'celular_invalido' } })
     const r = await ajuda.sql.chamar('confirm_redemption', {
       p_id: dados.id,
       p_endereco_enc: endereco === undefined ? null : cifrarEndereco(ajuda.cripto(), uid, endereco),
       p_endereco_hash: endereco === undefined ? null : hashDoEndereco(ajuda.sinais(), endereco),
       // O endereço informado sempre vira o do perfil (decisão de 05/11); sem ele, vale o do perfil e nada muda.
       p_salvar_no_perfil: endereco !== undefined,
+      p_telefone_enc: ajuda.cripto().cifrar(dados.celular, aadDoCelular(uid)),
+      p_uf: uf,
     })
     if (!r.ok) return r
     const lido = CONFIRMADO.safeParse(r.dados)

@@ -41,7 +41,7 @@ select s.n, private.conceder_brinde(s.uid, w.id, w.nome, w.faixa_pontos, s.uid)
  where w.nome = 'Faixa Restrita' and w.created_at = now();
 
 create function pg_temp.confirmar(p integer) returns jsonb language sql as $$
-  select public.confirm_redemption(s.uid, s.sid, b.id, pg_temp.cifra('end-' || p), pg_temp.h('end-' || p), false)
+  select public.confirm_redemption(s.uid, s.sid, b.id, pg_temp.cifra('end-' || p), pg_temp.h('end-' || p), false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP')
     from s join b using (n) where s.n = p;
 $$;
 create function pg_temp.status(p integer) returns text language sql as $$

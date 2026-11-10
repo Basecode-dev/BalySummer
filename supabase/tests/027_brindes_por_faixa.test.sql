@@ -244,7 +244,7 @@ select results_eq(
   $$ values ('disponivel', null::text, 'cancelado') $$,
   'o endereço do perfil não libera nem endereça a concessão');
 -- Confirmar o resgate com o endereço do perfil (8.6.1; mais casos em 031_resgate_confirmado).
-select is(public.confirm_redemption(pg_temp.uid('p1'), pg_temp.sid('p1'), (pg_temp.brinde('p1', 'T45')).id, null, null, false) ->> 'status',
+select is(public.confirm_redemption(pg_temp.uid('p1'), pg_temp.sid('p1'), (pg_temp.brinde('p1', 'T45')).id, null, null, false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') ->> 'status',
   'solicitado', 'P1 confirma o resgate da faixa de 45 com o endereço do perfil');
 select results_eq(
   $$ select (pg_temp.brinde('p1', 'T45')).status, (pg_temp.brinde('p1', 'T45')).endereco_enc, (pg_temp.brinde('p1', 'T45')).endereco_hash,
@@ -273,7 +273,7 @@ select is(public.release_redemption(pg_temp.uid('l'), pg_temp.sid('l'), (pg_temp
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-b'), pg_temp.h('end-p1-b')) - 'atualizado_em',
   '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb, 'P1 troca o endereço');
 select is((pg_temp.brinde('p1', 'T45')).endereco_enc, pg_temp.cifra('end-p1-a'), 'a concessão aprovada fica com o endereço de antes');
-select is(public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'T30')).id, null, null, false) ->> 'status',
+select is(public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'T30')).id, null, null, false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') ->> 'status',
   'solicitado', 'P2 confirma o resgate com o endereço do perfil');
 select is(public.set_profile_address(pg_temp.uid('p2'), pg_temp.sid('p2'), pg_temp.cifra('end-p2-b'), pg_temp.h('end-p2-b')) ->> 'brindes_atualizados',
   '0', 'P2 troca o endereço do perfil depois de confirmar');

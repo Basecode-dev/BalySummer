@@ -3,8 +3,9 @@ import Link from 'next/link'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
 import { FiltrosDaLogistica } from '@/components/painel/FiltrosDaLogistica'
+import { PrazoDaPostagem } from '@/components/painel/PrazoDaPostagem'
 import { acaoDoResgate, seloDoResgate } from '@/components/painel/statusDoResgate'
-import { diaMes, diaMesHora } from '@/components/app/datas'
+import { diaMesHora } from '@/components/app/datas'
 import { lerEu, lerLogistica } from '@/lib/dados/equipe'
 import { filtroDaLogistica, urlDaLogistica } from '@/lib/equipe/logistica'
 import { ehLogistica } from '@/lib/equipe/papeis'
@@ -15,7 +16,9 @@ export const metadata: Metadata = { title: 'Entregas' }
  * L1, portada 1:1 do `admin-resgates.html` do colega: a lista da logística (logística e gestão), por cursor, com o
  * filtro de situação e de protocolo, o prazo de postagem ("postar até") e o atraso (S-09). **Sem endereço.** A
  * logística abre o detalhe (leitura auditada, `prefetch={false}`) pelo botão do próximo passo; para a gestão a lista é
- * só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal).
+ * só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal). 10/11 (pedido da logística):
+ * o selo "N brindes" quando a mesma pessoa tem mais de um brinde aberto (para juntar num envio só) e a barra do
+ * prazo de 30 dias.
  */
 export default async function Entregas({
   searchParams,
@@ -73,16 +76,23 @@ export default async function Entregas({
                       return (
                         <tr key={r.id}>
                           <td className={px('mono')}>{r.protocolo}</td>
-                          <td>{r.participante}</td>
+                          <td>
+                            {r.participante}
+                            {r.abertos_da_pessoa > 1 ? (
+                              <>
+                                <br />
+                                <span className={px('status status--info')}>{r.abertos_da_pessoa} brindes</span>
+                              </>
+                            ) : null}
+                          </td>
                           <td>{r.premio.modelo}</td>
                           <td className={px('num')}>
                             {diaMesHora(r.em)}
-                            {r.prazo_postagem_ate === null ? null : (
-                              <>
-                                <br />
-                                <span className={px('mini suave')}>postar até {diaMes(r.prazo_postagem_ate)}</span>
-                              </>
-                            )}
+                            <PrazoDaPostagem
+                              status={r.status}
+                              confirmadoEm={r.confirmado_em}
+                              prazoAte={r.prazo_postagem_ate}
+                            />
                           </td>
                           <td>
                             <span className={px('status', selo.classe)}>{selo.rotulo}</span>
@@ -126,7 +136,8 @@ export default async function Entregas({
       )}
       <p className={px('mini suave')}>
         Prazo (regulamento 9.2): postagem em até 30 dias corridos a partir da confirmação do resgate pelo participante,
-        sem custo de frete. Entregas podem ser agrupadas, respeitando o prazo de cada recompensa.
+        sem custo de frete. Entregas podem ser agrupadas, respeitando o prazo de cada recompensa: o selo "brindes"
+        mostra quem tem mais de um. A barra fica amarela com 7 dias ou menos e vermelha com 3.
       </p>
     </>
   )

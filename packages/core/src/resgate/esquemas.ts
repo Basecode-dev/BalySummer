@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { esquemaCursor } from '../conta/avisos.ts'
+import { esquemaCelular } from '../conta/esquemas.ts'
 import { UFS } from '../endereco/esquemas.ts'
 
 /**
@@ -73,6 +74,8 @@ export const esquemaEndereco = z.strictObject(
     bairro: textoDoEndereco(2, 80),
     cidade: textoDoEndereco(2, 80),
     uf: z.enum(UFS, INCOMPLETO),
+    /** Ponto de referência (10/11, pedido da logística): opcional, como o complemento; vai dentro da cifra. */
+    referencia: textoDoEndereco(0, 80).optional(),
   },
   INCOMPLETO,
 )
@@ -122,6 +125,8 @@ export type SaidaEnderecoDoPerfil = z.output<typeof saidaEnderecoDoPerfil>
 export const entradaConfirmarResgate = z.strictObject({
   id,
   endereco: esquemaEndereco.optional(),
+  /** Obrigatório (10/11): vira o celular do perfil e vai, cifrado, para a logística. */
+  celular: esquemaCelular,
   senha: z.string().min(1).max(72),
 })
 
@@ -169,6 +174,10 @@ export const saidaLogisticaListar = z.object({
       prazo_postagem_ate: ts.nullable(),
       /** Prazo vencido em estado que depende da logística (solicitado, aprovado ou separado). */
       atrasado: z.boolean(),
+      /** resgate_celular (10/11): a confirmação do participante, de onde contam os 30 dias (a barra do prazo). */
+      confirmado_em: ts.nullable(),
+      /** Brindes da mesma pessoa que ainda dependem da logística (este incluído): juntar num envio só. */
+      abertos_da_pessoa: z.int().min(0),
     }),
   ),
   proximo_cursor: z.string().nullable(),
@@ -189,6 +198,7 @@ const enderecoDecifrado = z.object({
   bairro: z.string(),
   cidade: z.string(),
   uf: z.string(),
+  referencia: z.string().nullable(),
 })
 
 export const saidaLogisticaVer = z.object({
@@ -203,6 +213,19 @@ export const saidaLogisticaVer = z.object({
   endereco: enderecoDecifrado.nullable(),
   /** Quantas outras contas já pediram resgate para o mesmo endereço (CEP, número e complemento). */
   enderecos_outras_contas: z.int().min(0),
+  /** **L** (resgate_celular, 10/11): completo, `(11) 98765-4321`; nulo se não houver ou a cifra não abrir. */
+  celular: z.string().nullable(),
+  confirmado_em: ts.nullable(),
+  /** Os outros brindes da mesma pessoa ainda na logística, pelo prazo: para juntar num envio só. */
+  outros_brindes: z.array(
+    z.object({
+      id,
+      protocolo: z.string(),
+      modelo: z.string(),
+      status: z.enum(STATUS_DO_RESGATE),
+      prazo_postagem_ate: ts.nullable(),
+    }),
+  ),
   eventos: z.array(z.object({ status: z.enum(STATUS_DO_RESGATE), em: ts, por: z.string().nullable() })),
   rastreio: z.string().nullable(),
   origem: z.enum(ORIGENS_DO_RESGATE),

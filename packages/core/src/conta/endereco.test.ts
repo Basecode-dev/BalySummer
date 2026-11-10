@@ -101,7 +101,10 @@ describe('conta endereco definir (S-09): Turnstile, senha de novo, endereço cif
     expect(args.p_session_id).toBe(amb.participante.sid)
     const endereco = esquemaEndereco.parse(ENDERECO)
     // A mesma AAD das concessões: o banco copia a cifra para os brindes sem decifrar.
-    expect(decifrarEndereco(amb.cripto, amb.participante.uid, String(args.p_endereco_enc))).toEqual(endereco)
+    expect(decifrarEndereco(amb.cripto, amb.participante.uid, String(args.p_endereco_enc))).toEqual({
+      ...endereco,
+      referencia: null,
+    })
     expect(args.p_endereco_hash).toBe(hashDoEndereco(amb.sinais, endereco))
     expect(Object.keys(args).sort()).toEqual(['p_endereco_enc', 'p_endereco_hash', 'p_session_id', 'p_user_id'].sort())
     expect(amb.acessos).toEqual(['conta.definirEndereco'])

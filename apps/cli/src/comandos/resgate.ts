@@ -49,7 +49,7 @@ const pedir: Comando = {
 const DATA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' })
 
 const confirmar: Comando = {
-  uso: 'brindes confirmar --id <n> [--cep … --uf <UF>]',
+  uso: 'brindes confirmar --id <n> --celular <11 dígitos> [--cep … --uf <UF> [--referencia <texto>]]',
   resumo: 'Confirma o resgate de um brinde disponível (regulamento 8.6.1): senha de novo + Turnstile; e-mail na fila',
   async executar({ args }) {
     const { values } = parseArgs({
@@ -59,6 +59,7 @@ const confirmar: Comando = {
         ...OPCOES_TURNSTILE,
         ...OPCOES_DO_ENDERECO,
         id: { type: 'string' },
+        celular: { type: 'string' },
       },
     })
     if (values.id === undefined)
@@ -78,6 +79,7 @@ const confirmar: Comando = {
       entrada: {
         id: numeroOuTexto(values.id),
         ...(comEndereco ? { endereco } : {}),
+        ...(values.celular === undefined ? {} : { celular: values.celular }),
         senha,
         ...tokenTurnstile(values, amb.env),
       },

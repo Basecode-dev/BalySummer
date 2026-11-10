@@ -81,9 +81,8 @@ export const definirEndereco = servico({
     const lido = GRAVADO.safeParse(r.dados)
     if (!lido.success) return falha('erro_interno')
     const { atualizado_em, brindes_liberados, brindes_atualizados } = lido.data
-    const { complemento, ...resto } = dados.endereco
     return ok<SaidaDefinirEndereco>({
-      resumo: resumoDoEndereco({ ...resto, complemento: complemento ?? null }),
+      resumo: resumoDoEndereco(dados.endereco),
       atualizado_em,
       brindes_liberados,
       brindes_atualizados,

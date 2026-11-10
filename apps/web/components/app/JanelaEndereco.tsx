@@ -9,6 +9,7 @@ import type { TurnstileControle } from '@/components/seguranca/Turnstile'
 import { buscarCepAcao, definirEnderecoAcao } from '@/lib/acoes/perfil'
 import { confirmarResgate } from '@/components/premios/confirmarResgate'
 import { emailDaResposta, ETAPAS_DA_ENTREGA } from '@/lib/cartela/recompensas'
+import { mascararCelular } from '@/lib/formatos/mascaras'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { rotulosDoParticipante as r } from '@/lib/mensagens'
 import { cx } from './colega.ts'
@@ -22,6 +23,8 @@ import { Icone } from './Icone.tsx'
  * opção de entregar em outro e salvá-lo no perfil; a senha de novo e o Turnstile ficam no passo "Confirmar", no lugar
  * do quadro de exemplo. A confirmação vai por `confirmarResgate` (ligação provisória: ver o arquivo). Sem recompensa
  * (o "Alterar" do perfil), a mesma janela começa no endereço e salva o endereço do perfil. A senha nunca volta.
+ * 10/11 (pedido da logística): no resgate, o celular é obrigatório (vira o do perfil); o endereço ganha o ponto de
+ * referência, opcional.
  */
 
 export interface RecompensaDaJanela {
@@ -34,8 +37,8 @@ export interface RecompensaDaJanela {
   readonly id: number | null
 }
 
-type CampoDoEndereco = 'cep' | 'logradouro' | 'numero' | 'complemento' | 'bairro' | 'cidade' | 'uf'
-type Erros = Partial<Record<CampoDoEndereco | 'senha', string>>
+type CampoDoEndereco = 'cep' | 'logradouro' | 'numero' | 'complemento' | 'bairro' | 'cidade' | 'uf' | 'referencia'
+type Erros = Partial<Record<CampoDoEndereco | 'senha' | 'celular', string>>
 
 const VAZIO: Readonly<Record<CampoDoEndereco, string>> = {
   cep: '',
@@ -45,6 +48,7 @@ const VAZIO: Readonly<Record<CampoDoEndereco, string>> = {
   bairro: '',
   cidade: '',
   uf: '',
+  referencia: '',
 }
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
@@ -59,7 +63,8 @@ function mascaraDoCep(valor: string): string {
 function resumoDoEndereco(v: Readonly<Record<CampoDoEndereco, string>>): string {
   const rua = [v.logradouro.trim(), v.numero.trim(), v.complemento.trim()].filter((p) => p !== '').join(', ')
   const cidade = [v.cidade.trim(), v.uf.trim().toUpperCase()].filter((p) => p !== '').join('/')
-  return [rua, v.bairro.trim(), cidade, v.cep].filter((p) => p !== '').join(' · ')
+  const referencia = v.referencia.trim() === '' ? '' : `referência: ${v.referencia.trim()}`
+  return [rua, v.bairro.trim(), cidade, v.cep, referencia].filter((p) => p !== '').join(' · ')
 }
 
 export function JanelaEndereco({
@@ -85,6 +90,7 @@ export function JanelaEndereco({
   const [passo, setPasso] = useState(primeiro)
   const [valores, setValores] = useState(VAZIO)
   const [senha, setSenha] = useState('')
+  const [celular, setCelular] = useState('')
   const [erros, setErros] = useState<Erros>({})
   const [erroGeral, setErroGeral] = useState<string | null>(null)
   const [avisoCep, setAvisoCep] = useState<string | null>(null)
@@ -169,6 +175,7 @@ export function JanelaEndereco({
           : await confirmarResgate({
               id: recompensa.id,
               ...(usarCadastrado ? {} : { endereco: valores }),
+              celular,
               senha,
               turnstile: token,
             })
@@ -184,6 +191,7 @@ export function JanelaEndereco({
           aoFechar()
         }
         setValores(VAZIO)
+        setCelular('')
         router.refresh()
         return
       }
@@ -194,7 +202,9 @@ export function JanelaEndereco({
       const porCampo: Erros = {}
       for (const [caminho, campo] of Object.entries(resposta.campos ?? {})) {
         const nome = caminho.replace(/^endereco\./, '')
-        if (nome in VAZIO || nome === 'senha') porCampo[nome as CampoDoEndereco | 'senha'] = campo.mensagem
+        if (nome in VAZIO || nome === 'senha' || nome === 'celular') {
+          porCampo[nome as CampoDoEndereco | 'senha' | 'celular'] = campo.mensagem
+        }
       }
       if (resposta.erro === 'senha_incorreta') porCampo.senha = resposta.mensagem
       setErros(porCampo)
@@ -335,6 +345,11 @@ export function JanelaEndereco({
             noValidate
             onSubmit={(e) => {
               e.preventDefault()
+              // O celular é obrigatório no resgate; o servidor confere de novo (DDD e formato).
+              if (comRecompensa && celular.replace(/\D/g, '').length !== 11) {
+                setErros((atuais) => ({ ...atuais, celular: 'Informe o celular com DDD.' }))
+                return
+              }
               setPasso(3)
             }}
           >
@@ -408,6 +423,7 @@ export function JanelaEndereco({
                   {campo('cidade', 'Cidade', { auto: 'address-level2' })}
                   {campo('uf', 'UF', { auto: 'address-level1' })}
                 </div>
+                {campo('referencia', 'Ponto de referência', { opcional: true })}
                 {podeUsarCadastrado ? (
                   <button
                     className={cx('botao botao--texto peq')}
@@ -422,6 +438,39 @@ export function JanelaEndereco({
                 ) : null}
               </>
             )}
+            {comRecompensa ? (
+              <div className={cx('campo', erros.celular !== undefined && 'campo--erro')}>
+                <label htmlFor="end-celular">Celular</label>
+                <input
+                  className={cx('entrada')}
+                  id="end-celular"
+                  name="celular"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  placeholder="(00) 00000-0000"
+                  required
+                  value={celular}
+                  aria-invalid={erros.celular === undefined ? undefined : true}
+                  aria-describedby={erros.celular === undefined ? 'end-celular-dica' : 'end-celular-erro'}
+                  onChange={(e) => {
+                    setCelular(mascararCelular(e.currentTarget.value))
+                    setErros((atuais) =>
+                      Object.fromEntries(Object.entries(atuais).filter(([nome]) => nome !== 'celular')),
+                    )
+                  }}
+                />
+                {erros.celular === undefined ? (
+                  <p className={cx('mini suave')} id="end-celular-dica">
+                    Para a entrega falar com você, se precisar. Fica salvo no seu cadastro.
+                  </p>
+                ) : (
+                  <p className={cx('campo__erro')} id="end-celular-erro">
+                    {erros.celular}
+                  </p>
+                )}
+              </div>
+            ) : null}
             <div className={cx('acoes')}>
               {comRecompensa ? (
                 <button
@@ -456,6 +505,12 @@ export function JanelaEndereco({
             <dl className={cx('dados')}>
               <dt>Entregar em</dt>
               <dd>{usarCadastrado && enderecoCadastrado !== null ? enderecoCadastrado : resumoDoEndereco(valores)}</dd>
+              {comRecompensa ? (
+                <>
+                  <dt>Celular</dt>
+                  <dd>{celular}</dd>
+                </>
+              ) : null}
               <dt>Prazo</dt>
               <dd>postagem em até 30 dias corridos após a confirmação, sem custo de frete</dd>
             </dl>

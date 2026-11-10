@@ -59,6 +59,7 @@ export async function aceitarTermosAcao(form: FormData) {
  */
 export async function definirEnderecoAcao(form: FormData) {
   const complemento = textoDoForm(form, 'complemento', 80).trim()
+  const referencia = textoDoForm(form, 'referencia', 100).trim()
   const r = await (
     await participante()
   ).chamar(conta.definirEndereco, {
@@ -70,6 +71,7 @@ export async function definirEnderecoAcao(form: FormData) {
       bairro: textoDoForm(form, 'bairro', 100),
       cidade: textoDoForm(form, 'cidade', 100),
       uf: textoDoForm(form, 'uf', 2),
+      ...(referencia === '' ? {} : { referencia }),
     },
     senha: textoDoForm(form, 'senha', 72),
     turnstile: textoDoForm(form, 'cf-turnstile-response', 4096),

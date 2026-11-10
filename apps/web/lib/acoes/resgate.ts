@@ -12,8 +12,9 @@ import { limpar, participante } from '@/lib/servicos'
  *
  * - `id`: o id da concessão (`faixas[].brinde.id` da cartela ou dos prêmios, ou o `id` do histórico), só dígitos;
  * - `usar_endereco_do_perfil` = `sim`: confirma com o endereço do perfil (nenhum campo de endereço vai);
- * - senão, `cep`, `logradouro`, `numero`, `complemento` (opcional), `bairro`, `cidade` e `uf` (o serviço o grava
- *   também como o endereço do perfil);
+ * - senão, `cep`, `logradouro`, `numero`, `complemento` (opcional), `bairro`, `cidade`, `uf` e `referencia`
+ *   (opcional; 10/11) (o serviço o grava também como o endereço do perfil);
+ * - `celular` (obrigatório, 10/11: vira o do perfil e vai, cifrado, para a logística);
  * - `senha` (conferida de novo pelo Auth) e o token do Turnstile (`cf-turnstile-response`, ação `resgate`).
  *
  * Aceito: `{ id, protocolo, status: 'solicitado', confirmado_em, prazo_postagem_ate, endereco_salvo, email }` (e-mail
@@ -23,6 +24,7 @@ export async function confirmarResgateAcao(form: FormData) {
   const id = textoDoForm(form, 'id', 20).trim()
   const doPerfil = form.get('usar_endereco_do_perfil') === 'sim'
   const complemento = textoDoForm(form, 'complemento', 80).trim()
+  const referencia = textoDoForm(form, 'referencia', 100).trim()
   const r = await (
     await participante()
   ).chamar(resgate.confirmar, {
@@ -39,8 +41,10 @@ export async function confirmarResgateAcao(form: FormData) {
             bairro: textoDoForm(form, 'bairro', 100),
             cidade: textoDoForm(form, 'cidade', 100),
             uf: textoDoForm(form, 'uf', 2),
+            ...(referencia === '' ? {} : { referencia }),
           },
         }),
+    celular: textoDoForm(form, 'celular', 20),
     senha: textoDoForm(form, 'senha', 72),
     turnstile: textoDoForm(form, 'cf-turnstile-response', 4096),
   })

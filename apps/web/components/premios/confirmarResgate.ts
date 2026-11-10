@@ -16,6 +16,8 @@ export interface EnderecoDoResgate {
   readonly bairro: string
   readonly cidade: string
   readonly uf: string
+  /** Ponto de referência (10/11): opcional, vazio não vai. */
+  readonly referencia: string
 }
 
 export interface EntradaConfirmarResgate {
@@ -23,6 +25,8 @@ export interface EntradaConfirmarResgate {
   readonly id: number | null
   /** Sem endereço: o do perfil. Com ele, o serviço o grava também como o do perfil (decisão de 05/11). */
   readonly endereco?: EnderecoDoResgate
+  /** Obrigatório (10/11): vira o do perfil e vai para a logística. */
+  readonly celular: string
   readonly senha: string
   readonly turnstile: string
 }
@@ -64,9 +68,11 @@ export async function confirmarResgate(entrada: EntradaConfirmarResgate): Promis
       ['bairro', e.bairro],
       ['cidade', e.cidade],
       ['uf', e.uf],
+      ['referencia', e.referencia],
     ]
     for (const [campo, valor] of campos) form.set(campo, valor)
   }
+  form.set('celular', entrada.celular)
   form.set('senha', entrada.senha)
   form.set('cf-turnstile-response', entrada.turnstile)
   const r = await confirmarResgateAcao(form)

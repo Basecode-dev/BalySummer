@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { cursorDoId } from '../conta/avisos.ts'
 import { contexto, ENDERECO, montarResgate } from './dubles.fixture.ts'
+import { aadDoCelular } from '../cripto/celular.ts'
 import { cifrarEndereco } from './endereco.ts'
 import { esquemaEndereco } from './esquemas.ts'
 import { logistica, participante } from './index.ts'
@@ -91,6 +92,9 @@ describe('logistica listar (L1): logística e gestão; nome abreviado; cursor op
             origem: 'faixa',
             prazo_postagem_ate: '2026-11-25T12:00:00.000Z',
             atrasado: true,
+            // Sem os campos novos na resposta (banco antes do `aplicar`): os padrões.
+            confirmado_em: null,
+            abertos_da_pessoa: 1,
           },
         ],
         proximo_cursor: cursorDoId(5),
@@ -134,7 +138,7 @@ describe('logistica ver (L2): só logística; endereço decifrado só aqui; teto
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.dados.destinatario).toBe('Juliana Pereira Souza')
-    expect(r.dados.endereco).toEqual({ ...esquemaEndereco.parse(ENDERECO), complemento: 'Apto 12' })
+    expect(r.dados.endereco).toEqual({ ...esquemaEndereco.parse(ENDERECO), complemento: 'Apto 12', referencia: null })
     expect(r.dados.enderecos_outras_contas).toBe(2)
     // S-09: a origem do brinde, o prazo de postagem e o atraso, para a logística.
     expect(r.dados).toMatchObject({ origem: 'faixa', prazo_postagem_ate: '2026-11-25T12:00:00.000Z', atrasado: false })
@@ -150,6 +154,55 @@ describe('logistica ver (L2): só logística; endereço decifrado só aqui; teto
     expect(JSON.stringify(r)).not.toContain('endereco_enc')
     expect(JSON.stringify(r)).not.toContain(DONO)
     expect(amb.acessos).toEqual(['logistica.ver'])
+  })
+
+  test('resgate_celular (10/11): celular completo, referência, outros brindes da pessoa e a confirmação', async () => {
+    const amb = montarResgate()
+    const outros = [
+      { id: 124, protocolo: 'BALY-2026-000124', modelo: 'Cooler', status: 'aprovado', prazo_postagem_ate: null },
+    ]
+    amb.responder('redemption_detail_logistics', () => ({
+      data: detalhe(amb, {
+        endereco_enc: cifrarEndereco(
+          amb.cripto,
+          DONO,
+          esquemaEndereco.parse({ ...ENDERECO, referencia: 'Portão azul' }),
+        ),
+        telefone_enc: amb.cripto.cifrar('11987654321', aadDoCelular(DONO)),
+        confirmado_em: '2026-10-26T12:00:00.000Z',
+        outros_brindes: outros,
+      }),
+      error: null,
+    }))
+    const r = await chamar(logistica.ver, amb, amb.logistica.token, { id: 123 })
+    if (!r.ok) throw new Error(r.erro)
+    expect(r.dados).toMatchObject({
+      celular: '(11) 98765-4321',
+      confirmado_em: '2026-10-26T12:00:00.000Z',
+      outros_brindes: outros,
+    })
+    expect(r.dados.endereco?.referencia).toBe('Portão azul')
+    expect(JSON.stringify(r)).not.toContain('telefone_enc')
+  })
+
+  test('celular: sem cifra → null; cifra que não abre → null, registrada, sem derrubar o detalhe', async () => {
+    const amb = montarResgate()
+    amb.responder('redemption_detail_logistics', () => ({ data: detalhe(amb), error: null }))
+    expect(await chamar(logistica.ver, amb, amb.logistica.token, { id: 123 })).toMatchObject({
+      ok: true,
+      dados: { celular: null, outros_brindes: [] },
+    })
+    const deOutraConta = amb.cripto.cifrar('11987654321', aadDoCelular('outra-conta'))
+    amb.responder('redemption_detail_logistics', () => ({
+      data: detalhe(amb, { telefone_enc: deOutraConta }),
+      error: null,
+    }))
+    expect(await chamar(logistica.ver, amb, amb.logistica.token, { id: 123 })).toMatchObject({
+      ok: true,
+      dados: { celular: null },
+    })
+    expect(amb.registros).toContainEqual(expect.objectContaining({ detalhe: 'telefone_enc_nao_abre' }))
+    expect(JSON.stringify(amb.registros)).not.toContain('98765')
   })
 
   test('S-09: brinde que espera o endereço (sem cifra) → endereco nulo, sem registro de falha', async () => {

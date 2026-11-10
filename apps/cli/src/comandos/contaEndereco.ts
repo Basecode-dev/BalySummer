@@ -32,6 +32,7 @@ export const OPCOES_DO_ENDERECO = {
   cidade: { type: 'string' },
   uf: { type: 'string' },
   complemento: { type: 'string' },
+  referencia: { type: 'string' },
 } as const
 
 const DATA_E_HORA = new Intl.DateTimeFormat('pt-BR', {
