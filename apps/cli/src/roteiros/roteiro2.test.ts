@@ -46,10 +46,12 @@ const valorDe = (chamada: ChamadaDaCli | undefined, opcao: string): string | und
 function padrao(): Record<string, Resposta> {
   let chave = ''
   let cpf = '***.***.***-**'
+  let email = ''
   return {
     'conta criar': (c) => {
       const digitos = valorDe(c, '--cpf') ?? ''
       cpf = `***.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-**`
+      email = valorDe(c, '--email') ?? ''
       return okJson({ email: 'p***@teste.local' })
     },
     'conta confirmar': () => okJson({ primeiro_nome: 'Persona' }),
@@ -79,7 +81,7 @@ function padrao(): Record<string, Resposta> {
     'moderacao foto': () => okJson({ foto_id: FOTO_ID, vista: true, expira_em: '2026-10-25T13:06:00.000Z' }),
     'moderacao ficha': () =>
       okJson({
-        participante: { nome: 'Persona D.', cpf, situacao: 'ativo' },
+        participante: { nome: 'Persona D.', cpf, email, celular: null, situacao: 'ativo' },
         cupons: { itens: [{ protocolo: 'C-123', status: 'em_analise' }], proximo_cursor: null },
         contas_ligadas: [],
       }),
@@ -308,11 +310,72 @@ describe('Roteiro 2 · cupom e moderação, caixa-preta pela própria CLI (S06-0
       'moderacao ver': () => okJson({ participante: { email: emailDoParticipante } }),
     })
     expect(vazaEmail.resultado.passos[10]?.evidencia).toBe('a saída trouxe o e-mail do participante')
+    // Na foto (passo 12), o e-mail continua proibido; só a ficha (passo 13) o traz.
+    const base = padrao()
+    const criar = base['conta criar']
+    if (criar === undefined) throw new Error('dublê sem conta criar')
+    const vazaEmailNaFoto = await rodar({
+      ...base,
+      'conta criar': (c, vez) => {
+        emailDoParticipante = valorDe(c, '--email') ?? ''
+        return criar(c, vez)
+      },
+      'moderacao foto': () => okJson({ foto_id: FOTO_ID, vista: true, observacao: emailDoParticipante }),
+    })
+    expect(vazaEmailNaFoto.resultado.passos[11]?.evidencia).toBe('a saída trouxe o e-mail do participante')
 
     const vazaTotp = await rodar({
       'admin mfa': () => okJson({ mfa_ativo: true, qr_svg: '<svg>otpauth://totp/x</svg>' }),
     })
     expect(vazaTotp.resultado.passos[7]?.evidencia).toBe('a saída trouxe o segredo ou o QR do TOTP')
+  })
+
+  test('ficha (ficha_contato, 10/11): traz o e-mail do participante; sem ele, o passo falha; a chave inteira continua proibida', async () => {
+    /** O dublê padrão numa instância só (o CPF, a chave e o e-mail que ele guarda), com o participante da ficha mudado. */
+    function fichaAlterada(mudar: (participante: Record<string, unknown>, chave: string) => void) {
+      const base = padrao()
+      const checar = base['cupom checar-chave']
+      const ficha = base['moderacao ficha']
+      if (checar === undefined || ficha === undefined) throw new Error('dublê incompleto')
+      let chave = ''
+      return {
+        ...base,
+        'cupom checar-chave': (c: ChamadaDaCli, vez: number) => {
+          chave = valorDe(c, '--chave') ?? ''
+          return checar(c, vez)
+        },
+        'moderacao ficha': (c: ChamadaDaCli, vez: number) => {
+          const r = ficha(c, vez)
+          const lido = JSON.parse(r.saida) as { dados: { participante: Record<string, unknown> } }
+          mudar(lido.dados.participante, chave)
+          return { ...r, saida: JSON.stringify(lido) }
+        },
+      }
+    }
+
+    const completo = await rodar()
+    expect(completo.resultado.passos[12]).toMatchObject({ comando: 'moderacao ficha', estado: 'ok' })
+
+    const semEmail = await rodar(
+      fichaAlterada((p) => {
+        delete p.email
+      }),
+    )
+    expect(semEmail.resultado.passos[12]).toMatchObject({
+      comando: 'moderacao ficha',
+      estado: 'falhou',
+      evidencia: 'a ficha não trouxe o e-mail do participante',
+    })
+
+    const vazaChave = await rodar(
+      fichaAlterada((p, chave) => {
+        p.observacao = chave
+      }),
+    )
+    expect(vazaChave.resultado.passos[12]).toMatchObject({
+      estado: 'falhou',
+      evidencia: 'a saída trouxe a chave inteira',
+    })
   })
 
   test('a senha do auditor na saída reprova o passo, sem repetir o valor', async () => {
