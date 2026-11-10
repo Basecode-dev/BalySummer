@@ -10,6 +10,7 @@ import { tomar } from '@/lib/estado'
 import { normalizarCodigo } from '@/lib/formatos/mascaras'
 import { instanteDe } from '@/lib/formatos/tempo'
 import { mensagem, preencher, rotulosDoSite } from '@/lib/mensagens'
+import { entrarNaArea } from '@/lib/navegacao/area'
 import { validarCodigo } from '@/lib/validacao/cadastro'
 import { CampoDoSite } from './CampoDoSite.tsx'
 import { errosNaTela } from './respostas.ts'
@@ -28,6 +29,8 @@ export function FormVerificar() {
   const formulario = useRef<HTMLFormElement>(null)
   const turnstile = useRef<TurnstileControle>(null)
   const [estado, confirmar, confirmando] = useActionState(confirmarCadastro, null)
+  // Código certo: a página recarrega no /app (P-286); o formulário fica ocupado até lá.
+  const entrando = estado?.ok === true
   const [reenvio, reenviar, reenviando] = useActionState(reenviarCodigo, null)
   const [email, setEmail] = useState<string | null>(null)
   const [reenviarEm, setReenviarEm] = useState<number | null>(null)
@@ -46,7 +49,11 @@ export function FormVerificar() {
   }, [])
 
   useEffect(() => {
-    if (estado === null || estado.ok) return
+    if (estado === null) return
+    if (estado.ok) {
+      entrarNaArea()
+      return
+    }
     const naTela = errosNaTela(estado, ['codigo'], { codigo_incorreto: 'codigo', codigo_invalidado: 'codigo' })
     setErroDoCodigo(naTela.campos.codigo ?? null)
     setAlerta(naTela.alerta === null ? null : { texto: naTela.alerta, expirado: estado.erro === 'cadastro_expirado' })
@@ -117,7 +124,7 @@ export function FormVerificar() {
             setCodigo(valor)
             if (erroDoCodigo !== null) setErroDoCodigo(null)
             // Completo e diferente do último enviado: envia sozinho.
-            if (valor.length === 10 && valor !== ultimoEnviado && !confirmando) enviarCodigo(valor)
+            if (valor.length === 10 && valor !== ultimoEnviado && !confirmando && !entrando) enviarCodigo(valor)
           }}
           erro={erroDoCodigo}
           erroAntesDaDica
@@ -144,10 +151,10 @@ export function FormVerificar() {
         <button
           className={ax('botao botao--laranja botao--grande')}
           type="submit"
-          disabled={confirmando}
-          aria-busy={confirmando ? true : undefined}
+          disabled={confirmando || entrando}
+          aria-busy={confirmando || entrando ? true : undefined}
         >
-          {confirmando ? rotulosDoSite.enviando : 'Confirmar'}
+          {confirmando || entrando ? rotulosDoSite.enviando : 'Confirmar'}
         </button>
       </form>
       <form className={ax('reenviar')} onSubmit={aoReenviar} noValidate>

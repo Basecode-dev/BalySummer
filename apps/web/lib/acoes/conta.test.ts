@@ -37,6 +37,7 @@ class Redirecionou extends Error {
   }
 }
 
+// Nenhuma ação da conta redireciona (P-286): se alguma voltar a chamar `redirect`, o teste dela quebra aqui.
 vi.mock('next/navigation', () => ({
   redirect: (destino: string) => {
     throw new Redirecionou(destino)
@@ -62,16 +63,6 @@ function formulario(campos: Record<string, string>): FormData {
 function chamada(): { servico: unknown; entrada: Record<string, unknown> } {
   const ultima = servicos.chamar.mock.calls.at(-1) as [unknown, Record<string, unknown>] | undefined
   return { servico: ultima?.[0], entrada: ultima?.[1] ?? {} }
-}
-
-async function redirecionaPara(promessa: Promise<unknown>): Promise<string> {
-  try {
-    await promessa
-  } catch (erro) {
-    if (erro instanceof Redirecionou) return erro.destino
-    throw erro
-  }
-  throw new Error('não redirecionou')
 }
 
 const CADASTRO = {
@@ -177,12 +168,14 @@ describe('criarConta (C3)', () => {
 })
 
 describe('confirmarCadastro (V1)', () => {
-  test('lê o token do cookie e manda só o código (dígitos); ok apaga o cookie do cadastro, grava a sessão e vai a /app', async () => {
+  // P-286: sem `redirect` (navegação interna, que levaria a CSP pública para a área); a tela entra recarregando.
+  test('lê o token do cookie e manda só o código (dígitos); ok apaga o cookie do cadastro, grava a sessão e devolve ok, sem redirecionar', async () => {
     servicos.chamar.mockResolvedValue({ ok: true, dados: { primeiro_nome: 'Teste', sessao: SESSAO } })
-    const destino = await redirecionaPara(
-      confirmarCadastro(null, formulario({ codigo: '12345 67890', token_cadastro: 'forjado', user_id: 'x' })),
+    const r = await confirmarCadastro(
+      null,
+      formulario({ codigo: '12345 67890', token_cadastro: 'forjado', user_id: 'x' }),
     )
-    expect(destino).toBe('/app')
+    expect(r).toStrictEqual({ ok: true, dados: {} })
     const { servico, entrada } = chamada()
     expect(servico).toBe(conta.confirmar)
     expect(entrada).toStrictEqual({ token_cadastro: 'token-do-cadastro', codigo: '1234567890' })
@@ -236,15 +229,13 @@ describe('reenviarCodigo (V2)', () => {
 })
 
 describe('entrar (E1)', () => {
-  test('e-mail, senha (como digitada) e Turnstile; ok grava a sessão e vai a /app', async () => {
+  test('e-mail, senha (como digitada) e Turnstile; ok grava a sessão e devolve ok, sem redirecionar (P-286)', async () => {
     servicos.chamar.mockResolvedValue({ ok: true, dados: { primeiro_nome: 'Teste', sessao: SESSAO } })
-    const destino = await redirecionaPara(
-      entrar(
-        null,
-        formulario({ email: 'pessoa@teste.local', senha: ' s3nha ', 'cf-turnstile-response': 't', papel: 'gestao' }),
-      ),
+    const r = await entrar(
+      null,
+      formulario({ email: 'pessoa@teste.local', senha: ' s3nha ', 'cf-turnstile-response': 't', papel: 'gestao' }),
     )
-    expect(destino).toBe('/app')
+    expect(r).toStrictEqual({ ok: true, dados: {} })
     const { servico, entrada } = chamada()
     expect(servico).toBe(conta.entrar)
     expect(entrada).toStrictEqual({ email: 'pessoa@teste.local', senha: ' s3nha ', turnstile: 't' })

@@ -7,6 +7,7 @@ import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
 import { entrar } from '@/lib/acoes/conta'
 import { mensagem, rotulosDoSite } from '@/lib/mensagens'
+import { entrarNaArea } from '@/lib/navegacao/area'
 import { validarEmail } from '@/lib/validacao/cadastro'
 import { tomarAviso } from './avisos.ts'
 import { CampoDoSite } from './CampoDoSite.tsx'
@@ -33,6 +34,8 @@ export function FormEntrar() {
   const [aviso, setAviso] = useState<string | null>(null)
   const [bloqueadoAte, setBloqueadoAte] = useState<number | null>(null)
   const segundos = useSegundosAte(bloqueadoAte)
+  // Login certo: a página recarrega no /app (P-286); o botão fica ocupado até lá.
+  const entrando = estado?.ok === true
 
   useEffect(() => {
     if (tomarAviso() === 'senha_redefinida') setAviso(rotulosDoSite.ok_senha_redefinida)
@@ -40,8 +43,11 @@ export function FormEntrar() {
 
   useEffect(() => {
     if (estado === null) return
+    if (estado.ok) {
+      entrarNaArea()
+      return
+    }
     turnstile.current?.reiniciar()
-    if (estado.ok) return
     const naTela = errosNaTela(estado, ['email', 'senha'])
     setErros(naTela.campos)
     setAlerta(estado.erro === 'entrada_invalida' && Object.keys(naTela.campos).length > 0 ? null : naTela.alerta)
@@ -129,10 +135,10 @@ export function FormEntrar() {
         <button
           className={ax('botao botao--laranja botao--grande')}
           type="submit"
-          disabled={pendente || segundos > 0}
-          aria-busy={pendente ? true : undefined}
+          disabled={pendente || entrando || segundos > 0}
+          aria-busy={pendente || entrando ? true : undefined}
         >
-          {pendente ? rotulosDoSite.enviando : 'Entrar'}
+          {pendente || entrando ? rotulosDoSite.enviando : 'Entrar'}
         </button>
         <p className={ax('formulario__rodape')}>
           Ainda não participa? <Link href="/cadastro">Criar conta</Link>
