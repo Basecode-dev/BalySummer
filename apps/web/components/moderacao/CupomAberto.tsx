@@ -13,6 +13,7 @@ import { Folha } from '@/components/painel/Folha'
 import { useAcao } from '@/components/painel/useAcao'
 import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { useAgora } from '@/components/painel/useAgora'
+import { motivoDaRecusa } from '@baly/core/moderacao/esquemas'
 import type { CodigoSinal, ResultadoPagina, SaidaMotivos, SaidaVer } from '@baly/core/moderacao/esquemas'
 import { decidir, proximo } from '@/lib/acoes/moderacao'
 import { dataHora, relogio, segundosAte } from '@/lib/equipe/datas'
@@ -25,7 +26,6 @@ import {
   decisoesPermitidas,
   diasForaDoPeriodo,
   linkSeguro,
-  motivoSugerido,
   nivelRisco,
   paginaDaDecisao,
 } from '@/lib/moderacao/regras'
@@ -96,9 +96,8 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
   const [encerrado, setEncerrado] = useState<FalhaDaAcao | null>(null)
   const [folhaReprovar, setFolhaReprovar] = useState(false)
   const [folhaFicha, setFolhaFicha] = useState(false)
-  const [motivoId, setMotivoId] = useState<number | null>(() =>
-    motivos === null ? null : motivoSugerido(motivos, cupom.risco),
-  )
+  // Recusa única (10/11, pedido da Baly): sem escolher motivo; o painel manda sempre o genérico (`recusa_unica`).
+  const recusa = motivos === null ? null : motivoDaRecusa(motivos)
 
   const restante = agora === null ? null : segundosAte(cupom.reservado_ate, agora)
   const reservaValendo = encerrado === null && restante !== 0
@@ -147,7 +146,7 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
       decisao,
       ...(valorDaPagina === undefined ? {} : { pagina: valorDaPagina }),
       ...(decisao === 'corrigir' ? { itens: correcao.itens } : {}),
-      ...(decisao === 'reprovar' && motivoId !== null ? { motivo_id: motivoId } : {}),
+      ...(decisao === 'reprovar' && recusa !== null ? { motivo_id: recusa.id } : {}),
     }
     const r = await executar(() => decidir(pedido))
     if (!r.ok) {
@@ -526,8 +525,10 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
           setFolhaReprovar(false)
         }}
       >
-        <p className={px('peq suave')}>O motivo vem pré-selecionado de acordo com os sinais do cupom.</p>
-        {motivos === null || motivos.length === 0 ? (
+        <p className={px('peq suave')}>
+          O participante vê só que o cupom foi recusado, sem motivo, e não pode reenviar este documento.
+        </p>
+        {recusa === null ? (
           <Aviso tipo="erro">{mensagem('erro_interno')}</Aviso>
         ) : (
           <form
@@ -538,30 +539,7 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
               void decidirCom('reprovar')
             }}
           >
-            <div className={px('opcoes')}>
-              {motivos.map((motivo) => (
-                <label key={motivo.id} className={px('opcao')}>
-                  <input
-                    type="radio"
-                    name="motivo"
-                    value={motivo.id}
-                    checked={motivoId === motivo.id}
-                    onChange={() => {
-                      setMotivoId(motivo.id)
-                    }}
-                  />
-                  <span>
-                    {motivo.texto}
-                    {motivo.permite_reenvio ? <small>Permite um reenvio pelo participante.</small> : null}
-                  </span>
-                </label>
-              ))}
-            </div>
-            <button
-              className={px('botao botao--bloco')}
-              type="submit"
-              disabled={motivoId === null || decidindo !== null}
-            >
+            <button className={px('botao botao--bloco')} type="submit" disabled={decidindo !== null}>
               Recusar cupom
             </button>
           </form>
