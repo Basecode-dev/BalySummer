@@ -507,7 +507,8 @@ describe('assinatura da URL de leitura (criarAssinadorDeFotos; P-171)', () => {
 // ── M16 ficha ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('moderacao ficha (M16)', () => {
-  const respostaFicha = (extra: Record<string, unknown> = {}) =>
+  const CELULAR = '11987654321'
+  const respostaFicha = (extra: Record<string, unknown> = {}, participante: Record<string, unknown> = {}) =>
     okSql({
       participante: {
         id: DONO,
@@ -517,6 +518,8 @@ describe('moderacao ficha (M16)', () => {
         situacao: 'ativo',
         cupons_aprovados: 3,
         email: 'carlos@teste.local',
+        telefone_enc: cripto.cifrar(CELULAR, `profiles.telefone_enc:${DONO}`),
+        ...participante,
       },
       cupons: [
         {
@@ -536,13 +539,15 @@ describe('moderacao ficha (M16)', () => {
       ...extra,
     })
 
-  test('pelo protocolo reservado: participante e contas ligadas mascarados, cupons por cursor', async () => {
+  test('pelo protocolo reservado: nome e CPF mascarados, e-mail e celular completos, cupons por cursor', async () => {
     const { r, rpc } = await rodar(ficha, { protocolo: 'C-123' }, { [F.ficha]: respostaFicha() })
     expect(argsDe(rpc, F.ficha)).toMatchObject({ p_id: 123, p_antes_de: null, p_limite: 20 })
     if (!r.ok) throw new Error(r.erro)
     expect(r.dados.participante).toEqual({
       nome: 'Carlos M.',
       cpf: `***.${CPF_DO_PARTICIPANTE.slice(3, 6)}.${CPF_DO_PARTICIPANTE.slice(6, 9)}-**`,
+      email: 'carlos@teste.local',
+      celular: '(11) 98765-4321',
       conta_dias: 12,
       situacao: 'ativo',
       cupons_aprovados: 3,
@@ -551,7 +556,8 @@ describe('moderacao ficha (M16)', () => {
     expect(r.dados.contas_ligadas).toEqual([
       { nome: 'Maria L.', ligacao: 'aparelho', situacao: 'sinalizado', cupons_aprovados: 1 },
     ])
-    expect(JSON.stringify(r)).not.toMatch(/teste\.local|_enc|Alberto|Souza/)
+    expect(JSON.stringify(r)).not.toMatch(/_enc|Alberto|Souza|11987654321/)
+    expect(JSON.stringify(r.dados.contas_ligadas)).not.toMatch(/teste\.local|email|celular/)
 
     // O cursor devolvido leva à página seguinte, a partir do último cupom.
     const cursor = r.dados.cupons.proximo_cursor
@@ -563,6 +569,40 @@ describe('moderacao ficha (M16)', () => {
     )
     expect(argsDe(seguinte.rpc, F.ficha)).toMatchObject({ p_antes_de: 99, p_limite: 5 })
     expect(seguinte.r).toMatchObject({ ok: true, dados: { cupons: { proximo_cursor: null } } })
+  })
+
+  // ficha_contato (10/11, decisão do responsável): e-mail e celular do dono do cupom, completos, só na ficha.
+  test('sem celular cadastrado → celular null ("Não cadastrado"); banco antes do aplicar (sem as chaves) → null', async () => {
+    const semCelular = await rodar(
+      ficha,
+      { protocolo: 'C-123' },
+      { [F.ficha]: respostaFicha({}, { telefone_enc: null }) },
+    )
+    expect(semCelular.r).toMatchObject({
+      ok: true,
+      dados: { participante: { email: 'carlos@teste.local', celular: null } },
+    })
+    const linha = respostaFicha()
+    const antigo = { ...(linha.data as { participante: Record<string, unknown> }).participante }
+    delete antigo.email
+    delete antigo.telefone_enc
+    const antes = await rodar(
+      ficha,
+      { protocolo: 'C-123' },
+      { [F.ficha]: okSql({ ...(linha.data as object), participante: antigo }) },
+    )
+    expect(antes.r).toMatchObject({ ok: true, dados: { participante: { email: null, celular: null } } })
+  })
+
+  test('celular que não abre (AAD de outra linha, cifra corrompida) → null, a ficha continua e a falha é registrada', async () => {
+    const deOutraLinha = cripto.cifrar(CELULAR, 'profiles.telefone_enc:outra-linha')
+    for (const telefone_enc of [deOutraLinha, 'v1:nao:e:cifra']) {
+      const { r, deps } = await rodar(ficha, { protocolo: 'C-123' }, { [F.ficha]: respostaFicha({}, { telefone_enc }) })
+      if (!r.ok) throw new Error(r.erro)
+      expect(r.dados.participante.celular).toBeNull()
+      expect(deps.falhou).toHaveBeenCalledWith(expect.objectContaining({ detalhe: 'telefone_enc_nao_abre' }))
+      expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain(CELULAR)
+    }
   })
 
   test('cursor adulterado ou limite fora da faixa → entrada_invalida, sem chamar o banco', async () => {

@@ -104,6 +104,9 @@ export const respostaFicha = z.object({
     id: z.uuid(),
     nome: z.string().nullable(),
     cpf_enc: z.string().nullable(),
+    // ficha_contato (10/11): opcionais, para a ficha não cair entre o deploy e o `aplicar` da migração.
+    email: z.string().nullable().optional(),
+    telefone_enc: z.string().nullable().optional(),
     conta_dias: inteiro,
     situacao,
     cupons_aprovados: inteiro,
