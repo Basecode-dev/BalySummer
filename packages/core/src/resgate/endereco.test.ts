@@ -65,7 +65,7 @@ describe('S07-V2: cifra do endereço com AAD do dono', () => {
     const cifra = cifrarEndereco(cripto, DONO, endereco)
     expect(cifra).toMatch(/^v1:/)
     for (const pedaco of ['01310100', '1578', 'Paulista', 'Apto']) expect(cifra).not.toContain(pedaco)
-    expect(decifrarEndereco(cripto, DONO, cifra)).toEqual({ ...endereco, complemento: 'Apto 12' })
+    expect(decifrarEndereco(cripto, DONO, cifra)).toEqual({ ...endereco, complemento: 'Apto 12', referencia: null })
   })
 
   test('§6 item 10: nem os bytes de cada parte (em base64) trazem CEP, número ou logradouro', () => {
@@ -92,6 +92,25 @@ describe('S07-V2: cifra do endereço com AAD do dono', () => {
   test('complemento vazio vira nulo', () => {
     const cifra = cifrarEndereco(cripto, DONO, { ...endereco, complemento: '' })
     expect(decifrarEndereco(cripto, DONO, cifra)?.complemento).toBeNull()
+  })
+
+  test('ponto de referência (10/11): vai dentro da cifra; vazio vira nulo; endereço cifrado antes dele abre com nulo', () => {
+    const comPonto = esquemaEndereco.parse({ ...ENDERECO, referencia: '  Perto da   padaria ' })
+    expect(comPonto.referencia).toBe('Perto da padaria')
+    const cifra = cifrarEndereco(cripto, DONO, comPonto)
+    expect(cifra).not.toContain('padaria')
+    expect(decifrarEndereco(cripto, DONO, cifra)?.referencia).toBe('Perto da padaria')
+    expect(
+      decifrarEndereco(cripto, DONO, cifrarEndereco(cripto, DONO, { ...endereco, referencia: '' }))?.referencia,
+    ).toBeNull()
+    // Como o endereço era cifrado antes da resgate_celular: sem a chave `referencia`.
+    const { cep, logradouro, numero, bairro, cidade, uf } = endereco
+    const antigo = cripto.cifrar(
+      JSON.stringify({ cep, logradouro, numero, complemento: null, bairro, cidade, uf }),
+      aadDoEndereco(DONO),
+    )
+    expect(decifrarEndereco(cripto, DONO, antigo)).toMatchObject({ cep, referencia: null })
+    expect(esquemaEndereco.safeParse({ ...ENDERECO, referencia: 'x'.repeat(81) }).success).toBe(false)
   })
 })
 

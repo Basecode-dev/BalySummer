@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { contexto, ENDERECO, EMAIL, montarResgate, SENHA, TURNSTILE } from './dubles.fixture.ts'
 import { CONFIRMACOES_POR_HORA } from './confirmar.ts'
+import { aadDoCelular } from '../cripto/celular.ts'
 import { decifrarEndereco, hashDoEndereco } from './endereco.ts'
 import { esquemaEndereco } from './esquemas.ts'
 import { resgate } from './index.ts'
@@ -20,9 +21,12 @@ const CONFIRMADO = {
   endereco_salvo: false,
 }
 
+/** Sintético (DDD 11): obrigatório desde a resgate_celular (10/11). */
+const CELULAR = '11987654321'
+
 function confirmar(amb: ReturnType<typeof montarResgate>, extra: Record<string, unknown> = {}, token?: string | null) {
   return resgate.confirmar(amb.deps, {
-    entrada: { id: 41, senha: SENHA, turnstile: TURNSTILE, ...extra },
+    entrada: { id: 41, senha: SENHA, turnstile: TURNSTILE, celular: CELULAR, ...extra },
     token: token === undefined ? amb.participante.token : token,
     ctx: contexto(),
   })
@@ -53,6 +57,8 @@ describe('resgate confirmar (resgate_confirmado)', () => {
       p_endereco_enc: null,
       p_endereco_hash: null,
       p_salvar_no_perfil: false,
+      p_telefone_enc: expect.stringMatching(/^v1:/) as string,
+      p_uf: 'SP',
     })
     expect(JSON.stringify(r)).not.toContain(EMAIL)
     expect(amb.acessos).toEqual(['resgate.confirmar'])
@@ -65,10 +71,44 @@ describe('resgate confirmar (resgate_confirmado)', () => {
     expect(r).toMatchObject({ ok: true, dados: { endereco_salvo: true } })
     const args = amb.chamadasDe('confirm_redemption')[0]?.args ?? {}
     const endereco = esquemaEndereco.parse(ENDERECO)
-    expect(decifrarEndereco(amb.cripto, amb.participante.uid, String(args.p_endereco_enc))).toEqual(endereco)
+    expect(decifrarEndereco(amb.cripto, amb.participante.uid, String(args.p_endereco_enc))).toEqual({
+      ...endereco,
+      referencia: null,
+    })
     expect(args.p_endereco_hash).toBe(hashDoEndereco(amb.sinais, endereco))
     expect(args.p_salvar_no_perfil).toBe(true)
     for (const pedaco of ['Paulista', '1578', 'Apto 12', '01310100']) expect(JSON.stringify(r)).not.toContain(pedaco)
+  })
+
+  test('celular (10/11): cifrado com a AAD do perfil, com a UF do DDD; o número nunca vai em claro nem volta', async () => {
+    const amb = montarResgate()
+    amb.responder('confirm_redemption', () => ({ data: CONFIRMADO, error: null }))
+    const r = await confirmar(amb, { celular: '(21) 98765-4321' })
+    expect(r.ok).toBe(true)
+    const args = amb.chamadasDe('confirm_redemption')[0]?.args ?? {}
+    expect(amb.cripto.decifrar(String(args.p_telefone_enc), aadDoCelular(amb.participante.uid))).toBe('21987654321')
+    expect(args.p_uf).toBe('RJ')
+    expect(JSON.stringify(args)).not.toContain('21987654321')
+    expect(JSON.stringify(r)).not.toContain('98765')
+  })
+
+  test('celular obrigatório: sem ele, fora do formato ou com DDD que não existe → celular_invalido, sem banco', async () => {
+    const amb = montarResgate()
+    amb.responder('confirm_redemption', () => ({ data: CONFIRMADO, error: null }))
+    const semCelular = await resgate.confirmar(amb.deps, {
+      entrada: { id: 41, senha: SENHA, turnstile: TURNSTILE },
+      token: amb.participante.token,
+      ctx: contexto(),
+    })
+    expect(semCelular).toMatchObject({ ok: false, erro: 'entrada_invalida', campos: { celular: 'celular_invalido' } })
+    for (const celular of ['1198765432', '11887654321', '20987654321', '']) {
+      expect(await confirmar(amb, { celular })).toMatchObject({
+        ok: false,
+        erro: 'entrada_invalida',
+        campos: { celular: 'celular_invalido' },
+      })
+    }
+    expect(amb.chamadasDe('confirm_redemption')).toHaveLength(0)
   })
 
   test('o Turnstile pedido é o da ação resgate; sem ele, nada roda (nem a senha)', async () => {
@@ -78,7 +118,7 @@ describe('resgate confirmar (resgate_confirmado)', () => {
     expect(amb.deps.turnstile).toHaveBeenCalledWith(expect.objectContaining({ acao: 'resgate' }))
     const sem = montarResgate()
     const r = await resgate.confirmar(sem.deps, {
-      entrada: { id: 41, senha: SENHA },
+      entrada: { id: 41, senha: SENHA, celular: CELULAR },
       token: sem.participante.token,
       ctx: contexto(),
     })

@@ -1,3 +1,4 @@
+import { decifrarCelular } from '../cripto/celular.ts'
 import type { Cripto } from '../cripto/index.ts'
 import { BUCKET_FOTOS } from '../cupom/armazem.ts'
 import { mascararCpf, nomeAbreviado } from '../cripto/mascaras.ts'
@@ -212,19 +213,10 @@ function celularDaFicha(
 ): string | null {
   const cifrado = participante.telefone_enc
   if (cifrado === undefined || cifrado === null) return null
-  let celular: string
-  try {
-    celular = ajuda.cripto().decifrar(cifrado, `profiles.telefone_enc:${participante.id}`)
-  } catch {
-    ajuda.registrar('telefone_enc_nao_abre')
-    return null
-  }
-  const d = celular.replace(/\D/g, '')
-  if (!/^\d{11}$/.test(d)) {
-    ajuda.registrar('telefone_fora_do_formato')
-    return null
-  }
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  const lido = decifrarCelular(ajuda.cripto(), participante.id, cifrado)
+  if (lido.ok) return lido.celular
+  ajuda.registrar(lido.motivo)
+  return null
 }
 
 /** Cursor opaco dos cupons da ficha: o id do último cupom da página anterior, em base64url. */

@@ -76,6 +76,8 @@ export const CONTRATO_DA_CLI_3 = {
   motivoDoAbrir: 'roteiro de aceite 3',
   /** Endereço sintético (CEP da Praça da Sé, sem morador); o logradouro leva a execução, para a varredura de saída. */
   endereco: { cep: '01001000', numero: '100', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' },
+  /** Celular sintético, obrigatório na confirmação (resgate_celular, 10/11): DDD 11, nenhum SMS sai. */
+  celular: '11900000000',
 } as const
 
 export const NOME_DO_PARTICIPANTE_3 = 'Persona Roteiro Três'
@@ -185,7 +187,7 @@ function passoConfirmarResgate(p: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso 
     chamada: (m) => ({
       args: json(
         CONTRATO_DA_CLI_3.comandos.confirmar,
-        ...['--id', lido(m, 'resgate'), '--cep', cep, '--numero', numero],
+        ...['--id', lido(m, 'resgate'), '--celular', CONTRATO_DA_CLI_3.celular, '--cep', cep, '--numero', numero],
         ...['--logradouro', logradouroDoRoteiro3(e.execucao), '--bairro', bairro, '--cidade', cidade, '--uf', uf],
         ...['--turnstile', e.turnstile],
       ),

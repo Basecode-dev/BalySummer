@@ -55,7 +55,7 @@ create function pg_temp.confirmar(p text, p_w text, p_end text default null, p_s
                                   p_sessao text default null) returns jsonb language sql as $$
   select public.confirm_redemption(pg_temp.uid(p), pg_temp.sid(coalesce(p_sessao, p)), (pg_temp.brinde(p, p_w)).id,
                                    case when p_end is null then null else pg_temp.cifra(p_end) end,
-                                   case when p_end is null then null else pg_temp.h(p_end) end, p_salvar);
+                                   case when p_end is null then null else pg_temp.h(p_end) end, p_salvar, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP');
 $$;
 create function pg_temp.fila(p text) returns bigint language sql as $$
   select count(*) from private.email_saida e where e.user_id = pg_temp.uid(p);
@@ -136,14 +136,14 @@ update public.redemptions set status = 'cancelado', cancelado_motivo = 'cancelad
 -- ---------------------------------------------------------------------------------------------------------------------
 select throws_ok($$ select pg_temp.confirmar('p1', 'WA', null, false, 'p6') $$, '28000', 'not_authenticated',
   'confirmar com a sessão de outra pessoa');
-select throws_ok(format($$ select public.confirm_redemption(pg_temp.uid('p6'), pg_temp.sid('p6'), %s, null, null, false) $$,
+select throws_ok(format($$ select public.confirm_redemption(pg_temp.uid('p6'), pg_temp.sid('p6'), %s, null, null, false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') $$,
                         (pg_temp.brinde('p1', 'WA')).id),
   'P0002', 'redemption_not_found', 'a concessão de outra pessoa responde como inexistente');
 select throws_ok($$ select pg_temp.confirmar('p2', 'WA') $$, '22023', 'address_required',
   'sem endereço informado nem no perfil: recusa');
-select throws_ok($$ select public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'WA')).id, null, null, true) $$,
+select throws_ok($$ select public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'WA')).id, null, null, true, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') $$,
   '22023', 'invalid_input', 'salvar no perfil sem endereço informado');
-select throws_ok($$ select public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'WA')).id, 'Rua X, 10', pg_temp.h('x'), false) $$,
+select throws_ok($$ select public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'WA')).id, 'Rua X, 10', pg_temp.h('x'), false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') $$,
   '22023', 'invalid_input', 'endereço em claro (sem a cifra do servidor)');
 select throws_ok($$ select pg_temp.confirmar('p5', 'WA', 'end-p5') $$, '42501', 'account_blocked', 'conta bloqueada não confirma');
 select throws_ok($$ select pg_temp.confirmar('p2', 'WB', 'end-p2') $$, 'P0001', 'redemption_not_available', 'concessão cancelada não confirma');
@@ -339,7 +339,7 @@ select results_eq(
 select set_config('request.jwt.claims', json_build_object('sub', pg_temp.u(6), 'role', 'authenticated')::text, true);
 set local role authenticated;
 select throws_ok($$ select public.email_saida_reservar(10) $$, '42501', null, 'participante não reserva a fila pela API');
-select throws_ok($$ select public.confirm_redemption('e5000000-0000-4000-8000-000000000006', gen_random_uuid(), 1, null, null, false) $$,
+select throws_ok($$ select public.confirm_redemption('e5000000-0000-4000-8000-000000000006', gen_random_uuid(), 1, null, null, false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') $$,
   '42501', null, 'participante não chama a confirmação direto pela API (só pelo serviço, com a senha e o Turnstile)');
 reset role;
 

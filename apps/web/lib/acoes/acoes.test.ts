@@ -315,6 +315,13 @@ describe('endereço de entrega (S-09)', () => {
     expect(entrada.endereco.complemento).toBe('apto 2')
   })
 
+  test('ponto de referência (10/11): preenchido vai aparado; vazio não vai', async () => {
+    await perfil.definirEnderecoAcao(formulario({ referencia: '  portão azul ' }))
+    expect((ultimaChamada()[1] as { endereco: Record<string, string> }).endereco.referencia).toBe('portão azul')
+    await perfil.definirEnderecoAcao(formulario({ referencia: '   ' }))
+    expect((ultimaChamada()[1] as { endereco: Record<string, string> }).endereco).not.toHaveProperty('referencia')
+  })
+
   test('aceito revalida a moldura e devolve só o resumo mascarado (sem a senha)', async () => {
     chamar.mockResolvedValueOnce({
       ok: true,
@@ -348,6 +355,7 @@ describe('resgate: confirmar o resgate de um brinde disponível (resgate_confirm
     const form = new FormData()
     for (const [nome, valor] of Object.entries({
       id: '12',
+      celular: '(11) 98765-4321',
       senha: 'senha-de-teste',
       'cf-turnstile-response': 'token-resgate',
       ...campos,
@@ -370,7 +378,7 @@ describe('resgate: confirmar o resgate de um brinde disponível (resgate_confirm
     )
     expect(ultimaChamada()).toEqual([
       resgate.confirmar,
-      { id: 12, senha: 'senha-de-teste', turnstile: 'token-resgate' },
+      { id: 12, celular: '(11) 98765-4321', senha: 'senha-de-teste', turnstile: 'token-resgate' },
     ])
   })
 
@@ -378,10 +386,16 @@ describe('resgate: confirmar o resgate de um brinde disponível (resgate_confirm
     await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: '  ', salvar_no_perfil: 'nao' }))
     expect(ultimaChamada()).toEqual([
       resgate.confirmar,
-      { id: 12, endereco: ENDERECO, senha: 'senha-de-teste', turnstile: 'token-resgate' },
+      {
+        id: 12,
+        endereco: ENDERECO,
+        celular: '(11) 98765-4321',
+        senha: 'senha-de-teste',
+        turnstile: 'token-resgate',
+      },
     ])
-    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: ' apto 2 ' }))
-    expect(ultimaChamada()[1]).toMatchObject({ endereco: { complemento: 'apto 2' } })
+    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: ' apto 2 ', referencia: ' bar ' }))
+    expect(ultimaChamada()[1]).toMatchObject({ endereco: { complemento: 'apto 2', referencia: 'bar' } })
   })
 
   test('id que não é só dígitos vai como texto (o serviço recusa); nunca vira outro número', async () => {

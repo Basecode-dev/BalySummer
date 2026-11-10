@@ -23,6 +23,9 @@ import { PalcoDeParticipantes } from './palco.ts'
 import type { Participante } from './palco.ts'
 import type { ContextoDeAtaque, ResultadoDoCenario } from './tipos.ts'
 
+/** Celular sintético da confirmação do resgate (obrigatório desde a resgate_celular): DDD 11, nenhum SMS sai. */
+const CELULAR_SINTETICO = '11900000000'
+
 export const resultado = (bloqueado: boolean, evidencia: string): ResultadoDoCenario => ({ bloqueado, evidencia })
 /** O código da recusa, ou `aceito`: nunca os dados (que podem trazer protocolo, saldo ou e-mail mascarado). */
 export const erroDe = (r: { readonly ok: boolean; readonly erro?: string }) => (r.ok ? 'aceito' : (r.erro ?? '?'))
@@ -176,7 +179,7 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
 
   /**
    * `resgate confirmar` pelo serviço (resgate_confirmado): a senha da persona (reautenticação), o Turnstile de teste e
-   * um endereço sintético, para a concessão `id`.
+   * um endereço e um celular sintéticos, para a concessão `id`.
    */
   confirmarResgate(p: Participante, id: number) {
     const endereco = {
@@ -187,7 +190,13 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
       cidade: 'São Paulo',
       uf: 'SP',
     }
-    const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, id, endereco, senha: this.senhaDe(p) }
+    const entrada = {
+      turnstile: TOKEN_DE_TESTE_TURNSTILE,
+      id,
+      endereco,
+      celular: CELULAR_SINTETICO,
+      senha: this.senhaDe(p),
+    }
     return this.registros.observar(() => resgate.confirmar(this.deps, { entrada, token: p.token, ctx: p.ctx }))
   }
 
