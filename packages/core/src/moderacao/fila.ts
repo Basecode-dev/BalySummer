@@ -13,7 +13,8 @@ import { ehSinal } from './textos.ts'
  * vêm só o sinal do filtro, o protocolo e o motivo.
  */
 
-const PAPEIS = ['auditor'] as const
+/** gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. */
+const PAPEIS = ['auditor', 'gestao'] as const
 const COM_ATOR = { ator: ATOR_DA_MODERACAO } as const
 
 export const ERROS_DO_PROXIMO = [

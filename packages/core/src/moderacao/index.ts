@@ -1,6 +1,6 @@
 /**
  * Serviços da moderação (frente M; S-06; CONTRATO-TELAS M1 a M13 e M16), todos do papel auditor (`aal2`, TOTP
- * recente e sessão de no máximo 8 h, conferidos no banco; a gestão não audita). A tela e a CLI chamam:
+ * recente e sessão de no máximo 8 h, conferidos no banco; auditor ou gestão, desde a gestao_audita). A tela e a CLI chamam:
  * `fila` ∥ `proximo` ou `abrir` → `ver` → `foto` (a cada exibição) → `ficha` (opcional) → `motivos` → `decidir`.
  *
  * `foto` precisa do Storage, que o adaptador entrega em `criarServicosDaModeracao`. Os esquemas puros, para a tela,

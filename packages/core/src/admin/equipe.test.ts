@@ -760,7 +760,7 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
     expect((await chamar(deAuditor)(tokenAal2)).ok).toBe(true)
   })
 
-  test('S02-03: a gestão não audita; sessão da equipe com mais de 8 h → sessao_equipe_expirada', async () => {
+  test('S02-03: serviço só de auditor recusa a gestão (sem hierarquia); sessão com mais de 8 h → sessao_equipe_expirada', async () => {
     const gestao = eq.membro('gestao@teste.local', 'gestao', { cpf: CPF_GESTAO })
     expect(await chamar(deAuditor)(eq.sessao(gestao, 'aal2'))).toEqual({ ok: false, erro: 'sem_permissao' })
     const auditor = eq.membro('ana@teste.local', 'auditor', { cpf: CPF_NOVO })

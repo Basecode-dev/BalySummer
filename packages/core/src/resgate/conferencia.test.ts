@@ -79,9 +79,18 @@ describe('conferencia listar: só auditor; do mais antigo; nome abreviado', () =
     expect(amb.chamadasDe('redemptions_for_review')[0]?.args).toMatchObject({ p_cursor: null, p_limite: 1 })
   })
 
-  test('logística, gestão e participante não listam', async () => {
+  test('gestao_audita (12/11): a gestão lista como o auditor', async () => {
     const amb = montarResgate()
-    for (const conta of [amb.logistica, amb.gestao, amb.participante]) {
+    amb.responder('redemptions_for_review', () => ({ data: { itens: [], proximo: null }, error: null }))
+    expect(await chamar(conferencia.listar, amb, amb.gestao.token, {})).toEqual({
+      ok: true,
+      dados: { itens: [], proximo_cursor: null },
+    })
+  })
+
+  test('logística, leitura e participante não listam', async () => {
+    const amb = montarResgate()
+    for (const conta of [amb.logistica, amb.leitura, amb.participante]) {
       expect(await chamar(conferencia.listar, amb, conta.token, {})).toMatchObject({ ok: false })
     }
     expect(amb.chamadasDe('redemptions_for_review')).toHaveLength(0)
@@ -208,9 +217,18 @@ describe('conferencia confirmar, devolver e cancelar: só auditor', () => {
     ).toEqual({ ok: false, erro: 'nao_cancelavel' })
   })
 
-  test('logística e gestão não confirmam, não devolvem e não cancelam pela conferência', async () => {
+  test('gestao_audita (12/11): a gestão confirma como o auditor', async () => {
     const amb = montarResgate()
-    for (const conta of [amb.logistica, amb.gestao]) {
+    amb.responder('release_redemption', () => ({ data: { ok: true, id: 41, status: 'aprovado' }, error: null }))
+    expect(await chamar(conferencia.confirmar, amb, amb.gestao.token, { id: 41 })).toEqual({
+      ok: true,
+      dados: { id: 41, status: 'aprovado' },
+    })
+  })
+
+  test('logística e leitura não confirmam, não devolvem e não cancelam pela conferência', async () => {
+    const amb = montarResgate()
+    for (const conta of [amb.logistica, amb.leitura]) {
       expect(await chamar(conferencia.confirmar, amb, conta.token, { id: 41 })).toEqual({
         ok: false,
         erro: 'sem_permissao',

@@ -30,7 +30,8 @@ import type { SaidaConferenciaListar, SaidaConferenciaVer } from './esquemas.ts'
  * `disponivel`) ou **cancela** com motivo. As regras ficam no banco (papel, estado, conflito de interesse, travas).
  */
 
-const PAPEIS = ['auditor'] as const
+/** gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. */
+const PAPEIS = ['auditor', 'gestao'] as const
 /** Conta sinalizada depois do pedido: o auditor vê o motivo real (código da equipe, §4.5). */
 const SINALIZADA: SobrescritaSql = { account_flagged: 'conta_sinalizada' }
 const CPF_OCULTO = '***.***.***-**'
@@ -65,7 +66,7 @@ const LISTA = z.object({
   proximo: z.int().positive().nullable(),
 })
 
-/** A fila (só auditor): os pedidos em conferência, do mais antigo; o nome sai abreviado; sem endereço nem celular. */
+/** A fila (auditor ou gestão): os pedidos em conferência, do mais antigo; o nome sai abreviado; sem endereço nem celular. */
 export const listar = servico({
   nome: 'conferencia.listar',
   entrada: entradaConferenciaListar,
@@ -122,7 +123,7 @@ function cpfMascarado(ajuda: { cripto(): Cripto; registrar(detalhe: string): voi
 }
 
 /**
- * O pedido (só auditor, só em conferência): o nome completo e o que o participante informou (endereço com a
+ * O pedido (auditor ou gestão, só em conferência): o nome completo e o que o participante informou (endereço com a
  * referência, celular), decifrados só aqui; o CPF mascarado; o e-mail, para falar com ele. Cifra que não abre → nulo,
  * registrado. Conta própria ou ligada → `conflito_interesse` (o banco avisa a gestão).
  */
@@ -176,7 +177,7 @@ export const ver = servico({
 
 const ERROS_DA_DECISAO = ['resgate_nao_encontrado', 'resgate_fora_de_conferencia', 'conflito_interesse'] as const
 
-/** Confirmar (só auditor): `solicitado` → `aprovado`; o pedido entra na fila da logística. */
+/** Confirmar (auditor ou gestão): `solicitado` → `aprovado`; o pedido entra na fila da logística. */
 export const confirmar = servico({
   nome: 'conferencia.confirmar',
   entrada: entradaId,
@@ -191,7 +192,7 @@ export const confirmar = servico({
 })
 
 /**
- * Devolver (só auditor): o pedido volta a `disponivel`, com o texto para o participante corrigir (10 a 400
+ * Devolver (auditor ou gestão): o pedido volta a `disponivel`, com o texto para o participante corrigir (10 a 400
  * caracteres; vai só para ele, nunca para a auditoria). Ao confirmar de novo, os 30 dias recomeçam.
  */
 export const devolver = servico({
@@ -214,7 +215,7 @@ const CANCELADO = z.object({
   pontos_devolvidos: z.int(),
 })
 
-/** Cancelar (só auditor, só o pedido em conferência): definitivo, com motivo (10 a 200) e alerta à gestão. */
+/** Cancelar (auditor ou gestão, só o pedido em conferência): definitivo, com motivo (10 a 200) e alerta à gestão. */
 export const cancelar = servico({
   nome: 'conferencia.cancelar',
   entrada: entradaCancelar,

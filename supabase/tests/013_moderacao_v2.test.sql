@@ -155,15 +155,15 @@ select results_eq(
 -- =====================================================================================================================
 -- Quem pode (S06-P2 a P4)
 -- =====================================================================================================================
-select throws_ok($$ select pg_temp.proximo('g') $$, '42501', 'forbidden', 'a gestão não audita (próximo)');
-select throws_ok($$ select public.moderation_queue_stats(pg_temp.uid('g'), pg_temp.sid('g')) $$, '42501', 'forbidden', 'a gestão não vê a fila');
-select throws_ok($$ select pg_temp.abrir('g', 1) $$, '42501', 'forbidden', 'a gestão não abre por protocolo');
-select throws_ok($$ select public.receipt_for_review(pg_temp.uid('g'), pg_temp.sid('g'), 1) $$, '42501', 'forbidden', 'a gestão não vê o cupom');
-select throws_ok($$ select public.receipt_photo_view(pg_temp.uid('g'), pg_temp.sid('g'), 1, gen_random_uuid()) $$, '42501', 'forbidden', 'a gestão não vê a foto');
-select throws_ok($$ select public.participant_sheet_for_review(pg_temp.uid('g'), pg_temp.sid('g'), 1, null, 20) $$, '42501', 'forbidden', 'a gestão não abre a ficha');
-select throws_ok($$ select pg_temp.decidir('g', 1, 'aprovar') $$, '42501', 'forbidden', 'a gestão não decide');
-select throws_ok($$ select pg_temp.liberar('g', 1) $$, '42501', 'forbidden', 'a gestão não libera');
-select throws_ok($$ select public.rejection_reasons_staff(pg_temp.uid('g'), pg_temp.sid('g')) $$, '42501', 'forbidden', 'a gestão não lista motivos da moderação');
+select throws_ok($$ select pg_temp.proximo('r') $$, '42501', 'forbidden', 'a leitura não audita (próximo)');
+select throws_ok($$ select public.moderation_queue_stats(pg_temp.uid('r'), pg_temp.sid('r')) $$, '42501', 'forbidden', 'a leitura não vê a fila');
+select throws_ok($$ select pg_temp.abrir('r', 1) $$, '42501', 'forbidden', 'a leitura não abre por protocolo');
+select throws_ok($$ select public.receipt_for_review(pg_temp.uid('r'), pg_temp.sid('r'), 1) $$, '42501', 'forbidden', 'a leitura não vê o cupom');
+select throws_ok($$ select public.receipt_photo_view(pg_temp.uid('r'), pg_temp.sid('r'), 1, gen_random_uuid()) $$, '42501', 'forbidden', 'a leitura não vê a foto');
+select throws_ok($$ select public.participant_sheet_for_review(pg_temp.uid('r'), pg_temp.sid('r'), 1, null, 20) $$, '42501', 'forbidden', 'a leitura não abre a ficha');
+select throws_ok($$ select pg_temp.decidir('r', 1, 'aprovar') $$, '42501', 'forbidden', 'a leitura não decide');
+select throws_ok($$ select pg_temp.liberar('r', 1) $$, '42501', 'forbidden', 'a leitura não libera');
+select throws_ok($$ select public.rejection_reasons_staff(pg_temp.uid('r'), pg_temp.sid('r')) $$, '42501', 'forbidden', 'a leitura não lista motivos da moderação');
 select throws_ok($$ select pg_temp.proximo('l') $$, '42501', 'forbidden', 'logística não audita');
 select throws_ok($$ select pg_temp.proximo('r') $$, '42501', 'forbidden', 'leitura não audita');
 select throws_ok($$ select pg_temp.proximo('a1_aal1') $$, '42501', 'forbidden', 'auditor sem MFA (aal1) não audita');
