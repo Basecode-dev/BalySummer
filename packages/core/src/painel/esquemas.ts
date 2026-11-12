@@ -156,3 +156,6 @@ export type SaidaAlertaVisto = z.output<typeof saidaAlertaVisto>
 export type SaidaConfigListar = z.output<typeof saidaConfigListar>
 export type SaidaConfigDefinir = z.output<typeof saidaConfigDefinir>
 export type Parametro = z.output<typeof saidaParametro>
+
+// Tela "Resumo" (12/11): o contrato fica em arquivo próprio.
+export * from './resumoEsquemas.ts'
