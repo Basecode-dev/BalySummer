@@ -136,6 +136,7 @@ select results_eq(
             ('account_summary',              'service_role'),
             ('adjust_stock',                 'service_role'),
             ('admin_dashboard',              'service_role'),
+            ('admin_resumo',                 'service_role'),
             ('advance_redemption',           'service_role'),
             ('audit_alert_seen',             'service_role'),
             ('audit_list',                   'service_role'),

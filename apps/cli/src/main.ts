@@ -27,6 +27,7 @@ import { comandosDosPremios } from './comandos/premios.ts'
 import { comandosDaProducao } from './comandos/producao.ts'
 import { produtos } from './comandos/produtos.ts'
 import { comandosDoResgate } from './comandos/resgate.ts'
+import { comandosDoResumo } from './comandos/resumo.ts'
 import { seed } from './comandos/seed.ts'
 import { roteiro } from './roteiros/comando.ts'
 import { ErroDeUso, escrever, escreverErro } from './saida.ts'
@@ -136,6 +137,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // resgate_confirmado: o participante confirma o resgate de cada brinde disponível; fila dos e-mails do resgate
   'brindes confirmar': comandosDoResgate.confirmar,
   'job emails': emailsComando,
+  // Tela "Resumo" (12/11): indicadores agregados; a logística vê só a parte dela
+  'admin resumo': comandosDoResumo.resumo,
 }
 
 function ajuda(): string {

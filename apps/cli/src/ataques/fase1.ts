@@ -476,6 +476,8 @@ const FUNCOES = [
   'redemptions_for_review',
   'redemption_review_detail',
   'return_redemption',
+  // Tela "Resumo" (12/11): só service_role; anônimo recebe a recusa do próprio Postgres
+  'admin_resumo',
 ] as const
 
 const apiAnonima: Cenario = {

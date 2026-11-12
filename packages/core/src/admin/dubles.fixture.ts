@@ -34,12 +34,26 @@ export const parametrosDoEnroll: unknown[] = []
 /** O QR desenhado (módulos pretos), como o Auth gera: a URI está codificada no desenho, não em texto. */
 export const QR_SVG = 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h7v7H0z"/></svg>'
 const OITO_HORAS = 8 * 3600_000
-/** private.telas_do_papel da frente B (contrato §2.15: a leitura também vê a auditoria). */
+/**
+ * private.telas_do_papel da frente B (contrato §2.15: a leitura também vê a auditoria; 12/11: o "Resumo" para os
+ * quatro papéis, com a visão decidida no banco).
+ */
 const TELAS_DO_PAPEL: Readonly<Record<Papel, readonly string[]>> = {
-  auditor: ['moderacao', 'conferencia', 'estoque', 'catalogo'],
-  logistica: ['resgates', 'estoque'],
-  gestao: ['dashboard', 'moderacao', 'conferencia', 'resgates', 'estoque', 'catalogo', 'auditoria', 'usuarios', 'lgpd'],
-  leitura: ['dashboard', 'auditoria'],
+  auditor: ['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo'],
+  logistica: ['resgates', 'resumo', 'estoque'],
+  gestao: [
+    'dashboard',
+    'resumo',
+    'moderacao',
+    'conferencia',
+    'resgates',
+    'estoque',
+    'catalogo',
+    'auditoria',
+    'usuarios',
+    'lgpd',
+  ],
+  leitura: ['dashboard', 'resumo', 'auditoria'],
 }
 
 export function contexto(ip = '198.51.100.20'): Contexto {

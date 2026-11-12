@@ -1,0 +1,187 @@
+import { z } from 'zod'
+
+/**
+ * Contrato da tela "Resumo" (12/11/2026, pedido do colega, decisões do responsável): indicadores e séries agregados,
+ * sem dado pessoal. Duas visões, decididas no banco pelo papel de quem pede:
+ *
+ * - `completa` (auditor, gestão e leitura veem a mesma coisa): hoje, totais, série de 30 dias, fila e prazo de análise
+ *   (10 dias úteis, regulamento 4.3 e 7.4.1), análise da equipe, participantes por UF, pontos por faixa, funil,
+ *   produtos mais citados, horários de envio, lojas por UF, NFC-e × NF-e, brindes por faixa e prazos de postagem;
+ * - `logistica`: só o que é da logística (pedidos por situação, brindes por faixa com o estoque, prazos de postagem e a
+ *   série de confirmações, envios e entregas).
+ *
+ * Origem dos números (regra 10 e skill escala-e-carga: nada de varrer tabela grande por visita): o que é "agora" (hoje,
+ * fila, brindes por faixa, prazos) vem de um instantâneo recalculado no máximo a cada 60 s (`atualizado_em`); o resto
+ * (dias fechados, distribuições, funil, totais até ontem) vem do cálculo da madrugada (`noturno_em`, nulo até o 1º).
+ * Puro (só Zod), para a tela importar os tipos.
+ */
+
+const ts = z.string()
+const contagem = z.int().min(0)
+const dia = z.iso.date()
+const UF = z.string().regex(/^[A-Z]{2}$/)
+/** Percentual de 0 a 100, com até 1 casa (nulo sem base para calcular). */
+const pct = z.number().min(0).max(100).nullable()
+
+export const entradaResumo = z.strictObject({})
+
+/** Faixas de idade da fila, em dias úteis desde o envio (o regulamento dá 10 dias úteis para a análise). */
+export const IDADES_DA_FILA = ['0-1', '2-3', '4-5', '6-10', 'mais_de_10'] as const
+
+const brindePorFaixa = z.strictObject({
+  premio_id: z.int().positive(),
+  nome: z.string(),
+  modelo: z.string(),
+  faixa_pontos: z.int().positive(),
+  ativo: z.boolean(),
+  /** Concedido, esperando o participante confirmar a entrega. */
+  disponivel: contagem,
+  /** Confirmado pelo participante, em conferência (auditor ou gestão). */
+  em_conferencia: contagem,
+  /** Com a logística: aprovado e separado. */
+  com_logistica: contagem,
+  enviados: contagem,
+  entregues: contagem,
+  cancelados: contagem,
+  estoque_total: contagem,
+  /** `estoque_total − reservado`; negativo quando há mais concessões que unidades. */
+  estoque_restante: z.int(),
+})
+
+/** Prazo de postagem (30 dias da confirmação) dos pedidos que ainda dependem da equipe (solicitado, aprovado, separado). */
+const prazos = z.strictObject({
+  em_dia: contagem,
+  ate_7_dias: contagem,
+  ate_3_dias: contagem,
+  atrasados: contagem,
+})
+
+const hojeCompleto = z.strictObject({
+  cadastros: contagem,
+  cupons_enviados: contagem,
+  cupons_aprovados: contagem,
+  cupons_recusados: contagem,
+  pontos_creditados: contagem,
+  brindes_concedidos: contagem,
+  resgates_confirmados: contagem,
+  resgates_enviados: contagem,
+  resgates_entregues: contagem,
+})
+
+const diaCompleto = hojeCompleto.extend({ dia })
+
+export const saidaResumoCompleto = z.strictObject({
+  visao: z.literal('completa'),
+  /** Instantâneo do "agora" (no máximo 60 s). */
+  atualizado_em: ts,
+  /** Cálculo da madrugada (dias fechados, distribuições e totais até ontem); nulo antes do primeiro. */
+  noturno_em: ts.nullable(),
+  hoje: hojeCompleto,
+  /** Do início da campanha até agora (totais da madrugada + hoje). */
+  totais: z.strictObject({
+    participantes: contagem,
+    participantes_com_cupom: contagem,
+    cupons_enviados: contagem,
+    cupons_aprovados: contagem,
+    cupons_recusados: contagem,
+    pontos_creditados: contagem,
+    brindes_concedidos: contagem,
+    brindes_entregues: contagem,
+  }),
+  /** Os últimos 30 dias fechados e hoje (parcial), do mais antigo para o mais novo. */
+  serie: z.array(diaCompleto).max(31),
+  fila: z.strictObject({
+    total: contagem,
+    mais_antigo_em: ts.nullable(),
+    por_idade: z
+      .array(z.strictObject({ faixa: z.enum(IDADES_DA_FILA), total: contagem }))
+      .length(IDADES_DA_FILA.length),
+    /** Em análise há mais de 10 dias úteis (fora do prazo do regulamento). */
+    fora_do_prazo: contagem,
+  }),
+  /** Decisões dos últimos 7 dias (até ontem). */
+  analise: z.strictObject({
+    decisoes_7d: contagem,
+    taxa_aprovacao_7d: pct,
+    /** Do envio à decisão, em horas (com 1 casa). */
+    mediana_horas_7d: z.number().min(0).nullable(),
+    p90_horas_7d: z.number().min(0).nullable(),
+  }),
+  /** Decisões por pessoa da equipe nos últimos 7 dias (até ontem). Nome da equipe, nunca de participante. */
+  equipe_7d: z
+    .array(
+      z.strictObject({
+        nome: z.string(),
+        papel: z.enum(['auditor', 'logistica', 'gestao', 'leitura']),
+        aprovados: contagem,
+        recusados: contagem,
+      }),
+    )
+    .max(50),
+  /** Participantes pela UF do DDD do celular (nula: sem celular). */
+  participantes_por_uf: z.array(z.strictObject({ uf: UF.nullable(), total: contagem })).max(28),
+  /** Participantes por faixa de pontos acumulados; as faixas seguem as faixas de brinde ativas. */
+  pontos_por_faixa: z
+    .array(z.strictObject({ de: contagem, ate: contagem.nullable(), participantes: contagem }))
+    .max(12),
+  funil: z.strictObject({
+    cadastros: contagem,
+    com_cupom: contagem,
+    com_aprovado: contagem,
+    atingiram_faixa: contagem,
+    confirmaram_resgate: contagem,
+    receberam_brinde: contagem,
+  }),
+  /** Os 10 produtos mais citados nos cupons aprovados (quantidade de embalagens). */
+  produtos: z
+    .array(
+      z.strictObject({
+        sku: z.string(),
+        nome: z.string(),
+        embalagem: z.string().nullable(),
+        quantidade: contagem,
+        cupons: contagem,
+      }),
+    )
+    .max(10),
+  /** Cupons enviados por hora do dia (São Paulo), nos últimos 30 dias: sempre as 24 horas, de 0 a 23. */
+  horarios: z.array(z.strictObject({ hora: z.int().min(0).max(23), cupons: contagem })).length(24),
+  /** Cupons aprovados pela UF da loja (emitente). */
+  lojas_por_uf: z.array(z.strictObject({ uf: UF, cupons: contagem })).max(27),
+  /** Cupons aprovados por tipo de documento. */
+  documentos: z.strictObject({ nfce: contagem, nfe: contagem }),
+  brindes_por_faixa: z.array(brindePorFaixa).max(50),
+  prazos,
+})
+
+export const saidaResumoLogistica = z.strictObject({
+  visao: z.literal('logistica'),
+  atualizado_em: ts,
+  noturno_em: ts.nullable(),
+  hoje: z.strictObject({ resgates_confirmados: contagem, resgates_enviados: contagem, resgates_entregues: contagem }),
+  serie: z
+    .array(
+      z.strictObject({
+        dia,
+        resgates_confirmados: contagem,
+        resgates_enviados: contagem,
+        resgates_entregues: contagem,
+      }),
+    )
+    .max(31),
+  /** Pedidos por situação, agora. */
+  pedidos: z.strictObject({
+    em_conferencia: contagem,
+    aprovado: contagem,
+    separado: contagem,
+    enviado: contagem,
+    entregue: contagem,
+  }),
+  brindes_por_faixa: z.array(brindePorFaixa).max(50),
+  prazos,
+})
+
+export const saidaResumo = z.discriminatedUnion('visao', [saidaResumoCompleto, saidaResumoLogistica])
+export type SaidaResumo = z.output<typeof saidaResumo>
+export type SaidaResumoCompleto = z.output<typeof saidaResumoCompleto>
+export type SaidaResumoLogistica = z.output<typeof saidaResumoLogistica>

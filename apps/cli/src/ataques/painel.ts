@@ -10,7 +10,7 @@
 import { admin } from '@baly/core/admin'
 import { criarDbAdmin } from '@baly/core/db'
 import { criarLeiturasPublicas, criarLeitorPublico } from '@baly/core/leituras'
-import { alertaVisto, auditoriaListar, configDefinir, configListar, painel } from '@baly/core/painel'
+import { alertaVisto, auditoriaListar, configDefinir, configListar, painel, resumo } from '@baly/core/painel'
 import { criarArmazemDeImagensDoPremio, criarServicosDaImagemDoPremio, premios } from '@baly/core/resgate'
 import { erroDe, PalcoComEquipe, resultado, todasRecusadas } from './equipe.ts'
 import type { CenarioNoPalco, FaseComPalco, Participante, RespostaRest } from './palco.ts'
@@ -47,6 +47,16 @@ const leituraSoLe: CenarioNoPalco<PalcoComEquipe> = {
   },
 }
 
+/** Tela "Resumo" (12/11): auditor, gestão, leitura e logística leem; o participante não chega ao banco. */
+const resumoDoParticipante: CenarioNoPalco<PalcoComEquipe> = {
+  id: 'PAINEL-resumo-participante',
+  ataque: 'O participante (sem papel na equipe) pede o Resumo',
+  async executar(palco) {
+    const r = await palco.chamar(resumo)(palco.participante('p'))
+    return resultado(todasRecusadas([r], ['mfa_obrigatorio', 'sem_permissao']), erroDe(r))
+  },
+}
+
 /** Recusa do próprio Postgres por falta de EXECUTE (como na matriz), não um erro de dentro da função. */
 const semExecute = (r: RespostaRest) => [401, 403].includes(r.status) && r.codigo === '42501'
 
@@ -58,6 +68,7 @@ const chamadaDireta: CenarioNoPalco<PalcoComEquipe> = {
     const sessao = { p_actor: g.uid, p_session_id: g.sid }
     const pedidos: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
       ['admin_dashboard', {}],
+      ['admin_resumo', {}],
       ['audit_list', { p_de: null, p_ate: null, p_alertas: false, p_pendentes: false, p_antes_de: null, p_limite: 5 }],
       ['audit_alert_seen', { p_id: 999_999_999 }],
       ['settings_list_staff', {}],
@@ -246,6 +257,7 @@ export const fasePainel: FaseComPalco<PalcoComEquipe> = {
     papelErrado('gestao-aal1', 'A gestão sem TOTP (aal1)', 'mfa_obrigatorio'),
     leituraSoLe,
     chamadaDireta,
+    resumoDoParticipante,
     faixaSoAdministrador,
     especificacaoSoAdministrador,
     canalSoHttpsOuMailto,

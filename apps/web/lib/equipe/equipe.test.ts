@@ -43,9 +43,9 @@ describe('telas do menu (Q6: só o que o servidor mandou)', () => {
     expect(primeiraRota([])).toBeNull()
   })
 
-  it('primeira rota: auditor → moderação; logística → resgates', () => {
-    expect(primeiraRota(['moderacao', 'estoque', 'catalogo'])).toBe('/admin/moderacao')
-    expect(primeiraRota(['resgates', 'estoque'])).toBe('/admin/resgates')
+  it('primeira rota: auditor → moderação; logística → entregas (o "resumo" vem depois)', () => {
+    expect(primeiraRota(['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo'])).toBe('/admin/moderacao')
+    expect(primeiraRota(['resgates', 'resumo', 'estoque'])).toBe('/admin/resgates')
   })
 
   it('tela do caminho, inclusive em sub-rotas', () => {

@@ -124,12 +124,14 @@ select results_eq(
              'postgres', true),
             ('baly_limpar_pendentes',  '20 6 * * *',   'select private.limpar_pendentes_vencidos(1000)',   'postgres', true),
             ('baly_painel',            '* * * * *',    'select private.painel_recalcular()',               'postgres', true),
-            ('baly_reter_acessos',     '25 * * * *',   'select private.reter_acessos(50000)',              'postgres', true),
+            ('baly_resumo_noite',      '1 3 * * *',    'select private.resumo_recalcular_noite()',         'postgres', true),
+            ('baly_reter_acessos',    '25 * * * *',   'select private.reter_acessos(50000)',              'postgres', true),
             ('baly_reter_emails',      '45 6 * * *',   'select private.email_saida_reter(10000)',          'postgres', true),
             ('baly_reter_uploads',     '40 6 * * *',   'select private.reter_uploads(10000)',              'postgres', true) $$,
   'jobs agendados em UTC: uploads a cada 15 min, contadores a cada 5 min, acessos de 6 meses de hora em hora, pendentes '
   'às 03:20, retenção dos uploads às 03:40 e da fila de e-mails às 03:45, histórico do pg_cron às 03:50 de Brasília, '
-  'painel a cada minuto (equipe_painel, leituras_participante, retencao_dados e resgate_confirmado)');
+  'painel a cada minuto e resumo da madrugada às 00:01 de Brasília (equipe_painel, leituras_participante, '
+  'retencao_dados, resgate_confirmado e resumo)');
 
 -- Cadastros pendentes: só os vencidos há mais de 1 dia saem (os dados pessoais cifrados não ficam guardados à toa).
 insert into auth.users (id, email, created_at) values
