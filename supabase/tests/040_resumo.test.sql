@@ -1,15 +1,17 @@
 -- resumo (12/11/2026; contrato em packages/core/src/painel/resumoEsquemas.ts): a tela "Resumo" da equipe. Quem chama
 -- (auditor, gestão e leitura veem a visão completa; a logística, a dela), as chaves de cada visão iguais às do
 -- contrato, o instantâneo do "agora" (hoje, fila em dias úteis, brindes por faixa, prazos e pedidos), a madrugada (dias
--- fechados idempotentes e os que faltam, totais, funil e distribuições até ontem), o limite de 30 por minuto, as telas
--- e o job do pg_cron.
+-- fechados idempotentes e os que faltam, totais, funil e distribuições até ontem), o pedido devolvido e confirmado de
+-- novo no mesmo dia (uma confirmação), a série e os totais campo a campo contra o diário, o noturno e o instantâneo, a
+-- virada do dia, o limite de 30 por minuto, as telas e o job do pg_cron.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou (deltas).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(56);
+select plan(67);
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Montagem: A auditor, G gestão, R e R2 leitura, L logística; participantes antigos (40 dias), PH (hoje) e PY (ontem)
+-- Montagem: A auditor, G gestão, R e R2 leitura, L logística; participantes antigos (40 dias), PH (hoje), PD (o pedido
+-- devolvido) e PY (ontem)
 -- ---------------------------------------------------------------------------------------------------------------------
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('e9400000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -47,7 +49,7 @@ $$;
 
 insert into auth.users (id, email)
 select pg_temp.u(n), 'resumo-' || n || '@teste.local'
-  from unnest(array[1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) as n;
+  from unnest(array[1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]) as n;
 insert into public.admin_roles (user_id, papel, nome, cpf_hash, origem, ativado_em) values
   (pg_temp.u(1), 'auditor',   'Resumo Auditora',     pg_temp.h('cpf-a'),  'teste', now()),
   (pg_temp.u(2), 'gestao',    'Resumo Gestão',       pg_temp.h('cpf-g'),  'teste', now()),
@@ -99,9 +101,17 @@ select results_eq(
 -- =====================================================================================================================
 select is((select count(*)::integer from pg_indexes
             where schemaname = 'public'
-              and indexname in ('receipts_created_at_idx', 'redemptions_created_at_idx', 'redemptions_confirmado_em_idx',
-                                'redemption_events_status_at_idx', 'redemptions_premio_status_idx')),
-  5, 'índices das contagens do dia e da contagem por brinde');
+              and indexname in ('receipts_created_at_idx', 'redemptions_created_at_idx', 'redemption_events_status_at_idx',
+                                'redemptions_premio_status_idx')),
+  4, 'índices das contagens do dia e da contagem por brinde');
+select hasnt_index('public', 'redemptions', 'redemptions_reward_idx',
+  'o índice antigo só por brinde saiu (o novo, por brinde e situação, começa pela mesma coluna)');
+select is((select count(*)::integer from pg_index i
+            join pg_class c on c.oid = i.indexrelid
+           where i.indrelid = 'public.redemptions'::regclass
+             and i.indkey[0] = (select attnum from pg_attribute
+                                 where attrelid = 'public.redemptions'::regclass and attname = 'reward_product_id')),
+  1, 'a chave estrangeira do brinde continua com índice (só o novo, que começa por ela)');
 select is_empty(
   $$ select t || ' ' || r.p
        from unnest(array['private.resumo_diario', 'private.resumo_minuto', 'private.resumo_noturno']) as t
@@ -312,6 +322,47 @@ select is((current_setting('t.l1')::jsonb -> 'serie' -> 30) - 'dia', current_set
   'logística, série: o último dia é hoje');
 
 -- =====================================================================================================================
+-- Pedido devolvido pela conferência e confirmado de novo no mesmo dia: uma confirmação, não duas
+-- =====================================================================================================================
+-- PD (conta de 40 dias) ganha um brinde hoje, confirma, a auditora devolve e PD confirma de novo: dois eventos
+-- `solicitado` hoje para o mesmo pedido.
+update public.settings set valor = 'false' where chave = 'modo_instabilidade';
+insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, origem, uf, created_at) values
+  (pg_temp.u(21), 'Participante Resumo Devolvido', pg_temp.h('cpf-21'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste',
+   'SP', now() - interval '40 days');
+insert into s values ('pd', tests.sessao(pg_temp.u(21)));
+select set_config('t.pd', private.conceder_brinde(pg_temp.u(21), pg_temp.premio('Resumo Faixa W'), 'Resumo Faixa W', 1,
+                                                  pg_temp.u(1))::text, true);
+create function pg_temp.confirmar_pd() returns text language sql as $$
+  select public.confirm_redemption(pg_temp.u(21), pg_temp.sid('pd'), current_setting('t.pd')::bigint,
+                                   'v1:aXY=:ZW5kLXJlc3Vtby0yMQ==:dGFn', pg_temp.h('end-21'), false,
+                                   'v1:aXY=:Y2VsLXJlc3Vtby0yMQ==:dGFn', 'SP') ->> 'status';
+$$;
+select set_config('t.pd1', pg_temp.confirmar_pd(), true);
+select set_config('t.pd2', public.return_redemption(pg_temp.u(1), pg_temp.sid('a'), current_setting('t.pd')::bigint,
+                                                    'Corrija o número da casa, por favor.') ->> 'status', true);
+select set_config('t.pd3', pg_temp.confirmar_pd(), true);
+select is(
+  array[current_setting('t.pd1'), current_setting('t.pd2'), current_setting('t.pd3'),
+        (select count(*)::text from public.redemption_events e
+          where e.redemption_id = current_setting('t.pd')::bigint and e.status = 'solicitado'
+            and e.at >= pg_temp.sp(pg_temp.hoje(), '00:00'))],
+  array['solicitado', 'disponivel', 'solicitado', '2'],
+  'PD confirma, a conferência devolve e PD confirma de novo hoje: dois eventos de confirmação do mesmo pedido');
+
+update private.resumo_minuto set calculado_em = now() - interval '61 seconds';
+select set_config('t.c3', pg_temp.resumo(2, 'g')::text, true);
+select set_config('t.l3', pg_temp.resumo(4, 'l')::text, true);
+select is(pg_temp.difs('t.c1', 't.c3', 'hoje',
+                       array['cadastros', 'cupons_enviados', 'cupons_aprovados', 'cupons_recusados', 'pontos_creditados',
+                             'brindes_concedidos', 'resgates_confirmados', 'resgates_enviados', 'resgates_entregues']),
+  array[0, 0, 0, 0, 0, 1, 1, 0, 0]::numeric[],
+  'hoje: o pedido devolvido e confirmado de novo no mesmo dia conta uma confirmação (e o brinde concedido hoje, um)');
+select is(pg_temp.difs('t.l1', 't.l3', 'hoje', array['resgates_confirmados', 'resgates_enviados', 'resgates_entregues'])
+            || pg_temp.difs('t.l1', 't.l3', 'pedidos', array['em_conferencia']),
+  array[1, 0, 0, 1]::numeric[], 'logística, hoje: +1 confirmação (não 2) e +1 pedido em conferência');
+
+-- =====================================================================================================================
 -- Antes da primeira madrugada: partes do noturno zeradas ou vazias
 -- =====================================================================================================================
 delete from private.resumo_noturno;
@@ -353,7 +404,8 @@ create function pg_temp.diario(p_dia date) returns integer[] language sql stable
                x.brindes_concedidos, x.resgates_confirmados, x.resgates_enviados, x.resgates_entregues]
     from private.resumo_diario x where x.dia = p_dia;
 $$;
--- As definições do dia D, contadas direto nas tabelas (o oráculo do diário).
+-- As definições do dia D, contadas direto nas tabelas (o oráculo do diário). Confirmações, envios e entregas: pedidos
+-- distintos no dia.
 create function pg_temp.direto(p_dia date) returns integer[] language sql stable as $$
   select array[
     (select count(*)::integer from public.profiles p where (p.created_at at time zone 'America/Sao_Paulo')::date = p_dia),
@@ -366,11 +418,11 @@ create function pg_temp.direto(p_dia date) returns integer[] language sql stable
       where r.status = 'aprovado' and (r.reviewed_at at time zone 'America/Sao_Paulo')::date = p_dia),
     (select count(*)::integer from public.redemptions d
       where d.origem = 'faixa' and (d.created_at at time zone 'America/Sao_Paulo')::date = p_dia),
-    (select count(*)::integer from public.redemption_events e
+    (select count(distinct e.redemption_id)::integer from public.redemption_events e
       where e.status = 'solicitado' and (e.at at time zone 'America/Sao_Paulo')::date = p_dia),
-    (select count(*)::integer from public.redemption_events e
+    (select count(distinct e.redemption_id)::integer from public.redemption_events e
       where e.status = 'enviado' and (e.at at time zone 'America/Sao_Paulo')::date = p_dia),
-    (select count(*)::integer from public.redemption_events e
+    (select count(distinct e.redemption_id)::integer from public.redemption_events e
       where e.status = 'entregue' and (e.at at time zone 'America/Sao_Paulo')::date = p_dia)];
 $$;
 
@@ -378,7 +430,8 @@ select set_config('t.n0', private.resumo_recalcular_noite()::text, true);
 create temp table d0 on commit drop as select * from private.resumo_diario where dia = pg_temp.hoje() - 1;
 
 -- Ontem: PY se cadastra (RR) e manda 3 cupons da loja do AC (NFC-e aprovada, NF-e aprovada sem teto, recusado), com o
--- produto de teste; recebe um brinde (concedido, confirmado, enviado e entregue ontem).
+-- produto de teste; recebe um brinde (concedido, confirmado, devolvido pela conferência, confirmado de novo, enviado e
+-- entregue ontem).
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, origem, uf, created_at) values
   (pg_temp.u(20), 'Participante Resumo Ontem', pg_temp.h('cpf-20'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste', 'RR',
    pg_temp.sp(pg_temp.hoje() - 1, '12:00'));
@@ -401,11 +454,13 @@ select r.id, r.user_id, 'resumo_teste', 99 - (r.numero::integer - 8) * 49, case 
 insert into public.redemptions (user_id, reward_product_id, pontos, status, entrega, idempotency_key, origem,
                                 confirmado_em, prazo_postagem_ate, created_at)
 values (pg_temp.u(20), pg_temp.premio('Resumo Faixa W'), 1, 'entregue', 'retirada', gen_random_uuid(), 'faixa',
-        pg_temp.sp(pg_temp.hoje() - 1, '14:00'), pg_temp.sp(pg_temp.hoje() - 1, '14:00') + interval '30 days',
+        pg_temp.sp(pg_temp.hoje() - 1, '14:20'), pg_temp.sp(pg_temp.hoje() - 1, '14:20') + interval '30 days',
         pg_temp.sp(pg_temp.hoje() - 1, '13:00'));
 insert into public.redemption_events (redemption_id, user_id, status, por, at)
 select d.id, d.user_id, x.status, null, pg_temp.sp(pg_temp.hoje() - 1, x.hora)
-  from public.redemptions d, (values ('solicitado', '14:00'), ('enviado', '15:00'), ('entregue', '16:00')) as x (status, hora)
+  from public.redemptions d,
+       (values ('disponivel', '13:00'), ('solicitado', '14:00'), ('disponivel', '14:10'), ('solicitado', '14:20'),
+               ('enviado', '15:00'), ('entregue', '16:00')) as x (status, hora)
  where d.user_id = pg_temp.u(20);
 
 select set_config('t.n1', private.resumo_recalcular_noite()::text, true);
@@ -417,7 +472,7 @@ select is(
      from private.resumo_diario d join d0 o on o.dia = d.dia),
   array[1, 3, 2, 1, 6, 1, 1, 1, 1],
   'madrugada: ontem é sempre refeito (+1 cadastro, +3 cupons, +2 aprovados, +1 recusado, +6 pontos, +1 brinde, '
-  '+1 confirmação, +1 envio, +1 entrega)');
+  '+1 confirmação (devolvido e confirmado de novo no mesmo dia conta uma vez), +1 envio, +1 entrega)');
 select is(pg_temp.diario(pg_temp.hoje() - 1), pg_temp.direto(pg_temp.hoje() - 1),
   'ontem no diário = contagem direta pelas definições do dia (São Paulo)');
 
@@ -513,17 +568,99 @@ select ok(
       <= (current_setting('t.n1')::jsonb #>> '{analise,p90_horas_7d}')::numeric,
   'análise de 7 dias: taxa de aprovação entre 0 e 100% e mediana até o p90');
 
+-- =====================================================================================================================
+-- Depois da madrugada: a série e os totais campo a campo
+-- =====================================================================================================================
 select set_config('t.c2', pg_temp.resumo(1, 'a')::text, true);
+select set_config('t.l2', pg_temp.resumo(4, 'l')::text, true);
+-- A linha do diário do dia D como a série a mostra (zeros onde não há linha), nas duas visões.
+create function pg_temp.dia_serie(p_dia date) returns jsonb language sql stable as $$
+  select jsonb_build_object('dia', to_char(g.dia, 'YYYY-MM-DD'),
+                            'cadastros', coalesce(x.cadastros, 0),
+                            'cupons_enviados', coalesce(x.cupons_enviados, 0),
+                            'cupons_aprovados', coalesce(x.cupons_aprovados, 0),
+                            'cupons_recusados', coalesce(x.cupons_recusados, 0),
+                            'pontos_creditados', coalesce(x.pontos_creditados, 0),
+                            'brindes_concedidos', coalesce(x.brindes_concedidos, 0),
+                            'resgates_confirmados', coalesce(x.resgates_confirmados, 0),
+                            'resgates_enviados', coalesce(x.resgates_enviados, 0),
+                            'resgates_entregues', coalesce(x.resgates_entregues, 0))
+    from (select p_dia as dia) g left join private.resumo_diario x on x.dia = g.dia;
+$$;
+create function pg_temp.dia_serie_log(p_dia date) returns jsonb language sql stable as $$
+  select jsonb_build_object('dia', j -> 'dia', 'resgates_confirmados', j -> 'resgates_confirmados',
+                            'resgates_enviados', j -> 'resgates_enviados', 'resgates_entregues', j -> 'resgates_entregues')
+    from (select pg_temp.dia_serie(p_dia) as j) x;
+$$;
+select is(current_setting('t.c2')::jsonb -> 'serie' -> 29,
+  (select jsonb_build_object('dia', to_char(x.dia, 'YYYY-MM-DD'), 'cadastros', x.cadastros,
+                             'cupons_enviados', x.cupons_enviados, 'cupons_aprovados', x.cupons_aprovados,
+                             'cupons_recusados', x.cupons_recusados, 'pontos_creditados', x.pontos_creditados,
+                             'brindes_concedidos', x.brindes_concedidos, 'resgates_confirmados', x.resgates_confirmados,
+                             'resgates_enviados', x.resgates_enviados, 'resgates_entregues', x.resgates_entregues)
+     from private.resumo_diario x where x.dia = pg_temp.hoje() - 1),
+  'série da visão completa: ontem (serie[29]) é a linha do diário de ontem, nos 9 campos');
+select is(current_setting('t.l2')::jsonb -> 'serie' -> 29,
+  (select jsonb_build_object('dia', to_char(x.dia, 'YYYY-MM-DD'), 'resgates_confirmados', x.resgates_confirmados,
+                             'resgates_enviados', x.resgates_enviados, 'resgates_entregues', x.resgates_entregues)
+     from private.resumo_diario x where x.dia = pg_temp.hoje() - 1),
+  'série da logística: ontem (serie[29]) é a linha do diário de ontem, nos 3 campos');
+select is(
+  jsonb_build_array((current_setting('t.c2')::jsonb -> 'serie') - 30, (current_setting('t.l2')::jsonb -> 'serie') - 30),
+  jsonb_build_array(
+    (select jsonb_agg(pg_temp.dia_serie(pg_temp.hoje() - i) order by i desc) from generate_series(1, 30) as i),
+    (select jsonb_agg(pg_temp.dia_serie_log(pg_temp.hoje() - i) order by i desc) from generate_series(1, 30) as i)),
+  'série das duas visões: os 30 dias fechados, campo a campo, são as linhas do diário (zeros onde não há linha)');
+
 select is(
   array[extract(epoch from (current_setting('t.c2')::jsonb ->> 'noturno_em')::timestamptz - now())::integer,
-        (current_setting('t.c2')::jsonb #>> '{totais,cupons_enviados}')::integer,
-        (current_setting('t.c2')::jsonb #>> '{totais,participantes}')::integer],
-  array[0,
-        (current_setting('t.n1')::jsonb #>> '{totais,cupons_enviados}')::integer
-          + (current_setting('t.c2')::jsonb #>> '{hoje,cupons_enviados}')::integer,
-        (current_setting('t.n1')::jsonb #>> '{totais,participantes}')::integer
-          + (current_setting('t.c2')::jsonb #>> '{hoje,cadastros}')::integer],
-  'depois da madrugada: noturno_em preenchido e totais = até ontem + hoje');
+        extract(epoch from (current_setting('t.c2')::jsonb ->> 'noturno_em')::timestamptz
+                           - (select n.calculado_em from private.resumo_noturno n))::integer],
+  array[0, 0], 'depois da madrugada: noturno_em é o do cálculo da madrugada');
+select is(
+  (select array_agg((current_setting('t.c2')::jsonb #>> array['totais', t.c])::integer order by t.o)
+     from unnest(array['participantes', 'participantes_com_cupom', 'cupons_enviados', 'cupons_aprovados',
+                       'cupons_recusados', 'pontos_creditados', 'brindes_concedidos', 'brindes_entregues'])
+          with ordinality as t (c, o)),
+  (select array_agg((n.dados #>> array['totais', t.c])::integer + (m.dados #>> t.hoje::text[])::integer order by t.o)
+     from private.resumo_noturno n, private.resumo_minuto m,
+          (values (1, 'participantes', '{hoje,cadastros}'), (2, 'participantes_com_cupom', '{novos_com_cupom}'),
+                  (3, 'cupons_enviados', '{hoje,cupons_enviados}'), (4, 'cupons_aprovados', '{hoje,cupons_aprovados}'),
+                  (5, 'cupons_recusados', '{hoje,cupons_recusados}'), (6, 'pontos_creditados', '{hoje,pontos_creditados}'),
+                  (7, 'brindes_concedidos', '{hoje,brindes_concedidos}'),
+                  (8, 'brindes_entregues', '{hoje,resgates_entregues}')) as t (o, c, hoje)),
+  'os 8 totais = os do noturno (até ontem) + os de hoje do instantâneo, campo a campo (participantes com cupom: + os '
+  'que mandaram o primeiro hoje; brindes entregues: + as entregas de hoje)');
+
+-- =====================================================================================================================
+-- Virada do dia: um instantâneo recente, mas de ontem, é recalculado (o "hoje" nunca traz o dia anterior)
+-- =====================================================================================================================
+create function pg_temp.instantaneo_de_ontem() returns void language sql as $$
+  update private.resumo_minuto
+     set calculado_em = now(),
+         dados = jsonb_set(jsonb_set(dados, '{dia}', to_jsonb(to_char(pg_temp.hoje() - 1, 'YYYY-MM-DD'))),
+                           '{hoje,resgates_confirmados}', '-1');
+$$;
+select pg_temp.instantaneo_de_ontem();
+select set_config('t.c4', pg_temp.resumo(1, 'a')::text, true);
+select set_config('t.m4', (select m.dados ->> 'dia' from private.resumo_minuto m), true);
+select pg_temp.instantaneo_de_ontem();
+select set_config('t.l4', pg_temp.resumo(4, 'l')::text, true);
+select set_config('t.ml4', (select m.dados ->> 'dia' from private.resumo_minuto m), true);
+select is(
+  jsonb_build_array(current_setting('t.m4'), current_setting('t.c4')::jsonb -> 'hoje',
+                    current_setting('t.c4')::jsonb -> 'serie' -> 30),
+  jsonb_build_array(to_char(pg_temp.hoje(), 'YYYY-MM-DD'), current_setting('t.c3')::jsonb -> 'hoje',
+                    jsonb_build_object('dia', to_char(pg_temp.hoje(), 'YYYY-MM-DD'))
+                      || (current_setting('t.c3')::jsonb -> 'hoje')),
+  'virada do dia (visão completa): o instantâneo de ontem é refeito; o hoje e o último ponto da série são de hoje');
+select is(
+  jsonb_build_array(current_setting('t.ml4'), current_setting('t.l4')::jsonb -> 'hoje',
+                    current_setting('t.l4')::jsonb -> 'serie' -> 30),
+  jsonb_build_array(to_char(pg_temp.hoje(), 'YYYY-MM-DD'), current_setting('t.l3')::jsonb -> 'hoje',
+                    jsonb_build_object('dia', to_char(pg_temp.hoje(), 'YYYY-MM-DD'))
+                      || (current_setting('t.l3')::jsonb -> 'hoje')),
+  'virada do dia (logística): o instantâneo de ontem é refeito; o hoje e o último ponto da série são de hoje');
 
 -- =====================================================================================================================
 -- Dias úteis (seg–sex): 09/11/2026 é segunda
@@ -555,17 +692,17 @@ select is((select array[x ->> 'ok', x ->> 'motivo', (x ? 'aguarde_s')::text] fro
 select results_eq(
   $$ select p.papel, private.telas_do_papel(p.papel)
        from unnest(array['auditor', 'logistica', 'gestao', 'leitura']) with ordinality as p (papel, o) order by p.o $$,
-  $$ values ('auditor', array['resumo', 'moderacao', 'conferencia', 'estoque', 'catalogo']),
-            ('logistica', array['resumo', 'resgates', 'estoque']),
+  $$ values ('auditor', array['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo']),
+            ('logistica', array['resgates', 'resumo', 'estoque']),
             ('gestao', array['dashboard', 'resumo', 'moderacao', 'conferencia', 'resgates', 'estoque', 'catalogo',
                              'auditoria', 'usuarios', 'lgpd']),
             ('leitura', array['dashboard', 'resumo', 'auditoria']) $$,
-  'telas: Resumo para auditor, logística, gestão e leitura');
+  'telas: Resumo para auditor, logística, gestão e leitura, logo depois da tela de trabalho (a primeira, a do login)');
 select ok(public.staff_me(pg_temp.u(4), pg_temp.sid('l')) -> 'telas' ? 'resumo', 'admin eu (logística): a tela Resumo no menu');
 select results_eq(
   $$ select j.schedule::text, j.command::text, j.active from cron.job j where j.jobname = 'baly_resumo_noite' $$,
-  $$ values ('10 3 * * *', 'select private.resumo_recalcular_noite()', true) $$,
-  'pg_cron: a madrugada do resumo às 03:10 UTC (00:10 de Brasília)');
+  $$ values ('1 3 * * *', 'select private.resumo_recalcular_noite()', true) $$,
+  'pg_cron: a madrugada do resumo às 03:01 UTC (00:01 de Brasília, logo depois da meia-noite)');
 
 select * from finish();
 rollback;

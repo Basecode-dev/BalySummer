@@ -224,3 +224,11 @@
 .estatisticas .alerta b {
   color: var(--erro);
 }
+
+/* O aviso discreto do cabeçalho quando o cálculo da madrugada atrasa: a cor do `.status--alerta` do colega (contraste AA
+   sobre o fundo), em texto corrido que quebra no celular. */
+.atraso {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a84800;
+}

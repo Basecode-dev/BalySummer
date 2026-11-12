@@ -3,6 +3,8 @@ import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { IDADES_DA_FILA, saidaResumoCompleto, saidaResumoLogistica } from '@baly/core/painel/esquemas'
 import type { SaidaResumo, SaidaResumoCompleto, SaidaResumoLogistica } from '@baly/core/painel/esquemas'
+import { px } from '@/components/painel/colega'
+import { gx } from './classes.ts'
 
 /**
  * A tela "Resumo" renderizada como o servidor manda ao navegador, com as leituras dubladas (nada é chamado de
@@ -157,12 +159,58 @@ describe('tela Resumo', () => {
     // Equipe ordenada por decisões.
     expect(pagina.indexOf('[teste] Caio')).toBeLessThan(pagina.indexOf('[teste] Bia'))
     expect(pagina).not.toContain('Sem dados ainda')
+    // A madrugada está em dia (9 h antes do instantâneo): sem aviso de atraso.
+    expect(pagina).not.toContain('O cálculo da madrugada está atrasado')
+    // O que vem da madrugada diz "até ontem", ao lado dos totais "até agora".
+    for (const subtitulo of [
+      'Até ontem; pelo DDD do celular.',
+      'Até ontem; cada etapa sobre os cadastros.',
+      'Até ontem; pontos acumulados, nas faixas dos brindes ativos.',
+      'Até ontem; embalagens nos cupons aprovados.',
+      'Até ontem; cupons enviados por hora do dia (horário de Brasília), nos últimos 30 dias.',
+      'Até ontem; cupons aprovados por tipo de documento.',
+      'Até ontem; cupons aprovados pela UF da loja.',
+    ]) {
+      expect(pagina).toContain(subtitulo)
+    }
+  })
+
+  test('tabela para leitor de tela: oculta pelo <div> com a .sr, nunca pela própria <table> (rolagem no celular)', async () => {
+    comTelas('resumo')
+    const pagina = await html(COMPLETO)
+    const sr = px('sr')
+    expect(sr).not.toBe('')
+    expect(pagina).toContain(`<div class="${sr}"><table><caption>Cupons por dia</caption>`)
+    expect(pagina).toContain(`<div class="${sr}"><table><caption>Cupons enviados por hora do dia</caption>`)
+    expect(pagina).not.toMatch(new RegExp(`<table[^>]*class="[^"]*${sr}`))
+  })
+
+  test('número grande no KPI: curto a partir de 1 milhão, com o completo na dica e para o leitor de tela', async () => {
+    comTelas('resumo')
+    const pagina = await html({ ...COMPLETO, totais: { ...COMPLETO.totais, pontos_creditados: 18_765_432 } })
+    expect(pagina).toContain(
+      `<b title="18.765.432" aria-hidden="true">18,8 mi</b><span class="${px('sr')}">18.765.432</span>`,
+    )
+    expect(pagina).not.toContain('<b>18.765.432</b>')
+    // Abaixo de 1 milhão, o inteiro com separador, sem dica.
+    expect(pagina).toContain('<b>4.000</b>')
+  })
+
+  test('cálculo da madrugada que não é de hoje (em São Paulo): o aviso discreto no cabeçalho', async () => {
+    comTelas('resumo')
+    const pagina = await html({ ...COMPLETO, noturno_em: '2026-11-10T06:05:00.000Z' })
+    // 06:05 UTC do dia 10 = 03:05 em São Paulo; de outro dia, com a data.
+    expect(pagina).toContain('Dias e distribuições calculados de madrugada (em 10/11 03:05)')
+    expect(pagina).toContain(
+      `<span class="${gx('atraso')}">O cálculo da madrugada está atrasado: totais, dias e distribuições podem estar incompletos.</span>`,
+    )
   })
 
   test('visão da logística: só o que é dela; sem dados, os estados vazios e "calculando…"', async () => {
     comTelas('resgates', 'estoque', 'resumo')
     const pagina = await html(LOGISTICA)
-    expect(pagina).toContain('Dias e distribuições: calculando…')
+    expect(pagina).toContain('Totais, dias e distribuições: calculando…')
+    expect(pagina).not.toContain('O cálculo da madrugada está atrasado')
     expect(pagina).toContain('Pedidos por situação')
     expect(pagina).toContain('Nenhum pedido ainda.')
     expect(pagina).toContain('Nenhum pedido esperando postagem.')

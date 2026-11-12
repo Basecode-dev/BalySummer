@@ -23,10 +23,12 @@
 -- As tabelas da produção ainda são pequenas: create index normal (sem concurrently, que não roda em transação).
 create index receipts_created_at_idx on public.receipts (created_at);
 create index redemptions_created_at_idx on public.redemptions (created_at);
-create index redemptions_confirmado_em_idx on public.redemptions (confirmado_em) where confirmado_em is not null;
+-- As confirmações, os envios e as entregas do dia são contados pelos eventos (não por `redemptions.confirmado_em`).
 create index redemption_events_status_at_idx on public.redemption_events (status, at);
 -- Contagem por brinde e situação no instantâneo: só o índice é lido (index-only), nunca as linhas com endereço cifrado.
 create index redemptions_premio_status_idx on public.redemptions (reward_product_id, status);
+-- O novo começa por `reward_product_id`: serve à chave estrangeira e às buscas por brinde, e o antigo só custaria escrita.
+drop index public.redemptions_reward_idx;
 
 -- =====================================================================================================================
 -- 2. Tabelas internas (sem acesso pela API)
@@ -113,9 +115,10 @@ begin
                                   filter (where r.status = 'aprovado'), 0)::integer as pontos
                   from public.receipts r where r.reviewed_at >= v_hoje),
   brindes as (select count(*)::integer as n from public.redemptions d where d.created_at >= v_hoje and d.origem = 'faixa'),
-  eventos as (select count(*) filter (where e.status = 'solicitado')::integer as confirmados,
-                     count(*) filter (where e.status = 'enviado')::integer as enviados,
-                     count(*) filter (where e.status = 'entregue')::integer as entregues
+  -- Pedidos distintos, não eventos: o pedido devolvido pela conferência e confirmado de novo no mesmo dia conta uma vez.
+  eventos as (select count(distinct e.redemption_id) filter (where e.status = 'solicitado')::integer as confirmados,
+                     count(distinct e.redemption_id) filter (where e.status = 'enviado')::integer as enviados,
+                     count(distinct e.redemption_id) filter (where e.status = 'entregue')::integer as entregues
                 from public.redemption_events e
                where e.status in ('solicitado', 'enviado', 'entregue') and e.at >= v_hoje),
   -- Fila agrupada pelo dia do envio (poucas linhas): a idade em dias úteis sai uma vez por dia, não por cupom.
@@ -263,10 +266,11 @@ begin
                  from public.redemptions d
                 where d.created_at >= v_ini and d.created_at < v_corte and d.origem = 'faixa' group by 1) b
            on b.dia = g.dia
+    -- Pedidos distintos por dia (devolvido e confirmado de novo no mesmo dia conta uma vez), como no instantâneo.
     left join (select (ev.at at time zone 'America/Sao_Paulo')::date as dia,
-                      count(*) filter (where ev.status = 'solicitado')::integer as confirmados,
-                      count(*) filter (where ev.status = 'enviado')::integer as enviados,
-                      count(*) filter (where ev.status = 'entregue')::integer as entregues
+                      count(distinct ev.redemption_id) filter (where ev.status = 'solicitado')::integer as confirmados,
+                      count(distinct ev.redemption_id) filter (where ev.status = 'enviado')::integer as enviados,
+                      count(distinct ev.redemption_id) filter (where ev.status = 'entregue')::integer as entregues
                  from public.redemption_events ev
                 where ev.status in ('solicitado', 'enviado', 'entregue') and ev.at >= v_ini and ev.at < v_corte
                 group by 1) v
@@ -330,7 +334,7 @@ begin
                         'pontos_creditados', t.pontos,
                         'brindes_concedidos', (select count(*) from public.redemptions d
                                                 where d.origem = 'faixa' and d.created_at < v_corte),
-                        'brindes_entregues', (select count(*) from public.redemption_events ev
+                        'brindes_entregues', (select count(distinct ev.redemption_id) from public.redemption_events ev
                                                where ev.status = 'entregue' and ev.at < v_corte))
                  from funil f, totais t),
     'funil', (select to_jsonb(f) from funil f),
@@ -395,7 +399,7 @@ begin
 end
 $$;
 comment on function private.resumo_recalcular_noite() is
-  'Resumo (pg_cron, 00:10 de Brasília): dias fechados que faltam, ontem e anteontem, e as distribuições até ontem.';
+  'Resumo (pg_cron, 00:01 de Brasília): dias fechados que faltam, ontem e anteontem, e as distribuições até ontem.';
 
 -- =====================================================================================================================
 -- 6. `admin resumo` (auditor, gestão, leitura e logística)
@@ -532,6 +536,7 @@ grant execute on function public.admin_resumo(uuid, uuid) to service_role;
 -- =====================================================================================================================
 -- 7. Telas do menu: "Resumo" para os quatro papéis (a versão em vigor era a da gestao_audita)
 -- =====================================================================================================================
+-- A primeira tela de cada papel é a de trabalho, para onde ele entra no login; o "Resumo" vem logo depois.
 create or replace function private.telas_do_papel(p_papel text)
 returns text[]
 language sql
@@ -539,8 +544,8 @@ immutable
 set search_path = ''
 as $$
   select case p_papel
-    when 'auditor'   then array['resumo', 'moderacao', 'conferencia', 'estoque', 'catalogo']
-    when 'logistica' then array['resumo', 'resgates', 'estoque']
+    when 'auditor'   then array['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo']
+    when 'logistica' then array['resgates', 'resumo', 'estoque']
     when 'gestao'    then array['dashboard', 'resumo', 'moderacao', 'conferencia', 'resgates', 'estoque', 'catalogo',
                                 'auditoria', 'usuarios', 'lgpd']
     when 'leitura'   then array['dashboard', 'resumo', 'auditoria']
@@ -549,7 +554,8 @@ as $$
 $$;
 
 -- =====================================================================================================================
--- 8. Madrugada no pg_cron (UTC): 03:10 UTC = 00:10 de Brasília. E o primeiro cálculo agora.
+-- 8. Madrugada no pg_cron (UTC): 03:01 UTC = 00:01 de Brasília, logo depois da meia-noite, para os totais não ficarem
+-- sem o dia que acabou de fechar. E o primeiro cálculo agora.
 -- =====================================================================================================================
-select cron.schedule('baly_resumo_noite', '10 3 * * *', 'select private.resumo_recalcular_noite()');
+select cron.schedule('baly_resumo_noite', '1 3 * * *', 'select private.resumo_recalcular_noite()');
 select private.resumo_recalcular_noite();

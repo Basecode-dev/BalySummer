@@ -6,10 +6,13 @@ import {
   descreverSeries,
   diaMesDoDia,
   escala,
+  estadoDaMadrugada,
   fatias,
+  MINUTOS_DE_FOLGA_DA_MADRUGADA,
   indicesDosRotulos,
   maioresPrimeiro,
   numeroCurto,
+  numeroDoCartao,
   pontosDaLinha,
   porcentagem,
   posicao,
@@ -180,6 +183,16 @@ describe('textos em pt-BR', () => {
     expect(rotulosDoEixo([0, 5000, 10_000])).toEqual(['0', `5${ns}mil`, `10${ns}mil`])
   })
 
+  test('número do cartão de KPI: inteiro com separador até 999.999; curto a partir de 1 milhão, com o completo', () => {
+    const ns = ' '
+    expect(numeroDoCartao(0)).toEqual({ texto: '0', completo: '0' })
+    expect(numeroDoCartao(45_000)).toEqual({ texto: '45.000', completo: '45.000' })
+    expect(numeroDoCartao(999_999)).toEqual({ texto: '999.999', completo: '999.999' })
+    expect(numeroDoCartao(1_000_000)).toEqual({ texto: `1${ns}mi`, completo: '1.000.000' })
+    expect(numeroDoCartao(18_765_432)).toEqual({ texto: `18,8${ns}mi`, completo: '18.765.432' })
+    expect(numeroDoCartao(2_345_678_901)).toEqual({ texto: `2,3${ns}bi`, completo: '2.345.678.901' })
+  })
+
   test('horas até a decisão: em horas até 2 dias, depois em dias', () => {
     expect(textoDeHoras(5.3)).toBe('5,3 h')
     expect(textoDeHoras(47.9)).toBe('47,9 h')
@@ -197,8 +210,59 @@ describe('textos em pt-BR', () => {
   test('faixa de pontos e faixas de idade da fila (todas as do contrato têm rótulo)', () => {
     expect(rotuloDaFaixaDePontos(0, 49)).toBe('0 a 49 pontos')
     expect(rotuloDaFaixaDePontos(1000, null)).toBe('1.000 pontos ou mais')
+    // Sem faixa ativa (ou só a de 1 ponto), a madrugada manda [0, 0] e [1, sem teto].
+    expect(rotuloDaFaixaDePontos(1, null)).toBe('1 ponto ou mais')
+    expect(rotuloDaFaixaDePontos(200, null)).toBe('200 pontos ou mais')
     for (const faixa of IDADES_DA_FILA) expect(ROTULOS_DA_IDADE[faixa]).not.toBe('')
     expect(ROTULOS_DA_IDADE.mais_de_10).toContain('fora do prazo')
+  })
+
+  test('faixa de pontos de um valor só: "Sem pontos" no 0 (nunca "0 a 0 pontos"), senão "N pontos"', () => {
+    expect(rotuloDaFaixaDePontos(0, 0)).toBe('Sem pontos')
+    expect(rotuloDaFaixaDePontos(50, 50)).toBe('50 pontos')
+    expect(rotuloDaFaixaDePontos(1000, 1000)).toBe('1.000 pontos')
+    expect(rotuloDaFaixaDePontos(1, 1)).toBe('1 ponto')
+    expect(rotuloDaFaixaDePontos(1, 49)).toBe('1 a 49 pontos')
+  })
+})
+
+describe('cálculo da madrugada em dia ou atrasado (pelo dia de São Paulo, contra o instantâneo)', () => {
+  // 12:30 de 12/11 em São Paulo.
+  const instantaneo = '2026-11-12T15:30:00.000Z'
+
+  test('sem o 1º cálculo: calculando', () => {
+    expect(estadoDaMadrugada(null, instantaneo)).toBe('calculando')
+  })
+
+  test('o último cálculo tem de ser de hoje (em São Paulo), não importa a idade', () => {
+    // O das 00:01 de hoje (03:01 UTC): em dia.
+    expect(estadoDaMadrugada('2026-11-12T03:01:00.000Z', instantaneo)).toBe('em_dia')
+    // O primeiro, feito pela migração às 13:00 de ontem (só 23 h 30 min antes): cobre até anteontem, atrasado.
+    expect(estadoDaMadrugada('2026-11-11T16:00:00.000Z', instantaneo)).toBe('atrasado')
+    // 23:59 de ontem em São Paulo (02:59 UTC de hoje): ainda é de ontem, atrasado.
+    expect(estadoDaMadrugada('2026-11-12T02:59:00.000Z', instantaneo)).toBe('atrasado')
+    expect(estadoDaMadrugada('2026-11-10T06:05:00.000Z', instantaneo)).toBe('atrasado')
+  })
+
+  test('15 min de folga depois da meia-noite para o das 00:01 terminar', () => {
+    expect(MINUTOS_DE_FOLGA_DA_MADRUGADA).toBe(15)
+    const ontem = '2026-11-12T03:01:00.000Z'
+    // 23:59 de 12/11: o de 12/11 ainda é o de hoje.
+    expect(estadoDaMadrugada(ontem, '2026-11-13T02:59:00.000Z')).toBe('em_dia')
+    // 00:10 e 00:14:59 de 13/11: dentro da folga.
+    expect(estadoDaMadrugada(ontem, '2026-11-13T03:10:00.000Z')).toBe('em_dia')
+    expect(estadoDaMadrugada(ontem, '2026-11-13T03:14:59.999Z')).toBe('em_dia')
+    // A partir de 00:15 (e às 01:30) de 13/11 sem o cálculo de 13/11: o dia 12/11 falta nos totais e na série.
+    expect(estadoDaMadrugada(ontem, '2026-11-13T03:15:00.000Z')).toBe('atrasado')
+    expect(estadoDaMadrugada(ontem, '2026-11-13T04:30:00.000Z')).toBe('atrasado')
+    expect(estadoDaMadrugada('2026-11-13T03:01:30.000Z', '2026-11-13T04:30:00.000Z')).toBe('em_dia')
+  })
+
+  test('o fuso do texto não muda a conta; data que não se lê conta como atrasada', () => {
+    expect(estadoDaMadrugada('2026-11-12T00:01:00-03:00', instantaneo)).toBe('em_dia')
+    expect(estadoDaMadrugada('2026-11-11T23:59:00-03:00', instantaneo)).toBe('atrasado')
+    expect(estadoDaMadrugada('ontem', instantaneo)).toBe('atrasado')
+    expect(estadoDaMadrugada('2026-11-12T06:05:00.000Z', 'agora')).toBe('atrasado')
   })
 })
 

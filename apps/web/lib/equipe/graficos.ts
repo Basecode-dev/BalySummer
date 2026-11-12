@@ -114,6 +114,22 @@ export function numeroCurto(valor: number): string {
   return Math.abs(valor) < 10_000 ? numero(valor) : COMPACTO.format(valor)
 }
 
+/** A partir daqui, o número de um cartão de KPI sai curto: "18.765.432" não cabe na fonte de 28 px do cartão. */
+export const CURTO_NO_CARTAO = 1_000_000
+
+export interface NumeroDoCartao {
+  /** O que o cartão mostra: por extenso até 999.999 ("123.456"); daí em diante, curto ("18,8 mi"). */
+  readonly texto: string
+  /** Sempre por extenso ("18.765.432"): a dica (`title`) e o leitor de tela quando o texto é curto. */
+  readonly completo: string
+}
+
+/** O número de um cartão de KPI: inteiro com separador até 999.999; a partir de 1 milhão, curto, com o completo à parte. */
+export function numeroDoCartao(valor: number): NumeroDoCartao {
+  const completo = numero(valor)
+  return { texto: Math.abs(valor) < CURTO_NO_CARTAO ? completo : COMPACTO.format(valor), completo }
+}
+
 /** Os rótulos do eixo num estilo só: se o topo passa de 9.999, todos curtos; senão, todos por extenso. */
 export function rotulosDoEixo(marcas: readonly number[]): string[] {
   const curto = marcas.some((m) => Math.abs(m) >= 10_000)
@@ -142,9 +158,55 @@ export function temDados(valores: readonly number[]): boolean {
   return valores.some((v) => Number.isFinite(v) && v > 0)
 }
 
-/** "0 a 49 pontos", "200 pontos ou mais". */
+/**
+ * "0 a 49 pontos", "200 pontos ou mais" ("1 ponto ou mais"); faixa de um valor só: "Sem pontos" (o 0), "1 ponto",
+ * "50 pontos".
+ */
 export function rotuloDaFaixaDePontos(de: number, ate: number | null): string {
-  return ate === null ? `${numero(de)} pontos ou mais` : `${numero(de)} a ${numero(ate)} pontos`
+  const unidade = de === 1 ? 'ponto' : 'pontos'
+  if (ate === null) return `${numero(de)} ${unidade} ou mais`
+  if (de !== ate) return `${numero(de)} a ${numero(ate)} pontos`
+  if (de === 0) return 'Sem pontos'
+  return `${numero(de)} ${unidade}`
+}
+
+/**
+ * O cálculo da madrugada roda às 00:01 de São Paulo e cobre até o dia anterior (qualquer cálculo feito no dia D cobre
+ * até D−1, inclusive o primeiro, que a migração faz na hora do `aplicar`). Esta é a folga, depois da meia-noite, para
+ * o das 00:01 terminar; passada ela, o último cálculo tem de ser de hoje.
+ */
+export const MINUTOS_DE_FOLGA_DA_MADRUGADA = 15
+
+/** "calculando": ainda não houve o 1º cálculo; "atrasado": o último não é de hoje (em São Paulo); "em_dia": o resto. */
+export type EstadoDaMadrugada = 'calculando' | 'em_dia' | 'atrasado'
+
+const DIA_EM_SAO_PAULO = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/** `AAAA-MM-DD` do dia em São Paulo (comparável como texto). */
+function diaEmSaoPaulo(ms: number): string {
+  const partes = DIA_EM_SAO_PAULO.formatToParts(ms)
+  const parte = (tipo: Intl.DateTimeFormatPartTypes) => partes.find((p) => p.type === tipo)?.value ?? ''
+  return `${parte('year')}-${parte('month')}-${parte('day')}`
+}
+
+/**
+ * O cálculo da madrugada (totais até ontem, dias fechados e distribuições) está em dia? Pelo dia que ele cobre, não
+ * pela idade: passados 15 min da meia-noite de São Paulo, o último tem de ser de hoje, senão o dia que acabou de fechar
+ * falta nos totais e na série. Conta contra o `atualizado_em` do instantâneo, nunca contra o relógio de quem abre a
+ * tela. Data que não se lê conta como atrasada (melhor avisar à toa que calar).
+ */
+export function estadoDaMadrugada(noturnoEm: string | null, atualizadoEm: string): EstadoDaMadrugada {
+  if (noturnoEm === null) return 'calculando'
+  const noite = Date.parse(noturnoEm)
+  const agora = Date.parse(atualizadoEm)
+  if (!Number.isFinite(noite) || !Number.isFinite(agora)) return 'atrasado'
+  const hoje = diaEmSaoPaulo(agora - MINUTOS_DE_FOLGA_DA_MADRUGADA * 60_000)
+  return diaEmSaoPaulo(noite) < hoje ? 'atrasado' : 'em_dia'
 }
 
 export type IdadeDaFila = (typeof IDADES_DA_FILA)[number]

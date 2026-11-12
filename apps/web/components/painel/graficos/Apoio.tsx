@@ -41,8 +41,9 @@ export function Legenda({
 }
 
 /**
- * A tabela equivalente ao gráfico, só para leitor de tela (a `.sr` do colega): todos os valores, sem depender de cor
- * nem de passar o mouse.
+ * A tabela equivalente ao gráfico, só para leitor de tela: todos os valores, sem depender de cor nem de passar o mouse.
+ * Quem fica oculto é o `<div>` com a `.sr` do colega, não a tabela: uma `<table>` não encolhe abaixo do conteúdo, e com a
+ * `.sr` direto nela a página ganhava rolagem horizontal no celular e espaço em branco no fim.
  */
 export function TabelaOculta({
   legenda,
@@ -54,32 +55,34 @@ export function TabelaOculta({
   readonly linhas: readonly (readonly string[])[]
 }) {
   return (
-    <table className={px('sr')}>
-      <caption>{legenda}</caption>
-      <thead>
-        <tr>
-          {colunas.map((coluna) => (
-            <th key={coluna} scope="col">
-              {coluna}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {linhas.map((linha) => (
-          <tr key={linha[0] ?? ''}>
-            {linha.map((celula, i) =>
-              i === 0 ? (
-                <th key={colunas[i] ?? i} scope="row">
-                  {celula}
-                </th>
-              ) : (
-                <td key={colunas[i] ?? i}>{celula}</td>
-              ),
-            )}
+    <div className={px('sr')}>
+      <table>
+        <caption>{legenda}</caption>
+        <thead>
+          <tr>
+            {colunas.map((coluna) => (
+              <th key={coluna} scope="col">
+                {coluna}
+              </th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {linhas.map((linha) => (
+            <tr key={linha[0] ?? ''}>
+              {linha.map((celula, i) =>
+                i === 0 ? (
+                  <th key={colunas[i] ?? i} scope="row">
+                    {celula}
+                  </th>
+                ) : (
+                  <td key={colunas[i] ?? i}>{celula}</td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

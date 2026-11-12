@@ -16,7 +16,9 @@ import { SELO_DO_RESGATE } from '@/components/painel/statusDoResgate'
 import { lerEu, lerResumo } from '@/lib/dados/equipe'
 import { haQuanto, numero } from '@/lib/equipe/datas'
 import {
+  estadoDaMadrugada,
   maioresPrimeiro,
+  numeroDoCartao,
   porcentagem,
   ROTULOS_DA_IDADE,
   rotuloDaFaixaDePontos,
@@ -75,6 +77,27 @@ function quandoFoiCalculado(noturnoEm: string, atualizadoEm: string): string {
   return diaMesAno(noturnoEm) === diaMesAno(atualizadoEm) ? `às ${hora(noturnoEm)}` : `em ${diaMesHora(noturnoEm)}`
 }
 
+/**
+ * Quando os dias e as distribuições foram calculados: "calculando…" antes do 1º cálculo da madrugada e, se o último não
+ * é de hoje em São Paulo (`estadoDaMadrugada`, com 15 min de folga), um aviso discreto de que os totais (até ontem da
+ * madrugada + hoje), os dias e as distribuições podem estar incompletos.
+ */
+function Madrugada({ noturnoEm, atualizadoEm }: { readonly noturnoEm: string | null; readonly atualizadoEm: string }) {
+  if (noturnoEm === null) return <span className={px('mini suave')}>Totais, dias e distribuições: calculando…</span>
+  return (
+    <>
+      <span className={px('mini suave')}>
+        Dias e distribuições calculados de madrugada ({quandoFoiCalculado(noturnoEm, atualizadoEm)})
+      </span>
+      {estadoDaMadrugada(noturnoEm, atualizadoEm) === 'atrasado' ? (
+        <span className={gx('atraso')}>
+          O cálculo da madrugada está atrasado: totais, dias e distribuições podem estar incompletos.
+        </span>
+      ) : null}
+    </>
+  )
+}
+
 function Cabecalho({
   rotulo,
   atualizadoEm,
@@ -93,11 +116,7 @@ function Cabecalho({
       {atualizadoEm === undefined ? null : (
         <div>
           <span className={px('ao-vivo')}>Atualizado às {hora(atualizadoEm)}</span>
-          <span className={px('mini suave')}>
-            {noturnoEm === null
-              ? 'Dias e distribuições: calculando…'
-              : `Dias e distribuições calculados de madrugada (${quandoFoiCalculado(noturnoEm, atualizadoEm)})`}
-          </span>
+          <Madrugada noturnoEm={noturnoEm} atualizadoEm={atualizadoEm} />
         </div>
       )}
     </div>
@@ -132,6 +151,10 @@ function Cartao({
   )
 }
 
+/**
+ * Um cartão de KPI. A partir de 1 milhão o número sai curto ("18,8 mi": o inteiro não cabe na fonte de 28 px); o
+ * completo fica na dica (`title`) e, para o leitor de tela, no lugar do curto (que fica escondido dele).
+ */
 function Kpi({
   rotulo,
   valor,
@@ -141,10 +164,20 @@ function Kpi({
   readonly valor: number
   readonly detalhe?: string
 }) {
+  const n = numeroDoCartao(valor)
   return (
     <div className={px('cartao kpi')}>
       <span>{rotulo}</span>
-      <b>{numero(valor)}</b>
+      {n.texto === n.completo ? (
+        <b>{n.completo}</b>
+      ) : (
+        <>
+          <b title={n.completo} aria-hidden="true">
+            {n.texto}
+          </b>
+          <span className={px('sr')}>{n.completo}</span>
+        </>
+      )}
       {detalhe === undefined ? null : <span>{detalhe}</span>}
     </div>
   )
@@ -401,7 +434,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
       </div>
 
       <div className={px('colunas colunas--meio')}>
-        <Cartao id="resumo-ufs" titulo="Participantes por UF" subtitulo="Pelo DDD do celular.">
+        <Cartao id="resumo-ufs" titulo="Participantes por UF" subtitulo="Até ontem; pelo DDD do celular.">
           <BarrasHorizontais
             titulo="Participantes por UF"
             itens={maioresPrimeiro(r.participantes_por_uf, (u) => u.total).map((u) => ({
@@ -412,7 +445,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
           />
         </Cartao>
         <div className={px('pilha')} style={{ ...g('20px'), minWidth: 0 }}>
-          <Cartao id="resumo-funil" titulo="Funil da campanha" subtitulo="Cada etapa sobre os cadastros.">
+          <Cartao id="resumo-funil" titulo="Funil da campanha" subtitulo="Até ontem; cada etapa sobre os cadastros.">
             <BarrasHorizontais
               titulo="Funil da campanha"
               base={f.cadastros}
@@ -425,7 +458,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
           <Cartao
             id="resumo-pontos-por-faixa"
             titulo="Participantes por pontos"
-            subtitulo="Pontos acumulados, nas faixas dos brindes ativos."
+            subtitulo="Até ontem; pontos acumulados, nas faixas dos brindes ativos."
           >
             <BarrasHorizontais
               titulo="Participantes por pontos acumulados"
@@ -440,7 +473,11 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
       </div>
 
       <div className={px('colunas colunas--meio')}>
-        <Cartao id="resumo-produtos" titulo="Produtos mais citados" subtitulo="Embalagens nos cupons aprovados.">
+        <Cartao
+          id="resumo-produtos"
+          titulo="Produtos mais citados"
+          subtitulo="Até ontem; embalagens nos cupons aprovados."
+        >
           <BarrasHorizontais
             titulo="Produtos mais citados nos cupons aprovados"
             itens={maioresPrimeiro(r.produtos, (p) => p.quantidade).map((p) => ({
@@ -457,7 +494,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
           <Cartao
             id="resumo-horarios"
             titulo="Horários de envio"
-            subtitulo="Cupons enviados por hora do dia (horário de Brasília), nos últimos 30 dias."
+            subtitulo="Até ontem; cupons enviados por hora do dia (horário de Brasília), nos últimos 30 dias."
           >
             <Colunas
               titulo="Cupons enviados por hora do dia"
@@ -467,7 +504,11 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
               itens={r.horarios.map((h) => ({ chave: String(h.hora), rotulo: `${String(h.hora)}h`, valor: h.cupons }))}
             />
           </Cartao>
-          <Cartao id="resumo-documentos" titulo="NFC-e × NF-e" subtitulo="Cupons aprovados por tipo de documento.">
+          <Cartao
+            id="resumo-documentos"
+            titulo="NFC-e × NF-e"
+            subtitulo="Até ontem; cupons aprovados por tipo de documento."
+          >
             <BarraEmPartes
               titulo="Cupons aprovados por tipo de documento"
               unidade="cupons"
@@ -506,7 +547,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
           >
             <PrazosDePostagem prazos={r.prazos} />
           </Cartao>
-          <Cartao id="resumo-lojas" titulo="Lojas por UF" subtitulo="Cupons aprovados pela UF da loja.">
+          <Cartao id="resumo-lojas" titulo="Lojas por UF" subtitulo="Até ontem; cupons aprovados pela UF da loja.">
             <BarrasHorizontais
               titulo="Cupons aprovados pela UF da loja"
               itens={maioresPrimeiro(r.lojas_por_uf, (l) => l.cupons).map((l) => ({
