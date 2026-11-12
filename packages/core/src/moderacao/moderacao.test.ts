@@ -95,6 +95,35 @@ describe('pipeline da moderação (S-06: papel auditor ou gestão + MFA → regi
     expect(ordem).toEqual(['sessao', 'papel:auditor,gestao'])
   })
 
+  test('gestao_audita: CADA serviço da moderação confere auditor ou gestão (fila, próximo, abrir, ver, foto, ficha, motivos, decidir)', async () => {
+    const foto = criarServicosDaModeracao({ fotos: assinadorDublado().assinador }).foto
+    const casos: readonly (readonly [string, (entrada: unknown) => ReturnType<typeof rodar>])[] = [
+      ['fila', (e) => rodar(fila, e, {}, { papel: falha('sem_permissao') })],
+      ['proximo', (e) => rodar(proximo, e, {}, { papel: falha('sem_permissao') })],
+      ['abrir', (e) => rodar(abrir, e, {}, { papel: falha('sem_permissao') })],
+      ['ver', (e) => rodar(ver, e, {}, { papel: falha('sem_permissao') })],
+      ['foto', (e) => rodar(foto, e, {}, { papel: falha('sem_permissao') })],
+      ['ficha', (e) => rodar(ficha, e, {}, { papel: falha('sem_permissao') })],
+      ['motivos', (e) => rodar(motivos, e, {}, { papel: falha('sem_permissao') })],
+      ['decidir', (e) => rodar(decidir, e, {}, { papel: falha('sem_permissao') })],
+    ]
+    const entradas: Readonly<Record<string, unknown>> = {
+      fila: {},
+      proximo: {},
+      abrir: { protocolo: 'C-1', motivo: 'conferência pedida pela gestão' },
+      ver: { id: 1 },
+      foto: { id: 1, foto_id: '0b6c7d2e-0000-4000-8000-000000000001' },
+      ficha: { protocolo: 'C-1' },
+      motivos: {},
+      decidir: { id: 1, decisao: 'aprovar' },
+    }
+    for (const [nome, chamarServico] of casos) {
+      const { r, ordem } = await chamarServico(entradas[nome])
+      expect([nome, r]).toEqual([nome, { ok: false, erro: 'sem_permissao' }])
+      expect([nome, ordem]).toEqual([nome, ['sessao', 'papel:auditor,gestao']])
+    }
+  })
+
   test('sessão da equipe vencida (8 h) → sessao_equipe_expirada', async () => {
     const { r } = await rodar(fila, {}, {}, { papel: falha('sessao_equipe_expirada') })
     expect(r).toEqual({ ok: false, erro: 'sessao_equipe_expirada' })
