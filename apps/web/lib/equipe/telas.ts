@@ -10,6 +10,7 @@ export type RotaDoPainel = `/admin${string}`
 
 const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
   dashboard: '/admin',
+  resumo: '/admin/resumo',
   moderacao: '/admin/moderacao',
   conferencia: '/admin/conferencia',
   resgates: '/admin/resgates',
@@ -24,6 +25,7 @@ const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
 
 export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
   dashboard: 'Dashboard',
+  resumo: 'Resumo',
   moderacao: 'Moderação',
   conferencia: 'Auditar resgates',
   resgates: 'Entregas',
@@ -39,6 +41,7 @@ export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
 /** O ícone de cada tela (os do `admin.html`; os dois últimos, no mesmo traço). */
 export const ICONES_DAS_TELAS = {
   dashboard: 'dashboard',
+  resumo: 'historico',
   moderacao: 'lista',
   conferencia: 'presente',
   resgates: 'caminhao',

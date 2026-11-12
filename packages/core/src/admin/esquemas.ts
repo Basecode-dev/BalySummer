@@ -20,6 +20,8 @@ export const PAPEIS = ['auditor', 'logistica', 'gestao', 'leitura'] as const sat
 /** Telas do menu do painel (Q6). Quais valem para cada papel é decidido no banco (`staff_me`, `telas`). */
 export const TELAS = [
   'dashboard',
+  /** Tela "Resumo" (12/11): indicadores e gráficos; a logística vê só a parte dela. */
+  'resumo',
   'moderacao',
   /** auditoria_resgates (10/11): a conferência dos pedidos de resgate, do auditor. */
   'conferencia',
