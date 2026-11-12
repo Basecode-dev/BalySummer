@@ -3,7 +3,7 @@ import { cache } from 'react'
 import { admin, equipe as servicosDaEquipe } from '@baly/core/admin'
 import { textoDoSinal } from '@baly/core/moderacao'
 import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
-import { auditoriaListar, painel } from '@baly/core/painel'
+import { auditoriaListar, painel, resumo } from '@baly/core/painel'
 import { conferencia, estoque, logistica, produtosEquipe } from '@baly/core/resgate'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 import { equipe, exigirSessao, nucleo, publico } from '@/lib/servicos'
@@ -94,6 +94,12 @@ export const lerPedido = cache(async (id: number) =>
 
 /** `admin painel` (D1): só agregados do instantâneo de 60 s (leitura e gestão). Dashboard e contadores do menu. */
 export const lerPainel = cache(async () => exigirSessao(await (await equipe()).chamar(painel, {}), 'equipe'))
+
+/**
+ * `admin resumo` (tela "Resumo", 12/11): indicadores e séries agregados, sem dado pessoal. Os quatro papéis; a visão
+ * (completa ou da logística) quem decide é o banco, pelo papel. Instantâneo de 60 s + cálculo da madrugada.
+ */
+export const lerResumo = cache(async () => exigirSessao(await (await equipe()).chamar(resumo, {}), 'equipe'))
 
 export interface FiltroDaAuditoria {
   readonly de?: string

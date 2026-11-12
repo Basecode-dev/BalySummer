@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { paraTs } from '../cupom/sql.ts'
 import { PAPEIS_DA_EQUIPE } from './esquemas.ts'
+import { saidaResumoCompleto, saidaResumoLogistica } from './resumoEsquemas.ts'
 
 /**
  * As funções do painel na migração `equipe_painel` (frente B; S-08), todas `service_role`, com `p_actor` +
  * `p_session_id` da `SessaoVerificada` (D34): o `servico()` acrescenta os dois a cada chamada. Papel conferido de novo
- * no banco (`private.papel`): painel e auditoria para leitura e gestão; `visto` e configuração só gestão.
+ * no banco (`private.papel`): painel e auditoria para leitura e gestão; `visto` e configuração só gestão; o resumo
+ * (12/11) para os quatro papéis, e a visão sai do papel.
  */
 export const FUNCOES_SQL_DO_PAINEL = {
   painel: 'admin_dashboard',
@@ -13,6 +15,7 @@ export const FUNCOES_SQL_DO_PAINEL = {
   alertaVisto: 'audit_alert_seen',
   configListar: 'settings_list_staff',
   configDefinir: 'set_setting',
+  resumo: 'admin_resumo',
 } as const
 
 export const ATOR_DO_PAINEL = 'p_actor' as const
@@ -83,3 +86,29 @@ export const respostaConfigListar = z.array(
 )
 
 export const respostaConfigDefinir = z.object({ chave: z.string(), antes: z.json(), depois: z.json() })
+
+/** Nenhum valor repetido (dia da série, hora, faixa da fila): o serviço ordena por ele, e repetição seria erro. */
+const semRepetir = (valores: readonly (string | number)[]) => new Set(valores).size === valores.length
+
+const comOk = { ok: z.literal(true), atualizado_em: tsDoBanco, noturno_em: tsDoBanco.nullable() }
+const serieSemRepetir = (serie: readonly { dia: string }[]) => semRepetir(serie.map((d) => d.dia))
+
+/**
+ * `admin_resumo` (12/11): `{ok: true}` + a visão do papel, já na forma do contrato. Ao contrário das outras, esta
+ * resposta é **estrita** (os esquemas do contrato são `strictObject`): como tudo é agregado e a tela lê a forma
+ * inteira, campo que o contrato não conhece é desencontro entre banco e núcleo, e vira `erro_interno` em vez de sumir
+ * calado. Só os horários do jsonb (`…123456+00:00`) são convertidos para ISO em UTC.
+ */
+export const respostaResumo = z.discriminatedUnion('visao', [
+  saidaResumoCompleto.extend({
+    ...comOk,
+    serie: saidaResumoCompleto.shape.serie.refine(serieSemRepetir),
+    fila: saidaResumoCompleto.shape.fila.extend({
+      mais_antigo_em: tsDoBanco.nullable(),
+      por_idade: saidaResumoCompleto.shape.fila.shape.por_idade.refine((l) => semRepetir(l.map((f) => f.faixa))),
+    }),
+    horarios: saidaResumoCompleto.shape.horarios.refine((l) => semRepetir(l.map((h) => h.hora))),
+  }),
+  saidaResumoLogistica.extend({ ...comOk, serie: saidaResumoLogistica.shape.serie.refine(serieSemRepetir) }),
+])
+export type RespostaResumo = z.output<typeof respostaResumo>

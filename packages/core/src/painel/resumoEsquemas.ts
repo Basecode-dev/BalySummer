@@ -93,7 +93,9 @@ export const saidaResumoCompleto = z.strictObject({
   fila: z.strictObject({
     total: contagem,
     mais_antigo_em: ts.nullable(),
-    por_idade: z.array(z.strictObject({ faixa: z.enum(IDADES_DA_FILA), total: contagem })).length(IDADES_DA_FILA.length),
+    por_idade: z
+      .array(z.strictObject({ faixa: z.enum(IDADES_DA_FILA), total: contagem }))
+      .length(IDADES_DA_FILA.length),
     /** Em análise há mais de 10 dias úteis (fora do prazo do regulamento). */
     fora_do_prazo: contagem,
   }),
@@ -159,7 +161,12 @@ export const saidaResumoLogistica = z.strictObject({
   hoje: z.strictObject({ resgates_confirmados: contagem, resgates_enviados: contagem, resgates_entregues: contagem }),
   serie: z
     .array(
-      z.strictObject({ dia, resgates_confirmados: contagem, resgates_enviados: contagem, resgates_entregues: contagem }),
+      z.strictObject({
+        dia,
+        resgates_confirmados: contagem,
+        resgates_enviados: contagem,
+        resgates_entregues: contagem,
+      }),
     )
     .max(31),
   /** Pedidos por situação, agora. */

@@ -372,7 +372,7 @@ select results_eq(
   $$ select x ->> 'papel', (x ->> 'papel_valido')::boolean, x -> 'telas', x -> 'mfa' ->> 'aal',
             (x -> 'sessao' ->> 'expira_em')::timestamptz - (x -> 'sessao' ->> 'criada_em')::timestamptz
        from (select public.staff_me(pg_temp.u(5), pg_temp.sid('r')) as x) y $$,
-  $$ values ('leitura', true, '["dashboard", "auditoria"]'::jsonb, 'aal2', interval '8 hours') $$,
+  $$ values ('leitura', true, '["dashboard", "resumo", "auditoria"]'::jsonb, 'aal2', interval '8 hours') $$,
   'admin eu (leitura): papel válido, telas do papel e sessão de no máximo 8 h');
 select is(public.staff_me(pg_temp.u(1), pg_temp.sid('g1_aal1')) -> 'telas', '[]'::jsonb, 'com aal1: MFA pendente, nenhuma tela');
 select throws_ok($$ select public.staff_me(pg_temp.u(3), pg_temp.sid('a')) $$, '42501', 'forbidden', 'revogado: sem permissão');

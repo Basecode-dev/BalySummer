@@ -1,0 +1,226 @@
+/*
+ * Gráficos da tela "Resumo" (12/11). Complementa o CSS do colega: as variáveis (--azul, --linha, --suave…) vêm da
+ * `.raiz` do painel. O SVG só desenha as marcas (linhas, grade), esticado na largura do cartão (`viewBox` 0–100 com
+ * `preserveAspectRatio="none"` e traço que não escala); os textos ficam em HTML com tamanho fixo, legíveis no celular
+ * e sem rolagem horizontal. Marcas finas, grade em traço fino e contínuo, 2 px de "respiro" entre partes vizinhas.
+ */
+
+.figura {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Linhas e colunas: eixo y | área do gráfico, e o eixo x embaixo. */
+.grafico {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-rows: 168px auto;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+.grafico--baixo {
+  grid-template-rows: 132px auto;
+}
+.eixo-y {
+  position: relative;
+}
+.eixo-y span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-size: 12px;
+  line-height: 1;
+  color: var(--suave);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.plot {
+  position: relative;
+  min-width: 0;
+}
+.plot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.grade {
+  stroke: var(--linha);
+  stroke-width: 1px;
+}
+/* A faixa de cada dia: o alvo do passar o mouse (a dica mostra todas as séries do dia). */
+.alvo {
+  fill: transparent;
+}
+.alvo:hover {
+  fill: rgba(0, 93, 169, 0.07);
+}
+.ponto {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--cartao);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.eixo-x {
+  position: relative;
+  grid-column: 2;
+  height: 16px;
+}
+.eixo-x span {
+  position: absolute;
+  top: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--suave);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Colunas (horários): no máximo 24 px de largura, ponta arredondada, base reta. */
+.colunas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: end;
+  gap: 2px;
+}
+.coluna {
+  justify-self: center;
+  width: 100%;
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: var(--azul);
+}
+.coluna:hover {
+  opacity: 0.75;
+}
+
+/* Barras horizontais: rótulo | barra | valor (no celular, rótulo mais estreito). */
+.barras {
+  display: grid;
+  gap: 10px;
+}
+.linha-de-barra {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(32px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+.linha-de-barra > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.linha-de-barra small {
+  display: block;
+  font-size: 12px;
+  color: var(--suave);
+}
+.linha-de-barra b {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .linha-de-barra {
+    grid-template-columns: minmax(0, 7.5rem) minmax(32px, 1fr) auto;
+    gap: 8px;
+  }
+}
+
+/* Barra alta em partes (um todo dividido): blocos com 2 px entre eles e a parte de cada um escrita dentro. */
+.partes {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+}
+.partes > span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Barra empilhada do brinde: os estados sobre o trilho (o estoque livre) e a marca do fim do estoque. */
+.brindes {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brinde {
+  display: grid;
+  gap: 6px;
+}
+.empilhada {
+  position: relative;
+  padding: 3px 0;
+}
+.trilho {
+  position: relative;
+  height: 12px;
+  border-radius: 99px;
+  background: #ecebe2;
+  overflow: hidden;
+}
+.trilho > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.trilho > span + span {
+  border-left: 2px solid var(--cartao);
+}
+.limite {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tinta);
+}
+
+/*
+ * Números dentro de um cartão: a grade quebra em linhas sem perder os traços entre eles. O traço de cima e o da
+ * esquerda de cada número é uma sombra de 1 px; nas bordas ela fica fora da caixa e some (e a casa vazia da última
+ * linha continua branca).
+ */
+.estatisticas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.estatisticas > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 12px 14px;
+  box-shadow: -1px -1px 0 var(--linha);
+}
+.estatisticas b {
+  font-size: 20px;
+  font-weight: 600;
+}
+.estatisticas span,
+.estatisticas small {
+  font-size: 13px;
+  color: var(--suave);
+}
+.estatisticas .alerta b {
+  color: var(--erro);
+}
