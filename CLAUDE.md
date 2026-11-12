@@ -248,7 +248,9 @@ nem *parameter properties* (`erasableSyntaxOnly`).
   `has_role`);
   `private.audit(p_actor not null, …)`; nenhuma função de `service_role` usa `auth.uid()` ou `auth.jwt()`; nenhuma
   função de escrita executável por `authenticated`; gatilhos de imutabilidade ligados (`tgenabled`);
-- papéis: auditor (todos do mesmo nível, **sem auditor sênior**), logística, gestão e leitura; a gestão não audita;
+- papéis: auditor (todos do mesmo nível, **sem auditor sênior**), logística, gestão e leitura; desde a `gestao_audita`
+  (12/11) a gestão também modera cupons e confere resgates (as 15 funções aceitam 'auditor' e 'gestao'; `private.papel`
+  continua sem hierarquia e as faixas seguem só do auditor administrador);
   todo auditor edita prêmios e pontos (com histórico, auditoria e alerta à gestão); uma conta por pessoa;
 - tabela interna vai no schema `private` (sem acesso pela API);
 - recusa que precisa deixar rastro (limite de tentativas, chave repetida) é **devolvida** (`{ok:false, motivo}`), não

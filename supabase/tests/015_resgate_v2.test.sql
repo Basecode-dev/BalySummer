@@ -166,7 +166,7 @@ create function pg_temp.cancelar(p text, p_id text, p_motivo text default 'ender
 $$;
 select throws_ok($$ select pg_temp.conferir('l', current_setting('t.id1')) $$, '42501', 'forbidden',
   'a logística não confere mais o resgate (auditoria_resgates: é o auditor)');
-select throws_ok($$ select pg_temp.conferir('g', current_setting('t.id1')) $$, '42501', 'forbidden', 'a gestão não confere resgate (só o auditor)');
+select throws_ok($$ select pg_temp.conferir('r', current_setting('t.id1')) $$, '42501', 'forbidden', 'a leitura não confere resgate (o auditor e a gestão conferem)');
 select throws_ok($$ select pg_temp.conferir('l1', current_setting('t.id1')) $$, '42501', 'forbidden', 'logística sem MFA não confere');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, 'P0001', 'not_released',
   'em solicitado, avançar é recusado: passa antes pela conferência');
@@ -199,7 +199,7 @@ select throws_ok(format($$ select pg_temp.cancelar('l', current_setting('t.id2')
   'motivo com 201 caracteres');
 select throws_ok($$ select pg_temp.cancelar('l', current_setting('t.id2')) $$, 'P0001', 'redemption_not_cancellable',
   'a logística não cancela o pedido em conferência (auditoria_resgates: é o auditor)');
-select throws_ok($$ select pg_temp.cancelar('g', current_setting('t.id2')) $$, '42501', 'forbidden', 'a gestão não cancela resgate (só o auditor e a logística)');
+select throws_ok($$ select pg_temp.cancelar('r', current_setting('t.id2')) $$, '42501', 'forbidden', 'a leitura não cancela resgate');
 select is(pg_temp.cancelar('a', current_setting('t.id2')),
   jsonb_build_object('ok', true, 'id', current_setting('t.id2')::bigint, 'status', 'cancelado', 'pontos_devolvidos', 0),
   'o auditor cancela com motivo o pedido em conferência: o brinde não debitou, nada volta ao livro-razão');

@@ -82,12 +82,12 @@ export const lerResgate = cache(async (id: number, cursor: string | undefined) =
   ),
 )
 
-/** auditoria_resgates (10/11): a fila dos pedidos em conferência (só auditor), por cursor. */
+/** auditoria_resgates (10/11): a fila dos pedidos em conferência (auditor ou gestão), por cursor. */
 export const lerConferencia = cache(async (cursor: string | undefined) =>
   exigirSessao(await (await equipe()).chamar(conferencia.listar, cursor === undefined ? {} : { cursor }), 'equipe'),
 )
 
-/** O pedido para conferir (só auditor): leitura auditada, uma por render. */
+/** O pedido para conferir (auditor ou gestão): leitura auditada, uma por render. */
 export const lerPedido = cache(async (id: number) =>
   exigirSessao(await (await equipe()).chamar(conferencia.ver, { id }), 'equipe'),
 )

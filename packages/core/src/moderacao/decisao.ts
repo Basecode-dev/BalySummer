@@ -11,7 +11,8 @@ import { ATOR_DA_MODERACAO, FUNCOES_SQL_DA_MODERACAO as F, respostaDecisao, resp
  * obrigatória, correção só para menos, motivo); o serviço só valida a forma e mapeia a recusa.
  */
 
-const PAPEIS = ['auditor'] as const
+/** gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. */
+const PAPEIS = ['auditor', 'gestao'] as const
 const COM_ATOR = { ator: ATOR_DA_MODERACAO } as const
 
 /** A união dos erros de M9 a M12. */

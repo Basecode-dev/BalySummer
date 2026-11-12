@@ -25,7 +25,7 @@ insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, telefone_e
 insert into public.admin_roles (user_id, papel, ativado_em, cpf_hash) values
   ('cccccccc-0000-4000-8000-0000000000d3', 'auditor', now(), repeat('3', 64)),
   ('dddddddd-0000-4000-8000-0000000000d4', 'auditor', now(), null),
-  ('eeeeeeee-0000-4000-8000-0000000000d5', 'gestao', now(), null);
+  ('eeeeeeee-0000-4000-8000-0000000000d5', 'leitura', now(), null);
 select set_config('t.s_aud',      tests.sessao('cccccccc-0000-4000-8000-0000000000d3', 'aal2', interval '0', true)::text, true);
 select set_config('t.s_aud_aal1', tests.sessao('cccccccc-0000-4000-8000-0000000000d3', 'aal1', interval '0', false)::text, true);
 select set_config('t.s_aud2',     tests.sessao('dddddddd-0000-4000-8000-0000000000d4', 'aal2', interval '0', true)::text, true);
@@ -260,12 +260,12 @@ select ok(
   and not (public.receipt_for_review(pg_temp.aud2(), current_setting('t.s_aud2')::uuid, pg_temp.r(5)) ? 'sefaz'),
   'o cupom para análise traz itens, fotos, sinais, risco, página oficial e chave (a SEFAZ saiu, D30)');
 
--- A gestão não modera (R1, AC-33: sem hierarquia de papéis).
+-- Quem não é auditor nem gestão não modera (sem hierarquia de papéis; a gestão modera desde a gestao_audita).
 select throws_ok($$ select public.claim_next_receipt('eeeeeeee-0000-4000-8000-0000000000d5', current_setting('t.s_ges')::uuid, null) $$,
-  '42501', 'forbidden', 'a gestão não recebe cupom da fila');
+  '42501', 'forbidden', 'a leitura não recebe cupom da fila');
 select throws_ok(
   $$ select public.review_receipt('eeeeeeee-0000-4000-8000-0000000000d5', current_setting('t.s_ges')::uuid, current_setting('t.r4')::bigint, 'aprovar', null, null, null) $$,
-  '42501', 'forbidden', 'a gestão não aprova cupom');
+  '42501', 'forbidden', 'a leitura não aprova cupom');
 
 -- =====================================================================================================================
 -- Cada participante vê só o próprio extrato

@@ -45,7 +45,7 @@ describe('fases do Dia 5 pelos serviços: cobertura do §6 sem id repetido', () 
       'MOD-abrir-sem-motivo',
       'MOD-teto-de-90-decisoes-por-hora',
       'MOD-aprovar-sem-confere',
-      'MOD-gestao-e-aal1-nao-moderam',
+      'MOD-leitura-e-aal1-nao-moderam',
       'MOD-sessao-da-equipe-com-mais-de-8h',
       'MOD-url-da-foto-depois-de-61s',
       'MOD-foto-ausente-nao-conta-como-vista',

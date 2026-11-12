@@ -27,7 +27,7 @@ insert into public.admin_roles (user_id, papel, nome, cpf_hash, origem, ativado_
   (pg_temp.u(20), 'auditor', 'Ana Foto',   pg_temp.h('cpf-a1'), 'teste', now()),
   (pg_temp.u(21), 'auditor', 'Beto Foto',  pg_temp.h('cpf-a2'), 'teste', now()),
   (pg_temp.u(22), 'auditor', 'Caio Foto',  pg_temp.h('cpf-a3'), 'teste', now()),
-  (pg_temp.u(23), 'gestao',  'Gil Foto',   pg_temp.h('cpf-g'),  'teste', now());
+  (pg_temp.u(23), 'leitura', 'Gil Foto',   pg_temp.h('cpf-g'),  'teste', now());
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
 insert into s values
   ('a1', pg_temp.u(20), tests.sessao(pg_temp.u(20), 'aal2', interval '0', true)),
@@ -120,8 +120,8 @@ select is(pg_temp.decidir('a1', 'p1', 'reprovar', pg_temp.motivo('Foto')) ->> 's
 -- ---------------------------------------------------------------------------------------------------------------------
 -- As mesmas conferências nos dois passos (e nenhuma vista quando recusa)
 -- ---------------------------------------------------------------------------------------------------------------------
-select throws_ok($$ select pg_temp.caminho('g', 'p2') $$, '42501', 'forbidden', 'a gestão não pede o caminho');
-select throws_ok($$ select pg_temp.vista('g', 'p2') $$, '42501', 'forbidden', 'a gestão não registra vista');
+select throws_ok($$ select pg_temp.caminho('g', 'p2') $$, '42501', 'forbidden', 'a leitura não pede o caminho (a gestão pode: gestao_audita)');
+select throws_ok($$ select pg_temp.vista('g', 'p2') $$, '42501', 'forbidden', 'a leitura não registra vista');
 select throws_ok(
   $$ select public.receipt_photo_path(pg_temp.uid('a1'), pg_temp.sid('a2'), pg_temp.c('p2'), pg_temp.foto_id(pg_temp.c('p2'))) $$,
   '42501', 'forbidden', 'caminho com a sessão de outra pessoa: recusado');

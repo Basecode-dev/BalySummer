@@ -71,15 +71,15 @@ const RESERVA = okSql({
 
 // ── Pipeline: papel auditor + MFA, registro de acesso, sessão do auditor nas funções (D34) ─────────────────────────
 
-describe('pipeline da moderação (S-06: papel auditor + MFA → registro de acesso → função SQL)', () => {
-  test('todo serviço exige o papel auditor, registra o acesso e passa p_user_id + p_session_id do auditor', async () => {
+describe('pipeline da moderação (S-06: papel auditor ou gestão + MFA → registro de acesso → função SQL)', () => {
+  test('todo serviço exige auditor ou gestão (gestao_audita), registra o acesso e passa p_user_id + p_session_id', async () => {
     const { r, ordem, rpc, auditor, sessao } = await rodar(
       fila,
       {},
       { [F.fila]: okSql({ total: 0, por_sinal: [], mais_antigo_em: null }) },
     )
     expect(r.ok).toBe(true)
-    expect(ordem).toEqual(['sessao', 'papel:auditor', 'acesso:moderacao.fila', `sql:${F.fila}`])
+    expect(ordem).toEqual(['sessao', 'papel:auditor,gestao', 'acesso:moderacao.fila', `sql:${F.fila}`])
     expect(argsDe(rpc, F.fila)).toEqual({ p_user_id: auditor, p_session_id: sessao })
   })
 
@@ -89,10 +89,10 @@ describe('pipeline da moderação (S-06: papel auditor + MFA → registro de ace
     expect(ordem).toEqual(['sessao'])
   })
 
-  test('gestão, leitura ou logística (papel recusado no banco) → sem_permissao, sem chamar a função', async () => {
+  test('leitura ou logística (papel recusado no banco) → sem_permissao, sem chamar a função', async () => {
     const { r, ordem } = await rodar(decidir, { id: 1, decisao: 'aprovar' }, {}, { papel: falha('sem_permissao') })
     expect(r).toEqual({ ok: false, erro: 'sem_permissao' })
-    expect(ordem).toEqual(['sessao', 'papel:auditor'])
+    expect(ordem).toEqual(['sessao', 'papel:auditor,gestao'])
   })
 
   test('sessão da equipe vencida (8 h) → sessao_equipe_expirada', async () => {

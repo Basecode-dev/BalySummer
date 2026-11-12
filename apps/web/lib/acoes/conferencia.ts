@@ -6,7 +6,7 @@ import { equipe, limpar } from '@/lib/servicos'
 import { comoInteiro, texto } from '@/lib/equipe/formulario'
 
 /**
- * Ações da conferência dos pedidos de resgate (auditoria_resgates, 10/11; só auditor): confirmar (vai para a
+ * Ações da conferência dos pedidos de resgate (auditoria_resgates, 10/11; auditor ou gestão): confirmar (vai para a
  * logística), devolver com o texto do que corrigir (10 a 400) e cancelar com motivo (10 a 200). Entrada campo a campo;
  * o estado de destino é decidido pelo banco. Como em Entregas, só a **lista** é revalidada: o pedido é leitura
  * auditada (endereço e celular) e não deve ser relido além do necessário.

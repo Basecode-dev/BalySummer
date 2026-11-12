@@ -38,7 +38,8 @@ import { ehSinal, gravidadeDoSinal, parametrosSeguros } from './textos.ts'
  * do dono do cupom e só na ficha (ficha_contato, 10/11: para a equipe falar com a pessoa).
  */
 
-const PAPEIS = ['auditor'] as const
+/** gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. */
+const PAPEIS = ['auditor', 'gestao'] as const
 const COM_ATOR = { ator: ATOR_DA_MODERACAO } as const
 
 export const ERROS_DO_VER = [
@@ -234,7 +235,7 @@ function idDoCursor(cursor: string): number | null {
 
 /**
  * M16: só com o cupom do protocolo reservado pelo auditor (o que já barra conta própria ou ligada); cada abertura vai
- * para a auditoria no banco; a gestão não abre (papel auditor). Contas ligadas: um salto, por aparelho ou endereço.
+ * para a auditoria no banco; auditor ou gestão (gestao_audita). Contas ligadas: um salto, por aparelho ou endereço.
  * O e-mail e o celular do dono do cupom saem completos (decisão do responsável, 10/11); das contas ligadas, nunca.
  */
 export const ficha = servico({

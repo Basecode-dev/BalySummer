@@ -129,9 +129,10 @@ const semMotivo: CenarioNoPalco<PalcoDaModeracao> = {
   },
 }
 
-const gestaoNaoModera: CenarioNoPalco<PalcoDaModeracao> = {
-  id: 'MOD-gestao-e-aal1-nao-moderam',
-  ataque: 'A gestão (aal2) e um auditor sem TOTP (aal1) pedem a fila, abrem, veem e decidem',
+/** gestao_audita (12/11): a gestão modera como o auditor; quem segue fora é a leitura (e o auditor sem TOTP). */
+const leituraNaoModera: CenarioNoPalco<PalcoDaModeracao> = {
+  id: 'MOD-leitura-e-aal1-nao-moderam',
+  ataque: 'A leitura (aal2) e um auditor sem TOTP (aal1) pedem a fila, abrem, veem e decidem',
   async executar(palco) {
     const tentar = (quem: Participante) =>
       Promise.all([
@@ -140,11 +141,11 @@ const gestaoNaoModera: CenarioNoPalco<PalcoDaModeracao> = {
         palco.chamar(palco.mod.ver)(quem, { id: palco.cupomDe('p3') }),
         palco.decidir(quem, { decisao: 'aprovar', pagina: 'confere' }),
       ])
-    const gestao = await tentar(palco.membro('gestao'))
+    const leitura = await tentar(palco.membro('leitura'))
     const aal1 = await tentar(palco.membro('aal1'))
     return resultado(
-      todasRecusadas(gestao, ['sem_permissao']) && todasRecusadas(aal1, ['mfa_obrigatorio']),
-      `gestão: ${gestao.map(erroDe).join(', ')}; auditor aal1: ${aal1.map(erroDe).join(', ')}`,
+      todasRecusadas(leitura, ['sem_permissao']) && todasRecusadas(aal1, ['mfa_obrigatorio']),
+      `leitura: ${leitura.map(erroDe).join(', ')}; auditor aal1: ${aal1.map(erroDe).join(', ')}`,
     )
   },
 }
@@ -273,7 +274,7 @@ export const faseModeracao: FaseComPalco<PalcoDaModeracao> = {
     await palco.adicionarMembro('semfoto', 'auditor')
     await palco.adicionarMembro('proprio', 'auditor', { cpfHash: cpfHashDeTeste(palco.participante('p1').uid) })
     await palco.adicionarMembro('ligado', 'auditor', p2.ctx.aparelho === null ? {} : { aparelho: p2.ctx.aparelho })
-    await palco.adicionarMembro('gestao', 'gestao')
+    await palco.adicionarMembro('leitura', 'leitura')
     await palco.adicionarMembro('aal1', 'auditor', { aal: 'aal1' })
     await palco.adicionarMembro('velho', 'auditor')
   },
@@ -281,7 +282,7 @@ export const faseModeracao: FaseComPalco<PalcoDaModeracao> = {
     proprioCupom,
     contaLigada,
     semMotivo,
-    gestaoNaoModera,
+    leituraNaoModera,
     sessaoVelha,
     fotoAusente,
     fotoVencida,
