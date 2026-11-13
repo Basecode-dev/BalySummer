@@ -4,6 +4,7 @@ import type { Sinais } from '../cripto/sinais.ts'
 import type { AuthSessao, MfaDoUsuario } from '../db/authSessao.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
 import type { DbUsuario } from '../db/dbUsuario.ts'
+import type { TransporteDeEmail } from '../email/envio.ts'
 import { CODIGOS_SO_EQUIPE, ehCodigoComum, falha, ok } from './erros.ts'
 import type { CodigoErro, Falha, Ok, Resultado } from './erros.ts'
 import type { IpConfiavel } from './ip.ts'
@@ -79,6 +80,12 @@ export interface Dependencias {
    * o banco devolve. Ausente: as leituras saem sem foto (`imagem_url: null`), nunca com erro.
    */
   readonly urlDaImagemDoPremio?: (caminho: string) => string | null
+  /**
+   * S-10: transporte de e-mail para o que sai direto do serviço, fora da fila (o e-mail da exclusão LGPD, que precisa
+   * sair antes de o e-mail da conta ser trocado no Auth). Uma fábrica: um transporte novo por chamada, que o serviço
+   * fecha depois de usar. Ausente ou `null` (CLI, dev, SMTP não configurado): o serviço não envia, sem erro.
+   */
+  readonly email?: () => TransporteDeEmail | null
 }
 
 export interface OpcoesDaChamada {
@@ -130,6 +137,8 @@ export interface AjudaComSessao {
   sinais(): Sinais
   /** URL pública da foto do brinde pelo caminho que o banco devolveu; `null` sem caminho ou sem a dependência. */
   urlDaImagemDoPremio(caminho: string | null | undefined): string | null
+  /** S-10: o transporte de e-mail das dependências; `null` sem ele (não envia, sem erro). Fechar depois de usar. */
+  email(): TransporteDeEmail | null
   /** Registro de falha sem dado pessoal (código do Auth, motivo do banco), para o `falhou` do adaptador. */
   registrar(detalhe: string): void
 }
@@ -382,6 +391,7 @@ function ajudaComSessao(
       caminho === null || caminho === undefined || deps.urlDaImagemDoPremio === undefined
         ? null
         : deps.urlDaImagemDoPremio(caminho),
+    email: () => deps.email?.() ?? null,
     registrar: (detalhe) => {
       registrar('execucao', detalhe)
     },

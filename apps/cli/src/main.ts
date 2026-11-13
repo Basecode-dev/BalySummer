@@ -10,6 +10,7 @@ import { banco } from './comandos/banco.ts'
 import { comandosDaConta } from './comandos/conta.ts'
 import { comandosDosAvisos } from './comandos/contaAvisos.ts'
 import { comandosDoEnderecoDaConta } from './comandos/contaEndereco.ts'
+import { comandosDaLgpdDaConta } from './comandos/contaLgpd.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
 import { comandosDoEndereco } from './comandos/endereco.ts'
 import { emailsComando } from './comandos/jobEmails.ts'
@@ -139,6 +140,9 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'job emails': emailsComando,
   // Tela "Resumo" (12/11): indicadores agregados; a logística vê só a parte dela
   'admin resumo': comandosDoResumo.resumo,
+  // S-10 (frente A): pedidos LGPD do titular e a cópia dos dados; o atendimento da gestão fica no 'admin lgpd'
+  'conta lgpd-pedidos': comandosDaLgpdDaConta.lgpdPedidos,
+  'conta baixar-lgpd': comandosDaLgpdDaConta.baixarLgpd,
 }
 
 function ajuda(): string {

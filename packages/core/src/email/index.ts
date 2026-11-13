@@ -21,9 +21,15 @@ export type {
   TransporteDeEmail,
 } from './envio.ts'
 export {
+  ASSUNTO_DA_EXCLUSAO,
+  ASSUNTO_DO_LGPD_LIBERADO,
+  ASSUNTO_DO_LGPD_RESPONDIDO,
   ASSUNTO_DO_RESGATE,
   CAMPANHA,
   conteudoDoEmail,
+  emailDaExclusao,
+  emailDoLgpdLiberado,
+  emailDoLgpdRespondido,
   emailDoResgateConfirmado,
   escaparHtml,
   limparTexto,

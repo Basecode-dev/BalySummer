@@ -1,18 +1,24 @@
 import { z } from 'zod'
 
 /**
- * Modelos dos e-mails da fila (`private.email_saida`; migração resgate_confirmado). Recebem só os `dados` da fila
- * (protocolo, nome e modelo do brinde, faixa e prazo: nada de dado pessoal) e devolvem o assunto, o texto puro e o
- * HTML. Regras: assunto fixo (nada da fila vai a cabeçalho); todo valor da fila passa por {@link limparTexto} e, no
- * HTML, por {@link escaparHtml}; nenhum link (nem de login: o participante entra pelo site, como sempre); o aviso de
+ * Modelos dos e-mails da fila (`private.email_saida`; migrações resgate_confirmado e lgpd_gestao) e o da exclusão
+ * LGPD, que o serviço envia direto. Recebem só os `dados` da fila (protocolo, nome e modelo do brinde, faixa e prazo;
+ * na LGPD, o protocolo e a data: nada de dado pessoal) e devolvem o assunto, o texto puro e o HTML. Regras: assunto
+ * fixo (nada da fila vai a cabeçalho); todo valor da fila passa por {@link limparTexto} e, no HTML, por
+ * {@link escaparHtml}; nenhum link (nem de login: o participante entra pelo site, como sempre); o aviso de
  * que é automático. A campanha com o nome do site (`components/site/conteudo.ts`).
  */
 
 export const CAMPANHA = 'Baly Energia Boa Sempre Volta'
 export const RODAPE = 'Baly Energia Boa Sempre Volta · Bebidas Grassi do Brasil Ltda. · CNPJ 01.731.172/0001-06'
 export const ASSUNTO_DO_RESGATE = `Resgate confirmado · ${CAMPANHA}`
+/** S-10: textos novos, para aprovação do responsável no PR. */
+export const ASSUNTO_DO_LGPD_LIBERADO = `Seus dados estão prontos · ${CAMPANHA}`
+export const ASSUNTO_DO_LGPD_RESPONDIDO = `Resposta ao seu pedido · ${CAMPANHA}`
+export const ASSUNTO_DA_EXCLUSAO = `Seus dados foram excluídos · ${CAMPANHA}`
 
-export const MODELOS_DE_EMAIL = ['resgate_confirmado'] as const
+/** Os modelos da fila (`private.email_saida.modelo`), os mesmos que o CHECK do banco aceita. */
+export const MODELOS_DE_EMAIL = ['resgate_confirmado', 'lgpd_liberado', 'lgpd_respondido'] as const
 export type ModeloDeEmail = (typeof MODELOS_DE_EMAIL)[number]
 
 export interface ConteudoDoEmail {
@@ -148,7 +154,86 @@ export function emailDoResgateConfirmado(dados: unknown): ConteudoDoEmail | null
   return { assunto: ASSUNTO_DO_RESGATE, texto, html }
 }
 
+// ── LGPD (S-10, migração lgpd_gestao): só o protocolo (e, no liberado, até quando baixar), sem link ─────────────────
+
+const PROTOCOLO_LGPD = /^LGPD-\d{6,12}$/
+
+/** As mesmas formas do CHECK `private.email_saida_dados_validos` para `lgpd_liberado` e `lgpd_respondido`. */
+export const dadosDoLgpdLiberado = z.strictObject({
+  protocolo: z.string().regex(PROTOCOLO_LGPD),
+  disponivel_ate: z.string().refine((valor) => Number.isFinite(Date.parse(valor))),
+})
+export const dadosDoLgpdRespondido = z.strictObject({ protocolo: z.string().regex(PROTOCOLO_LGPD) })
+
+/** Um e-mail de um parágrafo: a campanha, o texto, o aviso de automático e o rodapé (texto puro e HTML escapado). */
+function emailSimples(assunto: string, corpo: string): ConteudoDoEmail {
+  const texto = [CAMPANHA, '', limparTexto(corpo), '', AVISO_AUTOMATICO, '', RODAPE, ''].join('\n')
+  const html = [
+    '<!doctype html>',
+    '<html lang="pt-BR"><head><meta charset="utf-8">',
+    `<title>${escaparHtml(assunto)}</title></head>`,
+    '<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f1f1f">',
+    `<p style="margin:0 0 16px;font-size:18px"><strong>${escaparHtml(CAMPANHA)}</strong></p>`,
+    `<p style="margin:0 0 12px">${escaparHtml(corpo)}</p>`,
+    `<p style="margin:0 0 16px;color:#555;font-size:13px">${escaparHtml(AVISO_AUTOMATICO)}</p>`,
+    `<p style="margin:0;color:#777;font-size:12px">${escaparHtml(RODAPE)}</p>`,
+    '</body></html>',
+  ].join('\n')
+  return { assunto, texto, html }
+}
+
+/** `lgpd_liberado`: a cópia dos dados está pronta para o titular baixar no site, até a data (em Brasília). */
+export function emailDoLgpdLiberado(dados: unknown): ConteudoDoEmail | null {
+  const lido = dadosDoLgpdLiberado.safeParse(dados)
+  if (!lido.success) return null
+  const { protocolo, disponivel_ate } = lido.data
+  return emailSimples(
+    ASSUNTO_DO_LGPD_LIBERADO,
+    `A cópia dos seus dados pedida no protocolo ${protocolo} está pronta. Para baixar, entre na sua conta no site da ` +
+      `promoção e abra Regulamento > Seus dados. O arquivo fica disponível até ${formatarData(disponivel_ate)}.`,
+  )
+}
+
+/** `lgpd_respondido`: o pedido de exclusão foi respondido sem atender; o motivo fica no site, não no e-mail. */
+export function emailDoLgpdRespondido(dados: unknown): ConteudoDoEmail | null {
+  const lido = dadosDoLgpdRespondido.safeParse(dados)
+  if (!lido.success) return null
+  return emailSimples(
+    ASSUNTO_DO_LGPD_RESPONDIDO,
+    `Respondemos o seu pedido ${lido.data.protocolo}. Para ver a resposta, entre na sua conta no site da promoção e ` +
+      'abra Regulamento > Seus dados.',
+  )
+}
+
+/**
+ * E-mail da exclusão (`admin lgpd excluir`): **não** vai pela fila. O serviço envia direto pelo transporte, antes de
+ * trocar o e-mail no Auth: o e-mail do titular fica no Auth, e a troca põe ali o `excluido-<uid>@excluido.invalid` (o
+ * `lgpd_login_encerrado` alinha a identidade e os metadados); depois dela, o serviço não tem mais para onde mandar.
+ * Só o protocolo. O texto diz o que sai e o que fica, sem prometer mais do que a exclusão faz.
+ */
+export function emailDaExclusao(protocolo: string): ConteudoDoEmail | null {
+  const lido = dadosDoLgpdRespondido.safeParse({ protocolo })
+  if (!lido.success) return null
+  return emailSimples(
+    ASSUNTO_DA_EXCLUSAO,
+    `Atendemos o seu pedido ${lido.data.protocolo}: apagamos os seus dados de cadastro (nome, CPF, nascimento, ` +
+      'celular, endereço e e-mail) e encerramos o acesso à sua conta. Ficam guardados os cupons enviados, os pontos, ' +
+      'o registro dos brindes já entregues e os registros de acesso ao site, pelo tempo previsto no regulamento e na ' +
+      'lei.',
+  )
+}
+
+const POR_MODELO: Readonly<Record<ModeloDeEmail, (dados: unknown) => ConteudoDoEmail | null>> = {
+  resgate_confirmado: emailDoResgateConfirmado,
+  lgpd_liberado: emailDoLgpdLiberado,
+  lgpd_respondido: emailDoLgpdRespondido,
+}
+
+function ehModelo(modelo: string): modelo is ModeloDeEmail {
+  return Object.hasOwn(POR_MODELO, modelo)
+}
+
 /** O conteúdo de um item da fila pelo modelo; `null` com modelo desconhecido ou dados fora da forma. */
 export function conteudoDoEmail(modelo: string, dados: unknown): ConteudoDoEmail | null {
-  return modelo === 'resgate_confirmado' ? emailDoResgateConfirmado(dados) : null
+  return ehModelo(modelo) ? POR_MODELO[modelo](dados) : null
 }

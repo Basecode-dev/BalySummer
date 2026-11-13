@@ -20,6 +20,8 @@ export const ACOES_TURNSTILE = [
   'resgate',
   /** R2 (S-09): endereço de entrega no perfil (`conta endereco definir`). */
   'endereco',
+  /** S-10: baixar a cópia dos próprios dados (`conta baixar-lgpd`), com a senha de novo. */
+  'lgpd_baixar',
 ] as const
 export type AcaoTurnstile = (typeof ACOES_TURNSTILE)[number]
 

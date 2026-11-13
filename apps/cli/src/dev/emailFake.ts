@@ -26,7 +26,8 @@ export function criarTransporteFalso(respostas: ResultadoDoTransporte[] = []): T
       enviados.push({
         para: mascararEmail(mensagem.para),
         assunto: mensagem.assunto,
-        protocolos: mensagem.texto.match(/BALY-2026-\d{6,12}/g) ?? [],
+        // Brinde (resgate_confirmado) ou pedido LGPD (S-10: liberado e respondido).
+        protocolos: mensagem.texto.match(/BALY-2026-\d{6,12}|LGPD-\d{6,12}/g) ?? [],
       })
       return Promise.resolve(respostas.shift() ?? { ok: true })
     },

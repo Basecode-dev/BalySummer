@@ -23,6 +23,7 @@ import {
 } from '../dev/equipe.ts'
 import { ErroDeUso } from '../saida.ts'
 import { ambienteDaEquipe, comGuardaDoDev, guardarSessaoDaEquipe, sessaoDaPersona } from './adminCli.ts'
+import { lgpd } from './adminLgpd.ts'
 import {
   exigirOpcao,
   imprimirResultado,
@@ -339,38 +340,6 @@ const papel: Comando = {
       ctx,
     })
     return imprimirResultado(r, values.json, (d) => `Papéis agora: ${d.papeis.join(', ') || 'nenhum'}.`)
-  },
-}
-
-const lgpd: Comando = {
-  uso: 'admin lgpd listar [--cursor <c>] [--limite <n>]',
-  resumo: 'Pedidos LGPD dos participantes (W1, gestão), sem dado pessoal',
-  async executar({ args }) {
-    const { values, positionals } = parseArgs({
-      args: [...args],
-      allowPositionals: true,
-      options: { ...OPCOES_COMUNS, cursor: { type: 'string' }, limite: { type: 'string' } },
-    })
-    if (positionals.length !== 1 || positionals[0] !== 'listar') throw new ErroDeUso('Use admin lgpd listar.')
-    const amb = ambienteDaEquipe()
-    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
-    const r = await admin.lgpdListar(amb.deps, {
-      entrada: {
-        ...(values.cursor === undefined ? {} : { cursor: values.cursor }),
-        ...(values.limite === undefined ? {} : { limite: Number(values.limite) }),
-      },
-      token,
-      ctx,
-    })
-    return imprimirResultado(r, values.json, (d) =>
-      [
-        ...d.itens.map((p) => `${p.protocolo} · ${p.tipo} · ${p.status} · prazo ${p.prazo_ate}`),
-        d.itens.length === 0 ? 'Nenhum pedido.' : '',
-        d.proximo_cursor === null ? '' : `Mais: --cursor ${d.proximo_cursor}`,
-      ]
-        .filter((linha) => linha !== '')
-        .join('\n'),
-    )
   },
 }
 

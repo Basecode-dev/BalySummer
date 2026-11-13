@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { emailDoResgateConfirmado } from '@baly/core/email'
+import { conteudoDoEmail, emailDoResgateConfirmado } from '@baly/core/email'
 import { criarTransporteFalso } from '../dev/emailFake.ts'
 import { textoDoEnvioFalso, textoDoResumo } from './jobEmails.ts'
 
@@ -26,6 +26,16 @@ describe('job emails', () => {
       { para: 'o***@teste.local', assunto: conteudo.assunto, protocolos: ['BALY-2026-000123'] },
     ])
     expect(JSON.stringify(falso.enviados())).not.toContain('pessoa.teste@')
+  })
+
+  test('S-10: os e-mails da LGPD na mesma fila, com o protocolo LGPD no que pode ser impresso', async () => {
+    const conteudo = conteudoDoEmail('lgpd_respondido', { protocolo: 'LGPD-000124' })
+    if (conteudo === null) throw new Error('modelo')
+    const falso = criarTransporteFalso()
+    await falso.enviar({ para: 'pessoa.teste@teste.local', ...conteudo })
+    expect(falso.enviados()).toEqual([
+      { para: 'p***@teste.local', assunto: conteudo.assunto, protocolos: ['LGPD-000124'] },
+    ])
   })
 
   test('o resumo e o envio falso só com números, códigos e destinatário mascarado', () => {

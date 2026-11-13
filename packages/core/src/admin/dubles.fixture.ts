@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { vi } from 'vitest'
 import { envDeTeste } from '../config/env.fixture.ts'
 import { criarCripto } from '../cripto/index.ts'
+import { diaEmSaoPaulo, fimDoDiaEmSaoPaulo, somarDias } from '../conta/prazos.ts'
 import { criarSinais } from '../cripto/sinais.ts'
 import type { AuthSessao, MfaDoUsuario } from '../db/authSessao.ts'
 import type { RespostaSql } from '../db/dbAdmin.ts'
@@ -107,6 +108,35 @@ interface ErroFalso {
   message: string
 }
 
+/** Um pedido LGPD no "banco" (S-10): `titular` é o dono; o resto, as colunas da `lgpd_requests`. */
+export interface PedidoLgpdFalso {
+  id: number
+  protocolo: string
+  tipo: string
+  status: string
+  em: string
+  titular?: string
+  executado_em?: string | null
+  executado_por?: string | null
+  disponivel_ate?: string | null
+  baixado_em?: string | null
+  resposta_motivo?: string | null
+  login_encerrado_em?: string | null
+}
+
+/** O que trava ou muda na exclusão de cada titular (S-10), só por protocolos, como o `lgpd_request_detail`. */
+export interface TitularLgpdFalso {
+  situacao: 'ativo' | 'sinalizado' | 'bloqueado'
+  anonimizado: boolean
+  cuponsNaFila: string[]
+  brindesACaminho: string[]
+  brindesACancelar: { protocolo: string; status: string }[]
+  brindesEntregues: number
+}
+
+/** O e-mail que a exclusão deixa no Auth (o banco confere este endereço no `lgpd_login_encerrado`). */
+export const emailExcluido = (uid: string) => `excluido-${uid}@excluido.invalid`
+
 function erroDoAuth(code: string, status: number): ErroFalso {
   return { name: 'AuthApiError', status, code, message: `mensagem do Auth (${code})` }
 }
@@ -124,13 +154,22 @@ export function montarEquipe() {
   const fatores: Fator[] = []
   const papeis = new Map<string, LinhaDaEquipe>()
   const perfis = new Map<string, { cpf_hash: string }>()
-  const pedidosLgpd: { id: number; protocolo: string; tipo: string; status: string; em: string }[] = []
+  const pedidosLgpd: PedidoLgpdFalso[] = []
+  const titulares = new Map<string, TitularLgpdFalso>()
+  /** A fila de e-mails do banco (`private.email_saida`): só modelo e dados, como o CHECK aceita. */
+  const filaDeEmail: { uid: string; modelo: string; dados: Record<string, unknown> }[] = []
+  /** `banned_until` do Auth por usuário (o ban da exclusão). */
+  const banidos = new Map<string, string>()
   const contadores = new Map<string, number>()
   const falhasDeLogin = new Map<string, { falhas: number; ate: number | null }>()
   const codigosDeConvite = new Map<string, string>()
   const acessos: { uid: string; rota: string }[] = []
   const auditoria: { ator: string; acao: string }[] = []
-  const controle = { falharRegistroDeAcesso: false }
+  const controle: {
+    falharRegistroDeAcesso: boolean
+    /** O `updateUserById` do Auth responde este erro (S-10: o login da exclusão não é encerrado). */
+    erroNoUpdateDoAuth: ErroFalso | null
+  } = { falharRegistroDeAcesso: false, erroNoUpdateDoAuth: null }
 
   const agora = () => Date.now()
   const porEmail = (email: string) => [...usuarios.values()].find((u) => u.email === email)
@@ -190,6 +229,26 @@ export function montarEquipe() {
   const segundos = (janela: unknown) => Number(/^(\d+) seconds$/.exec(String(janela))?.[1] ?? NaN)
   const gestoesAtivas = () =>
     [...papeis.values()].filter((l) => l.papel === 'gestao' && l.ativado_em !== null && l.revogado_em === null)
+
+  /** Prazo legal do pedido (15 dias da abertura, no dia de São Paulo), como `date` (`AAAA-MM-DD`). */
+  const prazoDoPedido = (p: PedidoLgpdFalso) => somarDias(diaEmSaoPaulo(p.em), 15)
+  const pedidoPorProtocolo = (protocolo: unknown) => pedidosLgpd.find((p) => p.protocolo === protocolo)
+  const titularDe = (p: PedidoLgpdFalso): TitularLgpdFalso => {
+    const uid = p.titular ?? ''
+    let t = titulares.get(uid)
+    if (t === undefined) {
+      t = {
+        situacao: 'ativo',
+        anonimizado: false,
+        cuponsNaFila: [],
+        brindesACaminho: [],
+        brindesACancelar: [],
+        brindesEntregues: 0,
+      }
+      titulares.set(uid, t)
+    }
+    return t
+  }
 
   const funcoes: Record<string, (a: Readonly<Record<string, unknown>>) => RespostaSql> = {
     rate_hit_srv: (a) => {
@@ -331,6 +390,8 @@ export function montarEquipe() {
       }
       return resp({ falhas, bloqueado: falhas >= 10, aguarde_s: falhas >= 10 ? 1200 : null })
     },
+    // lgpd_gestao (S-10): os formatos da migração da frente B (lista com totais, detalhe, liberar, excluir em dois
+    // passos e responder). As regras de verdade são provadas no pgTAP 018; aqui, as que o serviço precisa ver.
     lgpd_requests_list: (a) => {
       if (!sessaoValida(a.p_actor, a.p_session_id)) return excecao('not_authenticated', '28000')
       if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
@@ -340,16 +401,159 @@ export function montarEquipe() {
         .filter((p) => p.id < antes)
         .sort((x, y) => y.id - x.id)
         .slice(0, limite)
+      const hoje = diaEmSaoPaulo(iso(agora()))
+      const pendentes = pedidosLgpd.filter((p) => p.status === 'pendente')
       return resp({
-        itens: itens.map(({ protocolo, tipo, status, em }) => ({
-          protocolo,
-          tipo,
-          status,
-          em,
-          prazo_ate: '2026-11-09',
+        itens: itens.map((p) => ({
+          protocolo: p.protocolo,
+          tipo: p.tipo,
+          status: p.status,
+          em: p.em,
+          prazo_ate: prazoDoPedido(p),
+          executado_em: p.executado_em ?? null,
+          disponivel_ate: p.disponivel_ate ?? null,
+          baixado_em: p.baixado_em ?? null,
+          resposta_motivo: p.resposta_motivo ?? null,
+          login_encerrado_em: p.login_encerrado_em ?? null,
         })),
         proximo_antes_de: itens.length === limite ? (itens.at(-1)?.id ?? null) : null,
+        pendentes: pendentes.length,
+        vencendo: pendentes.filter((p) => prazoDoPedido(p) >= hoje && prazoDoPedido(p) <= somarDias(hoje, 3)).length,
+        vencidos: pendentes.filter((p) => prazoDoPedido(p) < hoje).length,
+        // Exclusões executadas com o acesso ainda não encerrado (o Auth falhou depois de apagar os dados).
+        a_concluir: pedidosLgpd.filter(
+          (p) => p.tipo === 'exclusao' && p.status === 'executado' && (p.login_encerrado_em ?? null) === null,
+        ).length,
       })
+    },
+    lgpd_request_detail: (a) => {
+      if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
+      const p = pedidoPorProtocolo(a.p_protocolo)
+      if (p === undefined) return excecao('lgpd_request_not_found', 'P0002')
+      const t = titularDe(p)
+      const acesso = pedidosLgpd.find(
+        (q) => q.titular === p.titular && q.tipo === 'acesso' && q.status === 'pendente' && q.id !== p.id,
+      )
+      const conta = t.anonimizado
+        ? 'excluida'
+        : { ativo: 'ativa', sinalizado: 'sinalizada', bloqueado: 'bloqueada' }[t.situacao]
+      return resp({
+        protocolo: p.protocolo,
+        tipo: p.tipo,
+        status: p.status,
+        em: p.em,
+        prazo_ate: prazoDoPedido(p),
+        executado_em: p.executado_em ?? null,
+        executado_por_nome:
+          p.executado_por === null || p.executado_por === undefined
+            ? null
+            : (papeis.get(p.executado_por)?.nome ?? null),
+        disponivel_ate: p.disponivel_ate ?? null,
+        baixado_em: p.baixado_em ?? null,
+        resposta_motivo: p.resposta_motivo ?? null,
+        login_encerrado_em: p.login_encerrado_em ?? null,
+        conta,
+        acesso_pendente: acesso?.protocolo ?? null,
+        cupons_na_fila: t.cuponsNaFila.slice(0, 50),
+        cupons_na_fila_total: t.cuponsNaFila.length,
+        brindes_a_caminho: t.brindesACaminho,
+        brindes_a_cancelar: t.brindesACancelar,
+        brindes_entregues: t.brindesEntregues,
+      })
+    },
+    lgpd_liberar: (a) => {
+      if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
+      const p = pedidoPorProtocolo(a.p_protocolo)
+      if (p === undefined) return excecao('lgpd_request_not_found', 'P0002')
+      if (p.tipo !== 'acesso') return excecao('lgpd_wrong_type')
+      if (p.status === 'executado' && typeof p.disponivel_ate === 'string') {
+        return resp({ ok: true, protocolo: p.protocolo, disponivel_ate: p.disponivel_ate, repetido: true })
+      }
+      if (p.status !== 'pendente') return excecao('lgpd_request_not_pending')
+      if (titularDe(p).anonimizado) return excecao('lgpd_holder_deleted')
+      p.status = 'executado'
+      p.executado_em = iso(agora())
+      p.executado_por = String(a.p_actor)
+      // Até o fim do 7º dia em São Paulo, como o banco calcula (`(hoje SP + 8) 00:00 SP - 1 s`).
+      p.disponivel_ate = fimDoDiaEmSaoPaulo(somarDias(diaEmSaoPaulo(iso(agora())), 7))
+      filaDeEmail.push({
+        uid: p.titular ?? '',
+        modelo: 'lgpd_liberado',
+        dados: { protocolo: p.protocolo, disponivel_ate: p.disponivel_ate },
+      })
+      auditoria.push({ ator: String(a.p_actor), acao: 'lgpd_liberado' })
+      return resp({ ok: true, protocolo: p.protocolo, disponivel_ate: p.disponivel_ate, repetido: false })
+    },
+    lgpd_anonymize: (a) => {
+      if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
+      const p = pedidoPorProtocolo(a.p_protocolo)
+      if (p === undefined) return excecao('lgpd_request_not_found', 'P0002')
+      if (p.tipo !== 'exclusao') return excecao('lgpd_wrong_type')
+      const uid = p.titular ?? ''
+      if (p.status === 'executado') {
+        const fim = { login_encerrado: typeof p.login_encerrado_em === 'string', cancelados: 0 }
+        return resp({ ok: true, protocolo: p.protocolo, user_id: uid, repetido: true, ...fim })
+      }
+      if (p.status !== 'pendente') return excecao('lgpd_request_not_pending')
+      const t = titularDe(p)
+      if (t.situacao === 'sinalizado') return excecao('lgpd_account_flagged')
+      if (t.situacao !== 'ativo') return excecao('lgpd_account_blocked')
+      if (pedidosLgpd.some((q) => q.titular === uid && q.tipo === 'acesso' && q.status === 'pendente'))
+        return excecao('lgpd_access_pending')
+      if (t.cuponsNaFila.length > 0) return excecao('receipt_pending')
+      if (t.brindesACaminho.length > 0) return excecao('redemption_in_transit')
+      const cancelados = t.brindesACancelar.length
+      t.brindesACancelar = []
+      t.anonimizado = true
+      t.situacao = 'bloqueado'
+      for (const s of sessoes) if (s.uid === uid) s.ativa = false
+      p.status = 'executado'
+      p.executado_em = iso(agora())
+      p.executado_por = String(a.p_actor)
+      auditoria.push({ ator: String(a.p_actor), acao: 'lgpd_anonimizado' })
+      return resp({
+        ok: true,
+        protocolo: p.protocolo,
+        user_id: uid,
+        repetido: false,
+        login_encerrado: false,
+        cancelados,
+      })
+    },
+    lgpd_login_encerrado: (a) => {
+      if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
+      const p = pedidoPorProtocolo(a.p_protocolo)
+      if (p === undefined) return excecao('lgpd_request_not_found', 'P0002')
+      if (p.tipo !== 'exclusao') return excecao('lgpd_wrong_type')
+      if (p.status !== 'executado') return excecao('lgpd_request_not_pending')
+      if (typeof p.login_encerrado_em === 'string') {
+        return resp({ ok: true, protocolo: p.protocolo, login_encerrado_em: p.login_encerrado_em, repetido: true })
+      }
+      const uid = p.titular ?? ''
+      const ban = Date.parse(banidos.get(uid) ?? '')
+      if (porId(uid)?.email !== emailExcluido(uid) || !(ban > agora() + 365 * 86_400_000)) {
+        return excecao('lgpd_login_not_closed')
+      }
+      p.login_encerrado_em = iso(agora())
+      auditoria.push({ ator: String(a.p_actor), acao: 'lgpd_login_encerrado' })
+      return resp({ ok: true, protocolo: p.protocolo, login_encerrado_em: p.login_encerrado_em, repetido: false })
+    },
+    lgpd_responder: (a) => {
+      if (motivoDoPapel(a.p_actor, a.p_session_id, ['gestao']) !== null) return excecao('forbidden', '42501')
+      if (a.p_motivo !== 'analise_de_fraude' && a.p_motivo !== 'obrigacao_legal') {
+        return excecao('invalid_input', '22023')
+      }
+      const p = pedidoPorProtocolo(a.p_protocolo)
+      if (p === undefined) return excecao('lgpd_request_not_found', 'P0002')
+      if (p.tipo !== 'exclusao') return excecao('lgpd_wrong_type')
+      if (p.status !== 'pendente') return excecao('lgpd_request_not_pending')
+      p.status = 'respondido'
+      p.resposta_motivo = a.p_motivo
+      p.executado_em = iso(agora())
+      p.executado_por = String(a.p_actor)
+      filaDeEmail.push({ uid: p.titular ?? '', modelo: 'lgpd_respondido', dados: { protocolo: p.protocolo } })
+      auditoria.push({ ator: String(a.p_actor), acao: 'lgpd_respondido' })
+      return resp({ ok: true, protocolo: p.protocolo, motivo: a.p_motivo })
     },
   }
 
@@ -396,13 +600,36 @@ export function montarEquipe() {
         if (t !== undefined) encerrarSessoes(t.sessao, escopo)
         return Promise.resolve({ data: null, error: null })
       }),
-      updateUserById: vi.fn((id: string, { password }: { password: string }) => {
+      updateUserById: vi.fn(
+        (
+          id: string,
+          atributos: { password?: string; email?: string; email_confirm?: boolean; ban_duration?: string },
+        ) => {
+          if (controle.erroNoUpdateDoAuth !== null) {
+            return Promise.resolve({ data: { user: null }, error: controle.erroNoUpdateDoAuth })
+          }
+          const u = porId(id)
+          if (u === undefined)
+            return Promise.resolve({ data: { user: null }, error: erroDoAuth('user_not_found', 404) })
+          if (atributos.password !== undefined) u.senha = atributos.password
+          // S-10: a exclusão troca o e-mail (já confirmado) e bane por `ban_duration` horas.
+          if (atributos.email !== undefined) u.email = atributos.email
+          const horas = /^(\d+)h$/.exec(atributos.ban_duration ?? '')?.[1]
+          if (horas !== undefined) banidos.set(id, iso(agora() + Number(horas) * 3600_000))
+          // Como o Auth hospedado (experimento de 08/11): trocar a senha pela API de administração encerra todas as
+          // sessões da pessoa, inclusive a que fez o pedido.
+          for (const s of sessoes) if (s.uid === id) s.ativa = false
+          return Promise.resolve({ data: { user: { id } }, error: null })
+        },
+      ),
+      getUserById: vi.fn((id: string) => {
         const u = porId(id)
-        if (u !== undefined) u.senha = password
-        // Como o Auth hospedado (experimento de 08/11): trocar a senha pela API de administração encerra todas as
-        // sessões da pessoa, inclusive a que fez o pedido.
-        for (const s of sessoes) if (s.uid === id) s.ativa = false
-        return Promise.resolve({ data: { user: { id } }, error: null })
+        if (u === undefined) return Promise.resolve({ data: { user: null }, error: erroDoAuth('user_not_found', 404) })
+        const banido = banidos.get(id)
+        return Promise.resolve({
+          data: { user: { id, email: u.email, ...(banido === undefined ? {} : { banned_until: banido }) } },
+          error: null,
+        })
       }),
       inviteUserByEmail: vi.fn((email: string) => {
         const existente = porEmail(email)
@@ -593,6 +820,31 @@ export function montarEquipe() {
     return uid
   }
 
+  /**
+   * Pedido LGPD de um participante (S-10), aberto agora (ou em `em`), e o estado do titular (situação, cupons na fila,
+   * brindes). O protocolo segue o id, como no banco.
+   */
+  function pedidoLgpd(
+    titular: string,
+    tipo: 'acesso' | 'exclusao',
+    extra: Partial<PedidoLgpdFalso> = {},
+    estado: Partial<TitularLgpdFalso> = {},
+  ): PedidoLgpdFalso {
+    const id = pedidosLgpd.length + 100
+    const pedido: PedidoLgpdFalso = {
+      id,
+      protocolo: `LGPD-${String(id).padStart(6, '0')}`,
+      tipo,
+      status: 'pendente',
+      em: iso(agora()),
+      titular,
+      ...extra,
+    }
+    pedidosLgpd.push(pedido)
+    Object.assign(titularDe(pedido), estado)
+    return pedido
+  }
+
   return {
     deps,
     auth,
@@ -604,6 +856,10 @@ export function montarEquipe() {
     papeis,
     perfis,
     pedidosLgpd,
+    titulares,
+    filaDeEmail,
+    banidos,
+    pedidoLgpd,
     acessos,
     auditoria,
     controle,

@@ -488,6 +488,21 @@ describe('servico(): sessão conferida no banco e ajudas da conta (S-01)', () =>
     })
     expect(await cifra(deps, { entrada: {}, token: TOKEN, ctx: CTX })).toEqual({ ok: false, erro: 'erro_interno' })
   })
+
+  test('S-10: email() é o transporte das dependências; ausente ou null → null, sem erro (o serviço não envia)', async () => {
+    const { deps } = dubles('aal1')
+    const temEmail = servico({
+      nome: 'teste.email',
+      entrada: z.strictObject({}),
+      executar: (_dados, ajuda) => Promise.resolve(ok(ajuda.email() === null ? 'sem' : 'com')),
+    })
+    const chamada = { entrada: {}, token: TOKEN, ctx: CTX }
+    expect(await temEmail(deps, chamada)).toEqual({ ok: true, dados: 'sem' })
+    expect(await temEmail({ ...deps, email: () => null }, chamada)).toEqual({ ok: true, dados: 'sem' })
+    const transporte = { enviar: vi.fn(() => Promise.resolve({ ok: true as const })) }
+    expect(await temEmail({ ...deps, email: () => transporte }, chamada)).toEqual({ ok: true, dados: 'com' })
+    expect(transporte.enviar).not.toHaveBeenCalled()
+  })
 })
 
 describe('servico(): funções sem sessão declaradas (reautenticação do resgate, S-07)', () => {

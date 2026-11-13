@@ -3,7 +3,9 @@ import {
   esquemaCodigo,
   esquemaCpf,
   esquemaEmail,
+  esquemaMotivoDaRespostaLgpd,
   esquemaNome,
+  esquemaProtocoloLgpd,
   esquemaSenhaDaEquipe,
   saidaPedidoLgpdItem,
   saidaSessao,
@@ -140,7 +142,116 @@ export const saidaUsuarios = z.object({
   proximo_cursor: z.string().nullable(),
 })
 
-export const saidaLgpdListar = z.object({
-  itens: z.array(saidaPedidoLgpdItem),
-  proximo_cursor: z.string().nullable(),
+// ── Pedidos LGPD da gestão (W1; S-10, 12/11: atendimento pelo painel) ───────────────────────────────────────────
+
+/** Liberar, ver e excluir: só o protocolo (a gestão nunca recebe nem manda `user_id`). */
+export const entradaLgpdProtocolo = z.strictObject({ protocolo: esquemaProtocoloLgpd })
+
+/** Responder sem atender (só exclusão): motivo de lista fixa, sem texto livre. */
+export const entradaLgpdResponder = z.strictObject({
+  protocolo: esquemaProtocoloLgpd,
+  motivo: esquemaMotivoDaRespostaLgpd,
 })
+
+/**
+ * Um pedido na lista da gestão: sem nome, CPF, e-mail nem `user_id`. `prazo_situacao` só no pendente (`vencendo` = o
+ * prazo termina em até 3 dias, em destaque; `vencido` = já passou); `null` nos atendidos e respondidos.
+ */
+export const saidaPedidoLgpdDaGestao = saidaPedidoLgpdItem.extend({
+  prazo_situacao: z.enum(['em_dia', 'vencendo', 'vencido']).nullable(),
+  executado_em: z.string().nullable(),
+  disponivel_ate: z.string().nullable(),
+  baixado_em: z.string().nullable(),
+  resposta_motivo: esquemaMotivoDaRespostaLgpd.nullable(),
+})
+
+/**
+ * Um pedido na lista: `a_concluir` = exclusão executada cujo acesso ainda não foi encerrado (o Auth falhou depois de
+ * apagar os dados; a gestão repete a exclusão no pedido). A data do fim do login fica só no detalhe.
+ */
+export const saidaPedidoLgpdDaLista = saidaPedidoLgpdDaGestao.extend({ a_concluir: z.boolean() })
+
+/**
+ * Os totais valem para todos os pedidos (o contador do menu), não só para a página: pendentes (vencendo em até 3 dias
+ * e vencidos) e `a_concluir`, as exclusões executadas com o acesso ainda não encerrado.
+ */
+export const saidaLgpdListar = z.object({
+  itens: z.array(saidaPedidoLgpdDaLista),
+  proximo_cursor: z.string().nullable(),
+  pendentes: z.int().min(0),
+  vencendo: z.int().min(0),
+  vencidos: z.int().min(0),
+  a_concluir: z.int().min(0),
+})
+export type SaidaLgpdListar = z.output<typeof saidaLgpdListar>
+
+export const SITUACOES_DA_CONTA_LGPD = ['ativa', 'sinalizada', 'bloqueada', 'excluida'] as const
+export const STATUS_DO_BRINDE_A_CANCELAR = ['disponivel', 'solicitado', 'aprovado', 'separado'] as const
+
+/**
+ * O que impede excluir agora (só na exclusão pendente), só por protocolos, na ordem das recusas do banco: conta
+ * sinalizada ou bloqueada (só resta responder), acesso do titular ainda não entregue, cupons na fila (`mais`: os que
+ * passaram da lista que o banco manda), brindes a caminho.
+ */
+export const esquemaTravaDaExclusao = z.discriminatedUnion('tipo', [
+  z.object({ tipo: z.literal('conta'), conta: z.enum(['sinalizada', 'bloqueada']) }),
+  z.object({ tipo: z.literal('acesso_pendente'), protocolo: z.string() }),
+  z.object({ tipo: z.literal('cupons_na_fila'), protocolos: z.array(z.string()), mais: z.int().min(0) }),
+  z.object({ tipo: z.literal('brindes_a_caminho'), protocolos: z.array(z.string()) }),
+])
+export type TravaDaExclusao = z.output<typeof esquemaTravaDaExclusao>
+
+/**
+ * `admin lgpd ver`: o pedido e, só por protocolos, o que trava ou muda na exclusão. `acoes`: o que a tela oferece
+ * (liberar o acesso pendente; excluir a exclusão pendente sem trava; responder a exclusão pendente; concluir a exclusão
+ * já executada cujo login ainda não foi encerrado). Quem decide de verdade é o banco, sob trava.
+ */
+export const saidaLgpdVer = saidaPedidoLgpdDaGestao.extend({
+  /** Nome da pessoa da equipe que atendeu (ou respondeu). */
+  executado_por_nome: z.string().nullable(),
+  login_encerrado_em: z.string().nullable(),
+  conta: z.enum(SITUACOES_DA_CONTA_LGPD),
+  /**
+   * Protocolo do pedido de acesso do mesmo titular ainda não entregue: pendente, ou liberado e não baixado dentro do
+   * prazo. A exclusão espera (depois dela o titular não entra para baixar).
+   */
+  acesso_pendente: z.string().nullable(),
+  cupons_na_fila: z.array(z.string()),
+  cupons_na_fila_total: z.int().min(0),
+  brindes_a_caminho: z.array(z.string()),
+  brindes_a_cancelar: z.array(z.object({ protocolo: z.string(), status: z.enum(STATUS_DO_BRINDE_A_CANCELAR) })),
+  brindes_entregues: z.int().min(0),
+  /** O que impede excluir agora (vazio fora da exclusão pendente); com alguma, `acoes.excluir` é `false`. */
+  travas: z.array(esquemaTravaDaExclusao),
+  acoes: z.object({
+    liberar: z.boolean(),
+    excluir: z.boolean(),
+    concluir_exclusao: z.boolean(),
+    responder: z.boolean(),
+  }),
+})
+export type SaidaLgpdVer = z.output<typeof saidaLgpdVer>
+
+export const saidaLgpdLiberar = z.object({
+  protocolo: z.string(),
+  disponivel_ate: z.string(),
+  /** Já estava liberado: nada mudou (nem novo e-mail). */
+  repetido: z.boolean(),
+})
+
+export const saidaLgpdExcluir = z.object({
+  protocolo: z.string(),
+  /** A exclusão já tinha sido executada: só concluiu o que faltava (o fim do login). */
+  repetido: z.boolean(),
+  /** Brindes que ainda não tinham saído e foram cancelados. */
+  cancelados: z.int().min(0),
+  login_encerrado: z.literal(true),
+  /**
+   * O e-mail da exclusão saiu (sem transporte ou com falha no envio: `false`, e a exclusão segue). null: não tentou, o
+   * login já estava encerrado.
+   */
+  email_enviado: z.boolean().nullable(),
+})
+export type SaidaLgpdExcluir = z.output<typeof saidaLgpdExcluir>
+
+export const saidaLgpdResponder = z.object({ protocolo: z.string(), motivo: esquemaMotivoDaRespostaLgpd })

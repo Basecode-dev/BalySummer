@@ -88,6 +88,8 @@ export const ASSINATURAS_APAGADAS: readonly Apagada[] = [
   { assinatura: 'cancel_redemption(p_id bigint, p_motivo text)', quando: 'resgate_v2 (Dia 3)' },
   { assinatura: 'restock(p_reward_id bigint, p_quantidade integer)', quando: 'catalogo_v2 (Dia 3)' },
   { assinatura: 'set_product_points(p_sku text, p_pontos integer)', quando: 'catalogo_v2 (Dia 3)' },
+  // S-10: a gestão não recebe mais os dados do titular; ele mesmo baixa (lgpd_meus_dados).
+  { assinatura: 'lgpd_export(p_actor uuid, p_session_id uuid, p_protocolo text)', quando: 'lgpd_gestao (12/11)' },
 ]
 
 export interface LeituraPermitida {

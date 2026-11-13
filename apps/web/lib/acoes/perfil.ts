@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { conta } from '@baly/core/conta'
+import { conta, TEXTOS_DOS_MOTIVOS_LGPD } from '@baly/core/conta'
 import { texto, textoDoForm } from '@/lib/cupom/entrada'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { mensagem } from '@/lib/mensagens'
@@ -29,18 +29,44 @@ export async function pedirLgpdAcao(tipo: unknown) {
 /**
  * Os pedidos de dados de quem está logado, para o bloco "Seus dados" do regulamento (08/11, decisão do responsável: o
  * pedido sai do perfil e fica junto da política de privacidade). A página é pública e estática: sem sessão, só
- * `sem_sessao`, sem redirecionar. Do perfil sai só protocolo, tipo e situação, nunca dado pessoal.
+ * `sem_sessao`, sem redirecionar. S-10: pelo `conta.lgpdPedidos` (sem decifrar nada), só o que o bloco mostra:
+ * protocolo, tipo, situação, prazo, até quando dá para baixar, se dá (`pode_baixar`, do núcleo) e o texto do motivo
+ * da resposta (o do núcleo, que o titular lê).
  */
 export async function pedidosLgpdAcao() {
-  const r = await (await participante()).chamar(conta.perfil, {})
+  const r = await (await participante()).chamar(conta.lgpdPedidos, {})
   if (r.ok) {
     return {
       estado: 'logado' as const,
-      pedidos: r.dados.pedidos_lgpd.map(({ protocolo, tipo, status }) => ({ protocolo, tipo, status })),
+      pedidos: r.dados.itens.map((p) => ({
+        protocolo: p.protocolo,
+        tipo: p.tipo,
+        status: p.status,
+        prazo_ate: p.prazo_ate,
+        disponivel_ate: p.disponivel_ate,
+        pode_baixar: p.pode_baixar,
+        resposta: p.resposta_motivo === null ? null : TEXTOS_DOS_MOTIVOS_LGPD[p.resposta_motivo],
+      })),
     }
   }
   if (ehErroDeSessao(r.erro)) return { estado: 'sem_sessao' as const }
   return { estado: 'erro' as const, mensagem: r.mensagem }
+}
+
+/**
+ * S-10: a cópia dos próprios dados (acesso liberado pela gestão, por 7 dias): o protocolo, a senha de novo e o
+ * Turnstile (`lgpd_baixar`). O arquivo volta só nesta resposta, para o navegador montar o download; não fica salvo em
+ * lugar nenhum. A senha nunca volta.
+ */
+export async function baixarLgpdAcao(protocolo: unknown, form: FormData) {
+  const r = await (
+    await participante()
+  ).chamar(conta.lgpdBaixar, {
+    protocolo: texto(protocolo, 20),
+    senha: textoDoForm(form, 'senha', 72),
+    turnstile: textoDoForm(form, 'cf-turnstile-response', 4096),
+  })
+  return limpar(r)
 }
 
 /** F5: aceite das versões vigentes do regulamento e da privacidade (a caixa precisa estar marcada). */

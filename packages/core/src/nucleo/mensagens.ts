@@ -153,6 +153,23 @@ export const mensagens = {
   // ── resgate_confirmado (05/11): confirmação do resgate de cada brinde disponível (regulamento 8.6.1) ───────────
   resgate_ja_confirmado: 'Este resgate já foi confirmado. Acompanhe o andamento no histórico de resgates.',
   resgate_indisponivel: 'Este brinde não está mais disponível para resgate. Fale com o atendimento da campanha.',
+  // ── lgpd_gestao (S-10, 12/11): atendimento LGPD pela gestão e cópia dos dados pelo titular ──────────────────────
+  pedido_lgpd_nao_encontrado: 'Pedido não encontrado.',
+  pedido_lgpd_tipo_errado: 'Esta ação não vale para este tipo de pedido.',
+  pedido_lgpd_nao_pendente: 'Este pedido já foi atendido ou respondido.',
+  titular_excluido: 'Os dados deste titular já foram excluídos: não há cópia para liberar.',
+  /** só equipe; o participante recebe `conta_restrita` */
+  exclusao_conta_sinalizada:
+    'Conta sinalizada (análise de fraude em aberto): a exclusão não pode ser feita agora. Responda o pedido com o motivo.',
+  /** só equipe; o participante recebe `conta_restrita` */
+  exclusao_conta_bloqueada: 'Conta bloqueada: a exclusão não pode ser feita agora. Responda o pedido com o motivo.',
+  acesso_lgpd_pendente:
+    'Este titular tem um pedido de acesso ainda não entregue. Libere a cópia e espere o download (ou o fim do prazo) antes de excluir.',
+  cupom_na_fila: 'Há cupons deste titular na fila de moderação. Decida os cupons antes de excluir.',
+  brinde_a_caminho: 'Há brinde enviado e ainda não entregue. Aguarde a entrega para excluir.',
+  login_nao_encerrado: 'Os dados foram apagados, mas o acesso da conta não foi encerrado. Tente de novo.',
+  dados_nao_liberados: 'A cópia dos seus dados ainda não foi liberada. Avisaremos quando estiver pronta.',
+  download_expirado: 'O prazo para baixar esta cópia terminou. Faça um novo pedido.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

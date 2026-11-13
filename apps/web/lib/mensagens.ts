@@ -647,6 +647,101 @@ export const rotulosDoParticipante = {
   endereco_aguarde_robo: 'Aguarde a verificação anti-robô.',
 } as const
 
+// ── LGPD (S-10, 12/11: atendimento pela gestão no painel e cópia dos dados pelo titular no site) ─────────────────
+/**
+ * Rótulos do atendimento LGPD (textos novos, para aprovação do responsável no PR). Os erros vêm de
+ * `@baly/core/mensagens` e o texto de cada motivo da resposta, do `TEXTOS_DOS_MOTIVOS_LGPD` do núcleo (o mesmo que o
+ * titular lê). Nenhum dado pessoal: só protocolos, datas e contagens.
+ */
+export const rotulosDaLgpd = {
+  // Painel: lista (W1)
+  totais: 'Pedidos pendentes',
+  total_pendente: '1 pendente',
+  total_pendentes: '{n} pendentes',
+  total_vencendo: '{n} vencendo em até 3 dias',
+  total_vencido: '1 vencido',
+  total_vencidos: '{n} vencidos',
+  // Exclusões feitas com o acesso da conta ainda não encerrado (o Auth falhou): a gestão repete no pedido.
+  total_a_concluir: '1 com o acesso a encerrar',
+  total_a_concluirem: '{n} com o acesso a encerrar',
+  situacao_pendente: 'Pendente',
+  situacao_liberado: 'Liberado até {data}',
+  situacao_atendido: 'Atendido',
+  situacao_a_concluir: 'Atendido · acesso não encerrado',
+  situacao_respondido: 'Respondido',
+  prazo_vencendo: '{data} · vencendo',
+  prazo_vencido: '{data} · vencido',
+  rodape_da_lista: 'A lista não mostra dados pessoais. Abra o pedido para atender.',
+  // Painel: o pedido (S-10)
+  voltar_a_lista: 'Pedidos LGPD',
+  pedido: 'Pedido',
+  tipo: 'Tipo',
+  tipo_acesso: 'Acesso',
+  tipo_exclusao: 'Exclusão',
+  situacao: 'Situação',
+  aberto_em: 'Aberto em',
+  prazo: 'Prazo',
+  atendido_em: 'Atendido em',
+  respondido_em: 'Respondido em',
+  por: 'por {nome}',
+  disponivel_ate: 'Disponível até',
+  download: 'Download',
+  baixado_em: 'Baixado em {data}',
+  ainda_nao_baixado: 'Ainda não baixado',
+  motivo: 'Motivo',
+  acesso_da_conta: 'Acesso da conta',
+  encerrado_em: 'Encerrado em {data}',
+  ainda_nao_encerrado: 'Ainda não encerrado',
+  sem_dados_pessoais: 'Você não vê os dados pessoais do titular. Cada abertura deste pedido fica registrada.',
+  atendimento: 'Atendimento',
+  liberar: 'Liberar a cópia',
+  liberar_texto:
+    'O participante recebe um aviso e um e-mail e baixa os dados no site, com a senha, por 7 dias. Você não vê os dados.',
+  ok_liberado: 'Cópia liberada: disponível até {data}.',
+  ok_ja_liberado: 'A cópia já estava liberada.',
+  travas: 'O que impede a exclusão',
+  // Como o banco confere (e o texto do `acesso_lgpd_pendente`): pendente, ou liberado e ainda não baixado no prazo.
+  trava_acesso: 'Este titular tem um pedido de acesso ainda não entregue:',
+  trava_acesso_fazer: 'Libere a cópia e espere o download (ou o fim do prazo) antes de excluir.',
+  trava_cupons: 'Cupons na fila de moderação:',
+  trava_cupons_mais: 'e mais {n}',
+  trava_cupons_fazer: 'Decida os cupons na Moderação antes.',
+  trava_brindes: 'Brindes enviados e ainda não entregues:',
+  trava_brindes_fazer: 'Aguarde a entrega.',
+  excluir: 'Excluir os dados',
+  excluir_cancelados: 'Brindes que serão cancelados:',
+  excluir_entregue: '1 brinde entregue fica só com o registro (brinde, datas e rastreio).',
+  excluir_entregues: '{n} brindes entregues ficam só com o registro (brinde, datas e rastreio).',
+  excluir_efeito:
+    'Nome, CPF, nascimento, celular, endereço e e-mail saem; a conta é encerrada e o login deixa de funcionar. Não tem volta.',
+  excluir_digite: 'Digite o protocolo para confirmar',
+  ok_excluido: 'Dados excluídos.',
+  ok_acesso_encerrado: 'Acesso da conta encerrado.',
+  email_nao_saiu: 'O e-mail de confirmação não saiu.',
+  concluir_aviso: 'Os dados foram excluídos, mas o acesso da conta ainda não foi encerrado.',
+  concluir: 'Encerrar o acesso',
+  responder: 'Responder sem atender',
+  responder_texto:
+    'Escolha o motivo. O participante lê o texto do motivo no site e recebe um aviso e um e-mail só com o protocolo.',
+  responder_enviar: 'Enviar resposta',
+  ok_respondido: 'Pedido respondido.',
+  motivos: { analise_de_fraude: 'Análise de fraude', obrigacao_legal: 'Obrigação legal' },
+  // Site: o bloco "Seus dados" do regulamento
+  titular_pendente: 'Em atendimento (até {data})',
+  titular_pronto: 'Pronto até {data}',
+  titular_vencido: 'Atendido (prazo para baixar encerrado)',
+  titular_atendido: 'Atendido',
+  titular_respondido: 'Respondido',
+  baixar: 'Baixar',
+  baixar_texto:
+    'Confirme sua senha para baixar a cópia dos seus dados (protocolo {protocolo}). O arquivo é montado agora e não fica salvo no site.',
+  baixar_senha: 'Confirme sua senha',
+  baixar_arquivo: 'Baixar arquivo',
+  baixando: 'Gerando o arquivo…',
+  baixar_aguarde_robo: 'Aguarde a verificação anti-robô.',
+  ok_baixado: 'Arquivo baixado. Guarde-o em um lugar seguro: ele traz os seus dados pessoais.',
+} as const
+
 /** Rótulo por tipo de aviso do sino (A2); tipo desconhecido usa o de `conta`. */
 export const ICONE_DO_AVISO = {
   cupom_recebido: 'nota',
@@ -659,5 +754,8 @@ export const ICONE_DO_AVISO = {
   cpf_tentativa: 'alerta',
   senha_alterada: 'conta',
   lgpd_pedido: 'conta',
+  // S-10: a cópia dos dados pronta para baixar e a resposta da gestão (sino e e-mail só com o protocolo).
+  lgpd_liberado: 'ok',
+  lgpd_respondido: 'conta',
   conta: 'conta',
 } as const

@@ -172,4 +172,31 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
   ])('motivo %s da conta_v2 vira %s (nunca erro_interno)', (motivo, contrato) => {
     expect(codigoDoMotivoSql(motivo)).toBe(contrato)
   })
+
+  // lgpd_gestao (S-10, 12/11): o atendimento pela gestão e a cópia dos dados pelo titular. Conta sinalizada ou
+  // bloqueada na exclusão tem código próprio (a gestão precisa saber qual, para responder com o motivo).
+  test.each([
+    ['lgpd_request_not_found', 'P0002', 'pedido_lgpd_nao_encontrado'],
+    ['lgpd_wrong_type', 'P0001', 'pedido_lgpd_tipo_errado'],
+    ['lgpd_request_not_pending', 'P0001', 'pedido_lgpd_nao_pendente'],
+    ['lgpd_holder_deleted', 'P0001', 'titular_excluido'],
+    ['lgpd_account_flagged', 'P0001', 'exclusao_conta_sinalizada'],
+    ['lgpd_account_blocked', 'P0001', 'exclusao_conta_bloqueada'],
+    ['lgpd_access_pending', 'P0001', 'acesso_lgpd_pendente'],
+    ['receipt_pending', 'P0001', 'cupom_na_fila'],
+    ['redemption_in_transit', 'P0001', 'brinde_a_caminho'],
+    ['lgpd_login_not_closed', 'P0001', 'login_nao_encerrado'],
+    ['lgpd_request_not_released', 'P0001', 'dados_nao_liberados'],
+    ['lgpd_download_expired', 'P0001', 'download_expirado'],
+  ])('lgpd_gestao: exceção %s (%s) vira %s', (sql, sqlstate, contrato) => {
+    expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
+  })
+
+  test('lgpd_gestao: sinalizada e bloqueada não viram a neutra conta_restrita (só a equipe chama a exclusão)', () => {
+    expect(codigoDoErroSql({ message: 'lgpd_account_flagged' })).not.toBe('conta_restrita')
+    expect(codigoDoErroSql({ message: 'lgpd_account_blocked' })).not.toBe('conta_restrita')
+    expect(codigoDoErroSql({ message: 'lgpd_account_flagged' })).not.toBe(
+      codigoDoErroSql({ message: 'lgpd_account_blocked' }),
+    )
+  })
 })

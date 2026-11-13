@@ -13,6 +13,7 @@ import { listar, marcarLidas } from './avisos.ts'
 import { concluirCadastro, confirmar, criar, reenviarCodigo } from './cadastro.ts'
 import { renovar } from './renovar.ts'
 import { definirEndereco, endereco } from './endereco.ts'
+import { lgpdBaixar, lgpdPedidos } from './lgpd.ts'
 
 export const conta = {
   criar,
@@ -29,6 +30,9 @@ export const conta = {
   alterarMarketing,
   aceitarTermos,
   pedirLgpd,
+  /** S-10: os pedidos LGPD do titular (liberação, prazo, resposta) e a cópia dos dados (senha + Turnstile). */
+  lgpdPedidos,
+  lgpdBaixar,
   /** S-09: endereço de entrega no perfil (ler mascarado; definir com senha e Turnstile `endereco`). */
   endereco,
   definirEndereco,
@@ -44,6 +48,16 @@ export { cursorDoId, entradaListarAvisos, saidaAvisos } from './avisos.ts'
 export { entradaRenovar, saidaRenovacao } from './renovar.ts'
 export { TEMPO_MINIMO_MS } from './regras.ts'
 export { ENDERECOS_POR_HORA } from './endereco.ts'
+export { dadosDoArquivoLgpd, PEDIDOS_DO_TITULAR, saidaLgpdBaixar, SOBRE_O_ARQUIVO_LGPD } from './lgpd.ts'
+export type { SaidaLgpdBaixar } from './lgpd.ts'
+export {
+  DIAS_PARA_DESTACAR_O_PRAZO,
+  fimDoDiaEmSaoPaulo,
+  PRAZO_LGPD_DIAS,
+  prazoDoPedidoLgpd,
+  situacaoDoPrazo,
+} from './prazos.ts'
+export type { SituacaoDoPrazo } from './prazos.ts'
 /** Job `limpar-pendentes` (S01-16): não é serviço de tela; a CLI e, depois, um cron chamam. */
 export { limparPendentes } from './limpeza.ts'
 export type { AdminDaLimpeza, DependenciasDaLimpeza, ResultadoDaLimpeza } from './limpeza.ts'

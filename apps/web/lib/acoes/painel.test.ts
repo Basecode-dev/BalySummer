@@ -57,6 +57,7 @@ const conferenciaAcoes = await import('./conferencia.ts')
 const gestaoAcoes = await import('./gestao.ts')
 const impedidosAcoes = await import('./impedidos.ts')
 const atendimentoAcoes = await import('./atendimento.ts')
+const lgpdAcoes = await import('./lgpd.ts')
 
 function formulario(campos: Record<string, string>): FormData {
   const f = new FormData()
@@ -404,5 +405,109 @@ describe('alertas (U3)', () => {
     await gestaoAcoes.marcarAlertaVisto('5')
     expect(ultima()).toEqual({ area: 'equipe', servico: alertaVisto, entrada: { id: 5 } })
     expect(d.revalidatePath).toHaveBeenCalledWith('/admin/auditoria')
+  })
+})
+
+describe('atendimento LGPD pela gestão (S-10)', () => {
+  test('liberar e excluir: só o protocolo (nada de user_id, status ou e-mail do cliente); relê a lista e o pedido', async () => {
+    d.estado.resposta = {
+      ok: true,
+      dados: { protocolo: 'LGPD-000123', disponivel_ate: '2026-11-20T15:00:00.000Z', repetido: false },
+    }
+    await lgpdAcoes.liberarLgpd('LGPD-000123')
+    d.estado.resposta = {
+      ok: true,
+      dados: { protocolo: 'LGPD-000124', repetido: false, cancelados: 1, login_encerrado: true, email_enviado: true },
+    }
+    await lgpdAcoes.excluirLgpd('LGPD-000124')
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: admin.lgpdLiberar, entrada: { protocolo: 'LGPD-000123' } },
+      { area: 'equipe', servico: admin.lgpdExcluir, entrada: { protocolo: 'LGPD-000124' } },
+    ])
+    expect(d.revalidatePath.mock.calls).toEqual([
+      ['/admin/lgpd'],
+      ['/admin/lgpd/LGPD-000123'],
+      ['/admin/lgpd'],
+      ['/admin/lgpd/LGPD-000124'],
+    ])
+  })
+
+  test('responder: o protocolo e o motivo do formulário; texto livre e ator do cliente não passam', async () => {
+    d.estado.resposta = { ok: true, dados: { protocolo: 'LGPD-000124', motivo: 'obrigacao_legal' } }
+    await lgpdAcoes.responderLgpd(
+      'LGPD-000124',
+      formulario({ motivo: 'obrigacao_legal', texto: 'Explicação livre', p_actor: 'outra-pessoa' }),
+    )
+    expect(ultima()).toEqual({
+      area: 'equipe',
+      servico: admin.lgpdResponder,
+      entrada: { protocolo: 'LGPD-000124', motivo: 'obrigacao_legal' },
+    })
+    expect(d.revalidatePath.mock.calls).toEqual([['/admin/lgpd'], ['/admin/lgpd/LGPD-000124']])
+  })
+
+  test('protocolo que não é texto (objeto do cliente) vira vazio, para o Zod do serviço recusar', async () => {
+    d.estado.resposta = { ok: false, erro: 'entrada_invalida', mensagem: 'Confira os campos.' }
+    await lgpdAcoes.excluirLgpd({ protocolo: 'LGPD-000124', user_id: 'x' })
+    await lgpdAcoes.responderLgpd(42, new FormData())
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([{ protocolo: '' }, { protocolo: '', motivo: '' }])
+  })
+
+  test('recusa porque o pedido mudou (trava nova, outra pessoa atendeu): relê o pedido e devolve o erro como veio', async () => {
+    // A tela tinha "Excluir os dados" sem trava; o titular mandou um cupom depois: a página volta com a trava.
+    d.estado.resposta = { ok: false, erro: 'cupom_na_fila', mensagem: 'Há cupons na fila.' }
+    expect(await lgpdAcoes.excluirLgpd('LGPD-000124')).toEqual(d.estado.resposta)
+    for (const erro of ['exclusao_conta_sinalizada', 'acesso_lgpd_pendente', 'brinde_a_caminho']) {
+      d.estado.resposta = { ok: false, erro, mensagem: 'Recusado.' }
+      await lgpdAcoes.excluirLgpd('LGPD-000124')
+    }
+    // Outra pessoa da gestão já atendeu ou respondeu; o titular já foi excluído.
+    d.estado.resposta = { ok: false, erro: 'pedido_lgpd_nao_pendente', mensagem: 'Já atendido.' }
+    await lgpdAcoes.responderLgpd('LGPD-000124', formulario({ motivo: 'obrigacao_legal' }))
+    d.estado.resposta = { ok: false, erro: 'titular_excluido', mensagem: 'Já excluído.' }
+    await lgpdAcoes.liberarLgpd('LGPD-000123')
+    expect(d.revalidatePath.mock.calls).toEqual([
+      ...Array.from({ length: 4 }, () => [['/admin/lgpd'], ['/admin/lgpd/LGPD-000124']]).flat(),
+      ['/admin/lgpd'],
+      ['/admin/lgpd/LGPD-000124'],
+      ['/admin/lgpd'],
+      ['/admin/lgpd/LGPD-000123'],
+    ])
+  })
+
+  test('recusa que não muda o pedido (entrada, não encontrado, falha interna): não relê', async () => {
+    for (const erro of ['entrada_invalida', 'pedido_lgpd_nao_encontrado', 'erro_interno', 'sem_permissao']) {
+      d.estado.resposta = { ok: false, erro, mensagem: 'Recusado.' }
+      await lgpdAcoes.liberarLgpd('LGPD-000123')
+      await lgpdAcoes.excluirLgpd('LGPD-000124')
+      await lgpdAcoes.responderLgpd('LGPD-000124', formulario({ motivo: 'obrigacao_legal' }))
+    }
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+
+  test('recusa que muda o pedido com protocolo fora do formato: não entra no caminho relido', async () => {
+    d.estado.resposta = { ok: false, erro: 'pedido_lgpd_nao_pendente', mensagem: 'Já atendido.' }
+    await lgpdAcoes.liberarLgpd('LGPD-1/../x')
+    await lgpdAcoes.responderLgpd({ protocolo: 'LGPD-000124' }, formulario({ motivo: 'obrigacao_legal' }))
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+
+  test('login não encerrado: os dados já saíram, então relê (o pedido volta com "Encerrar o acesso")', async () => {
+    d.estado.resposta = { ok: false, erro: 'login_nao_encerrado', mensagem: 'Tente de novo.' }
+    expect(await lgpdAcoes.excluirLgpd('LGPD-000124')).toEqual(d.estado.resposta)
+    expect(d.revalidatePath.mock.calls).toEqual([['/admin/lgpd'], ['/admin/lgpd/LGPD-000124']])
+    // Protocolo fora do formato não entra no caminho relido.
+    d.revalidatePath.mockClear()
+    await lgpdAcoes.excluirLgpd('LGPD-1/../x')
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+
+  test('sessão e tokens nunca voltam ao cliente', async () => {
+    d.estado.resposta = {
+      ok: true,
+      dados: { protocolo: 'LGPD-000123', disponivel_ate: 'x', repetido: true, sessao: { access_token: 'eyJ' } },
+    }
+    const r = await lgpdAcoes.liberarLgpd('LGPD-000123')
+    expect(JSON.stringify(r)).not.toContain('sessao')
   })
 })

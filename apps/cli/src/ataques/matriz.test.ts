@@ -221,6 +221,7 @@ describe('listas', () => {
       ['cancel_redemption(p_id bigint, p_motivo text)', 'resgate_v2 (Dia 3)'],
       ['restock(p_reward_id bigint, p_quantidade integer)', 'catalogo_v2 (Dia 3)'],
       ['set_product_points(p_sku text, p_pontos integer)', 'catalogo_v2 (Dia 3)'],
+      ['lgpd_export(p_actor uuid, p_session_id uuid, p_protocolo text)', 'lgpd_gestao (12/11)'],
     ])
     for (const { assinatura } of ASSINATURAS_APAGADAS) expect(pendentes).not.toContain(assinatura)
   })

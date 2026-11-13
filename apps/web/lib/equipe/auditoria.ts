@@ -30,8 +30,15 @@ const ACOES: Readonly<Record<string, string>> = {
   teto_decisoes_atingido: 'Limite de decisões por hora',
   configuracao_alterada: 'Configuração alterada',
   lgpd_pedido_criado: 'Pedido LGPD criado',
+  // Do fluxo antigo (a gestão exportava os dados): continua no histórico.
   lgpd_exportado: 'Dados exportados (LGPD)',
+  // S-10 (12/11): o atendimento pelo painel.
+  lgpd_liberado: 'Cópia dos dados liberada (LGPD)',
+  lgpd_baixado: 'Cópia dos dados baixada pelo titular (LGPD)',
   lgpd_anonimizado: 'Conta anonimizada (LGPD)',
+  lgpd_anonimizado_repetido: 'Exclusão repetida (LGPD)',
+  lgpd_login_encerrado: 'Acesso da conta encerrado (LGPD)',
+  lgpd_respondido: 'Pedido LGPD respondido sem atender',
 }
 
 export function rotuloDaAcao(codigo: string): string {

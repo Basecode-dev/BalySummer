@@ -171,6 +171,33 @@ export type CodigoResgateConfirmado =
   /** a concessão foi cancelada pela equipe: não há o que confirmar */
   | 'resgate_indisponivel'
 
+/** lgpd_gestao (S-10, 12/11): atendimento LGPD pela gestão e cópia dos dados pelo titular. */
+export type CodigoLgpd =
+  /** protocolo que não existe (ou, para o titular, de outra pessoa) */
+  | 'pedido_lgpd_nao_encontrado'
+  /** liberar ou baixar uma exclusão; excluir ou responder um pedido de acesso */
+  | 'pedido_lgpd_tipo_errado'
+  /** o pedido já foi atendido ou respondido */
+  | 'pedido_lgpd_nao_pendente'
+  /** liberar a cópia de quem já teve os dados excluídos */
+  | 'titular_excluido'
+  /** só equipe: exclusão recusada com análise de fraude aberta (a gestão responde com o motivo) */
+  | 'exclusao_conta_sinalizada'
+  /** só equipe: exclusão recusada com a conta bloqueada (a gestão responde com o motivo) */
+  | 'exclusao_conta_bloqueada'
+  /** o titular tem um pedido de acesso pendente: liberar a cópia antes de excluir */
+  | 'acesso_lgpd_pendente'
+  /** o titular tem cupom na fila de moderação: decidir antes de excluir */
+  | 'cupom_na_fila'
+  /** o titular tem brinde enviado e ainda não entregue: esperar a entrega */
+  | 'brinde_a_caminho'
+  /** os dados foram apagados, mas o login não foi encerrado no Auth: repetir a exclusão */
+  | 'login_nao_encerrado'
+  /** o titular pediu a cópia, mas a gestão ainda não liberou */
+  | 'dados_nao_liberados'
+  /** os 7 dias para baixar a cópia terminaram */
+  | 'download_expirado'
+
 export type CodigoErro =
   | CodigoComum
   | CodigoCampoCadastro
@@ -186,6 +213,7 @@ export type CodigoErro =
   | CodigoRegulamentoR1
   | CodigoBrindesEspecificacao
   | CodigoResgateConfirmado
+  | CodigoLgpd
 
 /** O compilador exige uma chave por código comum (nem a mais, nem a menos). */
 const COMUNS: Readonly<Record<CodigoComum, true>> = {
@@ -208,7 +236,14 @@ export function ehCodigoComum(codigo: string): codigo is CodigoComum {
 }
 
 /** Códigos que só a equipe recebe. Num serviço de participante, o `servico()` troca por `conta_restrita` (§4.5). */
-export const CODIGOS_SO_EQUIPE: ReadonlySet<CodigoErro> = new Set<CodigoErro>(['conta_sinalizada'])
+export const CODIGOS_SO_EQUIPE: ReadonlySet<CodigoErro> = new Set<CodigoErro>([
+  'conta_sinalizada',
+  // S-10: a situação da conta na exclusão (sinalizada ou bloqueada) nunca chega ao participante como código. Se a
+  // gestão responder sem atender, ele lê só o texto neutro do motivo (`TEXTOS_DOS_MOTIVOS_LGPD`), que não diz que a
+  // conta foi sinalizada.
+  'exclusao_conta_sinalizada',
+  'exclusao_conta_bloqueada',
+])
 
 export interface Ok<T> {
   ok: true

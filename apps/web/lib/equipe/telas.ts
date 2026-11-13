@@ -74,6 +74,36 @@ export function primeiraRota(telas: readonly string[]): RotaDoPainel | null {
   return itensDoMenu(telas)[0]?.rota ?? null
 }
 
+/** O que o layout leu para os contadores (`null` = não leu: sem a tela, ou o serviço recusou). */
+export interface LeiturasDoMenu {
+  readonly fila: { readonly total: number } | null
+  readonly painel: {
+    readonly resgates: { readonly solicitado: number; readonly aprovado: number }
+    readonly alertas_nao_vistos: number
+  } | null
+  /**
+   * S-10: os pedidos LGPD pendentes e as exclusões com o acesso ainda não encerrado (de todos, não só da página), do
+   * `admin lgpd listar`.
+   */
+  readonly lgpd: { readonly pendentes: number; readonly a_concluir: number } | null
+}
+
+/**
+ * Os contadores do menu: a fila (auditor); entregas com endereço confirmado e alertas não vistos (o painel da gestão);
+ * os pedidos LGPD que pedem ação da gestão (pendentes e exclusões com o acesso a encerrar), só acima de zero.
+ */
+export function contadoresDoMenu(l: LeiturasDoMenu): Partial<Record<Tela, number>> {
+  const contadores: Partial<Record<Tela, number>> = {}
+  if (l.fila !== null) contadores.moderacao = l.fila.total
+  if (l.painel !== null) {
+    contadores.resgates = l.painel.resgates.solicitado + l.painel.resgates.aprovado
+    if (l.painel.alertas_nao_vistos > 0) contadores.auditoria = l.painel.alertas_nao_vistos
+  }
+  const lgpd = l.lgpd === null ? 0 : l.lgpd.pendentes + l.lgpd.a_concluir
+  if (lgpd > 0) contadores.lgpd = lgpd
+  return contadores
+}
+
 /** A tela do caminho atual (para o `aria-current` do menu). */
 export function telaDoCaminho(caminho: string, itens: readonly ItemDoMenu[]): Tela | null {
   // `/admin` (dashboard) só vale exato: todas as outras rotas começam por ele.

@@ -4,9 +4,8 @@ import { px } from '@/components/painel/colega'
 import { Icone } from '@/components/app/Icone'
 import { MenuPainel } from '@/components/painel/MenuPainel'
 import { BotaoSair, FimDaSessao } from '@/components/painel/SessaoDaEquipe'
-import { lerEu, lerFila, lerPainel } from '@/lib/dados/equipe'
-import { itensDoMenu } from '@/lib/equipe/telas'
-import type { Tela } from '@baly/core/admin'
+import { lerEu, lerFila, lerPainel, lerPedidosLgpd } from '@/lib/dados/equipe'
+import { contadoresDoMenu, itensDoMenu } from '@/lib/equipe/telas'
 import { rotulosDoPainel } from '@/lib/mensagens'
 
 /**
@@ -14,7 +13,8 @@ import { rotulosDoPainel } from '@/lib/mensagens'
  * dinâmica, com a sessão do cookie `HttpOnly` da **equipe**. Sem sessão completa (senha + TOTP, até 8 h),
  * `/admin/entrar`. O menu tem **só** as telas que o servidor mandou; quem barra cada leitura e cada ação é o serviço
  * (página fora das telas responde `sem_permissao`). Contadores: a fila (auditor); entregas com endereço confirmado e
- * alertas não vistos (o painel da gestão, para quem o lê).
+ * alertas não vistos (o painel da gestão, para quem o lê); pedidos LGPD pendentes e exclusões com o acesso ainda não
+ * encerrado (S-10, gestão).
  */
 const PAPEIS: Readonly<Record<string, string>> = {
   auditor: 'Auditor',
@@ -56,17 +56,18 @@ export default async function LayoutDoPainel({ children }: { readonly children: 
   // Telas vazias: MFA pendente (sessão `aal1`) ou convite ainda não ativado.
   if (eu.dados.telas.length === 0) redirect('/admin/entrar')
   const telas = eu.dados.telas
-  // A fila só conta para quem tem a moderação; o painel, para quem tem o dashboard (o serviço recusa os outros).
-  const [fila, painel] = await Promise.all([
+  // A fila só conta para quem tem a moderação; o painel, para quem tem o dashboard; os pedidos LGPD, para quem tem a
+  // tela deles (o serviço recusa os outros). A lista LGPD é a mesma leitura da primeira página (`cache()`: uma vez só).
+  const [fila, painel, lgpd] = await Promise.all([
     telas.includes('moderacao') ? lerFila() : null,
     telas.includes('dashboard') ? lerPainel() : null,
+    telas.includes('lgpd') ? lerPedidosLgpd(undefined) : null,
   ])
-  const contadores: Partial<Record<Tela, number>> = {}
-  if (fila?.ok === true) contadores.moderacao = fila.dados.total
-  if (painel?.ok === true) {
-    contadores.resgates = painel.dados.resgates.solicitado + painel.dados.resgates.aprovado
-    if (painel.dados.alertas_nao_vistos > 0) contadores.auditoria = painel.dados.alertas_nao_vistos
-  }
+  const contadores = contadoresDoMenu({
+    fila: fila?.ok === true ? fila.dados : null,
+    painel: painel?.ok === true ? painel.dados : null,
+    lgpd: lgpd?.ok === true ? lgpd.dados : null,
+  })
 
   const papel = eu.dados.papeis[0]
   const nome = eu.dados.nome === '' ? rotulosDoPainel.sem_nome : eu.dados.nome

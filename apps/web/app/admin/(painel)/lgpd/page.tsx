@@ -1,17 +1,25 @@
+import type { CSSProperties } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { diaMesAno } from '@/components/app/datas'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
 import { lerPedidosLgpd } from '@/lib/dados/equipe'
+import { prazoNaGestao, situacaoNaGestao, totaisDaLista } from '@/lib/lgpd/gestao'
+import { rotulosDaLgpd } from '@/lib/mensagens'
 
 export const metadata: Metadata = { title: 'Pedidos LGPD' }
 
 const CURSOR = /^[A-Za-z0-9_-]{1,64}$/
 
+const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
 /**
  * W1, portada 1:1 do `admin-lgpd.html` do colega (só gestão): os pedidos dos participantes, sem dado pessoal (nem
- * nome, CPF, e-mail ou `user_id`), por cursor. O atendimento (exportar ou anonimizar) fica fora do painel.
+ * nome, CPF, e-mail ou `user_id`), por cursor. S-10 (12/11): no topo, os totais de todos os pendentes (vencendo em até
+ * 3 dias em alerta, vencidos em vermelho) e, acima de zero, as exclusões com o acesso a encerrar (em alerta, como a
+ * situação delas na tabela); o prazo em destaque nos pendentes; o protocolo leva ao pedido, onde a gestão atende (o
+ * link não faz prefetch: cada abertura do pedido fica registrada).
  */
 export default async function PedidosLgpd({
   searchParams,
@@ -34,6 +42,13 @@ export default async function PedidosLgpd({
         <Aviso tipo="erro">{lista.mensagem}</Aviso>
       ) : (
         <>
+          <div className={px('linha')} style={g('8px')} role="group" aria-label={rotulosDaLgpd.totais}>
+            {totaisDaLista(lista.dados).map((t) => (
+              <span key={t.rotulo} className={px('status', t.classe)}>
+                {t.rotulo}
+              </span>
+            ))}
+          </div>
           <div className={px('cartao tabela-cartao')}>
             <div className={px('rolagem')}>
               <table className={px('tabela')}>
@@ -54,21 +69,31 @@ export default async function PedidosLgpd({
                       </td>
                     </tr>
                   ) : (
-                    lista.dados.itens.map((p) => (
-                      <tr key={p.protocolo}>
-                        <td className={px('mono')}>{p.protocolo}</td>
-                        <td>{p.tipo === 'acesso' ? 'Acesso' : 'Exclusão'}</td>
-                        <td>
-                          {p.status === 'pendente' ? (
-                            <span className={px('status status--analise')}>Pendente</span>
-                          ) : (
-                            <span className={px('status status--ok')}>Atendido</span>
-                          )}
-                        </td>
-                        <td>{diaMesAno(p.em)}</td>
-                        <td>{diaMesAno(p.prazo_ate)}</td>
-                      </tr>
-                    ))
+                    lista.dados.itens.map((p) => {
+                      const situacao = situacaoNaGestao(p)
+                      const prazo = prazoNaGestao(p)
+                      return (
+                        <tr key={p.protocolo}>
+                          <td className={px('mono')}>
+                            <Link href={`/admin/lgpd/${p.protocolo}`} prefetch={false}>
+                              {p.protocolo}
+                            </Link>
+                          </td>
+                          <td>{p.tipo === 'acesso' ? rotulosDaLgpd.tipo_acesso : rotulosDaLgpd.tipo_exclusao}</td>
+                          <td>
+                            <span className={px('status', situacao.classe)}>{situacao.rotulo}</span>
+                          </td>
+                          <td>{diaMesAno(p.em)}</td>
+                          <td>
+                            {prazo.classe === null ? (
+                              prazo.texto
+                            ) : (
+                              <span className={px('status', prazo.classe)}>{prazo.texto}</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })
                   )}
                 </tbody>
               </table>
@@ -85,10 +110,7 @@ export default async function PedidosLgpd({
           )}
         </>
       )}
-      <p className={px('mini suave')}>
-        A lista não mostra dados pessoais. O atendimento (exportar ou anonimizar) é feito pela administração técnica,
-        fora do painel.
-      </p>
+      <p className={px('mini suave')}>{rotulosDaLgpd.rodape_da_lista}</p>
     </>
   )
 }
