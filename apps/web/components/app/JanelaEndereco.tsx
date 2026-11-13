@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
+import type { AcaoTurnstile } from '@baly/core/nucleo'
 import { Turnstile } from '@/components/seguranca/Turnstile'
 import type { TurnstileControle } from '@/components/seguranca/Turnstile'
 import { buscarCepAcao, definirEnderecoAcao } from '@/lib/acoes/perfil'
@@ -65,6 +66,15 @@ function resumoDoEndereco(v: Readonly<Record<CampoDoEndereco, string>>): string 
   const cidade = [v.cidade.trim(), v.uf.trim().toUpperCase()].filter((p) => p !== '').join('/')
   const referencia = v.referencia.trim() === '' ? '' : `referência: ${v.referencia.trim()}`
   return [rua, v.bairro.trim(), cidade, v.cep, referencia].filter((p) => p !== '').join(' · ')
+}
+
+/**
+ * A ação do Turnstile que o serviço chamado exige: `endereco` no "Alterar" do perfil (`conta.definirEndereco`) e
+ * `resgate` no "Confirmar entrega" (`resgate.confirmar`). Com a chave real, a Cloudflare devolve a ação do widget e o
+ * núcleo recusa outra (`captcha_invalido`); a chave de teste do dev não devolve ação, por isso só a produção falhava.
+ */
+export function acaoDoTurnstileDaJanela(recompensa: RecompensaDaJanela | null): AcaoTurnstile {
+  return recompensa === null ? 'endereco' : 'resgate'
 }
 
 export function JanelaEndereco({
@@ -539,7 +549,7 @@ export function JanelaEndereco({
             {aberta && passo === 3 ? (
               <Turnstile
                 ref={turnstile}
-                acao="endereco"
+                acao={acaoDoTurnstileDaJanela(recompensa)}
                 aoMudar={setToken}
                 {...(nonce === undefined ? {} : { nonce })}
               />
