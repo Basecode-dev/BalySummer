@@ -110,7 +110,8 @@ select is_empty(
 -- A concessão nasce disponível (8.6), mesmo com endereço no perfil
 -- ---------------------------------------------------------------------------------------------------------------------
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1'), pg_temp.h('end-p1')) - 'atualizado_em',
-  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb, 'P1 cadastra o endereço no perfil antes da faixa');
+  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0, "brindes_com_a_logistica": 0}'::jsonb,
+  'P1 cadastra o endereço no perfil antes da faixa');
 select is(private.conceder_faixas(pg_temp.u(1), 98311, pg_temp.u(20)), 2, 'a aprovação que cruza as duas faixas concede as duas');
 select results_eq(
   $$ select d.status, d.endereco_enc is null, d.prazo_postagem_ate is null, d.confirmado_em is null,
