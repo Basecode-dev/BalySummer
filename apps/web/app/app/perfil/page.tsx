@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { connection } from 'next/server'
 import { BotaoSair } from '@/components/app/BotaoSair'
 import { cx } from '@/components/app/colega'
+import { DadosDoPerfil } from '@/components/app/DadosDoPerfil'
 import { dataDoDia } from '@/components/app/datas'
 import { EnderecoDoPerfil } from '@/components/app/EnderecoDoPerfil'
 import { Icone } from '@/components/app/Icone'
@@ -17,10 +18,11 @@ const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 /**
  * Perfil (F1, F2, F6, E4; S-09), portado do `app-perfil.html` do colega. Os dados chegam **mascarados** do servidor
- * (CPF, celular e o resumo do endereço); "Alterar" abre a janela do endereço (senha e Turnstile). "Atendimento" só
- * aparece com o canal configurado. "Seus dados (LGPD)" (F3, F4) saiu daqui em 08/11, por decisão do responsável: fica
- * no regulamento, depois da política de privacidade (`PedidosLgpdDoSite`). `conta.perfil` ∥ `conta.endereco` ∥ `regras`
- * ∥ nonce.
+ * (CPF, celular e o resumo do endereço); "Alterar endereço" abre a janela do endereço (senha e Turnstile). S-11
+ * (P-304): "Editar meus dados" abre a janela de nome, nascimento e celular (senha e Turnstile `perfil`), com o nome e o
+ * nascimento que a página já mostra; o CPF continua só pelo atendimento. "Atendimento" só aparece com o canal
+ * configurado. "Seus dados (LGPD)" (F3, F4) saiu daqui em 08/11, por decisão do responsável: fica no regulamento,
+ * depois da política de privacidade (`PedidosLgpdDoSite`). `conta.perfil` ∥ `conta.endereco` ∥ `regras` ∥ nonce.
  */
 export default async function Perfil() {
   await connection()
@@ -70,9 +72,9 @@ export default async function Perfil() {
               </dd>
             </dl>
             <p className={cx('mini suave')}>
-              Mantenha seus dados atualizados para receber as recompensas. Para alterar nome, CPF ou data de nascimento,
-              fale com o atendimento.
+              Mantenha seus dados atualizados para receber as recompensas. Para corrigir o CPF, fale com o atendimento.
             </p>
+            <DadosDoPerfil nome={p.nome} nascimento={p.nascimento} nonce={nonce} />
           </section>
           <section className={cx('cartao linha entre')} style={{ ...g('16px'), flexWrap: 'nowrap' }}>
             <div>

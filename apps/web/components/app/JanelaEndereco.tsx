@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useId, useRef, useState, useTransition } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import type { AcaoTurnstile } from '@baly/core/nucleo'
 import { Turnstile } from '@/components/seguranca/Turnstile'
@@ -13,6 +13,8 @@ import { emailDaResposta, ETAPAS_DA_ENTREGA } from '@/lib/cartela/recompensas'
 import { mascararCelular } from '@/lib/formatos/mascaras'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { rotulosDoParticipante as r } from '@/lib/mensagens'
+import { contagensDoEndereco } from './AvisosDoPerfil.tsx'
+import type { ContagensDosBrindes } from './AvisosDoPerfil.tsx'
 import { cx } from './colega.ts'
 import { Icone } from './Icone.tsx'
 
@@ -83,6 +85,7 @@ export function JanelaEndereco({
   recompensa,
   enderecoCadastrado = null,
   nonce,
+  aoSalvar,
 }: {
   readonly aberta: boolean
   readonly aoFechar: () => void
@@ -91,8 +94,16 @@ export function JanelaEndereco({
   /** O resumo mascarado do endereço do perfil (`conta.endereco`): no resgate, já vem escolhido. */
   readonly enderecoCadastrado?: string | null
   readonly nonce: string | undefined
+  /**
+   * S-11: só no "Alterar" do perfil, depois de salvar: quantos brindes em conferência receberam o endereço novo e
+   * quantos já estão com a logística (a janela fecha; quem a abriu mostra o aviso).
+   */
+  readonly aoSalvar?: (contagens: ContagensDosBrindes) => void
 }) {
   const router = useRouter()
+  // S-11: ids únicos por janela (o atalho das Recompensas põe uma segunda janela na mesma página).
+  const base = useId()
+  const ids = (nome: string) => `${base}-${nome}`
   const janela = useRef<HTMLDialogElement>(null)
   const turnstile = useRef<TurnstileControle>(null)
   const comRecompensa = recompensa !== null
@@ -198,6 +209,7 @@ export function JanelaEndereco({
         if (comRecompensa) {
           setPasso(4)
         } else {
+          aoSalvar?.(contagensDoEndereco(resposta.dados))
           aoFechar()
         }
         setValores(VAZIO)
@@ -232,7 +244,7 @@ export function JanelaEndereco({
     extra: { readonly opcional?: boolean; readonly auto?: string },
   ) => (
     <div className={cx('campo', erros[id] !== undefined && 'campo--erro')}>
-      <label htmlFor={`end-${id}`}>
+      <label htmlFor={ids(`end-${id}`)}>
         {rotulo}
         {extra.opcional === true ? (
           <>
@@ -243,19 +255,19 @@ export function JanelaEndereco({
       </label>
       <input
         className={cx('entrada')}
-        id={`end-${id}`}
+        id={ids(`end-${id}`)}
         name={id}
         autoComplete={extra.auto ?? 'off'}
         maxLength={id === 'uf' ? 2 : undefined}
         value={valores[id]}
         aria-invalid={erros[id] === undefined ? undefined : true}
-        aria-describedby={erros[id] === undefined ? undefined : `end-${id}-erro`}
+        aria-describedby={erros[id] === undefined ? undefined : ids(`end-${id}-erro`)}
         onChange={(e) => {
           mudar(id, id === 'uf' ? e.currentTarget.value.toUpperCase() : e.currentTarget.value)
         }}
       />
       {erros[id] === undefined ? null : (
-        <p className={cx('campo__erro')} id={`end-${id}-erro`}>
+        <p className={cx('campo__erro')} id={ids(`end-${id}-erro`)}>
           {erros[id]}
         </p>
       )}
@@ -268,15 +280,15 @@ export function JanelaEndereco({
     <dialog
       ref={janela}
       className={cx('janela')}
-      id="resgate"
-      aria-labelledby="resgate-t"
+      id={ids('resgate')}
+      aria-labelledby={ids('resgate-t')}
       onClose={aoFechar}
       onClick={(evento) => {
         if (evento.target === janela.current) janela.current.close()
       }}
     >
       <div className={cx('janela__topo')}>
-        <h2 id="resgate-t">{comRecompensa ? 'Confirmar entrega' : 'Endereço de entrega'}</h2>
+        <h2 id={ids('resgate-t')}>{comRecompensa ? 'Confirmar entrega' : 'Endereço de entrega'}</h2>
         <button
           className={cx('fechar')}
           type="button"
@@ -389,17 +401,17 @@ export function JanelaEndereco({
             ) : null}
             <div className={cx('linha')} style={{ alignItems: 'flex-end' }} hidden={usarCadastrado}>
               <div className={cx('campo', erros.cep !== undefined && 'campo--erro')} style={{ flex: 1 }}>
-                <label htmlFor="end-cep">CEP</label>
+                <label htmlFor={ids('end-cep')}>CEP</label>
                 <input
                   className={cx('entrada')}
-                  id="end-cep"
+                  id={ids('end-cep')}
                   name="cep"
                   inputMode="numeric"
                   placeholder="00000-000"
                   autoComplete="postal-code"
                   value={valores.cep}
                   aria-invalid={erros.cep === undefined ? undefined : true}
-                  aria-describedby={erros.cep === undefined ? undefined : 'end-cep-erro'}
+                  aria-describedby={erros.cep === undefined ? undefined : ids('end-cep-erro')}
                   onChange={(e) => {
                     mudar('cep', mascaraDoCep(e.currentTarget.value))
                   }}
@@ -411,7 +423,7 @@ export function JanelaEndereco({
               </button>
             </div>
             {erros.cep === undefined ? null : (
-              <p className={cx('campo__erro')} id="end-cep-erro">
+              <p className={cx('campo__erro')} id={ids('end-cep-erro')}>
                 {erros.cep}
               </p>
             )}
@@ -450,10 +462,10 @@ export function JanelaEndereco({
             )}
             {comRecompensa ? (
               <div className={cx('campo', erros.celular !== undefined && 'campo--erro')}>
-                <label htmlFor="end-celular">Celular</label>
+                <label htmlFor={ids('end-celular')}>Celular</label>
                 <input
                   className={cx('entrada')}
-                  id="end-celular"
+                  id={ids('end-celular')}
                   name="celular"
                   type="tel"
                   inputMode="tel"
@@ -462,7 +474,7 @@ export function JanelaEndereco({
                   required
                   value={celular}
                   aria-invalid={erros.celular === undefined ? undefined : true}
-                  aria-describedby={erros.celular === undefined ? 'end-celular-dica' : 'end-celular-erro'}
+                  aria-describedby={ids(erros.celular === undefined ? 'end-celular-dica' : 'end-celular-erro')}
                   onChange={(e) => {
                     setCelular(mascararCelular(e.currentTarget.value))
                     setErros((atuais) =>
@@ -471,11 +483,11 @@ export function JanelaEndereco({
                   }}
                 />
                 {erros.celular === undefined ? (
-                  <p className={cx('mini suave')} id="end-celular-dica">
+                  <p className={cx('mini suave')} id={ids('end-celular-dica')}>
                     Para a entrega falar com você, se precisar. Fica salvo no seu cadastro.
                   </p>
                 ) : (
-                  <p className={cx('campo__erro')} id="end-celular-erro">
+                  <p className={cx('campo__erro')} id={ids('end-celular-erro')}>
                     {erros.celular}
                   </p>
                 )}
@@ -525,23 +537,23 @@ export function JanelaEndereco({
               <dd>postagem em até 30 dias corridos após a confirmação, sem custo de frete</dd>
             </dl>
             <div className={cx('campo', erros.senha !== undefined && 'campo--erro')}>
-              <label htmlFor="end-senha">Confirme sua senha</label>
+              <label htmlFor={ids('end-senha')}>Confirme sua senha</label>
               <input
                 className={cx('entrada')}
-                id="end-senha"
+                id={ids('end-senha')}
                 name="senha"
                 type="password"
                 autoComplete="current-password"
                 value={senha}
                 aria-invalid={erros.senha === undefined ? undefined : true}
-                aria-describedby={erros.senha === undefined ? undefined : 'end-senha-erro'}
+                aria-describedby={erros.senha === undefined ? undefined : ids('end-senha-erro')}
                 onChange={(e) => {
                   setSenha(e.currentTarget.value)
                   setErros((atuais) => Object.fromEntries(Object.entries(atuais).filter(([nome]) => nome !== 'senha')))
                 }}
               />
               {erros.senha === undefined ? null : (
-                <p className={cx('campo__erro')} id="end-senha-erro">
+                <p className={cx('campo__erro')} id={ids('end-senha-erro')}>
                   {erros.senha}
                 </p>
               )}

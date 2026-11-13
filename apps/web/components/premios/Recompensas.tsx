@@ -3,15 +3,20 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { cx } from '@/components/app/colega'
+import { EnderecoDoPerfil } from '@/components/app/EnderecoDoPerfil'
 import { Icone } from '@/components/app/Icone'
 import { JanelaEndereco } from '@/components/app/JanelaEndereco'
 import type { RecompensaDaJanela } from '@/components/app/JanelaEndereco'
 import { esperaConfirmacao, imagemDaFaixa, progressoAteAFaixa, seloDaRecompensa } from '@/lib/cartela/recompensas'
+import { rotulosDoParticipante as r } from '@/lib/mensagens'
 
 /**
  * A grade de recompensas do `app-premios.html` do colega (S-09: brindes automáticos por faixa, sem débito): cada faixa
  * com a foto, os pontos, o selo do estado, o nome e o que vem; bloqueada, a barra e "Faltam N pontos"; desbloqueada e
- * esperando o endereço, "Confirmar entrega" (a janela do endereço); com o endereço, "Acompanhar entrega".
+ * esperando o endereço, "Confirmar entrega" (a janela do endereço); com o endereço, "Acompanhar entrega". S-11: no
+ * topo, o endereço do perfil com "Alterar endereço" (a mesma linha do Perfil; a troca vale também para os brindes
+ * ainda em conferência). Se a leitura do endereço falhou, como no Perfil: só a mensagem, sem botão (falha não é
+ * "nenhum endereço cadastrado").
  */
 
 export interface FaixaDaGrade {
@@ -36,12 +41,15 @@ export function Recompensas({
   faixas,
   pontos,
   enderecoCadastrado,
+  falhaDoEndereco,
   nonce,
 }: {
   readonly faixas: readonly FaixaDaGrade[]
   readonly pontos: number
   /** O resumo mascarado do endereço do perfil, para já vir escolhido na confirmação. */
   readonly enderecoCadastrado: string | null
+  /** A mensagem quando a leitura do endereço falhou (nulo se leu, com ou sem endereço). */
+  readonly falhaDoEndereco: string | null
   readonly nonce: string | undefined
 }) {
   const [escolhida, setEscolhida] = useState<RecompensaDaJanela | null>(null)
@@ -49,6 +57,11 @@ export function Recompensas({
 
   return (
     <>
+      {/* S-11: atalho para o endereço do perfil (com o resumo mascarado), sem passar pelo Perfil. */}
+      <dl className={cx('dados')}>
+        <dt>{r.endereco_titulo}</dt>
+        <dd>{falhaDoEndereco ?? <EnderecoDoPerfil resumo={enderecoCadastrado} nonce={nonce} />}</dd>
+      </dl>
       <div className={cx('premios')}>
         {faixas.map((f) => {
           const imagem = imagemDaFaixa(f.faixa_pontos, f.imagem_url)

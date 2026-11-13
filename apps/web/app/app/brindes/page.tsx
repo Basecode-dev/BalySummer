@@ -65,6 +65,7 @@ export default async function PaginaDasRecompensas() {
         }))}
         pontos={pontos}
         enderecoCadastrado={endereco.ok && endereco.dados.cadastrado ? endereco.dados.resumo : null}
+        falhaDoEndereco={endereco.ok ? null : endereco.mensagem}
         nonce={nonce}
       />
       <p className={cx('mini suave')}>
