@@ -6,11 +6,13 @@ import { esquemaEndereco } from '../resgate/esquemas.ts'
 import { ENDERECOS_POR_HORA } from './endereco.ts'
 import { conta } from './index.ts'
 
+/** S-11: os brindes em conferência recebem o endereço novo; os que já estão com a logística, não (só contados). */
 const GRAVADO = {
   ok: true,
   atualizado_em: '2026-11-04T15:00:00.000Z',
-  brindes_liberados: 2,
-  brindes_atualizados: 0,
+  brindes_liberados: 0,
+  brindes_atualizados: 2,
+  brindes_com_a_logistica: 1,
 }
 
 function entrada(extra: Record<string, unknown> = {}) {
@@ -82,7 +84,7 @@ describe('conta endereco (ler): o resumo mascarado, decifrado no servidor com a 
 })
 
 describe('conta endereco definir (S-09): Turnstile, senha de novo, endereço cifrado pelo servidor', () => {
-  test('caminho feliz: resumo mascarado e os brindes liberados; a função recebe a cifra e o HMAC do servidor', async () => {
+  test('caminho feliz: resumo mascarado e as contagens dos brindes; a função recebe a cifra e o HMAC do servidor', async () => {
     const amb = montarResgate()
     amb.responder('set_profile_address', () => ({ data: GRAVADO, error: null }))
     const r = await definir(amb, entrada())
@@ -91,8 +93,9 @@ describe('conta endereco definir (S-09): Turnstile, senha de novo, endereço cif
       dados: {
         resumo: 'Avenida P***, 1*** · Bela Vista · São Paulo/SP · CEP 01310-***',
         atualizado_em: '2026-11-04T15:00:00.000Z',
-        brindes_liberados: 2,
-        brindes_atualizados: 0,
+        brindes_liberados: 0,
+        brindes_atualizados: 2,
+        brindes_com_a_logistica: 1,
       },
     })
     const [chamada] = amb.chamadasDe('set_profile_address')
@@ -109,6 +112,43 @@ describe('conta endereco definir (S-09): Turnstile, senha de novo, endereço cif
     expect(Object.keys(args).sort()).toEqual(['p_endereco_enc', 'p_endereco_hash', 'p_session_id', 'p_user_id'].sort())
     expect(amb.acessos).toEqual(['conta.definirEndereco'])
     for (const pedaco of ['Paulista', '1578', 'Apto 12', '01310100']) expect(JSON.stringify(r)).not.toContain(pedaco)
+  })
+
+  test('S-11: sem nenhum brinde, as contagens voltam 0; contagem negativa ou de outro tipo → erro_interno', async () => {
+    const amb = montarResgate()
+    amb.responder('set_profile_address', () => ({
+      data: { ...GRAVADO, brindes_atualizados: 0, brindes_com_a_logistica: 0 },
+      error: null,
+    }))
+    expect(await definir(amb, entrada())).toMatchObject({
+      ok: true,
+      dados: { brindes_atualizados: 0, brindes_com_a_logistica: 0 },
+    })
+    for (const contagem of [-1, 1.5, '1', null]) {
+      amb.responder('set_profile_address', () => ({
+        data: { ...GRAVADO, brindes_com_a_logistica: contagem },
+        error: null,
+      }))
+      expect(await definir(amb, entrada())).toEqual({ ok: false, erro: 'erro_interno' })
+    }
+  })
+
+  test('S-11, janela do deploy: o site novo antes da perfil_editavel (resposta antiga, sem a contagem) → salvo, 0', async () => {
+    // Na produção o site entra no ar no merge e a migração só no `aplicar`: a função antiga grava o endereço e responde
+    // sem `brindes_com_a_logistica`. O endereço foi salvo; responder erro faria a pessoa tentar de novo à toa.
+    const amb = montarResgate()
+    const antiga = Object.fromEntries(Object.entries(GRAVADO).filter(([k]) => k !== 'brindes_com_a_logistica'))
+    amb.responder('set_profile_address', () => ({ data: { ...antiga, brindes_atualizados: 0 }, error: null }))
+    expect(await definir(amb, entrada())).toEqual({
+      ok: true,
+      dados: {
+        resumo: 'Avenida P***, 1*** · Bela Vista · São Paulo/SP · CEP 01310-***',
+        atualizado_em: '2026-11-04T15:00:00.000Z',
+        brindes_liberados: 0,
+        brindes_atualizados: 0,
+        brindes_com_a_logistica: 0,
+      },
+    })
   })
 
   test('sem Turnstile → captcha_invalido; nada mais roda (nem a senha)', async () => {

@@ -137,6 +137,8 @@ export const MAPA_SQL = {
   reward_in_use: 'premio_com_resgate',
   // P-130 (frente B, Dia 6): `restock` e `create_reward` com `p_idem`; o mesmo idem com outros parâmetros.
   idem_reutilizado: 'idem_reutilizado',
+  // perfil_editavel (S-11, revisão de 13/11): `release_redemption` com troca do titular depois da última abertura.
+  redemption_changed: 'resgate_alterado',
 
   // ── R1 (S-09; migração regulamento_oficial): recusas devolvidas por check_receipt_key, issue_upload e
   // submit_receipt depois de cadastro_fim (12.6) e com 200 pontos aprovados (6.6).

@@ -119,8 +119,26 @@ describe('conferencia ver: o pedido, decifrado só aqui', () => {
       cupons_aprovados: 6,
     })
     expect(r.dados.endereco).toMatchObject({ logradouro: 'Avenida Paulista', referencia: 'Portão azul' })
+    expect(r.dados.dados_atualizados_em).toBeNull()
     expect(JSON.stringify(r)).not.toMatch(/_enc|98765432|9b1e8c52|52998224725/)
     expect(amb.acessos).toEqual(['conferencia.ver'])
+  })
+
+  test('S-11: o titular trocou o endereço ou o celular depois da confirmação → dados_atualizados_em, o sinal da tela', async () => {
+    const amb = montarResgate()
+    amb.responder('redemption_review_detail', () => ({
+      data: pedido(amb, { dados_atualizados_em: '2026-11-13T13:01:00.000Z' }),
+      error: null,
+    }))
+    expect(await chamar(conferencia.ver, amb, amb.auditor.token, { id: 41 })).toMatchObject({
+      ok: true,
+      dados: { dados_atualizados_em: '2026-11-13T13:01:00.000Z' },
+    })
+    amb.responder('redemption_review_detail', () => ({ data: pedido(amb, { dados_atualizados_em: 12 }), error: null }))
+    expect(await chamar(conferencia.ver, amb, amb.auditor.token, { id: 41 })).toEqual({
+      ok: false,
+      erro: 'erro_interno',
+    })
   })
 
   test('cifra que não abre: endereço e celular nulos, registrados, sem derrubar o pedido', async () => {
@@ -170,6 +188,8 @@ describe('conferencia confirmar, devolver e cancelar: só auditor', () => {
     ['redemption_not_found', 'resgate_nao_encontrado'],
     ['account_flagged', 'conta_sinalizada'],
     ['account_blocked', 'conta_restrita'],
+    // S-11: o titular trocou o endereço ou o celular depois da última abertura de quem confirma: abrir de novo.
+    ['redemption_changed', 'resgate_alterado'],
   ])('confirmar: %s → %s', async (sql, contrato) => {
     const amb = montarResgate()
     amb.lancar('release_redemption', sql)

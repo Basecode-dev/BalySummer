@@ -1,8 +1,9 @@
 /**
  * Marco Civil, art. 15 (plano v3 §6, item 11; P-149): login, envio de cupom, endereço de entrega (S-09: o resgate
- * pedido foi desligado; o endereço do perfil é a ação do participante sobre o brinde) e decisão **pelos serviços**
- * gravam uma linha em `private.access_logs`. O pgTAP `021_marco_civil` prova a função; aqui é o caminho do serviço, de
- * ponta a ponta, no dev e na pilha local. `pnpm cli ataque acessos`.
+ * pedido foi desligado; o endereço do perfil é a ação do participante sobre o brinde), correção dos dados do cadastro
+ * (S-11), confirmação do resgate e decisão **pelos serviços** gravam uma linha em `private.access_logs`. O pgTAP
+ * `021_marco_civil` prova a função; aqui é o caminho do serviço, de ponta a ponta, no dev e na pilha local.
+ * `pnpm cli ataque acessos`.
  *
  * O registro é deduplicado por pessoa, IP e hora. Para cada ação ter a linha só dela, a ação roda com um IP sintético
  * novo; os passos que a preparam (a URL e a foto do cupom, abrir e ver na moderação) vão com o IP da persona. A
@@ -160,11 +161,23 @@ export class PalcoDosAcessos extends PalcoDaModeracao {
     }
   }
 
-  /** Lê a hora, roda a ação e confere as linhas dela. */
-  async conferir(p: Participante, rota: string, acao: () => Promise<readonly Resposta[]>): Promise<ResultadoDoCenario> {
+  /**
+   * Lê a hora, roda a ação e confere as linhas dela. `emClaro`: o que a própria ação mandou e também não pode aparecer
+   * na linha (pelo nome que vai na evidência; o valor nunca vai).
+   */
+  async conferir(
+    p: Participante,
+    rota: string,
+    acao: () => Promise<readonly Resposta[]>,
+    emClaro: Readonly<Record<string, string>> = {},
+  ): Promise<ResultadoDoCenario> {
     const desde = await this.horaDoBanco()
     const respostas = await acao()
-    return avaliarLinhaDeAcesso(respostas, await this.linhasDe(p, desde), this.esperado(p, rota))
+    const esperado = this.esperado(p, rota)
+    return avaliarLinhaDeAcesso(respostas, await this.linhasDe(p, desde), {
+      ...esperado,
+      emClaro: { ...esperado.emClaro, ...emClaro },
+    })
   }
 
   /** Encerra no Auth a sessão que o `conta entrar` abriu (o token nunca sai daqui). */
@@ -218,6 +231,23 @@ const endereco: CenarioNoPalco<PalcoDosAcessos> = {
   },
 }
 
+/** A correção sintética do cadastro (S-11): nome com a marca de teste, 18+ e celular de DDD 11 (nenhum SMS sai). */
+const DADOS_SINTETICOS = { nome: 'Teste Ataque Dados', nascimento: '1990-01-16', celular: '11900000001' } as const
+
+const dados: CenarioNoPalco<PalcoDosAcessos> = {
+  id: 'MARCO-CIVIL-dados',
+  ataque: 'Corrigir nome, nascimento e celular pelo serviço (`conta dados`) sem deixar a linha do Marco Civil',
+  async executar(palco) {
+    const p = palco.comIpNovo(palco.participante('p'))
+    const entrada = { turnstile: TOKEN_DE_TESTE_TURNSTILE, ...DADOS_SINTETICOS, senha: palco.senhaDe(p) }
+    return palco.conferir(p, 'conta.alterarDados', async () => [await palco.chamar(conta.alterarDados)(p, entrada)], {
+      nome: DADOS_SINTETICOS.nome,
+      celular: DADOS_SINTETICOS.celular,
+      'data de nascimento': DADOS_SINTETICOS.nascimento,
+    })
+  },
+}
+
 const confirmacao: CenarioNoPalco<PalcoDosAcessos> = {
   id: 'MARCO-CIVIL-confirmar-resgate',
   ataque: 'Confirmar o resgate de um brinde pelo serviço (`resgate confirmar`) sem deixar a linha do Marco Civil',
@@ -258,6 +288,6 @@ export const faseAcessos: FaseComPalco<PalcoDosAcessos> = {
     await palco.creditar([palco.participante('p')], FAIXA)
     await palco.adicionarMembro('aud', 'auditor')
   },
-  cenarios: [login, envio, endereco, confirmacao, decisao],
+  cenarios: [login, envio, endereco, dados, confirmacao, decisao],
   desmontar: (palco) => palco.desmontar(),
 }

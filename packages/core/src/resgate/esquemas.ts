@@ -104,8 +104,13 @@ export const saidaDefinirEndereco = z.object({
    * participante confirma cada resgate em `resgate.confirmar`). Fica na resposta porque a tela ainda o lê.
    */
   brindes_liberados: z.int().min(0),
-  /** Sempre 0 desde a resgate_confirmado: o endereço de cada brinde é o confirmado no resgate. */
+  /** S-11: brindes já confirmados e ainda em conferência (`solicitado`, entrega em casa) que receberam o endereço novo. */
   brindes_atualizados: z.int().min(0),
+  /**
+   * S-11: brindes já com a logística (`aprovado`, `separado`, `enviado`): seguem para o endereço confirmado; a tela diz
+   * quantos e orienta falar com o atendimento.
+   */
+  brindes_com_a_logistica: z.int().min(0),
 })
 export type SaidaDefinirEndereco = z.output<typeof saidaDefinirEndereco>
 
@@ -343,6 +348,11 @@ export const saidaConferenciaVer = z.object({
     cupons_aprovados: z.int().min(0),
   }),
   endereco: enderecoDecifrado.nullable(),
+  /**
+   * S-11: quando o titular trocou o endereço ou o celular depois da confirmação (a última vez); nulo se não trocou. A
+   * tela mostra como sinal, e a confirmação exige ter aberto o pedido depois da troca.
+   */
+  dados_atualizados_em: ts.nullable(),
   enderecos_outras_contas: z.int().min(0),
   outros_brindes: z.array(brindeDaPessoa),
 })

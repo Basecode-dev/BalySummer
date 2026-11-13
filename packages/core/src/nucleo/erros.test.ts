@@ -118,6 +118,8 @@ const DO_CONTRATO = [
   'pontos_invalidos',
   'nome_do_produto_invalido',
   'premio_com_resgate',
+  // S-11 (revisão de 13/11): o titular trocou o endereço ou o celular depois da abertura de quem confirma
+  'resgate_alterado',
   'idem_reutilizado',
   'alerta_nao_encontrado',
   'alerta_proprio',
@@ -171,9 +173,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 132 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(132)
-    expect(new Set(DO_CONTRATO).size).toBe(132)
+  test('são exatamente os 133 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(133)
+    expect(new Set(DO_CONTRATO).size).toBe(133)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

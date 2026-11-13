@@ -7,8 +7,9 @@ import type { IpConfiavel } from './ip.ts'
 
 /**
  * Turnstile validado pelo nosso servidor (DECISOES-DIA-0 §4.3): com a chave secreta, o Auth pula o próprio CAPTCHA.
- * As 7 ações têm os mesmos nomes do `components/seguranca/Turnstile.tsx` do front (guia, §A.4): o nome vai dentro do
- * token e é conferido aqui, para que um token de "entrar" não sirva no "resgate".
+ * As ações têm os mesmos nomes do `components/seguranca/Turnstile.tsx` do front (guia, §A.4; o componente tipa a ação
+ * com {@link AcaoTurnstile}): o nome vai dentro do token e é conferido aqui, para que um token de "entrar" não sirva no
+ * "resgate".
  */
 export const ACOES_TURNSTILE = [
   'cadastro',
@@ -22,6 +23,8 @@ export const ACOES_TURNSTILE = [
   'endereco',
   /** S-10: baixar a cópia dos próprios dados (`conta baixar-lgpd`), com a senha de novo. */
   'lgpd_baixar',
+  /** S-11: corrigir nome, nascimento e celular no perfil (`conta dados`), com a senha de novo. */
+  'perfil',
 ] as const
 export type AcaoTurnstile = (typeof ACOES_TURNSTILE)[number]
 

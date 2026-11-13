@@ -8,10 +8,12 @@
  * - `conta endereco --json` → `{ok:true, dados:{cadastrado, resumo, atualizado_em}}`;
  * - `conta endereco definir --cep <8> --numero <n> --logradouro <l> --bairro <b> --cidade <c> --uf <UF>
  *   [--complemento <c>] [--turnstile <t>] --json` (senha na entrada padrão) →
- *   `{ok:true, dados:{resumo, atualizado_em, brindes_liberados, brindes_atualizados}}`.
+ *   `{ok:true, dados:{resumo, atualizado_em, brindes_liberados, brindes_atualizados, brindes_com_a_logistica}}`
+ *   (S-11: os brindes em conferência que receberam o endereço novo e os que já estão com a logística).
  */
 import { parseArgs } from 'node:util'
 import { conta } from '@baly/core/conta'
+import type { SaidaDefinirEndereco } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso } from '../saida.ts'
 import {
@@ -40,6 +42,25 @@ const DATA_E_HORA = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'short',
   timeStyle: 'short',
 })
+
+/**
+ * O texto legível do endereço salvo: o resumo mascarado e, desde a S-11, os brindes em conferência que receberam o
+ * endereço novo e os que já estão com a logística (não mudam). `brindes_liberados` vem sempre 0 (resgate_confirmado).
+ */
+export function textoDoEnderecoSalvo(d: SaidaDefinirEndereco): string {
+  return [
+    `Endereço de entrega salvo: ${d.resumo}`,
+    ...(d.brindes_atualizados === 0
+      ? []
+      : [`${String(d.brindes_atualizados)} brinde(s) em conferência receberam o endereço novo.`]),
+    ...(d.brindes_com_a_logistica === 0
+      ? []
+      : [
+          `${String(d.brindes_com_a_logistica)} brinde(s) já com a logística seguem para o endereço confirmado: ` +
+            'para corrigir, fale com o atendimento.',
+        ]),
+  ].join('\n')
+}
 
 const endereco: Comando = {
   uso: 'conta endereco [definir --cep --numero --logradouro --bairro --cidade --uf [--complemento]]',
@@ -80,17 +101,7 @@ const endereco: Comando = {
       token,
       ctx,
     })
-    return imprimirResultado(r, values.json, (d) =>
-      [
-        `Endereço de entrega salvo: ${d.resumo}`,
-        d.brindes_liberados === 0
-          ? 'Nenhum brinde esperava o endereço.'
-          : `${String(d.brindes_liberados)} brinde(s) liberado(s) para a separação.`,
-        ...(d.brindes_atualizados === 0
-          ? []
-          : [`${String(d.brindes_atualizados)} brinde(s) ainda não conferido(s) receberam o endereço novo.`]),
-      ].join('\n'),
-    )
+    return imprimirResultado(r, values.json, textoDoEnderecoSalvo)
   },
 }
 

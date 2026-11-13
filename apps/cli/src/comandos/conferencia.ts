@@ -5,7 +5,8 @@
  *
  * - `conferencia listar [--cursor c] [--limite n]` → `{itens[{id, protocolo, participante, situacao, premio, pontos,
  *   confirmado_em, prazo_postagem_ate, atrasado, abertos_da_pessoa}], proximo_cursor}`;
- * - `conferencia ver --id n` → o pedido, com endereço, celular e e-mail mascarados;
+ * - `conferencia ver --id n` → o pedido, com endereço, celular e e-mail mascarados (S-11: `dados_atualizados_em`, a
+ *   última troca do endereço ou do celular pelo titular depois da confirmação; a confirmação exige abrir de novo);
  * - `conferencia confirmar --id n` → `{id, status:'aprovado'}` (vai para a logística);
  * - `conferencia devolver --id n --texto "10 a 400"` → `{id, status:'disponivel'}` (o participante corrige);
  * - `conferencia cancelar --id n --motivo "10 a 200"` → `{id, status:'cancelado', pontos_devolvidos}`.
@@ -36,6 +37,34 @@ export function pedidoParaImprimir(d: SaidaConferenciaVer) {
         : { ...enderecoMascarado(d.endereco), referencia: d.endereco.referencia === null ? null : '***' },
     endereco_decifrado: d.endereco !== null,
   }
+}
+
+/** O pedido legível (já mascarado por {@link pedidoParaImprimir}). */
+export function textoDoPedido(d: ReturnType<typeof pedidoParaImprimir>): string {
+  const p = d.participante
+  const e = d.endereco
+  return [
+    `${d.protocolo} · ${d.premio.nome} (${d.premio.modelo}) · faixa de ${String(d.pontos)} pontos`,
+    `Participante: ${p.nome} · CPF ${p.cpf} · ${p.situacao} · ${String(p.acumulado)} pontos · ` +
+      `${String(p.cupons_aprovados)} cupons aprovados · conta há ${String(p.conta_dias)} dias`,
+    `Contato: ${p.email ?? 'sem e-mail'} · ${p.celular ?? 'celular não cadastrado'}`,
+    e === null
+      ? 'Endereço: não foi possível decifrar'
+      : `Endereço: ${e.logradouro}, ${e.numero} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep}`,
+    // S-11: o titular trocou o endereço ou o celular depois da confirmação (a confirmação exige esta abertura).
+    ...(d.dados_atualizados_em === null
+      ? []
+      : [
+          `ATENÇÃO: o participante alterou o endereço ou o celular em ${d.dados_atualizados_em}, depois da confirmação`,
+        ]),
+    `Mesmo endereço em outras contas: ${String(d.enderecos_outras_contas)}`,
+    ...(d.prazo_postagem_ate === null
+      ? []
+      : [`Postagem até ${d.prazo_postagem_ate}${d.atrasado ? ' (ATRASADO)' : ''}`]),
+    ...(d.outros_brindes.length === 0
+      ? []
+      : [`Outros brindes: ${d.outros_brindes.map((o) => `${o.protocolo} (${o.status})`).join(', ')}`]),
+  ].join('\n')
 }
 
 const listar: Comando = {
@@ -77,26 +106,7 @@ const ver: Comando = {
     const { token, ctx } = sessaoDaPersona(amb, values.sessao)
     const r = await conferencia.ver(amb.deps, { entrada: { id: numeroOuTexto(values.id) }, token, ctx })
     const imprimivel = r.ok ? { ok: true as const, dados: pedidoParaImprimir(r.dados) } : r
-    return imprimirResultado(imprimivel, values.json, (d) => {
-      const p = d.participante
-      const e = d.endereco
-      return [
-        `${d.protocolo} · ${d.premio.nome} (${d.premio.modelo}) · faixa de ${String(d.pontos)} pontos`,
-        `Participante: ${p.nome} · CPF ${p.cpf} · ${p.situacao} · ${String(p.acumulado)} pontos · ` +
-          `${String(p.cupons_aprovados)} cupons aprovados · conta há ${String(p.conta_dias)} dias`,
-        `Contato: ${p.email ?? 'sem e-mail'} · ${p.celular ?? 'celular não cadastrado'}`,
-        e === null
-          ? 'Endereço: não foi possível decifrar'
-          : `Endereço: ${e.logradouro}, ${e.numero} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep}`,
-        `Mesmo endereço em outras contas: ${String(d.enderecos_outras_contas)}`,
-        ...(d.prazo_postagem_ate === null
-          ? []
-          : [`Postagem até ${d.prazo_postagem_ate}${d.atrasado ? ' (ATRASADO)' : ''}`]),
-        ...(d.outros_brindes.length === 0
-          ? []
-          : [`Outros brindes: ${d.outros_brindes.map((o) => `${o.protocolo} (${o.status})`).join(', ')}`]),
-      ].join('\n')
-    })
+    return imprimirResultado(imprimivel, values.json, textoDoPedido)
   },
 }
 

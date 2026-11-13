@@ -25,7 +25,7 @@ function verificador(buscar: typeof fetch, extra: Partial<ConfigTurnstile> = {})
 const APROVADO = { success: true, 'error-codes': [], action: 'entrar', hostname: 'vaidebaly.com.br' }
 
 describe('Turnstile validado no servidor (siteverify)', () => {
-  test('as 9 ações do contrato, com os nomes do guia do front (R2: o endereço do perfil; S-10: baixar os dados)', () => {
+  test('as 10 ações do contrato, com os nomes do guia do front (R2: endereço; S-10: baixar os dados; S-11: perfil)', () => {
     expect([...ACOES_TURNSTILE]).toEqual([
       'cadastro',
       'reenviar_codigo',
@@ -36,6 +36,7 @@ describe('Turnstile validado no servidor (siteverify)', () => {
       'resgate',
       'endereco',
       'lgpd_baixar',
+      'perfil',
     ])
   })
 

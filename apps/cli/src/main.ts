@@ -9,6 +9,7 @@ import { ataque, ataqueMatriz } from './comandos/ataque.ts'
 import { banco } from './comandos/banco.ts'
 import { comandosDaConta } from './comandos/conta.ts'
 import { comandosDosAvisos } from './comandos/contaAvisos.ts'
+import { comandosDosDadosDaConta } from './comandos/contaDados.ts'
 import { comandosDoEnderecoDaConta } from './comandos/contaEndereco.ts'
 import { comandosDaLgpdDaConta } from './comandos/contaLgpd.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
@@ -143,6 +144,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // S-10 (frente A): pedidos LGPD do titular e a cópia dos dados; o atendimento da gestão fica no 'admin lgpd'
   'conta lgpd-pedidos': comandosDaLgpdDaConta.lgpdPedidos,
   'conta baixar-lgpd': comandosDaLgpdDaConta.baixarLgpd,
+  // S-11 (frente A): o participante corrige nome, nascimento e celular; o endereço segue no 'conta endereco definir'
+  'conta dados': comandosDosDadosDaConta.dados,
 }
 
 function ajuda(): string {

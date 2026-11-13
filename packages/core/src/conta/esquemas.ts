@@ -193,6 +193,26 @@ export const entradaAceitarTermos = z.strictObject({ aceite_termos: z.literal(tr
 
 export const entradaPedidoLgpd = z.strictObject({ tipo: z.enum(['acesso', 'exclusao']) })
 
+/**
+ * S-11 (P-304): o que o participante corrige sozinho no cadastro, além do endereço. CPF (regulamento 5.4: uma conta
+ * por CPF) e e-mail (confirmado por código no cadastro) ficam de fora: só pelo atendimento.
+ */
+export const CAMPOS_ALTERAVEIS = ['nome', 'nascimento', 'celular'] as const
+export type CampoAlteravel = (typeof CAMPOS_ALTERAVEIS)[number]
+
+/**
+ * `conta dados` (S-11; Turnstile `perfil`, separado pelo pipeline): as regras do cadastro. Nome e nascimento vão
+ * sempre (a tela já os mostra preenchidos); sem `celular`, o atual fica (só é trocado, nunca apagado: o resgate o
+ * exige). A idade é conferida de novo no banco com o parâmetro `idade_minima`. A senha é conferida pelo Auth.
+ */
+export const entradaAlterarDados = z.strictObject({
+  nome: esquemaNome,
+  nascimento: esquemaNascimento(),
+  celular: esquemaCelular.optional(),
+  senha: z.string().min(1).max(72),
+})
+export type EntradaAlterarDados = z.input<typeof entradaAlterarDados>
+
 // ── LGPD (S-01; S-10, 12/11: atendimento pela gestão e cópia dos dados pelo titular) ────────────────────────────────
 
 export const TIPOS_LGPD = ['acesso', 'exclusao'] as const
@@ -300,6 +320,17 @@ export const saidaPerfil = z.object({
 })
 
 export const saidaMarketing = z.object({ marketing: z.boolean(), registrado_em: z.string() })
+
+/** `conta dados` (S-11): só **quais** campos mudaram, nunca os valores. */
+export const saidaAlterarDados = z.object({
+  /** Vazio: os dados informados já eram os do cadastro, e nada foi gravado. */
+  alterados: z.array(z.enum(CAMPOS_ALTERAVEIS)),
+  /** Brindes em conferência (`solicitado`) que receberam o celular novo. */
+  brindes_atualizados: z.int().min(0),
+  /** Brindes já com a logística (`aprovado`, `separado`, `enviado`): não mudam; a tela orienta falar com o atendimento. */
+  brindes_com_a_logistica: z.int().min(0),
+})
+export type SaidaAlterarDados = z.output<typeof saidaAlterarDados>
 
 export const saidaPedidoLgpd = z.object({
   protocolo: z.string(),
