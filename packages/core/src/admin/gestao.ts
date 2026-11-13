@@ -1,6 +1,5 @@
 import { z } from 'zod'
-import { cursorDoId, esquemaCursor } from '../conta/avisos.ts'
-import { entradaVazia, saidaPedidoLgpdItem } from '../conta/esquemas.ts'
+import { entradaVazia } from '../conta/esquemas.ts'
 import { detalheDoAuth } from '../conta/regras.ts'
 import { classificarErroDoAuth, emIso } from '../conta/regras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
@@ -14,15 +13,15 @@ import {
   PAPEIS,
   saidaConvidar,
   saidaEu,
-  saidaLgpdListar,
   saidaPapel,
   saidaUsuarios,
   TELAS,
 } from './esquemas.ts'
 
 /**
- * Serviços da gestão e o `admin eu` (S-02; CONTRATO-TELAS Q6, X2, X3, W1). As funções SQL são da migração
- * `equipe_painel` da frente B (formatos conferidos na branch dela em 25/10).
+ * Serviços da gestão e o `admin eu` (S-02; CONTRATO-TELAS Q6, X2, X3). As funções SQL são da migração
+ * `equipe_painel` da frente B (formatos conferidos na branch dela em 25/10). Os pedidos LGPD (W1) moram em `lgpd.ts`
+ * desde a S-10.
  */
 
 /**
@@ -215,40 +214,6 @@ export const definirPapel = servico({
     )
     if (!r.ok) return r
     return ok({ papeis: dados.acao === 'dar' ? [dados.papel] : [] })
-  },
-})
-
-// ── Pedidos LGPD (P-070; S-01 `admin lgpd listar`) ─────────────────────────────────────────────────────────────
-
-export const entradaLgpdListar = z.strictObject({
-  cursor: esquemaCursor.optional(),
-  limite: z.number().int().min(1).max(200).optional(),
-})
-
-const LISTA_LGPD = z.object({
-  itens: z.array(saidaPedidoLgpdItem),
-  proximo_antes_de: z.number().int().nullable(),
-})
-
-/** `admin lgpd listar` (W1): só gestão; 200 por página no máximo; sem nome, CPF, e-mail nem `user_id`. */
-export const lgpdListar = servico({
-  nome: 'admin.lgpdListar',
-  entrada: entradaLgpdListar,
-  saida: saidaLgpdListar,
-  papeis: ['gestao'],
-  // P-107: todo serviço da equipe que lê dado de pessoas registra o acesso (S-08; Marco Civil).
-  registrarAcesso: 'admin.lgpdListar',
-  executar: async (dados, ajuda) => {
-    const r = await ajuda.sql.chamar(
-      'lgpd_requests_list',
-      { p_antes_de: dados.cursor ?? null, p_limite: dados.limite ?? 20 },
-      { ator: 'p_actor' },
-    )
-    if (!r.ok) return r
-    const lida = LISTA_LGPD.safeParse(r.dados)
-    if (!lida.success) return falha('erro_interno')
-    const { itens, proximo_antes_de } = lida.data
-    return ok({ itens, proximo_cursor: proximo_antes_de === null ? null : cursorDoId(proximo_antes_de) })
   },
 })
 

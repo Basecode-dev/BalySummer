@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { falha, ok } from './erros.ts'
+import { CODIGOS_SO_EQUIPE, falha, ok } from './erros.ts'
 import type { CodigoErro } from './erros.ts'
 import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
 
@@ -9,8 +9,8 @@ import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
  * `estoque repor` e `premios criar`) pelo coordenador no Dia 6, e a S-09 acrescentou `cadastro_encerrado` e
  * `limite_campanha` (frente R1) e `resgate_desativado`, `faixa_ativa`, `cpf_ja_impedido` e `impedido_nao_encontrado`
  * (frente R2) e `faixa_com_brindes` (faixas-adm), a P-171 `foto_indisponivel` (moderação) e a brindes_especificacao
- * `descricao_invalida` e `canal_invalido` e a resgate_confirmado `resgate_ja_confirmado` e `resgate_indisponivel`, para o
- * §1.3 da próxima versão.
+ * `descricao_invalida` e `canal_invalido` e a resgate_confirmado `resgate_ja_confirmado` e `resgate_indisponivel`, e a
+ * lgpd_gestao (S-10) os 12 do atendimento LGPD, para o §1.3 da próxima versão.
  */
 const DO_CONTRATO = [
   // comuns
@@ -141,6 +141,19 @@ const DO_CONTRATO = [
   // resgate_confirmado (05/11): o participante confirma o resgate de cada brinde disponível
   'resgate_ja_confirmado',
   'resgate_indisponivel',
+  // lgpd_gestao (S-10, 12/11): atendimento LGPD pela gestão e cópia dos dados pelo titular
+  'pedido_lgpd_nao_encontrado',
+  'pedido_lgpd_tipo_errado',
+  'pedido_lgpd_nao_pendente',
+  'titular_excluido',
+  'exclusao_conta_sinalizada',
+  'exclusao_conta_bloqueada',
+  'acesso_lgpd_pendente',
+  'cupom_na_fila',
+  'brinde_a_caminho',
+  'login_nao_encerrado',
+  'dados_nao_liberados',
+  'download_expirado',
 ] as const satisfies readonly CodigoErro[]
 
 /** Códigos que o §4.3 e o §4.5 das DECISOES tiraram do contrato: não podem voltar sem decisão. */
@@ -158,9 +171,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 120 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(120)
-    expect(new Set(DO_CONTRATO).size).toBe(120)
+  test('são exatamente os 132 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(132)
+    expect(new Set(DO_CONTRATO).size).toBe(132)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })
@@ -193,6 +206,17 @@ describe('códigos de erro e mensagens', () => {
 
   test('o texto ao participante nunca revela a sinalização da conta', () => {
     expect(mensagens.conta_restrita).not.toMatch(/sinaliz|bloque/i)
+  })
+
+  test('lgpd_gestao: a situação da conta na exclusão é só da equipe; o participante recebe conta_restrita', () => {
+    expect(CODIGOS_SO_EQUIPE.has('exclusao_conta_sinalizada')).toBe(true)
+    expect(CODIGOS_SO_EQUIPE.has('exclusao_conta_bloqueada')).toBe(true)
+    expect(mensagens.exclusao_conta_sinalizada).toMatch(/sinaliz/i)
+    expect(mensagens.exclusao_conta_bloqueada).toMatch(/bloquead/i)
+    // O titular vê que a cópia ainda não saiu ou venceu, sem detalhe da equipe.
+    for (const codigo of ['dados_nao_liberados', 'download_expirado', 'pedido_lgpd_nao_encontrado'] as const) {
+      expect(mensagens[codigo]).not.toMatch(/sinaliz|bloque|fraude/i)
+    }
   })
 
   test('mensagem() preenche os parâmetros e some com o ausente sem espaço duplo', () => {

@@ -1,9 +1,11 @@
 import 'server-only'
-import { carregarEnvApi } from '@baly/core/config'
-import type { EnvApi } from '@baly/core/config'
+import { carregarEnvApi, lerConfigSmtp } from '@baly/core/config'
+import type { EnvApi, FonteDeEnv } from '@baly/core/config'
 import { criarArmazemDeFotos, criarServicosDoCupom } from '@baly/core/cupom'
 import type { ServicosDoCupom } from '@baly/core/cupom'
 import { criarDbAdmin } from '@baly/core/db'
+import type { TransporteDeEmail } from '@baly/core/email'
+import { criarTransporteSmtp } from '@baly/core/email/smtp'
 import { criarConsultarCep, criarLeiturasPublicas, criarLeitorPublico } from '@baly/core/leituras'
 import type { LeiturasPublicas } from '@baly/core/leituras'
 import { criarAssinadorDeFotos, criarServicosDaModeracao } from '@baly/core/moderacao'
@@ -46,11 +48,35 @@ export function registrarFalha(registro: RegistroDeFalha): void {
   process.stderr.write(`[baly] ${registro.servico} · ${registro.etapa} · ${detalhe}\n`)
 }
 
+/**
+ * S-10: o transporte do e-mail que sai **direto** do serviço, fora da fila (o e-mail da exclusão LGPD, que precisa sair
+ * antes de o e-mail da conta ser trocado no Auth), pelo mesmo SMTP do cron (`SMTP_PROVEDOR`, `lerConfigSmtp`). Uma
+ * fábrica: um transporte novo por chamada, que o serviço fecha depois de usar. Sem SMTP configurado (dev), `null`: o
+ * serviço segue sem enviar. Nunca lança: configuração inválida ou transporte que falha na montagem viram `null`, e o
+ * registro leva só os nomes das variáveis ou o nome da exceção (nunca valores, endereço ou senha).
+ */
+export function fabricaDeEmail(fonte: FonteDeEnv = process.env): () => TransporteDeEmail | null {
+  const falhou = (detalhe: string) => {
+    registrarFalha({ servico: 'nucleo.email', etapa: 'execucao', detalhe })
+  }
+  return () => {
+    try {
+      const smtp = lerConfigSmtp(fonte)
+      if (smtp.estado === 'ok') return criarTransporteSmtp(smtp.config)
+      if (smtp.estado === 'invalido') falhou(`smtp_invalido ${smtp.variaveis.join(' ')}`)
+      return null
+    } catch (erro) {
+      falhou(`smtp_montagem ${erro instanceof Error ? erro.name : 'desconhecido'}`)
+      return null
+    }
+  }
+}
+
 export function nucleo(): Nucleo {
   if (instancia !== undefined) return instancia
   // Lança `EnvInvalidoError` só com os nomes das variáveis que faltam (nunca os valores).
   const env = carregarEnvApi(process.env)
-  const deps = dependenciasPadrao(env, { falhou: registrarFalha })
+  const deps: Dependencias = { ...dependenciasPadrao(env, { falhou: registrarFalha }), email: fabricaDeEmail() }
   const storage = criarDbAdmin(env).storage
   instancia = {
     env,

@@ -95,6 +95,21 @@ interface ErroFalso {
   message: string
 }
 
+/** Um pedido LGPD do participante (S-01; S-10: liberação, download e resposta). */
+export interface PedidoLgpdDaConta {
+  id: number
+  uid: string
+  tipo: string
+  status: string
+  em: string
+  executado_em?: string | null
+  disponivel_ate?: string | null
+  baixado_em?: string | null
+  resposta_motivo?: string | null
+}
+
+export const protocoloLgpd = (id: number) => `LGPD-${String(id).padStart(6, '0')}`
+
 const ORIGEM_DAS_JANELAS = Date.parse('2000-01-01T00:00:00-03:00')
 
 function erroDoAuth(code: string, status: number): ErroFalso {
@@ -114,7 +129,19 @@ export function montarAmbiente() {
   const impedidos = new Set([cripto.hmacCpf(CPF_IMPEDIDO)])
   const avisos: AvisoFalso[] = []
   const consentimentos: { uid: string; concedido: boolean; versao: string; em: string }[] = []
-  const pedidosLgpd: { id: number; uid: string; tipo: string; status: string; em: string }[] = []
+  const pedidosLgpd: PedidoLgpdDaConta[] = []
+  /**
+   * S-10: o que o `lgpd_meus_dados` devolve além do perfil (cupons, pontos, resgates…), por cima do padrão; os testes
+   * põem aqui cifras de verdade ou estragadas. `null` numa chave = o banco mandou `null`.
+   */
+  const dadosDoTitular: Record<string, unknown> = {}
+  /** As colunas e os filtros (`eq`) de cada leitura com RLS (o `select` do dbUsuario), na ordem. */
+  const selecoes: { tabela: string; colunas: string; filtros: [string, unknown][]; limite: number | null }[] = []
+  /**
+   * Quem a RLS de `lgpd_requests` deixa ler a tabela inteira, como a política faz com a gestão (`private.papel`, aal2).
+   * Para os outros, só as próprias linhas.
+   */
+  const rlsDaGestao = new Set<string>()
   const papeis = new Set<string>()
   /** Quem ainda não aceitou a versão vigente do regulamento e da privacidade (F5). */
   const termosPendentes = new Set<string>()
@@ -304,6 +331,68 @@ export function montarAmbiente() {
       const protocolo = `LGPD-${String(pedido.id).padStart(6, '0')}`
       return resp({ ok: true, protocolo, tipo: pedido.tipo, prazo_ate: '2026-11-09', novo })
     },
+    // S-10 (lgpd_gestao): o titular baixa o próprio pedido de acesso liberado e no prazo; 5 por dia (recusa devolvida).
+    lgpd_meus_dados: (a) => {
+      if (!sessaoValida(a.p_user_id, a.p_session_id)) return excecao('not_authenticated', '28000')
+      const uid = String(a.p_user_id)
+      const perfil = perfis.get(uid)
+      const u = porId(uid)
+      if (perfil === undefined || u === undefined) return excecao('profile_not_found', '42501')
+      const pedido = pedidosLgpd.find((p) => protocoloLgpd(p.id) === a.p_protocolo && p.uid === uid)
+      if (pedido === undefined) return excecao('lgpd_request_not_found', 'P0002')
+      if (pedido.tipo !== 'acesso') return excecao('lgpd_wrong_type')
+      if (pedido.status !== 'executado' || typeof pedido.disponivel_ate !== 'string') {
+        return excecao('lgpd_request_not_released')
+      }
+      if (Date.parse(pedido.disponivel_ate) <= Date.now()) return excecao('lgpd_download_expired')
+      const chave = `lgpd_baixar:${uid}|${String(Math.floor(Date.now() / 86_400_000))}`
+      const total = (contadores.get(chave) ?? 0) + 1
+      contadores.set(chave, total)
+      if (total > 5) return recusa('rate_limited')
+      pedido.baixado_em ??= new Date().toISOString()
+      const agora = new Date().toISOString()
+      return resp({
+        ok: true,
+        protocolo: protocoloLgpd(pedido.id),
+        gerado_em: agora,
+        dados: {
+          perfil: {
+            nome: perfil.nome,
+            cpf_enc: perfil.cpf_enc,
+            nascimento: perfil.nascimento,
+            telefone_enc: perfil.telefone_enc,
+            uf: perfil.uf,
+            email: u.email,
+            email_confirmado_em: agora,
+            criado_em: agora,
+            endereco_enc: null,
+            endereco_em: null,
+          },
+          consentimentos: consentimentos
+            .filter((c) => c.uid === uid)
+            .map(({ concedido, versao, em }) => ({ tipo: 'marketing', versao, concedido, em })),
+          cupons: [],
+          pontos: [],
+          saldo: { saldo: 0, acumulado: 0, resgatado: 0 },
+          resgates: [],
+          avisos: avisos
+            .filter((x) => x.uid === uid)
+            .map(({ tipo, titulo, texto, lida, em }) => ({ tipo, titulo, texto, lida, em })),
+          pedidos_lgpd: pedidosLgpd
+            .filter((p) => p.uid === uid)
+            .map((p) => ({
+              protocolo: protocoloLgpd(p.id),
+              tipo: p.tipo,
+              status: p.status,
+              em: p.em,
+              executado_em: p.executado_em ?? null,
+              disponivel_ate: p.disponivel_ate ?? null,
+              resposta_motivo: p.resposta_motivo ?? null,
+            })),
+          ...dadosDoTitular,
+        },
+      })
+    },
     notifications_list: (a) => {
       if (!sessaoValida(a.p_user_id, a.p_session_id)) return excecao('not_authenticated', '28000')
       const limite = Math.min(Math.max(Number(a.p_limite ?? 20), 1), 50)
@@ -387,6 +476,15 @@ export function montarAmbiente() {
         for (const s of sessoes.values()) if (s.uid === id) s.ativa = false
         return Promise.resolve({ data: { user: null }, error: null })
       }),
+      // A reautenticação (S-10: `conta baixar-lgpd`) lê o e-mail da própria conta, nunca um vindo do cliente.
+      getUserById: vi.fn((id: string) => {
+        const u = porId(id)
+        return Promise.resolve(
+          u === undefined
+            ? { data: { user: null }, error: erroDoAuth('user_not_found', 404) }
+            : { data: { user: { id: u.id, email: u.email } }, error: null },
+        )
+      }),
       signOut: vi.fn((jwt: string, escopo: string) => {
         const atual = sessoes.get(jwt)
         // Como o Auth hospedado (experimento de 08/11): sessão já encerrada responde 400, sem código.
@@ -431,17 +529,42 @@ export function montarAmbiente() {
     registrarAcesso: vi.fn<Dependencias['registrarAcesso']>(() => Promise.resolve(true)),
     sql: { rpc },
     auth: () => auth as unknown as AuthSessao,
-    // Leitura com RLS: só os pedidos LGPD do dono do token (a única tabela que a conta lê assim).
+    // Leitura com RLS: só os pedidos LGPD do dono do token (a única tabela que a conta lê assim); quem está em
+    // `rlsDaGestao` lê todos, como a política faz com a gestão. `eq` filtra de verdade (e fica em `selecoes`).
     dbUsuario: (token: string) => {
       const uid = sessoes.get(token)?.uid
-      const linhas = pedidosLgpd
-        .filter((p) => p.uid === uid)
+      const visiveis = pedidosLgpd
+        .filter((p) => p.uid === uid || (uid !== undefined && rlsDaGestao.has(uid)))
         .sort((x, y) => y.id - x.id)
-        .map((p) => ({ protocolo: `LGPD-${String(p.id).padStart(6, '0')}`, tipo: p.tipo, status: p.status, at: p.em }))
+      let colunas = ''
+      const filtros: [string, unknown][] = []
       const consulta = {
-        select: () => consulta,
+        select: (c: string) => {
+          colunas = c
+          return consulta
+        },
+        eq: (coluna: string, valor: unknown) => {
+          filtros.push([coluna, valor])
+          return consulta
+        },
         order: () => consulta,
-        limit: (n: number) => Promise.resolve({ data: linhas.slice(0, n), error: null }),
+        limit: (n: number) => {
+          selecoes.push({ tabela: 'lgpd_requests', colunas, filtros: [...filtros], limite: n })
+          const linhas = visiveis
+            .filter((p) => filtros.every(([coluna, valor]) => coluna === 'user_id' && p.uid === valor))
+            .map((p) => ({
+              protocolo: protocoloLgpd(p.id),
+              tipo: p.tipo,
+              status: p.status,
+              at: p.em,
+              // S-10: colunas do GRANT novo (lgpd_gestao)
+              executado_em: p.executado_em ?? null,
+              disponivel_ate: p.disponivel_ate ?? null,
+              baixado_em: p.baixado_em ?? null,
+              resposta_motivo: p.resposta_motivo ?? null,
+            }))
+          return Promise.resolve({ data: linhas.slice(0, n), error: null })
+        },
       }
       // A própria linha de `admin_roles` (RLS: cada pessoa lê a sua), para a regra da senha da equipe na redefinição.
       const equipe = {
@@ -470,6 +593,9 @@ export function montarAmbiente() {
     avisos,
     consentimentos,
     pedidosLgpd,
+    dadosDoTitular,
+    selecoes,
+    rlsDaGestao,
     papeis,
     termosPendentes,
     codigos,

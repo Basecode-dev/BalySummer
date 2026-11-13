@@ -1,12 +1,14 @@
 import 'server-only'
 import { cache } from 'react'
 import { admin, equipe as servicosDaEquipe } from '@baly/core/admin'
+import { MOTIVOS_DA_RESPOSTA_LGPD, TEXTOS_DOS_MOTIVOS_LGPD } from '@baly/core/conta'
 import { textoDoSinal } from '@baly/core/moderacao'
 import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
 import { auditoriaListar, painel, resumo } from '@baly/core/painel'
 import { conferencia, estoque, logistica, produtosEquipe } from '@baly/core/resgate'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
 import { equipe, exigirSessao, nucleo, publico } from '@/lib/servicos'
+import type { MotivoDaRespostaNaTela } from '@/lib/lgpd/gestao'
 
 /**
  * Leituras da equipe para os Server Components do painel. `cache()` do React: o layout e a página que pedem a mesma
@@ -128,10 +130,23 @@ export const lerUsuarios = cache(async (cursor: string | undefined) =>
   exigirSessao(await (await equipe()).chamar(admin.usuarios, cursor === undefined ? {} : { cursor }), 'equipe'),
 )
 
-/** `admin lgpd listar` (W1): sem dado pessoal, só gestão. */
+/** `admin lgpd listar` (W1): sem dado pessoal, só gestão; com os totais dos pendentes (topo e contador do menu). */
 export const lerPedidosLgpd = cache(async (cursor: string | undefined) =>
   exigirSessao(await (await equipe()).chamar(admin.lgpdListar, cursor === undefined ? {} : { cursor }), 'equipe'),
 )
+
+/**
+ * `admin lgpd ver` (S-10): o pedido, o que trava a exclusão (só protocolos e contagens) e as ações que ele aceita;
+ * nenhum dado pessoal. Só gestão; cada leitura registra o acesso (por isso o link da lista não faz prefetch).
+ */
+export const lerPedidoLgpd = cache(async (protocolo: string) =>
+  exigirSessao(await (await equipe()).chamar(admin.lgpdVer, { protocolo }), 'equipe'),
+)
+
+/** Os motivos da resposta sem atender (lista fixa do núcleo), com o texto que o titular lê. */
+export function motivosDaRespostaLgpd(): readonly MotivoDaRespostaNaTela[] {
+  return MOTIVOS_DA_RESPOSTA_LGPD.map((codigo) => ({ codigo, texto: TEXTOS_DOS_MOTIVOS_LGPD[codigo] }))
+}
 
 /** `produtos listar --equipe` (G1): com ativo e a última mudança de pontos (auditor e gestão). */
 export const lerProdutosDaEquipe = cache(async () =>

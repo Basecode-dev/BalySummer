@@ -803,13 +803,32 @@ describe('admin lgpd listar (W1; S01-20, P-070)', () => {
     expect(pagina.ok).toBe(true)
     if (!pagina.ok) return
     expect(pagina.dados.itens.map((p) => p.protocolo)).toEqual(['LGPD-000003', 'LGPD-000002'])
-    expect(Object.keys(pagina.dados.itens[0] ?? {}).sort()).toEqual(['em', 'prazo_ate', 'protocolo', 'status', 'tipo'])
+    // S-10: os campos do atendimento entram; nome, CPF, e-mail e user_id continuam fora.
+    // S-10: `a_concluir` (exclusão com o acesso ainda aberto) entra; a data do fim do login, não.
+    expect(Object.keys(pagina.dados.itens[0] ?? {}).sort()).toEqual([
+      'a_concluir',
+      'baixado_em',
+      'disponivel_ate',
+      'em',
+      'executado_em',
+      'prazo_ate',
+      'prazo_situacao',
+      'protocolo',
+      'resposta_motivo',
+      'status',
+      'tipo',
+    ])
     const cursor = pagina.dados.proximo_cursor
     expect(cursor).toEqual(expect.any(String))
     const resto = await chamar(admin.lgpdListar)(token, { cursor, limite: 2 })
     expect(resto.ok && resto.dados).toEqual({
       itens: [expect.objectContaining({ protocolo: 'LGPD-000001' })],
       proximo_cursor: null,
+      // S-10: os totais valem para todos os pendentes, não só para a página.
+      pendentes: 3,
+      vencendo: 0,
+      vencidos: 0,
+      a_concluir: 0,
     })
     expect(await chamar(admin.lgpdListar)(token, { cursor: 'x!' })).toMatchObject({
       ok: false,

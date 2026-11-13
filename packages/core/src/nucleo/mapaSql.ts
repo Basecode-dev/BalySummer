@@ -155,6 +155,20 @@ export const MAPA_SQL = {
   // ── resgate_confirmado: confirmar o resgate de uma concessão (só a `disponivel`, só uma vez) ───────────────────
   redemption_already_confirmed: 'resgate_ja_confirmado',
   redemption_not_available: 'resgate_indisponivel',
+  // ── lgpd_gestao (S-10, 12/11): atendimento pela gestão (detalhe, liberar, excluir, fim do login, responder) e a
+  // cópia do titular (`lgpd_meus_dados`). Conta sinalizada ou bloqueada na exclusão tem código próprio (só equipe).
+  lgpd_request_not_found: 'pedido_lgpd_nao_encontrado',
+  lgpd_wrong_type: 'pedido_lgpd_tipo_errado',
+  lgpd_request_not_pending: 'pedido_lgpd_nao_pendente',
+  lgpd_holder_deleted: 'titular_excluido',
+  lgpd_account_flagged: 'exclusao_conta_sinalizada',
+  lgpd_account_blocked: 'exclusao_conta_bloqueada',
+  lgpd_access_pending: 'acesso_lgpd_pendente',
+  receipt_pending: 'cupom_na_fila',
+  redemption_in_transit: 'brinde_a_caminho',
+  lgpd_login_not_closed: 'login_nao_encerrado',
+  lgpd_request_not_released: 'dados_nao_liberados',
+  lgpd_download_expired: 'download_expirado',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

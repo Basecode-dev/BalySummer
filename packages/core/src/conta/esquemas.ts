@@ -193,6 +193,36 @@ export const entradaAceitarTermos = z.strictObject({ aceite_termos: z.literal(tr
 
 export const entradaPedidoLgpd = z.strictObject({ tipo: z.enum(['acesso', 'exclusao']) })
 
+// ── LGPD (S-01; S-10, 12/11: atendimento pela gestão e cópia dos dados pelo titular) ────────────────────────────────
+
+export const TIPOS_LGPD = ['acesso', 'exclusao'] as const
+/** `respondido` (S-10): a exclusão respondida sem atender, com um motivo da lista fixa. */
+export const STATUS_LGPD = ['pendente', 'executado', 'respondido'] as const
+/** Motivos da resposta sem atender (só exclusão), de lista fixa: sem texto livre (S-10, decisão 3). */
+export const MOTIVOS_DA_RESPOSTA_LGPD = ['analise_de_fraude', 'obrigacao_legal'] as const
+export type MotivoDaRespostaLgpd = (typeof MOTIVOS_DA_RESPOSTA_LGPD)[number]
+
+/**
+ * O que o titular lê no site sobre cada motivo (S-10; textos novos, para aprovação do responsável no PR). O de
+ * `analise_de_fraude` é neutro de propósito: não conta a quem frauda que a conta foi sinalizada (o nome curto "Análise
+ * de fraude" é só da equipe, no painel).
+ */
+export const TEXTOS_DOS_MOTIVOS_LGPD = {
+  analise_de_fraude:
+    'Há uma verificação em andamento na sua participação na promoção. Os dados precisam ser mantidos até ela terminar.',
+  obrigacao_legal: 'Os dados precisam ser mantidos para cumprir uma obrigação legal ou regulatória da promoção.',
+} as const satisfies Readonly<Record<MotivoDaRespostaLgpd, string>>
+
+export const PROTOCOLO_LGPD = /^LGPD-\d{6,12}$/
+export const esquemaProtocoloLgpd = z.string().regex(PROTOCOLO_LGPD)
+export const esquemaMotivoDaRespostaLgpd = z.enum(MOTIVOS_DA_RESPOSTA_LGPD)
+
+/** `conta baixar-lgpd` (Turnstile `lgpd_baixar`, separado pelo pipeline): a senha é conferida pelo Auth. */
+export const entradaLgpdBaixar = z.strictObject({
+  protocolo: esquemaProtocoloLgpd,
+  senha: z.string().min(1).max(72),
+})
+
 // ── Saídas (o que não estiver aqui não sai) ─────────────────────────────────────────────────────────────────────
 
 /** Sessão do Auth, só para o adaptador gravar (cookie `HttpOnly`; na CLI, o arquivo de sessão). Nunca impressa. */
@@ -234,11 +264,26 @@ export const saidaAceitarTermos = z.object({ termos_pendentes: z.literal(false) 
 
 export const saidaPedidoLgpdItem = z.object({
   protocolo: z.string(),
-  tipo: z.enum(['acesso', 'exclusao']),
-  status: z.enum(['pendente', 'executado']),
+  tipo: z.enum(TIPOS_LGPD),
+  status: z.enum(STATUS_LGPD),
   em: z.string(),
   prazo_ate: z.string(),
 })
+
+/**
+ * `conta lgpd-pedidos` (S-10): o pedido do titular com a liberação, o download e a resposta. `pode_baixar`: acesso
+ * liberado e ainda no prazo (o site mostra "Baixar"); o texto do motivo sai de {@link TEXTOS_DOS_MOTIVOS_LGPD}.
+ */
+export const saidaPedidoLgpdDoTitular = saidaPedidoLgpdItem.extend({
+  executado_em: z.string().nullable(),
+  disponivel_ate: z.string().nullable(),
+  baixado_em: z.string().nullable(),
+  resposta_motivo: esquemaMotivoDaRespostaLgpd.nullable(),
+  pode_baixar: z.boolean(),
+})
+export type SaidaPedidoLgpdDoTitular = z.output<typeof saidaPedidoLgpdDoTitular>
+
+export const saidaLgpdPedidos = z.object({ itens: z.array(saidaPedidoLgpdDoTitular) })
 
 export const saidaPerfil = z.object({
   nome: z.string(),

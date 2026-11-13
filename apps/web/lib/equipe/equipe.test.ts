@@ -5,7 +5,7 @@ import { cancelavel, filtroDaLogistica, proximoPasso, urlDaLogistica } from './l
 import { ehLogistica, podeAjustar, podeEditarFaixas, podeRepor } from './papeis.ts'
 import { releDepoisDaFalha } from './premios.ts'
 import { srcQrTotp } from './qrTotp.ts'
-import { itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
+import { contadoresDoMenu, itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
 
 describe('telas do menu (Q6: só o que o servidor mandou)', () => {
   it('na ordem do servidor, só as telas que o site conhece', () => {
@@ -53,6 +53,38 @@ describe('telas do menu (Q6: só o que o servidor mandou)', () => {
     expect(telaDoCaminho('/admin/moderacao/12', itens)).toBe('moderacao')
     expect(telaDoCaminho('/admin/resgates', itens)).toBe('resgates')
     expect(telaDoCaminho('/admin/estoque', itens)).toBeNull()
+    // S-10: o detalhe do pedido LGPD fica no item "Pedidos LGPD".
+    expect(telaDoCaminho('/admin/lgpd/LGPD-000123', itensDoMenu(['lgpd']))).toBe('lgpd')
+  })
+})
+
+describe('contadores do menu (Q6; S-10: pedidos LGPD pendentes)', () => {
+  const painel = { resgates: { solicitado: 2, aprovado: 1 }, alertas_nao_vistos: 4 }
+
+  it('fila, entregas, alertas e os pedidos LGPD pendentes', () => {
+    expect(contadoresDoMenu({ fila: { total: 7 }, painel, lgpd: { pendentes: 3, a_concluir: 0 } })).toEqual({
+      moderacao: 7,
+      resgates: 3,
+      auditoria: 4,
+      lgpd: 3,
+    })
+  })
+
+  it('LGPD: as exclusões com o acesso a encerrar também contam (pendentes + a concluir)', () => {
+    expect(contadoresDoMenu({ fila: null, painel: null, lgpd: { pendentes: 3, a_concluir: 2 } })).toEqual({ lgpd: 5 })
+    expect(contadoresDoMenu({ fila: null, painel: null, lgpd: { pendentes: 0, a_concluir: 1 } })).toEqual({ lgpd: 1 })
+  })
+
+  it('LGPD sem pendentes nem acesso a encerrar (ou sem a leitura: sem a tela, recusada) não ganha contador', () => {
+    expect(contadoresDoMenu({ fila: null, painel: null, lgpd: { pendentes: 0, a_concluir: 0 } })).toEqual({})
+    expect(contadoresDoMenu({ fila: null, painel: null, lgpd: null })).toEqual({})
+  })
+
+  it('como antes: a fila conta mesmo zerada; alertas só acima de zero', () => {
+    expect(contadoresDoMenu({ fila: { total: 0 }, painel: { ...painel, alertas_nao_vistos: 0 }, lgpd: null })).toEqual({
+      moderacao: 0,
+      resgates: 3,
+    })
   })
 })
 

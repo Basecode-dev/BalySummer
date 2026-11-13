@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { avisos, conta } from '@baly/core/conta'
+import { avisos, conta, TEXTOS_DOS_MOTIVOS_LGPD } from '@baly/core/conta'
 import { checarChave, enviarCupom, reenviarCupom } from '@baly/core/cupom'
 import { historicoCupons } from '@baly/core/leituras'
 import { resgate } from '@baly/core/resgate'
@@ -236,27 +236,98 @@ describe('perfil', () => {
     expect(ultimaChamada()[1]).toEqual({ tipo: 'acesso' })
   })
 
-  test('pedidos LGPD no regulamento: só protocolo, tipo e situação; sem sessão, "sem_sessao"', async () => {
+  test('pedidos LGPD no regulamento (S-10): pelo conta.lgpdPedidos, só o que o bloco mostra; sem sessão, "sem_sessao"', async () => {
     chamar.mockResolvedValueOnce({
       ok: true,
       dados: {
-        nome: 'Ana',
-        email: 'a***@teste.local',
-        cpf: '***.456.789-**',
-        pedidos_lgpd: [
-          { protocolo: 'L-1', tipo: 'acesso', status: 'pendente', em: '2026-11-08T10:00:00Z', prazo_ate: '2026-11-23' },
+        itens: [
+          {
+            protocolo: 'LGPD-000002',
+            tipo: 'exclusao',
+            status: 'respondido',
+            em: '2026-11-08T10:00:00Z',
+            prazo_ate: '2026-11-24T02:59:59.000Z',
+            executado_em: '2026-11-09T10:00:00Z',
+            disponivel_ate: null,
+            baixado_em: null,
+            resposta_motivo: 'obrigacao_legal',
+            pode_baixar: false,
+          },
+          {
+            protocolo: 'LGPD-000001',
+            tipo: 'acesso',
+            status: 'executado',
+            em: '2026-11-08T09:00:00Z',
+            prazo_ate: '2026-11-24T02:59:59.000Z',
+            executado_em: '2026-11-09T09:00:00Z',
+            disponivel_ate: '2026-11-16T09:00:00Z',
+            baixado_em: '2026-11-10T09:00:00Z',
+            resposta_motivo: null,
+            pode_baixar: true,
+          },
         ],
       },
     })
     expect(await perfil.pedidosLgpdAcao()).toEqual({
       estado: 'logado',
-      pedidos: [{ protocolo: 'L-1', tipo: 'acesso', status: 'pendente' }],
+      pedidos: [
+        {
+          protocolo: 'LGPD-000002',
+          tipo: 'exclusao',
+          status: 'respondido',
+          prazo_ate: '2026-11-24T02:59:59.000Z',
+          disponivel_ate: null,
+          pode_baixar: false,
+          resposta: TEXTOS_DOS_MOTIVOS_LGPD.obrigacao_legal,
+        },
+        {
+          protocolo: 'LGPD-000001',
+          tipo: 'acesso',
+          status: 'executado',
+          prazo_ate: '2026-11-24T02:59:59.000Z',
+          disponivel_ate: '2026-11-16T09:00:00Z',
+          pode_baixar: true,
+          resposta: null,
+        },
+      ],
     })
-    expect(ultimaChamada()).toEqual([conta.perfil, {}])
+    expect(ultimaChamada()).toEqual([conta.lgpdPedidos, {}])
     chamar.mockResolvedValueOnce({ ok: false, erro: 'nao_autenticado', mensagem: 'Entre de novo.' })
     expect(await perfil.pedidosLgpdAcao()).toEqual({ estado: 'sem_sessao' })
     chamar.mockResolvedValueOnce({ ok: false, erro: 'erro_interno', mensagem: 'Algo deu errado.' })
     expect(await perfil.pedidosLgpdAcao()).toEqual({ estado: 'erro', mensagem: 'Algo deu errado.' })
+  })
+
+  test('baixar a cópia (S-10): protocolo, senha e Turnstile, campo a campo; o resto do formulário não passa', async () => {
+    const form = new FormData()
+    form.set('senha', 'senha-de-teste')
+    form.set('cf-turnstile-response', 'token-lgpd')
+    form.set('user_id', 'outra-pessoa')
+    form.set('protocolo', 'LGPD-999999')
+    await perfil.baixarLgpdAcao('LGPD-000001', form)
+    expect(ultimaChamada()).toEqual([
+      conta.lgpdBaixar,
+      { protocolo: 'LGPD-000001', senha: 'senha-de-teste', turnstile: 'token-lgpd' },
+    ])
+    await perfil.baixarLgpdAcao({ protocolo: 'LGPD-000001' }, new FormData())
+    expect(ultimaChamada()[1]).toEqual({ protocolo: '', senha: '', turnstile: '' })
+  })
+
+  test('baixar: o arquivo volta para o navegador montar o download; a senha nunca volta', async () => {
+    const arquivo = { sobre: { protocolo: 'LGPD-000001' }, dados: { perfil: { nome: 'Ana Sintética' } } }
+    chamar.mockResolvedValueOnce({
+      ok: true,
+      dados: { protocolo: 'LGPD-000001', nome_do_arquivo: 'dados-LGPD-000001.json', arquivo },
+    })
+    const form = new FormData()
+    form.set('senha', 'senha-de-teste')
+    const r = await perfil.baixarLgpdAcao('LGPD-000001', form)
+    expect(r).toEqual({
+      ok: true,
+      dados: { protocolo: 'LGPD-000001', nome_do_arquivo: 'dados-LGPD-000001.json', arquivo },
+    })
+    expect(JSON.stringify(r)).not.toContain('senha-de-teste')
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 
   test('termos: o aceite vem da caixa marcada no formulário', async () => {

@@ -121,6 +121,31 @@ describe('job enviar-emails: um lote', () => {
     expect(m.transporte.fechar).toHaveBeenCalledTimes(1)
   })
 
+  test('S-10: a mesma fila leva os e-mails da LGPD (liberado e respondido), cada um com o seu modelo', async () => {
+    const m = montar([
+      {
+        id: 1,
+        email: 'fila-1@teste.local',
+        modelo: 'lgpd_liberado',
+        dados: { protocolo: 'LGPD-000123', disponivel_ate: '2026-11-20T02:30:00Z' },
+      },
+      { id: 2, email: 'fila-2@teste.local', modelo: 'lgpd_respondido', dados: { protocolo: 'LGPD-000124' } },
+      { id: 3, email: 'fila-3@teste.local', modelo: 'lgpd_respondido', dados: { protocolo: 'LGPD-1' } },
+    ])
+    await enviarEmailsPendentes({ rpc: m.rpc, transporte: m.transporte, registrar: m.registrar }, { limite: 3 })
+    expect(m.enviadas.map((e) => e.assunto)).toEqual([
+      'Seus dados estão prontos · Baly Energia Boa Sempre Volta',
+      'Resposta ao seu pedido · Baly Energia Boa Sempre Volta',
+    ])
+    expect(m.enviadas[0]?.texto).toContain('LGPD-000123')
+    expect(m.enviadas[1]?.texto).toContain('LGPD-000124')
+    expect(m.marcas).toEqual([
+      { id: 1, resultado: 'enviado' },
+      { id: 2, resultado: 'enviado' },
+      { id: 3, resultado: 'permanente', erro: 'dados_invalidos' },
+    ])
+  })
+
   test('limite fora da faixa vira 1 a 100; fila vazia → nada enviado, nada marcado', async () => {
     const m = montar([])
     expect(await enviarEmailsPendentes({ rpc: m.rpc, transporte: m.transporte }, { limite: 5000 })).toMatchObject({

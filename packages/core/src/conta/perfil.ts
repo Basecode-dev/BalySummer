@@ -13,27 +13,15 @@ import {
   saidaPedidoLgpd,
   saidaPerfil,
   saidaResumo,
+  STATUS_LGPD,
+  TIPOS_LGPD,
 } from './esquemas.ts'
+import { fimDoDiaEmSaoPaulo, prazoDoPedidoLgpd } from './prazos.ts'
 
 /**
  * Perfil, consentimento de marketing, pedido LGPD e o resumo do cabeçalho (S-01; CONTRATO-TELAS A1, F1 a F4). O
  * servidor decifra e mascara; o participante nunca recebe cifra, hash, score nem a situação da conta.
  */
-
-const PRAZO_LGPD_DIAS = 15
-
-/** Fim do dia `AAAA-MM-DD` em São Paulo, em ISO UTC: o prazo vale "até" esse dia. */
-function fimDoDiaEmSaoPaulo(dia: string): string {
-  return new Date(`${dia}T23:59:59.000-03:00`).toISOString()
-}
-
-function diaEmSaoPaulo(ts: string): string {
-  return new Date(Date.parse(ts) - 3 * 3600_000).toISOString().slice(0, 10)
-}
-
-function somarDias(dia: string, dias: number): string {
-  return new Date(Date.parse(`${dia}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10)
-}
 
 const PERFIL_DO_BANCO = z.object({
   nome: z.string(),
@@ -48,8 +36,9 @@ const PERFIL_DO_BANCO = z.object({
 const PEDIDOS_DO_BANCO = z.array(
   z.object({
     protocolo: z.string(),
-    tipo: z.enum(['acesso', 'exclusao']),
-    status: z.enum(['pendente', 'executado']),
+    tipo: z.enum(TIPOS_LGPD),
+    // S-10: `respondido` (exclusão respondida sem atender) também é lido aqui.
+    status: z.enum(STATUS_LGPD),
     at: z.string(),
   }),
 )
@@ -89,7 +78,7 @@ export const perfil = servico({
         tipo: pedido.tipo,
         status: pedido.status,
         em: pedido.at,
-        prazo_ate: fimDoDiaEmSaoPaulo(somarDias(diaEmSaoPaulo(pedido.at), PRAZO_LGPD_DIAS)),
+        prazo_ate: prazoDoPedidoLgpd(pedido.at),
       })),
     })
   },

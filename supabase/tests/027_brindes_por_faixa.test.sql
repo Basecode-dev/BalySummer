@@ -486,10 +486,13 @@ select is(private.audit_alvo('staff_impedidos', current_setting('t.imp1')::jsonb
 -- =====================================================================================================================
 select is(private.lgpd_dados_titular(pg_temp.u(1)) -> 'perfil' ->> 'endereco_enc', pg_temp.cifra('end-p1-b'),
   'a exportação traz o endereço do perfil (cifrado: o serviço decifra)');
+-- A concessão de verdade reserva o estoque junto (conceder_faixas); aqui, à mão.
+update public.reward_products set reservado = reservado + 1 where id = pg_temp.w('T60');
 select private.conceder_brinde(pg_temp.u(11), pg_temp.w('T60'), 'Faixa T60', 61, pg_temp.u(20));
 select set_config('t.lz', public.lgpd_request_create(pg_temp.uid('p11'), pg_temp.sid('p11'), 'exclusao') ->> 'protocolo', true);
-select throws_ok($$ select public.lgpd_anonymize(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.lz')) $$,
-  'P0001', 'redemption_pending', 'brinde disponível (sem confirmação) conta como em andamento');
+-- lgpd_gestao (S-10, decisão de 12/11): o brinde que ainda não saiu é cancelado no próprio atendimento.
+select is(public.lgpd_anonymize(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.lz')) ->> 'cancelados', '1',
+  'brinde disponível (sem confirmação) é cancelado pela exclusão');
 select public.set_profile_address(pg_temp.uid('p12'), pg_temp.sid('p12'), pg_temp.cifra('end-pw'), pg_temp.h('end-pw'));
 select set_config('t.lw', public.lgpd_request_create(pg_temp.uid('p12'), pg_temp.sid('p12'), 'exclusao') ->> 'protocolo', true);
 select is(public.lgpd_anonymize(pg_temp.uid('g'), pg_temp.sid('g'), current_setting('t.lw')) ->> 'repetido', 'false', 'anonimização de PW');
