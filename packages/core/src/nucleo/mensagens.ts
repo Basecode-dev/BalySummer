@@ -71,6 +71,9 @@ export const mensagens = {
   resgate_nao_encontrado: 'Resgate não encontrado.',
   resgate_fora_de_conferencia: 'Este resgate não está aguardando conferência.',
   resgate_em_conferencia: 'Confira o resgate antes de avançar.',
+  // S-11 (revisão de 13/11): só a equipe (conferência); texto para aprovação do responsável no PR.
+  resgate_alterado:
+    'O participante alterou o endereço ou o celular deste pedido depois que você o abriu. Abra o pedido de novo e confira antes de confirmar.',
   /** só equipe (`logistica conferir`); o participante recebe `conta_restrita` */
   conta_sinalizada: 'Conta sinalizada: o resgate não pode ser aprovado. Cancele com motivo.',
   resgate_final: 'Concluído',

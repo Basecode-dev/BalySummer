@@ -138,7 +138,8 @@ select results_eq(
 -- Concessão automática na aprovação (8.1 a 8.9)
 -- =====================================================================================================================
 select is(public.set_profile_address(pg_temp.uid('p2'), pg_temp.sid('p2'), pg_temp.cifra('end-p2'), pg_temp.h('end-p2')) - 'atualizado_em',
-  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb, 'P2 cadastra o endereço antes de ter brinde');
+  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0, "brindes_com_a_logistica": 0}'::jsonb,
+  'P2 cadastra o endereço antes de ter brinde');
 
 select set_config('t.c1', pg_temp.cupom(1, 1, 50)::text, true);
 select is(pg_temp.aprovar('a1', current_setting('t.c1')::bigint),
@@ -237,7 +238,7 @@ select throws_ok($$ select public.set_profile_address(pg_temp.uid('p1'), pg_temp
 select throws_ok($$ select public.set_profile_address(pg_temp.uid('p5'), pg_temp.sid('p5'), pg_temp.cifra('b'), pg_temp.h('b')) $$,
   '42501', 'account_blocked', 'conta bloqueada não grava endereço');
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a')) - 'atualizado_em',
-  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb,
+  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0, "brindes_com_a_logistica": 0}'::jsonb,
   'P1 cadastra o endereço: só o perfil muda (resgate_confirmado: o brinde espera a confirmação do resgate)');
 select results_eq(
   $$ select (pg_temp.brinde('p1', 'T45')).status, (pg_temp.brinde('p1', 'T45')).endereco_enc, (pg_temp.brinde('p1', 'T30')).status $$,
@@ -259,7 +260,7 @@ select results_eq(
   $$ select p.endereco_enc, p.endereco_hash, p.endereco_em = now() from public.profiles p where p.id = pg_temp.u(1) $$,
   $$ values (pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a'), true) $$, 'o perfil guarda a cifra, o hash e a data');
 select is((select dados from public.audit_log a where a.acao = 'endereco_definido' and a.actor = pg_temp.u(1)),
-  '{}'::jsonb, 'auditoria sem o endereço');
+  '{"brindes_atualizados": 0}'::jsonb, 'auditoria sem o endereço (perfil_editavel: só quantos brindes mudaram)');
 select is(public.profile_address(pg_temp.uid('p1'), pg_temp.sid('p1')),
   jsonb_build_object('endereco_enc', pg_temp.cifra('end-p1-a'), 'atualizado_em', now()), 'conta endereco: a cifra só para o serviço');
 select is(public.profile_address(pg_temp.uid('p3'), pg_temp.sid('p3')),
@@ -267,17 +268,20 @@ select is(public.profile_address(pg_temp.uid('p3'), pg_temp.sid('p3')),
 select throws_ok($$ select public.profile_address(pg_temp.uid('p1'), pg_temp.sid('p2')) $$, '28000', 'not_authenticated',
   'ler o endereço com a sessão de outra pessoa');
 
--- Trocar o endereço do perfil: nenhum resgate muda (o endereço de cada brinde é o confirmado no resgate).
+-- Trocar o endereço do perfil: o brinde já com a logística não muda; o confirmado e ainda em conferência (`solicitado`)
+-- recebe o endereço novo (perfil_editavel, S-11, decisão de 13/11; mais casos em 041_perfil_editavel).
 select is(public.release_redemption(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p1', 'T45')).id) ->> 'status', 'aprovado',
   'a logística confere a concessão (solicitado → aprovado)');
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-b'), pg_temp.h('end-p1-b')) - 'atualizado_em',
-  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0}'::jsonb, 'P1 troca o endereço');
+  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0, "brindes_com_a_logistica": 1}'::jsonb,
+  'P1 troca o endereço: o brinde aprovado conta como já com a logística');
 select is((pg_temp.brinde('p1', 'T45')).endereco_enc, pg_temp.cifra('end-p1-a'), 'a concessão aprovada fica com o endereço de antes');
 select is(public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'T30')).id, null, null, false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') ->> 'status',
   'solicitado', 'P2 confirma o resgate com o endereço do perfil');
 select is(public.set_profile_address(pg_temp.uid('p2'), pg_temp.sid('p2'), pg_temp.cifra('end-p2-b'), pg_temp.h('end-p2-b')) ->> 'brindes_atualizados',
-  '0', 'P2 troca o endereço do perfil depois de confirmar');
-select is((pg_temp.brinde('p2', 'T30')).endereco_enc, pg_temp.cifra('end-p2'), 'o resgate confirmado fica com o endereço confirmado');
+  '1', 'P2 troca o endereço do perfil depois de confirmar, antes da conferência');
+select is((pg_temp.brinde('p2', 'T30')).endereco_enc, pg_temp.cifra('end-p2-b'),
+  'o resgate confirmado e ainda em conferência recebe o endereço novo (S-11)');
 
 -- =====================================================================================================================
 -- Teto de 200 pontos por CPF no crédito (6.6, 6.9)
@@ -359,7 +363,9 @@ select throws_ok($$ select pg_temp.lista('disponivel') $$, '22023', 'invalid_inp
   'disponivel não é estado da logística (resgate_confirmado): o filtro é recusado');
 select is(pg_temp.lista(null, current_setting('t.r1')) -> 'itens', '[]'::jsonb,
   'a concessão ainda não confirmada não entra na fila da logística');
--- auditoria_resgates: a logística só vê o que o auditor aprovou.
+-- auditoria_resgates: a logística só vê o que o auditor aprovou. perfil_editavel (S-11): P2 trocou o endereço do
+-- pedido em conferência, e o auditor só confirma depois de abrir o pedido com o endereço novo.
+select public.redemption_review_detail(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p2', 'T30')).id);
 select public.release_redemption(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p2', 'T30')).id);
 select results_eq(
   $$ select x ->> 'origem', x ->> 'prazo_postagem_ate' is not null, (x ->> 'atrasado')::boolean

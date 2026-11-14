@@ -645,6 +645,34 @@ export const rotulosDoParticipante = {
   endereco_ok_brinde: 'Endereço salvo. 1 brinde liberado para envio.',
   endereco_ok_brindes: 'Endereço salvo. {n} brindes liberados para envio.',
   endereco_aguarde_robo: 'Aguarde a verificação anti-robô.',
+
+  // Correção do cadastro pelo participante (S-11, P-304): textos novos, para aprovação do responsável no PR. Nenhum
+  // valor de campo entra nos avisos: só o que mudou e as contagens dos brindes.
+  dados_editar: 'Editar meus dados',
+  dados_dica: 'Corrija o que estiver errado. Para corrigir o CPF, fale com o atendimento.',
+  dados_nome: 'Nome completo',
+  dados_nascimento: 'Data de nascimento',
+  dados_celular: 'Celular',
+  dados_celular_dica: 'Deixe em branco para manter o atual.',
+  dados_senha: 'Confirme sua senha',
+  dados_senha_vazia: 'Digite sua senha.',
+  dados_salvar: 'Salvar',
+  dados_menor: 'Nada foi alterado. Se precisar corrigir a data de nascimento, fale com o atendimento.',
+  dados_ok: 'Dados atualizados.',
+  dados_nada_mudou: 'Nada mudou: os dados informados já são os do cadastro.',
+  dados_brinde_atualizado: '1 brinde em conferência recebeu o celular novo.',
+  dados_brindes_atualizados: '{n} brindes em conferência receberam o celular novo.',
+  dados_brinde_logistica:
+    '1 brinde já está com a logística e segue com o celular confirmado: para corrigir, fale com o atendimento.',
+  dados_brindes_logistica:
+    '{n} brindes já estão com a logística e seguem com o celular confirmado: para corrigir, fale com o atendimento.',
+  endereco_alterar: 'Alterar endereço',
+  endereco_brinde_atualizado: '1 brinde em conferência recebeu o endereço novo.',
+  endereco_brindes_atualizados: '{n} brindes em conferência receberam o endereço novo.',
+  endereco_brinde_logistica:
+    '1 brinde já está com a logística e segue para o endereço confirmado: para corrigir, fale com o atendimento.',
+  endereco_brindes_logistica:
+    '{n} brindes já estão com a logística e seguem para o endereço confirmado: para corrigir, fale com o atendimento.',
 } as const
 
 // ── LGPD (S-10, 12/11: atendimento pela gestão no painel e cópia dos dados pelo titular no site) ─────────────────
@@ -757,5 +785,7 @@ export const ICONE_DO_AVISO = {
   // S-10: a cópia dos dados pronta para baixar e a resposta da gestão (sino e e-mail só com o protocolo).
   lgpd_liberado: 'ok',
   lgpd_respondido: 'conta',
+  // S-11: "Seus dados foram alterados" (nome, nascimento, celular ou endereço; sem os valores), como o da senha.
+  dados_alterados: 'conta',
   conta: 'conta',
 } as const

@@ -2449,7 +2449,7 @@ O contrato (v1.6) foi **conferido serviço a serviço contra o código** em 28/1
 | 2 | Nulo × opcional nas saídas | **Conferido no Dia 6:** as saídas do backend usam `T \| null` com o campo sempre presente, como este guia. A exceção é a `Decisao` da moderação (união: `pontos_creditados` só no aprovado, `permite_reenvio` só no reprovado) | Mesmo assim, trate os dois (`valor ?? null`) nos componentes |
 | 3 | PUT da foto | Formato exato (corpo cru ou multipart, cabeçalhos) e host da `url_upload` | Só `lib/cupom/enviarFoto.ts` conhece o formato |
 | 4 | Leitura do QR do cupom | `lerChaveDoQr` é provisório: na integração, chama o `lerQr` de `@baly/core`, que pode ter regras a mais (ex.: contingência) | Use só `lerChaveDoQr` e o tipo `LeituraQr`; nada de outro parser |
-| 5 | Nomes das ações do Turnstile | `cadastro`, `reenviar_codigo`, `entrar`, `recuperar`, `admin_entrar`, `cupom_url`, `resgate` (vão dentro do token; o servidor confere) | Constantes num lugar só (`AcaoTurnstile`, §A.4) |
+| 5 | Nomes das ações do Turnstile | `cadastro`, `reenviar_codigo`, `entrar`, `recuperar`, `admin_entrar`, `cupom_url`, `resgate`, `endereco`, `lgpd_baixar`, `perfil` (vão dentro do token; o servidor confere a ação de cada serviço, e com a chave real a ação errada é recusada: P-305) | Constantes num lugar só (`AcaoTurnstile`, §A.4) |
 | 6 | `reserva_ativa` | **Resolvido:** o texto não tem parâmetro ("Você já tem um cupom reservado. Decida ou libere antes de pegar outro."); a tela mostra a reserva que guardou | — |
 | 7 | Códigos de ação dos alertas | **Resolvido:** `premio_criado`, `premio_editado`, `premio_ativado`, `premio_desativado`, `premio_apagado`, `produto_ativado`, `produto_desativado`, `pontos_produto_alterados`, `estoque_ajustado`, `estoque_reposto`, `estoque_baixo`, `resgate_cancelado`, `convite_criado`, `papel_alterado`, `fator_cadastrado`, `totp_falhas`, `configuracao_alterada`, `conflito_interesse_barrado`, `teto_decisoes_atingido`. O botão "Sinalizar a conta" (U4) aparece no alerta `resgate_cancelado` | Um mapa só de código → rótulo; código desconhecido aparece como está |
 | 8 | Faixas de risco | Contrato: baixo < 30, médio 30 a 39, alto ≥ 40, com o limiar em parâmetro do servidor | `nivelRisco` num arquivo só (§A.6) |
@@ -2928,7 +2928,17 @@ declare global {
 }
 
 /** As 7 ações do contrato (§4.2). O nome vai dentro do token e o servidor confere (nomes a confirmar, §11). */
-export type AcaoTurnstile = 'cadastro' | 'reenviar_codigo' | 'entrar' | 'recuperar' | 'admin_entrar' | 'cupom_url' | 'resgate'
+export type AcaoTurnstile =
+  | 'cadastro'
+  | 'reenviar_codigo'
+  | 'entrar'
+  | 'recuperar'
+  | 'admin_entrar'
+  | 'cupom_url'
+  | 'resgate'
+  | 'endereco'
+  | 'lgpd_baixar'
+  | 'perfil'
 export interface TurnstileControle { reiniciar(): void }
 
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'

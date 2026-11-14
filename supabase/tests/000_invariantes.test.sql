@@ -214,6 +214,7 @@ select results_eq(
             ('set_product_name',             'service_role'),
             ('set_product_points',           'service_role'),
             ('set_profile_address',          'service_role'),
+            ('set_profile_data',             'service_role'),
             ('set_reward_active',            'service_role'),
             ('set_reward_image',             'service_role'),
             ('set_setting',                  'service_role'),

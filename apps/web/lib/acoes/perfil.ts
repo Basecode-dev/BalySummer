@@ -2,11 +2,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { conta, TEXTOS_DOS_MOTIVOS_LGPD } from '@baly/core/conta'
+import { comIdade } from '@/lib/acoes/idade'
 import { texto, textoDoForm } from '@/lib/cupom/entrada'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { mensagem } from '@/lib/mensagens'
 import { limpar, nucleo, participante } from '@/lib/servicos'
 import type { RespostaFalha } from '@/lib/servicos'
+import { dataBrParaDia } from '@/lib/validacao/datas'
 
 /**
  * Perfil, LGPD e endereço de entrega (F2 a F5; S-09). Cada entrada é montada aqui, campo a campo, a partir de um valor
@@ -80,8 +82,8 @@ export async function aceitarTermosAcao(form: FormData) {
 
 /**
  * Endereço de entrega (S-09, R2 item 3; regulamento 9.6): o endereço campo a campo, a senha de novo e o Turnstile
- * (`endereco`). Sucesso libera os brindes que esperavam o endereço; a resposta traz só o resumo mascarado. A senha
- * nunca volta.
+ * (`endereco`). A resposta traz só o resumo mascarado e, desde a S-11, quantos brindes em conferência receberam o
+ * endereço novo e quantos já estão com a logística (não mudam). A senha nunca volta.
  */
 export async function definirEnderecoAcao(form: FormData) {
   const complemento = textoDoForm(form, 'complemento', 80).trim()
@@ -104,6 +106,30 @@ export async function definirEnderecoAcao(form: FormData) {
   })
   if (r.ok) revalidatePath('/app', 'layout')
   return limpar(r)
+}
+
+/**
+ * S-11 (P-304; regulamento 9.6.1): o participante corrige nome, data de nascimento e celular, com a senha de novo e o
+ * Turnstile (`perfil`). CPF e e-mail não entram (só pelo atendimento); `user_id`, UF e cifra nunca vêm do cliente. A
+ * tela mostra o nascimento em dd/mm/aaaa e o serviço recebe AAAA-MM-DD (o texto como veio, se não for data: o serviço
+ * recusa). Celular em branco não vai: o atual fica (só é trocado, nunca apagado). Os cortes ficam acima dos limites do
+ * serviço, para ele recusar em vez de gravar um valor truncado. A resposta diz só **quais** campos mudaram e as
+ * contagens dos brindes; a senha nunca volta.
+ */
+export async function alterarDadosAcao(form: FormData) {
+  const nascimento = textoDoForm(form, 'nascimento', 20).trim()
+  const celular = textoDoForm(form, 'celular', 40).trim()
+  const r = await (
+    await participante()
+  ).chamar(conta.alterarDados, {
+    nome: textoDoForm(form, 'nome', 200),
+    nascimento: dataBrParaDia(nascimento) ?? nascimento,
+    ...(celular === '' ? {} : { celular }),
+    senha: textoDoForm(form, 'senha', 72),
+    turnstile: textoDoForm(form, 'cf-turnstile-response', 4096),
+  })
+  if (r.ok) revalidatePath('/app', 'layout')
+  return limpar(comIdade(r))
 }
 
 function falhaInterna(): RespostaFalha {

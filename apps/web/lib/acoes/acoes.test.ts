@@ -393,17 +393,20 @@ describe('endereço de entrega (S-09)', () => {
     expect((ultimaChamada()[1] as { endereco: Record<string, string> }).endereco).not.toHaveProperty('referencia')
   })
 
-  test('aceito revalida a moldura e devolve só o resumo mascarado (sem a senha)', async () => {
+  test('aceito revalida a moldura e devolve só o resumo mascarado e as contagens dos brindes (sem a senha)', async () => {
     chamar.mockResolvedValueOnce({
       ok: true,
       dados: {
         resumo: 'Rua S*********, 1* · Centro · Tubarão/SC · CEP 88703-***',
         atualizado_em: 'x',
-        brindes_liberados: 1,
+        brindes_liberados: 0,
+        brindes_atualizados: 2,
+        brindes_com_a_logistica: 1,
       },
     })
     const r = await perfil.definirEnderecoAcao(formulario())
     expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
+    expect(r).toMatchObject({ ok: true, dados: { brindes_atualizados: 2, brindes_com_a_logistica: 1 } })
     expect(JSON.stringify(r)).not.toContain('senha-de-teste')
   })
 
@@ -418,6 +421,107 @@ describe('endereço de entrega (S-09)', () => {
     expect(ultimaChamada()).toEqual([CONSULTAR_CEP, { cep: '88703-105' }])
     await perfil.buscarCepAcao({ cep: '1' })
     expect(ultimaChamada()[1]).toEqual({ cep: '' })
+  })
+})
+
+describe('dados do cadastro (S-11): nome, nascimento e celular', () => {
+  function formulario(extra: Record<string, string> = {}): FormData {
+    const form = new FormData()
+    const campos: Record<string, string> = {
+      nome: 'Ana Sintética',
+      nascimento: '05/03/1990',
+      celular: '(48) 99999-0000',
+      senha: 'senha-de-teste',
+      'cf-turnstile-response': 'token-perfil',
+      ...extra,
+    }
+    for (const [nome, valor] of Object.entries(campos)) form.set(nome, valor)
+    return form
+  }
+
+  test('campo a campo: nascimento em AAAA-MM-DD, a senha e o Turnstile; CPF, e-mail, UF e user_id do cliente somem', async () => {
+    await perfil.alterarDadosAcao(
+      formulario({
+        user_id: 'outra-pessoa',
+        cpf: '529.982.247-25',
+        email: 'outra@teste.local',
+        uf: 'SP',
+        telefone_enc: 'v1:aaa:bbb:ccc',
+        alterados: 'nome',
+      }),
+    )
+    expect(ultimaChamada()).toEqual([
+      conta.alterarDados,
+      {
+        nome: 'Ana Sintética',
+        nascimento: '1990-03-05',
+        celular: '(48) 99999-0000',
+        senha: 'senha-de-teste',
+        turnstile: 'token-perfil',
+      },
+    ])
+  })
+
+  test('celular em branco: a chave não vai (o celular atual fica)', async () => {
+    await perfil.alterarDadosAcao(formulario({ celular: '' }))
+    expect(ultimaChamada()[1]).not.toHaveProperty('celular')
+    await perfil.alterarDadosAcao(formulario({ celular: '   ' }))
+    expect(ultimaChamada()[1]).not.toHaveProperty('celular')
+    const semCampo = formulario()
+    semCampo.delete('celular')
+    await perfil.alterarDadosAcao(semCampo)
+    expect(ultimaChamada()[1]).not.toHaveProperty('celular')
+  })
+
+  test('nascimento que não é data vai como veio (o serviço recusa); campo que não é texto vira vazio', async () => {
+    await perfil.alterarDadosAcao(formulario({ nascimento: '31/02/1990' }))
+    expect((ultimaChamada()[1] as Record<string, string>).nascimento).toBe('31/02/1990')
+    const form = formulario()
+    form.set('nome', new Blob(['x']))
+    await perfil.alterarDadosAcao(form)
+    expect((ultimaChamada()[1] as Record<string, string>).nome).toBe('')
+  })
+
+  test('nome longo não é cortado em 120 (o serviço recusa em vez de gravar um nome truncado)', async () => {
+    const longo = `Ana ${'x'.repeat(130)}`
+    await perfil.alterarDadosAcao(formulario({ nome: longo }))
+    expect((ultimaChamada()[1] as Record<string, string>).nome).toBe(longo)
+  })
+
+  test('aceito revalida a moldura e devolve só os nomes dos campos e as contagens (sem a senha)', async () => {
+    chamar.mockResolvedValueOnce({
+      ok: true,
+      dados: { alterados: ['nome', 'celular'], brindes_atualizados: 1, brindes_com_a_logistica: 0 },
+    })
+    const r = await perfil.alterarDadosAcao(formulario())
+    expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
+    expect(r).toEqual({
+      ok: true,
+      dados: { alterados: ['nome', 'celular'], brindes_atualizados: 1, brindes_com_a_logistica: 0 },
+    })
+    expect(JSON.stringify(r)).not.toContain('senha-de-teste')
+  })
+
+  test('menor de idade: o texto do campo traz a idade mínima; nada é revalidado', async () => {
+    chamar.mockResolvedValueOnce({
+      ok: false,
+      erro: 'entrada_invalida',
+      mensagem: 'Confira os campos destacados.',
+      campos: { nascimento: { erro: 'menor_de_idade', mensagem: 'A campanha é para maiores de anos.' } },
+    })
+    const r = await perfil.alterarDadosAcao(formulario({ nascimento: '05/03/2015' }))
+    expect(r).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { nascimento: { erro: 'menor_de_idade', mensagem: 'A campanha é para maiores de 18 anos.' } },
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  test('senha errada não revalida', async () => {
+    chamar.mockResolvedValueOnce({ ok: false, erro: 'senha_incorreta', mensagem: 'Senha incorreta.' })
+    expect(await perfil.alterarDadosAcao(formulario())).toMatchObject({ ok: false, erro: 'senha_incorreta' })
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 })
 

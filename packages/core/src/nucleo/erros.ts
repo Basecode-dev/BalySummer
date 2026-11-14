@@ -133,6 +133,11 @@ export type CodigoLogisticaCatalogo =
   /** Mudar o nome do produto (09/11): de 2 a 80 caracteres, sem caractere de controle */
   | 'nome_do_produto_invalido'
   | 'premio_com_resgate'
+  /**
+   * S-11 (revisão de 13/11): o titular trocou o endereço ou o celular do pedido em conferência depois da última
+   * abertura de quem confirma; ele abre o pedido de novo e confere (D30: a decisão vale para o dado que ele viu)
+   */
+  | 'resgate_alterado'
   /** P-130: o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
   | 'idem_reutilizado'
   /** R2 (S-09): `premios editar` muda a faixa só com o prêmio desativado */

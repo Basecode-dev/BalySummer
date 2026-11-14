@@ -14,8 +14,8 @@ import {
 } from '@/lib/servicos'
 import type { Limpo, Resposta, RespostaFalha } from '@/lib/servicos'
 import { somenteDigitos } from '@/lib/formatos/mascaras'
-import { IDADE_MINIMA } from '@/lib/validacao/cadastro'
 import { dataBrParaDia } from '@/lib/validacao/datas'
+import { comIdade } from '@/lib/acoes/idade'
 import { CAMPO_DO_TURNSTILE, marcado, texto } from '@/lib/validacao/formulario'
 
 /**
@@ -45,18 +45,6 @@ const VALIDADE_DO_CADASTRO_MS = 24 * 3600_000
 
 function falhaLocal(erro: CodigoErro): RespostaFalha<CodigoErro> {
   return { ok: false, erro, mensagem: mensagem(erro) }
-}
-
-/** O texto de `menor_de_idade` tem `{idade}`; o serviço devolve o código do campo sem o número. */
-function comIdade<T>(r: Resposta<T, CodigoErro>): Resposta<T, CodigoErro> {
-  if (r.ok || r.campos?.nascimento?.erro !== 'menor_de_idade') return r
-  return {
-    ...r,
-    campos: {
-      ...r.campos,
-      nascimento: { erro: 'menor_de_idade', mensagem: mensagem('menor_de_idade', { idade: IDADE_MINIMA }) },
-    },
-  }
 }
 
 // ── Cadastro (C3) ────────────────────────────────────────────────────────────────────────────────────────────────

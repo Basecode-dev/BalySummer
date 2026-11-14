@@ -13,6 +13,7 @@ import { listar, marcarLidas } from './avisos.ts'
 import { concluirCadastro, confirmar, criar, reenviarCodigo } from './cadastro.ts'
 import { renovar } from './renovar.ts'
 import { definirEndereco, endereco } from './endereco.ts'
+import { alterarDados } from './dados.ts'
 import { lgpdBaixar, lgpdPedidos } from './lgpd.ts'
 
 export const conta = {
@@ -36,6 +37,8 @@ export const conta = {
   /** S-09: endereço de entrega no perfil (ler mascarado; definir com senha e Turnstile `endereco`). */
   endereco,
   definirEndereco,
+  /** S-11: corrigir nome, nascimento e celular (senha e Turnstile `perfil`); CPF e e-mail, só pelo atendimento. */
+  alterarDados,
   /** Só para o atalho de desenvolvimento (`apps/cli/src/dev/`): a tela usa o `confirmar`. */
   concluirCadastro,
 } as const
@@ -48,6 +51,7 @@ export { cursorDoId, entradaListarAvisos, saidaAvisos } from './avisos.ts'
 export { entradaRenovar, saidaRenovacao } from './renovar.ts'
 export { TEMPO_MINIMO_MS } from './regras.ts'
 export { ENDERECOS_POR_HORA } from './endereco.ts'
+export { DADOS_POR_HORA } from './dados.ts'
 export { dadosDoArquivoLgpd, PEDIDOS_DO_TITULAR, saidaLgpdBaixar, SOBRE_O_ARQUIVO_LGPD } from './lgpd.ts'
 export type { SaidaLgpdBaixar } from './lgpd.ts'
 export {

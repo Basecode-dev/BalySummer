@@ -108,6 +108,9 @@ const DETALHE = z.object({
   }),
   endereco_enc: z.string().nullable(),
   telefone_enc: z.string().nullable(),
+  // S-11 (perfil_editavel): a última troca do endereço ou do celular pelo titular depois da confirmação. Ausente (o
+  // banco ainda sem a migração, na janela do deploy) = nenhuma.
+  dados_atualizados_em: z.string().nullable().default(null),
   enderecos_outras_contas: z.int().min(0),
   outros_brindes: outrosBrindes,
 })
@@ -169,6 +172,7 @@ export const ver = servico({
         cupons_aprovados: p.cupons_aprovados,
       },
       endereco,
+      dados_atualizados_em: d.dados_atualizados_em,
       enderecos_outras_contas: d.enderecos_outras_contas,
       outros_brindes: d.outros_brindes,
     })
@@ -177,12 +181,16 @@ export const ver = servico({
 
 const ERROS_DA_DECISAO = ['resgate_nao_encontrado', 'resgate_fora_de_conferencia', 'conflito_interesse'] as const
 
-/** Confirmar (auditor ou gestão): `solicitado` → `aprovado`; o pedido entra na fila da logística. */
+/**
+ * Confirmar (auditor ou gestão): `solicitado` → `aprovado`; o pedido entra na fila da logística. S-11: se o titular
+ * trocou o endereço ou o celular depois da última abertura de quem confirma, o banco recusa (`resgate_alterado`): abrir
+ * o pedido de novo e conferir.
+ */
 export const confirmar = servico({
   nome: 'conferencia.confirmar',
   entrada: entradaId,
   saida: saidaConferir,
-  erros: [...ERROS_DA_DECISAO, 'conta_sinalizada', 'conta_restrita'],
+  erros: [...ERROS_DA_DECISAO, 'conta_sinalizada', 'conta_restrita', 'resgate_alterado'],
   papeis: PAPEIS,
   registrarAcesso: 'conferencia.confirmar',
   executar: async (dados, { sql }) => {

@@ -224,6 +224,14 @@ const tokenEncerrado: CenarioNoPalco<PalcoIdor> = {
       palco.chamar(avisos.marcarLidas)(c),
       palco.chamar(verCupom)(c, { id: `C-${String(palco.cupomDoA)}` }),
       palco.chamar(palco.cupom.pedirUpload)(c, { turnstile: TOKEN_DE_TESTE_TURNSTILE }),
+      // S-11: com o token de quem saiu, nem com a senha certa os dados do cadastro mudam (celular de um brinde desviado).
+      palco.chamar(conta.alterarDados)(c, {
+        turnstile: TOKEN_DE_TESTE_TURNSTILE,
+        nome: 'Teste Token Encerrado',
+        nascimento: '1990-01-16',
+        celular: '11900000002',
+        senha: palco.senhaDe(c),
+      }),
     ])
     // O que importa é a recusa. Serviço com registro de acesso (Marco Civil) antes da função, como o `cupom url`,
     // responde `tente_novamente` (o `log_access_srv` recusa a sessão encerrada primeiro): diferença de código levada
@@ -231,7 +239,7 @@ const tokenEncerrado: CenarioNoPalco<PalcoIdor> = {
     return resultado(
       antes.ok && saiu.ok && todasRecusadas(depois, ['sessao_encerrada', 'tente_novamente']),
       `antes: ${erroDe(antes)}; sair: ${erroDe(saiu)}; depois (resumo, cartela, histórico, avisos, cupom ver, ` +
-        `cupom url): ${depois.map(erroDe).join(', ')}`,
+        `cupom url, conta dados): ${depois.map(erroDe).join(', ')}`,
     )
   },
 }
