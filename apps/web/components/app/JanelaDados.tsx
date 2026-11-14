@@ -214,7 +214,8 @@ export function JanelaDados({
         <form className={cx('pilha')} style={g('14px')} noValidate onSubmit={salvar}>
           <p className={cx('peq')}>{r.dados_dica}</p>
           {campo('nome', r.dados_nome, { auto: 'name' })}
-          <div className={cx('grade')}>
+          {/* Topo: o campo do nascimento, sem dica, não estica até a altura do celular (que tem a dica embaixo). */}
+          <div className={cx('grade')} style={{ alignItems: 'start' }}>
             {campo('nascimento', r.dados_nascimento, {
               auto: 'bday',
               modo: 'numeric',
