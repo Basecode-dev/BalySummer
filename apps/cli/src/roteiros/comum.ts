@@ -82,9 +82,12 @@ export function passoContaCriar(p: Ator, nome: string, turnstile: string): Defin
 export function passoContaConfirmar(p: Ator, primeiroNome: string): DefinicaoDoPasso {
   return {
     comando: 'conta confirmar',
+    // 17/11: o atalho do dev confirma pelo link de `signup`, com a senha do cadastro, pela entrada padrão (o
+    // `magiclink` fazia o Auth apagar a senha da conta pendente).
     chamada: {
       args: json(['conta', 'confirmar'], '--email', p.persona.email, CONTRATO_DA_CLI_2.codigoDoDev),
       env: p.env,
+      entrada: `${p.persona.senha}\n`,
     },
     verificar: (r) =>
       exigirSucesso(r, (d) =>

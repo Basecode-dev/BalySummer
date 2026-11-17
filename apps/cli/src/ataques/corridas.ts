@@ -217,7 +217,9 @@ const mesmoCpf: CenarioNoPalco<PalcoDasCorridas> = {
       const criados = await Promise.all([criar(a.email), criar(b.email)])
       const confirmados = await Promise.all(
         [a.email, b.email].map((email) =>
-          palco.registros.observar(() => confirmarCadastroPeloDev(palco.env, palco.deps, { email, ctx })),
+          palco.registros.observar(() =>
+            confirmarCadastroPeloDev(palco.env, palco.deps, { email, senha: a.senha, ctx }),
+          ),
         ),
       )
       const [perfis] = await palco.noBanco(

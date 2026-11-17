@@ -9,7 +9,7 @@ import { exigirAmbienteDeDesenvolvimento } from './ambiente.ts'
 
 /** O que o atalho usa do Auth de administração (injetável nos testes). */
 export interface AuthDeAdministracao {
-  generateLink(params: { type: 'magiclink'; email: string }): Promise<{
+  generateLink(params: { type: 'signup'; email: string; password: string }): Promise<{
     data: { properties: { hashed_token: string; verification_type: string } | null } | null
     error: { status?: number | undefined; code?: string | undefined } | null
   }>
@@ -34,12 +34,15 @@ function erroDoAuth(acao: string, erro: { status?: number | undefined; code?: st
  * serviço `conta.concluirCadastro` (o mesmo caminho do `conta confirmar`: pendente → perfil → registro de acesso).
  * O código e o hash nunca saem desta função; o que volta é o resultado do serviço.
  *
- * Só confirma quem tem cadastro pendente: o `magiclink` criaria um usuário novo para um e-mail qualquer.
+ * O link é do tipo `signup`, o mesmo do código de 10 dígitos da produção (`verifyOtp` com `type: 'signup'`), com a
+ * senha do cadastro. Até 13/11 o atalho usava `magiclink`; depois disso o Auth do Supabase passou a apagar a senha da
+ * conta pendente confirmada por `magiclink` (proteção contra o cadastro antecipado por outra pessoa), e a persona
+ * ficava sem conseguir entrar nem confirmar a senha de novo (17/11, roteiro 3). Só confirma quem tem cadastro pendente.
  */
 export async function confirmarCadastroPeloDev(
   env: EnvApi,
   deps: Dependencias,
-  entrada: { readonly email: string; readonly ctx: Contexto },
+  entrada: { readonly email: string; readonly senha: string; readonly ctx: Contexto },
   opcoes: OpcoesDoAtalho = {},
 ): Promise<Resultado<{ primeiro_nome: string; sessao: SessaoDoAuth }, CodigoErro>> {
   exigirAmbienteDeDesenvolvimento(env)
@@ -64,7 +67,7 @@ export async function confirmarCadastroPeloDev(
   if (!(await haPendente(emailHash))) return falha('cadastro_expirado')
 
   const admin: AuthDeAdministracao = opcoes.admin ?? criarClienteAdmin(env).auth.admin
-  const link = await admin.generateLink({ type: 'magiclink', email })
+  const link = await admin.generateLink({ type: 'signup', email, password: entrada.senha })
   if (link.error !== null) throw erroDoAuth('generateLink', link.error)
   const propriedades = link.data?.properties
   if (propriedades === undefined || propriedades === null) throw new ErroDeUso('generateLink não devolveu o link.')

@@ -530,7 +530,11 @@ async function donoDoCpf(palco: PalcoDaConta): Promise<string | null> {
 
 /** Confirmação pelo atalho do dev (`generateLink`, sem e-mail): o mesmo `concluirCadastro` do `conta confirmar`. */
 async function confirmar(palco: PalcoDaConta, c: Cadastro): Promise<string> {
-  const r = await confirmarCadastroPeloDev(palco.env, palco.deps, { email: c.dados.email, ctx: c.ctx })
+  const r = await confirmarCadastroPeloDev(palco.env, palco.deps, {
+    email: c.dados.email,
+    senha: c.dados.senha,
+    ctx: c.ctx,
+  })
   return r.ok ? 'ok' : r.erro
 }
 
