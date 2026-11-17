@@ -115,73 +115,124 @@ describe('botão "Editar meus dados" do cartão "Meus dados"', () => {
 
 describe('o que o Perfil diz depois de salvar', () => {
   test('dados: nada mudou', () => {
-    expect(avisosDosDados({ alterados: [], brindes_atualizados: 0, brindes_com_a_logistica: 2 })).toEqual([
-      { texto: 'Nada mudou: os dados informados já são os do cadastro.', alerta: false },
-    ])
+    expect(
+      avisosDosDados({ brindes_liberados: 0, alterados: [], brindes_atualizados: 0, brindes_com_a_logistica: 2 }),
+    ).toEqual([{ texto: 'Nada mudou: os dados informados já são os do cadastro.', alerta: false }])
   })
 
   test('dados: só o nome (a logística lê o nome atual: nada a orientar)', () => {
-    expect(avisosDosDados({ alterados: ['nome'], brindes_atualizados: 0, brindes_com_a_logistica: 2 })).toEqual([
-      { texto: 'Dados atualizados.', alerta: false },
-    ])
+    expect(
+      avisosDosDados({ brindes_liberados: 0, alterados: ['nome'], brindes_atualizados: 0, brindes_com_a_logistica: 2 }),
+    ).toEqual([{ texto: 'Dados atualizados.', alerta: false }])
   })
 
   test('dados: celular novo, com brindes em conferência e com a logística (singular e plural)', () => {
     expect(
-      avisosDosDados({ alterados: ['nascimento', 'celular'], brindes_atualizados: 1, brindes_com_a_logistica: 2 }),
+      avisosDosDados({
+        brindes_liberados: 0,
+        alterados: ['nascimento', 'celular'],
+        brindes_atualizados: 1,
+        brindes_com_a_logistica: 2,
+      }),
     ).toEqual([
       { texto: 'Dados atualizados.', alerta: false },
       { texto: '1 brinde em conferência recebeu o celular novo.', alerta: false },
       {
         texto:
-          '2 brindes já estão com a logística e seguem com o celular confirmado: para corrigir, fale com o atendimento.',
+          '2 brindes já estão com a logística e seguem com o celular que já estava nos pedidos: para corrigir, fale com o atendimento.',
         alerta: true,
       },
     ])
-    expect(avisosDosDados({ alterados: ['celular'], brindes_atualizados: 3, brindes_com_a_logistica: 1 })).toEqual([
+    expect(
+      avisosDosDados({
+        brindes_liberados: 0,
+        alterados: ['celular'],
+        brindes_atualizados: 3,
+        brindes_com_a_logistica: 1,
+      }),
+    ).toEqual([
       { texto: 'Dados atualizados.', alerta: false },
       { texto: '3 brindes em conferência receberam o celular novo.', alerta: false },
       {
         texto:
-          '1 brinde já está com a logística e segue com o celular confirmado: para corrigir, fale com o atendimento.',
+          '1 brinde já está com a logística e segue com o celular que já estava no pedido: para corrigir, fale com o atendimento.',
         alerta: true,
       },
     ])
   })
 
   test('endereço: salvo, com as contagens quando há', () => {
-    expect(avisosDoEndereco({ brindes_atualizados: 0, brindes_com_a_logistica: 0 })).toEqual([
+    expect(avisosDoEndereco({ brindes_liberados: 0, brindes_atualizados: 0, brindes_com_a_logistica: 0 })).toEqual([
       { texto: 'Endereço salvo.', alerta: false },
     ])
-    expect(avisosDoEndereco({ brindes_atualizados: 2, brindes_com_a_logistica: 1 })).toEqual([
+    expect(avisosDoEndereco({ brindes_liberados: 0, brindes_atualizados: 2, brindes_com_a_logistica: 1 })).toEqual([
       { texto: 'Endereço salvo.', alerta: false },
       { texto: '2 brindes em conferência receberam o endereço novo.', alerta: false },
       {
         texto:
-          '1 brinde já está com a logística e segue para o endereço confirmado: para corrigir, fale com o atendimento.',
+          '1 brinde já está com a logística e segue com o endereço que já estava no pedido: para corrigir, fale com o atendimento.',
         alerta: true,
       },
     ])
-    expect(avisosDoEndereco({ brindes_atualizados: 1, brindes_com_a_logistica: 3 })).toEqual([
+    expect(avisosDoEndereco({ brindes_liberados: 0, brindes_atualizados: 1, brindes_com_a_logistica: 3 })).toEqual([
       { texto: 'Endereço salvo.', alerta: false },
       { texto: '1 brinde em conferência recebeu o endereço novo.', alerta: false },
       {
         texto:
-          '3 brindes já estão com a logística e seguem para o endereço confirmado: para corrigir, fale com o atendimento.',
+          '3 brindes já estão com a logística e seguem com o endereço que já estava nos pedidos: para corrigir, fale com o atendimento.',
         alerta: true,
       },
     ])
   })
 
   test('as contagens da resposta do endereço, lidas sem confiar no tipo', () => {
-    expect(contagensDoEndereco({ resumo: 'R', brindes_atualizados: 2, brindes_com_a_logistica: 1 })).toEqual({
-      brindes_atualizados: 2,
-      brindes_com_a_logistica: 1,
-    })
-    expect(contagensDoEndereco({ brindes_atualizados: -1, brindes_com_a_logistica: '3' })).toEqual({
-      brindes_atualizados: 0,
-      brindes_com_a_logistica: 0,
-    })
+    expect(
+      contagensDoEndereco({ resumo: 'R', brindes_liberados: 3, brindes_atualizados: 2, brindes_com_a_logistica: 1 }),
+    ).toEqual({ brindes_liberados: 3, brindes_atualizados: 2, brindes_com_a_logistica: 1 })
+    expect(
+      contagensDoEndereco({ brindes_liberados: 1.5, brindes_atualizados: -1, brindes_com_a_logistica: '3' }),
+    ).toEqual({ brindes_liberados: 0, brindes_atualizados: 0, brindes_com_a_logistica: 0 })
+    // Sem o campo (banco de antes da regulamento_vs3): nenhum brinde liberado.
+    expect(contagensDoEndereco({ brindes_atualizados: 1, brindes_com_a_logistica: 0 }).brindes_liberados).toBe(0)
+  })
+})
+
+describe('S-12 (regulamento vs3): brindes liberados para envio ao completar o perfil', () => {
+  test('endereço: a primeira frase diz quantos foram liberados (singular e plural), com as contagens da S-11', () => {
+    expect(avisosDoEndereco({ brindes_liberados: 1, brindes_atualizados: 0, brindes_com_a_logistica: 0 })).toEqual([
+      { texto: 'Endereço salvo. 1 brinde liberado para envio.', alerta: false },
+    ])
+    expect(avisosDoEndereco({ brindes_liberados: 3, brindes_atualizados: 1, brindes_com_a_logistica: 2 })).toEqual([
+      { texto: 'Endereço salvo. 3 brindes liberados para envio.', alerta: false },
+      { texto: '1 brinde em conferência recebeu o endereço novo.', alerta: false },
+      {
+        texto:
+          '2 brindes já estão com a logística e seguem com o endereço que já estava nos pedidos: para corrigir, fale com o atendimento.',
+        alerta: true,
+      },
+    ])
+  })
+
+  test('dados: a primeira frase diz quantos foram liberados (o celular completou o perfil)', () => {
+    expect(
+      avisosDosDados({
+        alterados: ['celular'],
+        brindes_liberados: 1,
+        brindes_atualizados: 0,
+        brindes_com_a_logistica: 0,
+      }),
+    ).toEqual([{ texto: 'Dados atualizados. 1 brinde liberado para envio.', alerta: false }])
+    expect(
+      avisosDosDados({
+        alterados: ['celular'],
+        brindes_liberados: 2,
+        brindes_atualizados: 1,
+        brindes_com_a_logistica: 0,
+      }),
+    ).toEqual([
+      { texto: 'Dados atualizados. 2 brindes liberados para envio.', alerta: false },
+      { texto: '1 brinde em conferência recebeu o celular novo.', alerta: false },
+    ])
   })
 })
 
@@ -189,5 +240,12 @@ describe('sino', () => {
   test('o aviso "Seus dados foram alterados" (tipo dados_alterados) tem rótulo próprio', () => {
     expect(Object.hasOwn(ICONE_DO_AVISO, 'dados_alterados')).toBe(true)
     expect(ICONE_DO_AVISO.dados_alterados).toBe('conta')
+  })
+
+  test('S-12: os tipos novos do brinde (liberado, não entregue e reenvio) têm rótulo próprio', () => {
+    expect(ICONE_DO_AVISO.brinde_liberado).toBe('brinde')
+    expect(ICONE_DO_AVISO.brinde_nao_entregue).toBe('alerta')
+    expect(ICONE_DO_AVISO.brinde_reenvio).toBe('brinde')
+    expect(ICONE_DO_AVISO.brinde_concedido).toBe('brinde')
   })
 })

@@ -63,9 +63,11 @@ export default async function DetalheDaEntrega({
   const selo = seloDoResgate(d.status)
   const desbloqueio = d.eventos[0]?.em ?? null
   const imagem = imagemDaFaixa(d.pontos, null)
-  const etapas = etapasDaEntrega(d.status, desbloqueio ?? '', d.eventos).map((etapa, i) =>
-    i === 1 ? { ...etapa, rotulo: 'Endereço' } : etapa,
-  )
+  // S-12: as mesmas etapas do participante e do rodapé das Ações (Desbloqueada → Em conferência → Separada → Enviada →
+  // Entregue ou Não entregue).
+  const etapas = etapasDaEntrega(d.status, desbloqueio ?? '', d.eventos)
+  // S-12: concedido, aguardando o endereço e o celular no perfil (`aguardando_endereco` é o nome antigo).
+  const aguardando = d.status === 'disponivel' || d.status === 'aguardando_endereco'
 
   return (
     <>
@@ -84,9 +86,7 @@ export default async function DetalheDaEntrega({
           {preencher(rotulosDaLogistica.prazo_vencido, { data: diaMesAno(d.prazo_postagem_ate) })}
         </Aviso>
       ) : null}
-      {d.status === 'aguardando_endereco' ? (
-        <Aviso tipo="alerta">{rotulosDaLogistica.aguardando_endereco_dica}</Aviso>
-      ) : null}
+      {aguardando ? <Aviso tipo="alerta">{rotulosDaLogistica.aguardando_endereco_dica}</Aviso> : null}
       {d.enderecos_outras_contas > 0 ? (
         <Aviso tipo="alerta">
           {preencher(rotulosDaLogistica.endereco_outras_contas, { n: d.enderecos_outras_contas })}
@@ -142,7 +142,7 @@ export default async function DetalheDaEntrega({
               <dt>Endereço</dt>
               <dd>
                 {e === null
-                  ? d.status === 'aguardando_endereco'
+                  ? aguardando
                     ? 'Aguardando endereço'
                     : rotulosDaLogistica.endereco_indisponivel
                   : `${e.logradouro}, ${e.numero}${e.complemento === null || e.complemento === '' ? '' : `, ${e.complemento}`} · ${e.bairro} · ${e.cidade}/${e.uf} · ${e.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')}`}

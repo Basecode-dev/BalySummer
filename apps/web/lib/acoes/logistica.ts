@@ -6,8 +6,9 @@ import { equipe, limpar } from '@/lib/servicos'
 import { comoInteiro, opcional, texto } from '@/lib/equipe/formulario'
 
 /**
- * Ações da logística (L4 e L5; a conferência é do auditor desde a auditoria_resgates): avançar e cancelar. Entrada campo a campo (id, rastreio, motivo); o status
- * de destino é decidido pelo banco, nunca pela tela.
+ * Ações da logística (L4 e L5; a conferência é do auditor desde a auditoria_resgates): avançar e cancelar e, desde a
+ * S-12 (regulamento vs3), os dois desfechos do pedido enviado: "não entregue" (9.11) e "reenviar" (9.9). Entrada campo
+ * a campo (id, rastreio, motivo); o status de destino é decidido pelo banco, nunca pela tela.
  *
  * Depois de um passo que deu certo, **só a lista** é revalidada (`/admin/resgates`, tipo página; nunca `'layout'`, que
  * pegaria também `/admin/resgates/[id]`). O Next 16 devolve, na resposta da própria ação, a página de onde ela veio
@@ -32,6 +33,20 @@ export async function avancar(id: unknown, form: FormData) {
 /** L5: cancelar com motivo de 10 a 200 caracteres (fica no resgate, fora da auditoria). */
 export async function cancelar(id: unknown, form: FormData) {
   const r = await (await equipe()).chamar(logistica.cancelar, { id: comoInteiro(id), motivo: texto(form, 'motivo') })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** S-12, regulamento 9.11: enviado → não entregue, depois das 3 tentativas, sem reenvio. Só o id. */
+export async function naoEntregue(id: unknown) {
+  const r = await (await equipe()).chamar(logistica.naoEntregue, { id: comoInteiro(id) })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** S-12, regulamento 9.9: enviado (extraviado ou avariado) → separado, sem rastreio, para ser enviado de novo. Só o id. */
+export async function reenviar(id: unknown) {
+  const r = await (await equipe()).chamar(logistica.reenviar, { id: comoInteiro(id) })
   if (r.ok) releitura()
   return limpar(r)
 }

@@ -23,8 +23,9 @@ const SITUACAO = { ativo: 'Ativa', sinalizado: 'Sinalizada', bloqueado: 'Bloquea
  * O pedido de resgate para o auditor conferir (auditoria_resgates, 10/11): o brinde e a faixa, os pontos do
  * participante, o nome completo, o CPF mascarado, o e-mail, o celular, o endereço com o ponto de referência e os
  * outros brindes da pessoa. **Leitura auditada** (`endereco_visto`, teto por hora): nada de recarregar sozinha. S-11:
- * se o titular trocou o endereço ou o celular depois da confirmação, o sinal aparece no topo, e a confirmação exige ter
- * aberto o pedido depois da troca (senão `resgate_alterado`: abrir de novo).
+ * se o titular trocou o endereço ou o celular depois da liberação (S-12: o brinde é liberado sozinho, sem confirmação
+ * do participante), o sinal aparece no topo, e a confirmação do auditor exige ter aberto o pedido depois da troca
+ * (senão `resgate_alterado`: abrir de novo).
  */
 export default async function ConferirPedido({ params }: { readonly params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -81,7 +82,7 @@ export default async function ConferirPedido({ params }: { readonly params: Prom
       {d.dados_atualizados_em === null ? null : (
         <Aviso tipo="alerta">
           O participante alterou o endereço ou o celular deste pedido em {diaMesHora(d.dados_atualizados_em)}, depois da
-          confirmação. Confira com atenção; na dúvida, fale com ele pelo e-mail antes de confirmar.
+          liberação. Confira com atenção; na dúvida, fale com ele pelo e-mail antes de confirmar.
         </Aviso>
       )}
 
@@ -92,7 +93,7 @@ export default async function ConferirPedido({ params }: { readonly params: Prom
             <p className={px('peq suave')}>
               Faixa de {d.pontos} pontos · o participante tem {p.acumulado} pontos ({p.cupons_aprovados}{' '}
               {p.cupons_aprovados === 1 ? 'cupom aprovado' : 'cupons aprovados'})
-              {d.confirmado_em === null ? null : <> · confirmado em {diaMesHora(d.confirmado_em)}</>}
+              {d.confirmado_em === null ? null : <> · liberado em {diaMesHora(d.confirmado_em)}</>}
             </p>
             {p.acumulado < d.pontos ? (
               <Aviso tipo="alerta">Os pontos do participante estão abaixo da faixa deste brinde.</Aviso>

@@ -10,18 +10,10 @@ import { lerNonce } from '@/lib/servicos'
 export const metadata: Metadata = { title: 'Recompensas' }
 
 /**
- * O id da concessão, que a confirmação do resgate pede (regulamento vs1). A `cartela` o traz desde a migração
- * resgate_confirmado; num banco sem ela vem nulo e a janela responde que não há o que confirmar.
- */
-function idDaConcessao(brinde: object): number | null {
-  const id: unknown = Reflect.get(brinde, 'id')
-  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null
-}
-
-/**
  * Recompensas (S-09), portada 1:1 do `app-premios.html` do colega: as faixas da `cartela` (brinde automático por
- * faixa, sem débito de pontos), com o estado do brinde de cada uma e a janela "Confirmar entrega" (o endereço, com a
- * senha e o Turnstile). A linha do tempo de cada brinde fica na aba "Recompensas" do Histórico.
+ * faixa, sem débito de pontos), com o estado do brinde de cada uma. S-12 (regulamento vs3): sem "Confirmar entrega"; o
+ * brinde que aguarda o endereço e o celular leva ao Perfil (com o que o auditor pediu para corrigir, se devolveu). A
+ * linha do tempo de cada brinde fica na aba "Recompensas" do Histórico.
  */
 export default async function PaginaDasRecompensas() {
   await connection()
@@ -61,7 +53,7 @@ export default async function PaginaDasRecompensas() {
           brinde:
             f.brinde === null
               ? null
-              : { id: idDaConcessao(f.brinde), protocolo: f.brinde.protocolo, status: f.brinde.status },
+              : { protocolo: f.brinde.protocolo, status: f.brinde.status, correcao: f.brinde.correcao ?? null },
         }))}
         pontos={pontos}
         enderecoCadastrado={endereco.ok && endereco.dados.cadastrado ? endereco.dados.resumo : null}

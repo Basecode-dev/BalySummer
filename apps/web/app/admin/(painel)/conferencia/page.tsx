@@ -11,10 +11,11 @@ export const metadata: Metadata = { title: 'Auditar resgates' }
 const CURSOR = /^[A-Za-z0-9_-]{1,64}$/
 
 /**
- * A conferência dos pedidos de resgate pelo auditor (auditoria_resgates, 10/11): a fila dos pedidos confirmados pelos
- * participantes, do mais antigo (o prazo de 30 dias corre desde a confirmação), com o nome abreviado, o brinde, a barra
- * do prazo e o selo "N brindes". **Sem endereço nem celular** (só no pedido, leitura auditada). O auditor abre cada
- * um (`prefetch={false}`) para confirmar, devolver ou cancelar.
+ * A conferência dos pedidos de resgate pelo auditor (auditoria_resgates, 10/11): a fila dos brindes liberados para a
+ * entrega (S-12, regulamento vs3: sem confirmação do participante; o brinde é liberado sozinho quando o perfil tem
+ * endereço e celular), do mais antigo (o prazo de 30 dias corre desde a liberação, `confirmado_em`), com o nome
+ * abreviado, o brinde, a barra do prazo e o selo "N brindes". **Sem endereço nem celular** (só no pedido, leitura
+ * auditada). O auditor abre cada um (`prefetch={false}`) para confirmar, devolver ou cancelar.
  */
 export default async function Conferencia({
   searchParams,
@@ -34,8 +35,8 @@ export default async function Conferencia({
         </div>
       </div>
       <p className={px('peq suave')}>
-        Pedidos de resgate confirmados pelos participantes. Confira cada um antes de ele ir para a logística: confirme,
-        devolva para correção ou cancele.
+        Brindes liberados para a entrega (faixa atingida, com endereço e celular no perfil). Confira cada um antes de
+        ele ir para a logística: confirme, devolva para correção ou cancele.
       </p>
       {!lista.ok ? (
         <Aviso tipo="erro">{lista.mensagem}</Aviso>
@@ -49,7 +50,7 @@ export default async function Conferencia({
                     <th>Protocolo</th>
                     <th>Participante</th>
                     <th>Recompensa (faixa)</th>
-                    <th>Confirmado</th>
+                    <th>Liberado</th>
                     <th />
                   </tr>
                 </thead>
@@ -120,8 +121,8 @@ export default async function Conferencia({
         </>
       )}
       <p className={px('mini suave')}>
-        O prazo de postagem (regulamento 9.2) é de 30 dias da confirmação do participante e já está correndo: confira
-        logo, para a logística ter tempo de separar e postar.
+        O prazo de postagem (regulamento 9.2) é de 30 dias da confirmação da faixa, contados da liberação do brinde, e
+        já está correndo: confira logo, para a logística ter tempo de separar e postar.
       </p>
     </>
   )

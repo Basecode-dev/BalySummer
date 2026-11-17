@@ -19,7 +19,8 @@ import { nucleo, registrarFalha } from './nucleo.ts'
  *   limpar-fotos`.
  * - `limpar-pendentes`: apaga do Auth os cadastros não confirmados há mais de 24 h (`signup_pending_expired`). Mesmo
  *   serviço do `pnpm cli job limpar-pendentes`.
- * - `enviar-emails` (resgate_confirmado): esvazia a fila de e-mails de confirmação do resgate (`private.email_saida`)
+ * - `enviar-emails` (resgate_confirmado): esvazia a fila de e-mails (`private.email_saida`: desde a S-12, o do brinde
+ *   não entregue do regulamento 9.11 e os do atendimento LGPD; os de confirmação do resgate que ficaram de antes)
  *   pelo SMTP escolhido em `SMTP_PROVEDOR` (09/11: Google ou Resend; as mesmas variáveis do SMTP do Auth). Sem
  *   nenhuma (dev), responde `situacao: smtp_nao_configurado` e não mexe na fila; com alguma faltando ou
  *   fora do formato, falha (500) e registra só os nomes. Até 20 por execução, a cada 5 min (no máximo ~5.800 por dia,

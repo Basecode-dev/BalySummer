@@ -19,6 +19,8 @@ export interface BrindeDaFaixa {
   readonly rotulo: string
   /** Postagem até esta data (regulamento 9.2). */
   readonly prazo_postagem_ate: string | null
+  /** auditoria_resgates: o que o auditor pediu para corrigir no Perfil (só no brinde devolvido); nulo sem pedido. */
+  readonly correcao?: string | null
 }
 
 /** A faixa como a `cartela` devolve (S-09, R2 item 4); só os campos que a tela usa. */
@@ -116,11 +118,6 @@ export function pontosDasFaixas(doServidor?: readonly { readonly faixa_pontos: n
   return doServidor === undefined || doServidor === null || doServidor.length === 0
     ? FAIXAS_DO_REGULAMENTO
     : doServidor.map((f) => f.faixa_pontos)
-}
-
-/** Brindes concedidos que esperam o endereço de entrega (o aviso leva ao perfil). */
-export function brindesAguardandoEndereco(faixas: readonly FaixaNaTela[]): number {
-  return faixas.filter((f) => f.brinde?.status === 'aguardando_endereco').length
 }
 
 /** O selo marca uma faixa (borda de destaque). */

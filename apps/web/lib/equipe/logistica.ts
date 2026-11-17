@@ -1,5 +1,6 @@
 import { STATUS_DA_LOGISTICA } from '@baly/core/resgate/esquemas'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
+import { rotulosDaLogistica } from '@/lib/mensagens'
 
 /**
  * Filtros da lista da logística (L1) a partir da URL: só status, protocolo e cursor (guia do front §6.0: nada de
@@ -19,7 +20,10 @@ function um(valor: string | string[] | undefined): string | undefined {
   return typeof valor === 'string' ? valor.trim() : undefined
 }
 
-/** Só os estados da logística (resgate_confirmado: `disponivel` e o legado `aguardando_endereco` não são filtro dela). */
+/**
+ * Só os estados da logística (`disponivel`, aguardando o endereço e o celular no perfil, e o legado
+ * `aguardando_endereco` não são filtro dela; o `nao_entregue` da S-12 é).
+ */
 function ehStatus(valor: string | undefined): valor is StatusDoResgate {
   return valor !== undefined && (STATUS_DA_LOGISTICA as readonly string[]).includes(valor)
 }
@@ -66,4 +70,33 @@ export function proximoPasso(status: StatusDoResgate): 'separado' | 'enviado' | 
 /** L5: cancelável de `aguardando_endereco` (S-09), `aprovado` ou `separado` (o `solicitado` é do auditor). */
 export function cancelavel(status: StatusDoResgate): boolean {
   return status === 'aguardando_endereco' || status === 'aprovado' || status === 'separado'
+}
+
+/**
+ * S-12 (regulamento vs3): os dois desfechos do brinde **enviado**, "Não entregue (3 tentativas)" (9.11) e "Extraviado
+ * ou avariado: reenviar" (9.9). O banco confere de novo (fora de `enviado`, `resgate_final`).
+ */
+export function temDesfecho(status: StatusDoResgate): boolean {
+  return status === 'enviado'
+}
+
+/**
+ * O texto da recusa de um desfecho: o pedido que saiu de `enviado` (`resgate_final`, ou ainda em conferência), a conta
+ * sinalizada ou bloqueada e o conflito de interesse do reenvio (conta própria ou ligada à de quem reenvia; o banco
+ * avisa a gestão) ganham um texto deste contexto (o comum do `resgate_final` é só "Concluído", e o do conflito fala de
+ * cupom); os outros códigos (não encontrado, sem permissão, instabilidade…) ficam com o texto do núcleo.
+ */
+export function mensagemDoDesfecho(falha: { readonly erro: string; readonly mensagem: string }): string {
+  switch (falha.erro) {
+    case 'resgate_final':
+    case 'resgate_em_conferencia':
+      return rotulosDaLogistica.desfecho_fora_de_enviado
+    case 'conta_sinalizada':
+    case 'conta_restrita':
+      return rotulosDaLogistica.desfecho_conta
+    case 'conflito_interesse':
+      return rotulosDaLogistica.desfecho_conflito
+    default:
+      return falha.mensagem
+  }
 }

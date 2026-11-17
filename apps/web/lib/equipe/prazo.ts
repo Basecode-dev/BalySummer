@@ -1,6 +1,7 @@
 /**
  * A barra do prazo de postagem na tela de Entregas (10/11, pedido da logística): o regulamento (9.2) dá 30 dias
- * corridos da confirmação do participante. Amarelo com 7 dias ou menos, vermelho com 3 ou menos, e "atrasada" depois
+ * corridos da confirmação da faixa (S-12: contados da liberação do brinde, com o endereço e o celular no perfil;
+ * `confirmado_em`). Amarelo com 7 dias ou menos, vermelho com 3 ou menos, e "atrasada" depois
  * do prazo. Só nos estados que ainda dependem da logística (como o `atrasado` do banco).
  */
 export const DIAS_DE_ALERTA = 7

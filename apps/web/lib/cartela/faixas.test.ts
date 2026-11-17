@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
   acumuladoNaCartela,
-  brindesAguardandoEndereco,
   estadoDoSelo,
   FAIXAS_DO_REGULAMENTO,
   montarFaixas,
@@ -67,7 +66,6 @@ describe('faixas do regulamento (8.2) e teto de 200 (6.6)', () => {
       [45, 'Brinde B', false, 5],
     ])
     expect(faixas[0]?.brinde?.protocolo).toBe('BALY-2026-000001')
-    expect(brindesAguardandoEndereco(faixas)).toBe(1)
   })
 
   test('brindes_especificacao: descrição e foto da faixa passam; sem elas (ou sem servidor), nulas', () => {

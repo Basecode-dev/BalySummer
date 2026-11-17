@@ -29,8 +29,8 @@ Da raiz, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` e `pnpm test` já co
 **Vercel:** Root Directory `apps/web`, região `gru1` (`vercel.json`), build `next build`. Variáveis só de servidor
 (nunca `NEXT_PUBLIC_`): `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`,
 `APP_ENCRYPTION_KEY`, `CPF_HMAC_PEPPER`, `TURNSTILE_SECRET_KEY`, `SIGNALS_HMAC_KEY`, `TURNSTILE_HOSTNAMES`,
-`CRON_SECRET` (≥ 32 caracteres, ex.: `openssl rand -hex 32`; a Vercel o manda às rotas de cron), e as do e-mail de
-confirmação do resgate (resgate_confirmado), com os **mesmos nomes e valores do SMTP do Auth** (`supabase/config.toml`,
+`CRON_SECRET` (≥ 32 caracteres, ex.: `openssl rand -hex 32`; a Vercel o manda às rotas de cron), e as dos e-mails da
+fila (desde a S-12, o do brinde não entregue e os do atendimento LGPD), com os **mesmos nomes e valores do SMTP do Auth** (`supabase/config.toml`,
 [auth.email.smtp]; porta 587, STARTTLS obrigatório): `SMTP_PROVEDOR` (`google` ou `resend`, desde 09/11; vazia =
 `resend`), as da Resend `SMTP_USER` (sempre `resend`), `SMTP_PASS` (chave só de envio, `re_…`) e `SMTP_ADMIN_EMAIL`,
 as do Google `SMTP_HOST_GOOGLE`, `SMTP_USER_GOOGLE`, `SMTP_PASS_GOOGLE` (senha de app) e `SMTP_ADMIN_EMAIL_GOOGLE`,
@@ -41,7 +41,7 @@ públicas:
 **Cron (P-137, `vercel.json`):** `GET /api/cron/limpar-fotos` a cada 15 min (originais do `cupons-upload` 3 h depois
 da emissão e fotos órfãs 25 h depois, até 1.000 por execução) e `GET /api/cron/limpar-pendentes` a cada 30 min
 (cadastros não confirmados há mais de 24 h, até 100 por execução) e `GET /api/cron/enviar-emails` a cada 5 min (a fila
-`private.email_saida` dos e-mails de confirmação do resgate, até 20 por execução: no máximo ~5.800 por dia, que contam
+`private.email_saida`: o do brinde não entregue e os do atendimento LGPD, até 20 por execução: no máximo ~5.800 por dia, que contam
 no limite do serviço escolhido junto com os códigos do Auth, P-214; sem as `SMTP_*` do serviço, responde
 `situacao: smtp_nao_configurado` e a fila fica como está; com alguma faltando, 500 e só os nomes no registro). Só com `Authorization: Bearer <CRON_SECRET>`
 (conferido em tempo constante); sem o segredo, 503 (nada roda); resposta só com contagens. O Vercel Cron só chama o

@@ -181,6 +181,29 @@ describe('logística', () => {
     await logisticaAcoes.avancar(5, formulario({}))
     expect(d.revalidatePath).not.toHaveBeenCalled()
   })
+
+  test('S-12: não entregue e reenviar, só com o id (o status de destino é do banco), e a lista é relida', async () => {
+    d.estado.resposta = { ok: true, dados: { id: 5, protocolo: 'BALY-2026-000005', status: 'nao_entregue' } }
+    const encerrado = await logisticaAcoes.naoEntregue('5')
+    d.estado.resposta = { ok: true, dados: { id: 5, protocolo: 'BALY-2026-000005', status: 'separado' } }
+    const reenviado = await logisticaAcoes.reenviar(5)
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: logistica.naoEntregue, entrada: { id: 5 } },
+      { area: 'equipe', servico: logistica.reenviar, entrada: { id: 5 } },
+    ])
+    expect(d.revalidatePath.mock.calls).toEqual([['/admin/resgates'], ['/admin/resgates']])
+    expect(encerrado).toEqual({ ok: true, dados: { id: 5, protocolo: 'BALY-2026-000005', status: 'nao_entregue' } })
+    expect(reenviado).toMatchObject({ ok: true, dados: { status: 'separado' } })
+  })
+
+  test('S-12: um objeto do cliente no lugar do id não passa campo nenhum; recusado, não relê', async () => {
+    d.estado.resposta = { ok: false, erro: 'resgate_final', mensagem: 'Concluído' }
+    await logisticaAcoes.naoEntregue({ id: 5, status: 'nao_entregue', p_actor: 'x' })
+    await logisticaAcoes.reenviar('5; drop')
+    // Objeto vira vazio; texto que não é só dígitos vai como veio, para o Zod do serviço recusar.
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([{ id: '' }, { id: '5; drop' }])
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
 })
 
 describe('conferência dos pedidos (auditoria_resgates)', () => {

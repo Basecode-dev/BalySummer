@@ -211,7 +211,10 @@ export function estadoDaMadrugada(noturnoEm: string | null, atualizadoEm: string
 
 export type IdadeDaFila = (typeof IDADES_DA_FILA)[number]
 
-/** As faixas de idade da fila, em dias úteis desde o envio (o regulamento dá 10 para a análise). */
+/**
+ * As faixas de idade da fila, em dias úteis desde o envio. Os 10 dias úteis são uma referência interna da análise: o
+ * regulamento vs3 (4.3) não tem mais prazo de validação (S-12; P-288).
+ */
 export const ROTULOS_DA_IDADE: Readonly<Record<IdadeDaFila, string>> = {
   '0-1': 'Até 1 dia útil',
   '2-3': '2 a 3 dias úteis',

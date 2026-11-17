@@ -1,22 +1,26 @@
-'use client'
-
 import Link from 'next/link'
-import { useState } from 'react'
 import { cx } from '@/components/app/colega'
 import { EnderecoDoPerfil } from '@/components/app/EnderecoDoPerfil'
 import { Icone } from '@/components/app/Icone'
-import { JanelaEndereco } from '@/components/app/JanelaEndereco'
-import type { RecompensaDaJanela } from '@/components/app/JanelaEndereco'
-import { esperaConfirmacao, imagemDaFaixa, progressoAteAFaixa, seloDaRecompensa } from '@/lib/cartela/recompensas'
+import {
+  aguardaEnderecoECelular,
+  imagemDaFaixa,
+  pedeCorrecao,
+  progressoAteAFaixa,
+  seloDaRecompensa,
+} from '@/lib/cartela/recompensas'
 import { rotulosDoParticipante as r } from '@/lib/mensagens'
 
 /**
  * A grade de recompensas do `app-premios.html` do colega (S-09: brindes automáticos por faixa, sem débito): cada faixa
- * com a foto, os pontos, o selo do estado, o nome e o que vem; bloqueada, a barra e "Faltam N pontos"; desbloqueada e
- * esperando o endereço, "Confirmar entrega" (a janela do endereço); com o endereço, "Acompanhar entrega". S-11: no
- * topo, o endereço do perfil com "Alterar endereço" (a mesma linha do Perfil; a troca vale também para os brindes
- * ainda em conferência). Se a leitura do endereço falhou, como no Perfil: só a mensagem, sem botão (falha não é
- * "nenhum endereço cadastrado").
+ * com a foto, os pontos, o selo do estado, o nome e o que vem; bloqueada, a barra e "Faltam N pontos". S-12
+ * (regulamento vs3, 17/11): sem "Confirmar entrega". O brinde que aguarda o endereço e o celular mostra o que falta e o
+ * atalho "Completar o perfil" (onde ficam "Editar meus dados" e "Alterar endereço"); com os dois, ele segue sozinho, e
+ * os outros estados mostram o andamento com "Acompanhar entrega". O devolvido pelo auditor (aguardando, com o texto
+ * do que corrigir) é "Correção pedida": o texto do auditor, a dica de corrigir no Perfil e salvar, e "Corrigir no
+ * Perfil" (a pessoa pode já ter o endereço e o celular). S-11: no topo, o endereço do perfil com "Alterar
+ * endereço" (a mesma linha do Perfil; a troca vale também para os brindes ainda em conferência). Se a leitura do
+ * endereço falhou, como no Perfil: só a mensagem, sem botão (falha não é "nenhum endereço cadastrado").
  */
 
 export interface FaixaDaGrade {
@@ -27,12 +31,10 @@ export interface FaixaDaGrade {
   readonly descricao: string | null
   readonly imagem_url: string | null
   readonly atingida: boolean
-  /** `id`: a concessão, para confirmar o resgate (nulo enquanto a `cartela` não o trouxer). */
   readonly brinde: {
-    readonly id: number | null
     readonly protocolo: string
     readonly status: string
-    /** auditoria_resgates: o que o auditor pediu para corrigir (só no brinde devolvido). */
+    /** auditoria_resgates: o que o auditor pediu para corrigir no Perfil (só no brinde devolvido). */
     readonly correcao?: string | null
   } | null
 }
@@ -46,15 +48,12 @@ export function Recompensas({
 }: {
   readonly faixas: readonly FaixaDaGrade[]
   readonly pontos: number
-  /** O resumo mascarado do endereço do perfil, para já vir escolhido na confirmação. */
+  /** O resumo mascarado do endereço do perfil (o atalho "Alterar endereço" do topo). */
   readonly enderecoCadastrado: string | null
   /** A mensagem quando a leitura do endereço falhou (nulo se leu, com ou sem endereço). */
   readonly falhaDoEndereco: string | null
   readonly nonce: string | undefined
 }) {
-  const [escolhida, setEscolhida] = useState<RecompensaDaJanela | null>(null)
-  const [aberta, setAberta] = useState(false)
-
   return (
     <>
       {/* S-11: atalho para o endereço do perfil (com o resumo mascarado), sem passar pelo Perfil. */}
@@ -65,7 +64,9 @@ export function Recompensas({
       <div className={cx('premios')}>
         {faixas.map((f) => {
           const imagem = imagemDaFaixa(f.faixa_pontos, f.imagem_url)
-          const selo = seloDaRecompensa(f.brinde?.status ?? null, f.atingida)
+          const correcao = f.brinde?.correcao ?? null
+          const selo = seloDaRecompensa(f.brinde?.status ?? null, f.atingida, correcao)
+          const corrigir = pedeCorrecao(f.brinde?.status, correcao)
           const bloqueada = !f.atingida
           const faltam = Math.max(0, f.faixa_pontos - pontos)
           const progresso = progressoAteAFaixa(pontos, f.faixa_pontos)
@@ -100,53 +101,41 @@ export function Recompensas({
                       </b>
                     </p>
                   </>
-                ) : esperaConfirmacao(f.brinde?.status) ? (
+                ) : corrigir ? (
                   <>
-                    {(f.brinde?.correcao ?? null) === null ? null : (
-                      <div className={cx('aviso aviso--alerta')} role="status">
-                        <Icone nome="alerta" />
-                        <div>
-                          <b>Precisamos de uma correção:</b> {f.brinde?.correcao}
-                        </div>
+                    <div className={cx('aviso aviso--alerta')} role="status">
+                      <Icone nome="alerta" />
+                      <div>
+                        <b>{r.brinde_correcao_titulo}</b> {correcao}
                       </div>
-                    )}
-                    <button
-                      className={cx('botao botao--destaque botao--bloco')}
-                      type="button"
-                      onClick={() => {
-                        setEscolhida({
-                          nome: f.nome ?? `Faixa de ${String(f.faixa_pontos)} pontos`,
-                          faixa: f.faixa_pontos,
-                          descricao: f.descricao,
-                          imagem,
-                          protocolo: f.brinde?.protocolo ?? null,
-                          id: f.brinde?.id ?? null,
-                        })
-                        setAberta(true)
-                      }}
-                    >
-                      Confirmar entrega
-                    </button>
+                    </div>
+                    <p className={cx('peq')}>{r.brinde_correcao_dica}</p>
+                    <Link className={cx('botao botao--destaque botao--bloco')} href="/app/perfil">
+                      {r.brinde_corrigir_perfil}
+                    </Link>
+                  </>
+                ) : aguardaEnderecoECelular(f.brinde?.status) ? (
+                  <>
+                    <p className={cx('peq')}>{r.brinde_aguardando_dica}</p>
+                    <Link className={cx('botao botao--destaque botao--bloco')} href="/app/perfil">
+                      {r.brinde_completar_perfil}
+                    </Link>
                   </>
                 ) : f.brinde === null ? null : (
-                  <Link className={cx('botao botao--contorno botao--bloco')} href="/app/historico#recompensas">
-                    Acompanhar entrega
-                  </Link>
+                  <>
+                    {f.brinde.status === 'nao_entregue' ? (
+                      <p className={cx('peq suave')}>{r.brinde_nao_entregue_dica}</p>
+                    ) : null}
+                    <Link className={cx('botao botao--contorno botao--bloco')} href="/app/historico#recompensas">
+                      Acompanhar entrega
+                    </Link>
+                  </>
                 )}
               </div>
             </article>
           )
         })}
       </div>
-      <JanelaEndereco
-        aberta={aberta}
-        aoFechar={() => {
-          setAberta(false)
-        }}
-        recompensa={escolhida}
-        enderecoCadastrado={enderecoCadastrado}
-        nonce={nonce}
-      />
     </>
   )
 }
