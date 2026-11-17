@@ -9,8 +9,9 @@ import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
  * `estoque repor` e `premios criar`) pelo coordenador no Dia 6, e a S-09 acrescentou `cadastro_encerrado` e
  * `limite_campanha` (frente R1) e `resgate_desativado`, `faixa_ativa`, `cpf_ja_impedido` e `impedido_nao_encontrado`
  * (frente R2) e `faixa_com_brindes` (faixas-adm), a P-171 `foto_indisponivel` (moderação) e a brindes_especificacao
- * `descricao_invalida` e `canal_invalido` e a resgate_confirmado `resgate_ja_confirmado` e `resgate_indisponivel`, e a
- * lgpd_gestao (S-10) os 12 do atendimento LGPD, para o §1.3 da próxima versão.
+ * `descricao_invalida` e `canal_invalido`, e a lgpd_gestao (S-10) os 12 do atendimento LGPD, para o §1.3 da próxima
+ * versão. A S-12 (regulamento vs3, 17/11) tirou os dois da confirmação do resgate (`resgate_ja_confirmado` e
+ * `resgate_indisponivel`), que saiu.
  */
 const DO_CONTRATO = [
   // comuns
@@ -118,7 +119,7 @@ const DO_CONTRATO = [
   'pontos_invalidos',
   'nome_do_produto_invalido',
   'premio_com_resgate',
-  // S-11 (revisão de 13/11): o titular trocou o endereço ou o celular depois da abertura de quem confirma
+  // S-11 (revisão de 13/11) e regulamento_vs3 (D30): o pedido mudou depois da abertura de quem confirma
   'resgate_alterado',
   'idem_reutilizado',
   'alerta_nao_encontrado',
@@ -140,9 +141,6 @@ const DO_CONTRATO = [
   // brindes_especificacao (04/11): descrição da faixa e canal de atendimento, só o administrador
   'descricao_invalida',
   'canal_invalido',
-  // resgate_confirmado (05/11): o participante confirma o resgate de cada brinde disponível
-  'resgate_ja_confirmado',
-  'resgate_indisponivel',
   // lgpd_gestao (S-10, 12/11): atendimento LGPD pela gestão e cópia dos dados pelo titular
   'pedido_lgpd_nao_encontrado',
   'pedido_lgpd_tipo_errado',
@@ -170,12 +168,15 @@ const QUE_SAIRAM = [
   'nota_divergente',
   'reenvio_aumento',
   'ambiente_nao_permitido',
+  // S-12 (regulamento vs3): sem a confirmação do resgate pelo participante
+  'resgate_ja_confirmado',
+  'resgate_indisponivel',
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 133 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(133)
-    expect(new Set(DO_CONTRATO).size).toBe(133)
+  test('são exatamente os 131 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(131)
+    expect(new Set(DO_CONTRATO).size).toBe(131)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })
@@ -204,6 +205,8 @@ describe('códigos de erro e mensagens', () => {
       'A foto deste cupom não está disponível. Libere o cupom e avise a equipe técnica.',
     )
     expect(mensagens.foto_indisponivel).not.toBe(mensagens.servico_pausado)
+    // regulamento_vs3 (D30): geral, não só a troca do endereço ou do celular.
+    expect(mensagens.resgate_alterado).toBe('O pedido mudou desde a sua última abertura. Abra de novo e confira.')
   })
 
   test('o texto ao participante nunca revela a sinalização da conta', () => {

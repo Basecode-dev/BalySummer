@@ -9,7 +9,7 @@ import type { IpConfiavel } from './ip.ts'
  * Turnstile validado pelo nosso servidor (DECISOES-DIA-0 §4.3): com a chave secreta, o Auth pula o próprio CAPTCHA.
  * As ações têm os mesmos nomes do `components/seguranca/Turnstile.tsx` do front (guia, §A.4; o componente tipa a ação
  * com {@link AcaoTurnstile}): o nome vai dentro do token e é conferido aqui, para que um token de "entrar" não sirva no
- * "resgate".
+ * "endereco". S-12 (regulamento vs3, 17/11): saiu a `resgate` (a confirmação do resgate pelo participante saiu).
  */
 export const ACOES_TURNSTILE = [
   'cadastro',
@@ -18,7 +18,6 @@ export const ACOES_TURNSTILE = [
   'recuperar',
   'admin_entrar',
   'cupom_url',
-  'resgate',
   /** R2 (S-09): endereço de entrega no perfil (`conta endereco definir`). */
   'endereco',
   /** S-10: baixar a cópia dos próprios dados (`conta baixar-lgpd`), com a senha de novo. */

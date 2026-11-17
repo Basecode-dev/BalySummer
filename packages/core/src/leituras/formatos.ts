@@ -21,17 +21,20 @@ export function rotuloDoCupom(status: StatusCupom, corrigido: boolean): string {
 /**
  * Para o participante (DECISOES §4, S8; contrato L22): `solicitado` aparece como "Solicitado ✓ · Aprovado em
  * andamento" (a conferência da logística é a passagem para `aprovado`). S-09: o brinde da faixa que espera o
- * endereço pede o cadastro, e `cancelado` não fala de pontos (o brinde não debita), nem do motivo interno.
+ * endereço pede o cadastro, e `cancelado` não fala de pontos (o brinde não debita), nem do motivo interno. S-12
+ * (regulamento vs3): sem confirmação do participante; o brinde espera o endereço e o celular no perfil, e o envio sem
+ * sucesso depois das 3 tentativas (9.11) é "Não entregue".
  */
 export const ROTULOS_DO_RESGATE: Readonly<Record<StatusResgate, string>> = {
-  /** resgate_confirmado (regulamento 8.6.1): sem a confirmação, o brinde não é enviado. */
-  disponivel: 'Disponível: confirme o resgate para receber',
+  /** S-12: liberado sozinho para a entrega quando o perfil tiver endereço e celular. */
+  disponivel: 'Aguardando endereço e celular',
   aguardando_endereco: 'Cadastre o endereço de entrega no seu perfil',
   solicitado: 'Solicitado ✓ · Aprovado em andamento',
   aprovado: 'Aprovado',
   separado: 'Separado',
   enviado: 'Enviado',
   entregue: 'Entregue',
+  nao_entregue: 'Não entregue',
   cancelado: 'Cancelado',
 }
 
@@ -39,15 +42,19 @@ export function rotuloDoResgate(status: StatusResgate): string {
   return ROTULOS_DO_RESGATE[status]
 }
 
-/** Cada etapa da linha do tempo do resgate, com os nomes do protótipo (`STATUS_R`, l. 772) e `cancelado`. */
+/**
+ * Cada etapa da linha do tempo do resgate, com os nomes do protótipo (`STATUS_R`, l. 772), `cancelado` e, desde a S-12,
+ * `nao_entregue` e o `disponivel` como "aguardando endereço e celular".
+ */
 export const ETAPAS_DO_RESGATE: Readonly<Record<StatusResgate, string>> = {
-  disponivel: 'Disponível',
+  disponivel: 'Aguardando endereço e celular',
   aguardando_endereco: 'Aguardando endereço',
   solicitado: 'Solicitado',
   aprovado: 'Aprovado',
   separado: 'Separado',
   enviado: 'Enviado',
   entregue: 'Entregue',
+  nao_entregue: 'Não entregue',
   cancelado: 'Cancelado',
 }
 

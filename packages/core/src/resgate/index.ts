@@ -26,19 +26,20 @@ import {
   listar as conferenciaListar,
   ver as conferenciaVer,
 } from './conferencia.ts'
-import { avancar, cancelar, listar, sinalizar, ver } from './logistica.ts'
-import { confirmar } from './confirmar.ts'
+import { avancar, cancelar, listar, naoEntregue, reenviar, sinalizar, ver } from './logistica.ts'
 import { pedir } from './pedir.ts'
 
 /**
- * `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. `confirmar` (resgate_confirmado,
- * regulamento 8.6.1): o participante confirma o resgate de cada brinde disponível, com a senha e o Turnstile `resgate`.
+ * `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. S-12 (regulamento vs3): saiu o
+ * `confirmar`; o brinde é concedido e liberado para a entrega sozinho, quando o perfil tem endereço e celular.
  */
-export const resgate = { pedir, confirmar } as const
-export { CONFIRMACOES_POR_HORA } from './confirmar.ts'
+export const resgate = { pedir } as const
 
-/** auditoria_resgates (10/11): a conferência saiu da logística e é do auditor (`conferencia`). */
-export const logistica = { listar, ver, avancar, cancelar } as const
+/**
+ * auditoria_resgates (10/11): a conferência saiu da logística e é do auditor (`conferencia`). S-12: os dois desfechos
+ * do brinde enviado, `naoEntregue` (9.11) e `reenviar` (9.9).
+ */
+export const logistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar } as const
 
 export const conferencia = {
   listar: conferenciaListar,

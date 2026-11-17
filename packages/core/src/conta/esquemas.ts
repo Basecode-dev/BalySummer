@@ -202,8 +202,8 @@ export type CampoAlteravel = (typeof CAMPOS_ALTERAVEIS)[number]
 
 /**
  * `conta dados` (S-11; Turnstile `perfil`, separado pelo pipeline): as regras do cadastro. Nome e nascimento vão
- * sempre (a tela já os mostra preenchidos); sem `celular`, o atual fica (só é trocado, nunca apagado: o resgate o
- * exige). A idade é conferida de novo no banco com o parâmetro `idade_minima`. A senha é conferida pelo Auth.
+ * sempre (a tela já os mostra preenchidos); sem `celular`, o atual fica (só é trocado, nunca apagado: a entrega do
+ * brinde o exige). A idade é conferida de novo no banco com o parâmetro `idade_minima`. A senha é conferida pelo Auth.
  */
 export const entradaAlterarDados = z.strictObject({
   nome: esquemaNome,
@@ -325,6 +325,11 @@ export const saidaMarketing = z.object({ marketing: z.boolean(), registrado_em: 
 export const saidaAlterarDados = z.object({
   /** Vazio: os dados informados já eram os do cadastro, e nada foi gravado. */
   alterados: z.array(z.enum(CAMPOS_ALTERAVEIS)),
+  /**
+   * S-12 (regulamento vs3): brindes que esperavam endereço e celular (`disponivel`) e foram liberados para a entrega
+   * agora (`solicitado`, prazo de 30 dias a partir daqui), porque o perfil ficou completo.
+   */
+  brindes_liberados: z.int().min(0),
   /** Brindes em conferência (`solicitado`) que receberam o celular novo. */
   brindes_atualizados: z.int().min(0),
   /** Brindes já com a logística (`aprovado`, `separado`, `enviado`): não mudam; a tela orienta falar com o atendimento. */

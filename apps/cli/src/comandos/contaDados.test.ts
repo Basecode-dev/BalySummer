@@ -42,6 +42,7 @@ describe('conta dados: o texto diz quais campos mudaram e os brindes, nunca os v
     expect(
       textoDosDadosAlterados({
         alterados: ['nome', 'nascimento', 'celular'],
+        brindes_liberados: 0,
         brindes_atualizados: 1,
         brindes_com_a_logistica: 0,
       }),
@@ -49,20 +50,50 @@ describe('conta dados: o texto diz quais campos mudaram e os brindes, nunca os v
       'Dados atualizados: nome, data de nascimento e celular.\n1 brinde(s) em conferência receberam o celular novo.',
     )
     expect(
-      textoDosDadosAlterados({ alterados: ['nascimento'], brindes_atualizados: 0, brindes_com_a_logistica: 0 }),
+      textoDosDadosAlterados({
+        alterados: ['nascimento'],
+        brindes_liberados: 0,
+        brindes_atualizados: 0,
+        brindes_com_a_logistica: 0,
+      }),
     ).toBe('Dados atualizados: data de nascimento.')
   })
 
   test('celular novo com brinde já na logística: o aviso de que ele não muda e o atendimento', () => {
-    expect(textoDosDadosAlterados({ alterados: ['celular'], brindes_atualizados: 0, brindes_com_a_logistica: 2 })).toBe(
-      'Dados atualizados: celular.\n2 brinde(s) já com a logística seguem com o celular confirmado: para corrigir, ' +
-        'fale com o atendimento.',
+    expect(
+      textoDosDadosAlterados({
+        alterados: ['celular'],
+        brindes_liberados: 0,
+        brindes_atualizados: 0,
+        brindes_com_a_logistica: 2,
+      }),
+    ).toBe(
+      'Dados atualizados: celular.\n2 brinde(s) já com a logística seguem com o celular que já estava no pedido: ' +
+        'para corrigir, fale com o atendimento.',
+    )
+  })
+
+  test('S-12: o celular completou o perfil e os brindes que esperavam foram liberados para a entrega', () => {
+    expect(
+      textoDosDadosAlterados({
+        alterados: ['celular'],
+        brindes_liberados: 1,
+        brindes_atualizados: 0,
+        brindes_com_a_logistica: 0,
+      }),
+    ).toBe(
+      'Dados atualizados: celular.\n1 brinde(s) liberado(s) para a entrega: o prazo de postagem de 30 dias começa agora.',
     )
   })
 
   test('nada mudou: diz isso, sem erro', () => {
-    expect(textoDosDadosAlterados({ alterados: [], brindes_atualizados: 0, brindes_com_a_logistica: 3 })).toBe(
-      'Nada mudou: os dados informados já são os do cadastro.',
-    )
+    expect(
+      textoDosDadosAlterados({
+        alterados: [],
+        brindes_liberados: 0,
+        brindes_atualizados: 0,
+        brindes_com_a_logistica: 3,
+      }),
+    ).toBe('Nada mudou: os dados informados já são os do cadastro.')
   })
 })

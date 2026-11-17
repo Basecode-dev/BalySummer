@@ -4,7 +4,7 @@ import { pedidoParaImprimir, textoDoPedido } from './conferencia.ts'
 
 /**
  * `conferencia ver` legível: endereço, celular e e-mail mascarados (a tela do auditor é que os mostra inteiros). S-11
- * (revisão de 13/11): a troca do endereço ou do celular pelo titular depois da confirmação aparece em destaque (a
+ * (revisão de 13/11): a troca do endereço ou do celular pelo titular depois da liberação aparece em destaque (a
  * confirmação exige abrir o pedido de novo). Dados sintéticos.
  */
 const PEDIDO = saidaConferenciaVer.parse({
@@ -33,7 +33,7 @@ const PEDIDO = saidaConferenciaVer.parse({
 })
 
 describe('conferencia ver (texto)', () => {
-  test('sem troca depois da confirmação: nenhum destaque; contato mascarado', () => {
+  test('sem troca depois da liberação: nenhum destaque; contato mascarado', () => {
     const texto = textoDoPedido(pedidoParaImprimir(PEDIDO))
     expect(texto).not.toContain('ATENÇÃO')
     expect(texto).not.toContain('90000-0001')
@@ -43,7 +43,7 @@ describe('conferencia ver (texto)', () => {
   test('com troca: o destaque com a hora da última troca', () => {
     const texto = textoDoPedido(pedidoParaImprimir({ ...PEDIDO, dados_atualizados_em: '2026-11-13T13:01:00.000Z' }))
     expect(texto).toContain(
-      'ATENÇÃO: o participante alterou o endereço ou o celular em 2026-11-13T13:01:00.000Z, depois da confirmação',
+      'ATENÇÃO: o participante alterou o endereço ou o celular em 2026-11-13T13:01:00.000Z, depois da liberação',
     )
   })
 })

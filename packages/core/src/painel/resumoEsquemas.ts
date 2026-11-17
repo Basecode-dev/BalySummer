@@ -4,8 +4,9 @@ import { z } from 'zod'
  * Contrato da tela "Resumo" (12/11/2026, pedido do colega, decisões do responsável): indicadores e séries agregados,
  * sem dado pessoal. Duas visões, decididas no banco pelo papel de quem pede:
  *
- * - `completa` (auditor, gestão e leitura veem a mesma coisa): hoje, totais, série de 30 dias, fila e prazo de análise
- *   (10 dias úteis, regulamento 4.3 e 7.4.1), análise da equipe, participantes por UF, pontos por faixa, funil,
+ * - `completa` (auditor, gestão e leitura veem a mesma coisa): hoje, totais, série de 30 dias, fila e a referência
+ *   interna de análise (10 dias úteis: o regulamento vs3 não tem mais prazo de validação, 4.3), análise da equipe,
+ *   participantes por UF, pontos por faixa, funil,
  *   produtos mais citados, horários de envio, lojas por UF, NFC-e × NF-e, brindes por faixa e prazos de postagem;
  * - `logistica`: só o que é da logística (pedidos por situação, brindes por faixa com o estoque, prazos de postagem e a
  *   série de confirmações, envios e entregas).
@@ -25,7 +26,7 @@ const pct = z.number().min(0).max(100).nullable()
 
 export const entradaResumo = z.strictObject({})
 
-/** Faixas de idade da fila, em dias úteis desde o envio (o regulamento dá 10 dias úteis para a análise). */
+/** Faixas de idade da fila, em dias úteis desde o envio (10 dias úteis é a referência interna da análise). */
 export const IDADES_DA_FILA = ['0-1', '2-3', '4-5', '6-10', 'mais_de_10'] as const
 
 const brindePorFaixa = z.strictObject({
@@ -34,9 +35,9 @@ const brindePorFaixa = z.strictObject({
   modelo: z.string(),
   faixa_pontos: z.int().positive(),
   ativo: z.boolean(),
-  /** Concedido, esperando o participante confirmar a entrega. */
+  /** Concedido, aguardando endereço e celular no perfil (S-12, regulamento vs3). */
   disponivel: contagem,
-  /** Confirmado pelo participante, em conferência (auditor ou gestão). */
+  /** Liberado para a entrega, em conferência (auditor ou gestão). */
   em_conferencia: contagem,
   /** Com a logística: aprovado e separado. */
   com_logistica: contagem,
@@ -63,6 +64,7 @@ const hojeCompleto = z.strictObject({
   cupons_recusados: contagem,
   pontos_creditados: contagem,
   brindes_concedidos: contagem,
+  /** S-12: brindes liberados para a entrega (o nome do campo é do banco, de quando o participante confirmava). */
   resgates_confirmados: contagem,
   resgates_enviados: contagem,
   resgates_entregues: contagem,
@@ -96,7 +98,7 @@ export const saidaResumoCompleto = z.strictObject({
     por_idade: z
       .array(z.strictObject({ faixa: z.enum(IDADES_DA_FILA), total: contagem }))
       .length(IDADES_DA_FILA.length),
-    /** Em análise há mais de 10 dias úteis (fora do prazo do regulamento). */
+    /** Em análise há mais de 10 dias úteis (acima da referência interna; o regulamento vs3 não tem prazo). */
     fora_do_prazo: contagem,
   }),
   /** Decisões dos últimos 7 dias (até ontem). */

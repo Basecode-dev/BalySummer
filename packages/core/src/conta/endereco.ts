@@ -9,10 +9,10 @@ import { entradaVazia } from './esquemas.ts'
 import { reautenticar } from './reautenticacao.ts'
 
 /**
- * Endereço de entrega no perfil (S-09; regulamento 9.6.1: "manter atualizado na plataforma"). Desde a resgate_confirmado
- * (regulamento 8.6.1), ele pré-preenche o resgate: cada brinde `disponivel` vai para a logística quando o participante
- * confirma o resgate (`resgate.confirmar`), com o endereço do perfil ou outro. Desde a S-11 (perfil_editavel), a troca
- * vale também para os brindes já confirmados e ainda em conferência (`solicitado`); do `aprovado` em diante, não muda. O
+ * Endereço de entrega no perfil (S-09; regulamento 9.6: "manter atualizado na plataforma"). S-12 (regulamento vs3): o
+ * brinde é concedido automaticamente e vai para a entrega com o endereço e o celular do perfil; com os dois no perfil,
+ * os brindes que esperavam (`disponivel`) são liberados (`solicitado`, prazo de 30 dias). Desde a S-11 (perfil_editavel),
+ * a troca vale também para os brindes ainda em conferência (`solicitado`); do `aprovado` em diante, não muda. O
  * endereço é cifrado e o HMAC calculado só aqui, com a AAD do dono (`redemptions.endereco_enc:<uid>`), a mesma das
  * concessões: o banco copia a cifra para o brinde sem decifrar. Para o participante, só o resumo mascarado.
  */
@@ -48,6 +48,7 @@ export const endereco = servico({
 const GRAVADO = z.object({
   ok: z.literal(true),
   atualizado_em: z.string(),
+  // S-12: até o `aplicar` da regulamento_vs3, a função antiga responde sempre 0 (o endereço não liberava nada).
   brindes_liberados: z.int().min(0),
   brindes_atualizados: z.int().min(0),
   // Janela do deploy (S-11): na produção o site entra no ar no merge e a perfil_editavel só no `aplicar`; até lá a
@@ -61,8 +62,9 @@ const GRAVADO = z.object({
  * conferida pelo Auth com o e-mail da conta (bloqueio de 5 erros em 15 min); (3) endereço cifrado e HMAC aqui; (4)
  * `set_profile_address`, que trava o perfil e grava. S-11: o banco copia o endereço para os brindes em conferência
  * (`solicitado`, entrega em casa) e devolve quantos (`brindes_atualizados`) e quantos já estão com a logística e não
- * mudam (`brindes_com_a_logistica`); `brindes_liberados` vem sempre 0. Conta bloqueada → `conta_restrita`. A senha
- * nunca sai; o endereço volta só como resumo mascarado.
+ * mudam (`brindes_com_a_logistica`). S-12: com o celular também no perfil, libera os brindes que esperavam e devolve
+ * quantos (`brindes_liberados`). Conta bloqueada → `conta_restrita`. A senha nunca sai; o endereço volta só como resumo
+ * mascarado.
  */
 export const definirEndereco = servico({
   nome: 'conta.definirEndereco',

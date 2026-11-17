@@ -6,7 +6,8 @@
  *
  * Contrato com o roteiro:
  * - `conta dados --nome <nome> --nascimento AAAA-MM-DD [--celular <DDD9XXXXXXXX>] [--turnstile <t>] --json` (senha na
- *   entrada padrão) → `{ok:true, dados:{alterados, brindes_atualizados, brindes_com_a_logistica}}`; menor de 18 →
+ *   entrada padrão) → `{ok:true, dados:{alterados, brindes_liberados, brindes_atualizados, brindes_com_a_logistica}}`
+ *   (S-12: `brindes_liberados`, os que esperavam endereço e celular e foram para a entrega); menor de 18 →
  *   `{ok:false, erro:'entrada_invalida', campos:{nascimento:'menor_de_idade'}}`.
  */
 import { parseArgs } from 'node:util'
@@ -14,6 +15,7 @@ import { conta } from '@baly/core/conta'
 import type { CampoAlteravel, SaidaAlterarDados } from '@baly/core/conta'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso } from '../saida.ts'
+import { linhaDosLiberados } from './contaEndereco.ts'
 import {
   ambienteDaCli,
   chamadaComSessao,
@@ -59,13 +61,14 @@ function emLista(nomes: readonly string[]): string {
 export function textoDosDadosAlterados(d: SaidaAlterarDados): string {
   if (d.alterados.length === 0) return 'Nada mudou: os dados informados já são os do cadastro.'
   const linhas = [`Dados atualizados: ${emLista(d.alterados.map((campo) => NOMES_DOS_CAMPOS[campo]))}.`]
+  if (d.brindes_liberados > 0) linhas.push(linhaDosLiberados(d.brindes_liberados))
   if (d.brindes_atualizados > 0) {
     linhas.push(`${String(d.brindes_atualizados)} brinde(s) em conferência receberam o celular novo.`)
   }
   if (d.brindes_com_a_logistica > 0 && d.alterados.includes('celular')) {
     linhas.push(
-      `${String(d.brindes_com_a_logistica)} brinde(s) já com a logística seguem com o celular confirmado: para ` +
-        'corrigir, fale com o atendimento.',
+      `${String(d.brindes_com_a_logistica)} brinde(s) já com a logística seguem com o celular que já estava no ` +
+        'pedido: para corrigir, fale com o atendimento.',
     )
   }
   return linhas.join('\n')

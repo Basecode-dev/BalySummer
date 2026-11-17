@@ -10,6 +10,7 @@ import { decifrarEndereco } from './endereco.ts'
 import {
   entradaAvancar,
   entradaCancelar,
+  entradaId,
   entradaLogisticaListar,
   entradaLogisticaVer,
   entradaSinalizar,
@@ -17,11 +18,13 @@ import {
   saidaCancelar,
   saidaLogisticaListar,
   saidaLogisticaVer,
+  saidaNaoEntregue,
+  saidaReenviar,
   saidaSinalizar,
   ORIGENS_DO_RESGATE,
   STATUS_DO_RESGATE,
 } from './esquemas.ts'
-import type { SaidaLogisticaListar, SaidaLogisticaVer } from './esquemas.ts'
+import type { SaidaLogisticaListar, SaidaLogisticaVer, SaidaNaoEntregue, SaidaReenviar } from './esquemas.ts'
 
 /**
  * Logística (S-07; CONTRATO-TELAS L1 a L5) e a sinalização da conta pela gestão (U4). As regras ficam no banco
@@ -222,6 +225,78 @@ export const avancar = servico({
     if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
     const { id, status: novo, rastreio } = lido.data
     return ok({ id, status: novo, rastreio })
+  },
+})
+
+/**
+ * S-12 (regulamento vs3): os dois desfechos do brinde **enviado**, só da logística (os papéis do `avancar`). As duas
+ * funções (migração regulamento_vs3) recusam com os códigos do `avancar` para pedido inexistente
+ * (`resgate_nao_encontrado`) e para qualquer status fora de `enviado` (`resgate_final`; não há `not_released` aqui). O
+ * banco grava o sino, a auditoria com alerta à gestão e, no "não entregue", o e-mail só com o protocolo; nada de dado
+ * pessoal na resposta.
+ */
+const ERROS_DO_DESFECHO = ['resgate_nao_encontrado', 'resgate_final'] as const
+
+/**
+ * O reenvio tem também as barreiras da conferência e do avanço: a conta própria ou ligada à de quem reenvia é recusada
+ * com o motivo devolvido `conflict_of_interest` (com alerta à gestão; `conflito_interesse`, como na conferência), e a
+ * conta sinalizada ou bloqueada pelo `private.dono_liberado` (`conta_sinalizada`, código da equipe, ou `conta_restrita`).
+ */
+const ERROS_DO_REENVIO = [...ERROS_DO_DESFECHO, 'conflito_interesse', 'conta_sinalizada', 'conta_restrita'] as const
+
+const NAO_ENTREGUE = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  protocolo: z.string(),
+  status: z.literal('nao_entregue'),
+})
+
+/**
+ * "Não entregue (3 tentativas)" (regulamento 9.11): enviado → `nao_entregue`, encerrado sem reenvio. Não recusa a
+ * conta sinalizada ou bloqueada (registra um fato, como o cancelamento).
+ */
+export const naoEntregue = servico({
+  nome: 'logistica.naoEntregue',
+  entrada: entradaId,
+  saida: saidaNaoEntregue,
+  erros: ERROS_DO_DESFECHO,
+  papeis: ['logistica'],
+  registrarAcesso: 'logistica.naoEntregue',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('close_redemption_undelivered', { p_id: dados.id }, { ator: 'p_actor' })
+    if (!r.ok) return r
+    const lido = NAO_ENTREGUE.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
+    const { id, protocolo, status: novo } = lido.data
+    return ok<SaidaNaoEntregue>({ id, protocolo, status: novo })
+  },
+})
+
+const REENVIO = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  protocolo: z.string(),
+  status: z.literal('separado'),
+})
+
+/**
+ * "Extraviado ou avariado" (regulamento 9.9): enviado → `separado`, sem rastreio (o antigo fica na auditoria), para
+ * ser enviado de novo pelo `avancar` com o rastreio novo.
+ */
+export const reenviar = servico({
+  nome: 'logistica.reenviar',
+  entrada: entradaId,
+  saida: saidaReenviar,
+  erros: ERROS_DO_REENVIO,
+  papeis: ['logistica'],
+  registrarAcesso: 'logistica.reenviar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('resend_redemption', { p_id: dados.id }, { ator: 'p_actor', sobrescrita: SINALIZADA })
+    if (!r.ok) return r
+    const lido = REENVIO.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
+    const { id, protocolo, status: novo } = lido.data
+    return ok<SaidaReenviar>({ id, protocolo, status: novo })
   },
 })
 

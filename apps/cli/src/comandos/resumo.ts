@@ -35,14 +35,14 @@ function textoCompleto(d: SaidaResumoCompleto): string {
     `Hoje: ${n(h.cadastros)} cadastros · ${n(h.cupons_enviados)} cupons enviados (${n(h.cupons_aprovados)} ` +
       `aprovados, ${n(h.cupons_recusados)} recusados) · ${n(h.pontos_creditados)} pontos · ` +
       `${n(h.brindes_concedidos)} brindes concedidos`,
-    `Resgates hoje: ${n(h.resgates_confirmados)} confirmados · ${n(h.resgates_enviados)} enviados · ` +
+    `Brindes hoje: ${n(h.resgates_confirmados)} liberados · ${n(h.resgates_enviados)} enviados · ` +
       `${n(h.resgates_entregues)} entregues`,
     `Totais: ${n(t.participantes)} participantes (${n(t.participantes_com_cupom)} com cupom) · ` +
       `${n(t.cupons_enviados)} cupons (${n(t.cupons_aprovados)} aprovados, ${n(t.cupons_recusados)} recusados) · ` +
       `${n(t.pontos_creditados)} pontos · ${n(t.brindes_concedidos)} brindes (${n(t.brindes_entregues)} entregues)`,
     `Fila: ${n(f.total)} cupons` +
       (f.mais_antigo_em === null ? '' : ` · mais antigo de ${quando(f.mais_antigo_em)}`) +
-      ` · ${n(f.fora_do_prazo)} fora do prazo (mais de 10 dias úteis)`,
+      ` · ${n(f.fora_do_prazo)} acima da referência interna (mais de 10 dias úteis)`,
     `Fila por idade (dias úteis): ${idades}`,
     linhaDosPrazos(d.prazos),
   ].join('\n')
@@ -61,7 +61,7 @@ function textoDaLogistica(d: SaidaResumoLogistica): string {
         )
   return [
     cabecalho('Resumo da logística', d),
-    `Hoje: ${n(h.resgates_confirmados)} resgates confirmados · ${n(h.resgates_enviados)} enviados · ` +
+    `Hoje: ${n(h.resgates_confirmados)} brindes liberados · ${n(h.resgates_enviados)} enviados · ` +
       `${n(h.resgates_entregues)} entregues`,
     `Pedidos: ${n(p.em_conferencia)} em conferência · ${n(p.aprovado)} aprovados · ${n(p.separado)} separados · ` +
       `${n(p.enviado)} enviados · ${n(p.entregue)} entregues`,

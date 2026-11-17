@@ -345,6 +345,118 @@ describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor de
   })
 })
 
+describe('logistica naoEntregue e reenviar (S-12, regulamento vs3 9.9 e 9.11): os desfechos do brinde enviado', () => {
+  const casos = [
+    {
+      nome: 'naoEntregue',
+      servico: logistica.naoEntregue,
+      funcao: 'close_redemption_undelivered',
+      status: 'nao_entregue',
+      rota: 'logistica.naoEntregue',
+    },
+    {
+      nome: 'reenviar',
+      servico: logistica.reenviar,
+      funcao: 'resend_redemption',
+      status: 'separado',
+      rota: 'logistica.reenviar',
+    },
+  ] as const
+  const rodarDesfecho = (c: (typeof casos)[number], amb: Amb, token: string, entrada: unknown) =>
+    c.servico(amb.deps, { entrada, token, ctx: contexto() })
+
+  test.each(casos)('$nome: só o id; p_actor e p_session_id da sessão; saída sem nada além do contrato', async (c) => {
+    const amb = montarResgate()
+    amb.responder(c.funcao, () => ({
+      data: { ok: true, id: 123, protocolo: 'BALY-2026-000123', status: c.status, rastreio: 'BR123456789BR' },
+      error: null,
+    }))
+    const r = await rodarDesfecho(c, amb, amb.logistica.token, { id: 123 })
+    expect(r).toEqual({ ok: true, dados: { id: 123, protocolo: 'BALY-2026-000123', status: c.status } })
+    expect(amb.chamadasDe(c.funcao)[0]?.args).toEqual({
+      p_actor: amb.logistica.uid,
+      p_session_id: amb.logistica.sid,
+      p_id: 123,
+    })
+    // Marco Civil: a ação da logística registra o acesso.
+    expect(amb.acessos).toEqual([c.rota])
+  })
+
+  test.each(casos)('$nome: campo a mais (rastreio, status, user_id) ou id inválido → entrada_invalida', async (c) => {
+    const amb = montarResgate()
+    for (const entrada of [
+      { id: 1, rastreio: 'BR1' },
+      { id: 1, status: c.status },
+      { id: 1, p_actor: amb.participante.uid },
+      { id: 0 },
+      { id: '1' },
+      {},
+    ]) {
+      expect(await rodarDesfecho(c, amb, amb.logistica.token, entrada)).toMatchObject({
+        ok: false,
+        erro: 'entrada_invalida',
+      })
+    }
+    expect(amb.chamadasDe(c.funcao)).toHaveLength(0)
+  })
+
+  // As duas funções da regulamento_vs3 lançam `forbidden`, `redemption_not_found` e `redemption_final` (qualquer
+  // status fora de `enviado`, inclusive `solicitado`: não há `not_released` aqui), além das falhas passageiras do banco.
+  // As barreiras que só o reenvio tem estão no teste seguinte.
+  test.each(casos)('$nome: o que o banco lança (inexistente, fora de enviado, sem papel, trava ocupada)', async (c) => {
+    for (const [sql, sqlstate, contrato] of [
+      ['redemption_not_found', 'P0002', 'resgate_nao_encontrado'],
+      ['redemption_final', 'P0001', 'resgate_final'],
+      ['forbidden', '42501', 'sem_permissao'],
+      ['canceling statement due to lock timeout', '55P03', 'tente_novamente'],
+    ] as const) {
+      const amb = montarResgate()
+      amb.lancar(c.funcao, sql, sqlstate)
+      expect(await rodarDesfecho(c, amb, amb.logistica.token, { id: 123 })).toEqual({ ok: false, erro: contrato })
+    }
+  })
+
+  test.each([
+    [{ data: { ok: false, motivo: 'conflict_of_interest' }, error: null }, 'conflito_interesse'],
+    [{ data: null, error: { code: '42501', message: 'account_flagged' } }, 'conta_sinalizada'],
+    [{ data: null, error: { code: '42501', message: 'account_blocked' } }, 'conta_restrita'],
+  ])('reenviar: as barreiras da conferência e do avanço (%j → %s)', async (resposta, contrato) => {
+    const amb = montarResgate()
+    amb.responder('resend_redemption', () => resposta)
+    expect(await chamar(logistica.reenviar, amb, amb.logistica.token, { id: 123 })).toEqual({
+      ok: false,
+      erro: contrato,
+    })
+  })
+
+  test.each(casos)('$nome: gestão, auditor e leitura → sem_permissao; participante → mfa_obrigatorio', async (c) => {
+    const amb = montarResgate()
+    for (const conta of [amb.gestao, amb.auditor, amb.leitura]) {
+      expect(await rodarDesfecho(c, amb, conta.token, { id: 123 })).toEqual({ ok: false, erro: 'sem_permissao' })
+    }
+    expect(await rodarDesfecho(c, amb, amb.participante.token, { id: 123 })).toEqual({
+      ok: false,
+      erro: 'mfa_obrigatorio',
+    })
+    expect(amb.chamadasDe(c.funcao)).toHaveLength(0)
+  })
+
+  test.each(casos)('$nome: resposta fora da forma (outro id ou outro status) → erro_interno', async (c) => {
+    for (const data of [
+      { ok: true, id: 124, protocolo: 'BALY-2026-000124', status: c.status },
+      { ok: true, id: 123, protocolo: 'BALY-2026-000123', status: 'enviado' },
+      { ok: true, id: 123, status: c.status },
+    ]) {
+      const amb = montarResgate()
+      amb.responder(c.funcao, () => ({ data, error: null }))
+      expect(await rodarDesfecho(c, amb, amb.logistica.token, { id: 123 })).toEqual({
+        ok: false,
+        erro: 'erro_interno',
+      })
+    }
+  })
+})
+
 describe('participante sinalizar (U4): só a gestão, pelo protocolo de cupom ou de resgate', () => {
   test('gestão sinaliza pelo protocolo do resgate; a função recebe p_actor da sessão', async () => {
     const amb = montarResgate()

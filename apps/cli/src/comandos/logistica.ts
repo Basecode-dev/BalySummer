@@ -12,13 +12,18 @@
  * - (a conferência saiu da logística: `conferencia confirmar`, do auditor, auditoria_resgates);
  * - `logistica avancar --id n [--rastreio r]` → `{id, status, rastreio}`;
  * - `logistica cancelar --id n --motivo "10 a 200"` → `{id, status:'cancelado', pontos_devolvidos}`;
+ * - S-12 (regulamento vs3), os dois desfechos do brinde enviado, com `--confirmar` obrigatório (como a janela de
+ *   confirmação da tela): `logistica nao-entregue --id n --confirmar` → `{id, protocolo, status:'nao_entregue'}` (3
+ *   tentativas, sem reenvio, 9.11) e `logistica reenviar --id n --confirmar` → `{id, protocolo, status:'separado'}`
+ *   (extraviado ou avariado, 9.9: volta para a separação sem rastreio; o `avancar --rastreio` envia de novo);
  * - `participante sinalizar --protocolo C-n|BALY-2026-n --motivo "10 a 200"` → `{situacao}`.
  */
 import { parseArgs } from 'node:util'
 import { mascararCelular } from '@baly/core/cripto'
 import { logistica, participante } from '@baly/core/resgate'
-import type { SaidaLogisticaVer } from '@baly/core/resgate'
+import type { SaidaLogisticaVer, SaidaNaoEntregue, SaidaReenviar } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
+import { ErroDeUso } from '../saida.ts'
 import { ambienteDaEquipe, sessaoDaPersona } from './adminCli.ts'
 import { imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
 import { numeroOuTexto } from './resgate.ts'
@@ -175,6 +180,56 @@ const cancelar: Comando = {
   },
 }
 
+/** S-12: o que a CLI imprime em cada desfecho (só o protocolo e o status novo, nada da pessoa). */
+export function textoDoDesfecho(d: SaidaNaoEntregue | SaidaReenviar): string {
+  return d.status === 'nao_entregue'
+    ? `Brinde ${d.protocolo} encerrado como não entregue (3 tentativas, regulamento 9.11): sem reenvio. ` +
+        'O participante é avisado no sino e por e-mail; a gestão recebe o alerta.'
+    : `Brinde ${d.protocolo} de volta para a separação, sem rastreio (extraviado ou avariado, regulamento 9.9). ` +
+        'Envie de novo com logistica avancar --rastreio; a gestão recebe o alerta.'
+}
+
+/**
+ * As conferências de uso dos desfechos, antes de qualquer sessão ou chamada: `--id` e `--confirmar` (os dois mudam o
+ * brinde de vez; o "não entregue" é definitivo).
+ */
+export function lerOpcoesDoDesfecho(args: readonly string[], acao: string) {
+  const { values } = parseArgs({
+    args: [...args],
+    options: { ...OPCOES_COMUNS, id: { type: 'string' }, confirmar: { type: 'boolean', default: false } },
+  })
+  if (values.id === undefined) throw new ErroDeUso('Informe --id <n> (o brinde enviado, em logistica listar).')
+  if (!values.confirmar) throw new ErroDeUso(`${acao}: confirme com --confirmar.`)
+  return { id: numeroOuTexto(values.id), sessao: values.sessao, json: values.json }
+}
+
+const naoEntregue: Comando = {
+  uso: 'logistica nao-entregue --id <n> --confirmar',
+  resumo: 'Encerra o brinde enviado como não entregue (S-12, 9.11: 3 tentativas, sem reenvio; só logística)',
+  async executar({ args }) {
+    const opcoes = lerOpcoesDoDesfecho(
+      args,
+      'Encerrar como não entregue é definitivo (o participante perde o brinde, sem reenvio)',
+    )
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, opcoes.sessao)
+    const r = await logistica.naoEntregue(amb.deps, { entrada: { id: opcoes.id }, token, ctx })
+    return imprimirResultado(r, opcoes.json, textoDoDesfecho)
+  },
+}
+
+const reenviar: Comando = {
+  uso: 'logistica reenviar --id <n> --confirmar',
+  resumo: 'Brinde enviado extraviado ou avariado volta para a separação, sem rastreio (S-12, 9.9; só logística)',
+  async executar({ args }) {
+    const opcoes = lerOpcoesDoDesfecho(args, 'Reenviar tira o rastreio atual do brinde (fica na auditoria)')
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, opcoes.sessao)
+    const r = await logistica.reenviar(amb.deps, { entrada: { id: opcoes.id }, token, ctx })
+    return imprimirResultado(r, opcoes.json, textoDoDesfecho)
+  },
+}
+
 const sinalizar: Comando = {
   uso: 'participante sinalizar --protocolo <C-n | BALY-2026-n> --motivo "<10 a 200>"',
   resumo: 'Sinaliza a conta do participante (U4; gestão): não resgata. Não escreva dados pessoais no motivo',
@@ -194,5 +249,5 @@ const sinalizar: Comando = {
   },
 }
 
-export const comandosDaLogistica = { listar, ver, avancar, cancelar }
+export const comandosDaLogistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar }
 export const comandosDoParticipante = { sinalizar }

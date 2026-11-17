@@ -6,8 +6,9 @@
  * - `conferencia listar [--cursor c] [--limite n]` → `{itens[{id, protocolo, participante, situacao, premio, pontos,
  *   confirmado_em, prazo_postagem_ate, atrasado, abertos_da_pessoa}], proximo_cursor}`;
  * - `conferencia ver --id n` → o pedido, com endereço, celular e e-mail mascarados (S-11: `dados_atualizados_em`, a
- *   última troca do endereço ou do celular pelo titular depois da confirmação; a confirmação exige abrir de novo);
- * - `conferencia confirmar --id n` → `{id, status:'aprovado'}` (vai para a logística);
+ *   última troca do endereço ou do celular pelo titular depois da liberação; a confirmação exige abrir de novo);
+ * - `conferencia confirmar --id n` → `{id, status:'aprovado'}` (vai para a logística; D30: abrir antes com o
+ *   `conferencia ver`, senão `resgate_alterado`);
  * - `conferencia devolver --id n --texto "10 a 400"` → `{id, status:'disponivel'}` (o participante corrige);
  * - `conferencia cancelar --id n --motivo "10 a 200"` → `{id, status:'cancelado', pontos_devolvidos}`.
  */
@@ -51,12 +52,10 @@ export function textoDoPedido(d: ReturnType<typeof pedidoParaImprimir>): string 
     e === null
       ? 'Endereço: não foi possível decifrar'
       : `Endereço: ${e.logradouro}, ${e.numero} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep}`,
-    // S-11: o titular trocou o endereço ou o celular depois da confirmação (a confirmação exige esta abertura).
+    // S-11: o titular trocou o endereço ou o celular depois da liberação para a entrega (a confirmação exige esta abertura).
     ...(d.dados_atualizados_em === null
       ? []
-      : [
-          `ATENÇÃO: o participante alterou o endereço ou o celular em ${d.dados_atualizados_em}, depois da confirmação`,
-        ]),
+      : [`ATENÇÃO: o participante alterou o endereço ou o celular em ${d.dados_atualizados_em}, depois da liberação`]),
     `Mesmo endereço em outras contas: ${String(d.enderecos_outras_contas)}`,
     ...(d.prazo_postagem_ate === null
       ? []

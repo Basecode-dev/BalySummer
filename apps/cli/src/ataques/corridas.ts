@@ -1,8 +1,8 @@
 /**
  * Corridas pelos serviços (plano v3 §6, item 12; P-106; S-09): muitos `resgate pedir` simultâneos, de várias personas
- * com saldo (o pedido foi desligado: todos voltam `resgate_desativado` e nada é gravado); o mesmo participante
- * confirmando o resgate do mesmo brinde em paralelo (resgate_confirmado: confirmado uma vez só, sob as travas do perfil
- * e do resgate, com um e-mail só na fila); e dois cadastros simultâneos com o mesmo CPF. A `fase1` ataca o banco direto (o teto de 200 pontos e as
+ * com saldo (o pedido foi desligado: todos voltam `resgate_desativado` e nada é gravado); o mesmo participante, com um
+ * brinde aguardando, gravando o endereço e o celular em paralelo (S-12, regulamento vs3: o brinde é liberado uma vez
+ * só, sob a trava do perfil, sem e-mail); e dois cadastros simultâneos com o mesmo CPF. A `fase1` ataca o banco direto (o teto de 200 pontos e as
  * faixas com aprovações simultâneas); aqui o caminho é o do site. `pnpm cli ataque corridas`.
  *
  * Tamanho: `BALY_CORRIDA_PEDIDOS` (11 a 400). Sem ela, 24 pedidos no dev (12 personas × 2: cada persona com cupom fica
@@ -18,13 +18,20 @@ import { confirmarCadastroPeloDev } from '../dev/codigoEmail.ts'
 import { apagarContaDoRoteiro, fonteDeContasDoAlvo } from '../roteiros/limpeza.ts'
 import { ErroDeUso } from '../saida.ts'
 import { TOKEN_DE_TESTE_TURNSTILE } from './alvo.ts'
-import { erroDe, PalcoComEquipe, resultado } from './equipe.ts'
+import { erroDe, liberadosEm, PalcoComEquipe, resultado } from './equipe.ts'
+import type { BrindeNoBanco } from './equipe.ts'
 import type { CenarioNoPalco, FaseComPalco, Limpeza, Participante } from './palco.ts'
 import { gerarDadosSinteticos } from './personas.ts'
 
 const FAIXA = 30
-/** Confirmações simultâneas do mesmo brinde pela mesma persona (abaixo do limite de 20 por hora). */
-const CONFIRMACOES_EM_PARALELO = 8
+/**
+ * Gravações simultâneas do perfil pela mesma persona, metade do endereço e metade do celular (abaixo dos limites de 10
+ * por hora de cada um).
+ */
+const GRAVACOES_EM_PARALELO = 8
+
+/** Um celular sintético diferente por gravação (DDD 11, nenhum SMS sai): toda gravação muda o perfil de verdade. */
+export const celularDaCorrida = (i: number) => `119000000${String(10 + i)}`
 
 /** Pedidos e pedidos por persona (abaixo de qualquer limite por hora: quem responde é o pedido desligado). */
 export function tamanhoDaCorrida(env: FonteDeEnv): { readonly pedidos: number; readonly porPersona: number } {
@@ -65,32 +72,33 @@ export function avaliarResgateDesligado(
   )
 }
 
-/**
- * Recusas legítimas da confirmação em paralelo: já confirmado (o esperado), trava ocupada, limite por hora e o Auth
- * sobrecarregado na senha.
- */
-const RECUSAS_DA_CONFIRMACAO = ['resgate_ja_confirmado', 'tente_novamente', 'limite_excedido', 'servico_pausado']
+/** Recusas legítimas das gravações em paralelo: trava ocupada, limite por hora e o Auth sobrecarregado na senha. */
+const RECUSAS_DA_LIBERACAO = ['tente_novamente', 'limite_excedido', 'servico_pausado']
 
 /**
- * O brinde é confirmado uma vez só: exatamente uma resposta aceita, as outras recusadas pela lista, o brinde fica
- * `solicitado` com endereço, a linha do tempo tem um `solicitado` só e a fila de e-mails leva o protocolo uma vez.
+ * S-12: o brinde aguardando (`disponivel` antes da corrida) é liberado uma vez só. Ao menos uma gravação do endereço e
+ * uma do celular aceitas (senão o perfil não ficou completo e nada foi provado), as outras recusadas pela lista, a soma
+ * de `brindes_liberados` igual a 1, o brinde `solicitado` com as cópias do endereço e do celular, um `solicitado` só na
+ * linha do tempo e nenhum e-mail (no fluxo do brinde, só o sino).
  */
-export function avaliarConfirmacaoEmParalelo(
-  respostas: readonly Resposta[],
-  gravado: {
-    readonly status: string
-    readonly solicitados: number
-    readonly com_endereco: boolean
-    readonly nos_emails: number
-  },
+export function avaliarLiberacaoEmParalelo(
+  endereco: readonly Resposta[],
+  celular: readonly Resposta[],
+  liberados: number,
+  antes: Pick<BrindeNoBanco, 'status'>,
+  gravado: BrindeNoBanco,
 ): boolean {
   return (
-    respostas.filter((r) => r.ok).length === 1 &&
-    respostas.every((r) => r.ok || RECUSAS_DA_CONFIRMACAO.includes(r.erro ?? '')) &&
+    antes.status === 'disponivel' &&
+    endereco.some((r) => r.ok) &&
+    celular.some((r) => r.ok) &&
+    [...endereco, ...celular].every((r) => r.ok || RECUSAS_DA_LIBERACAO.includes(r.erro ?? '')) &&
+    liberados === 1 &&
     gravado.status === 'solicitado' &&
-    gravado.solicitados === 1 &&
     gravado.com_endereco &&
-    gravado.nos_emails === 1
+    gravado.com_celular &&
+    gravado.solicitados === 1 &&
+    gravado.nos_emails === 0
   )
 }
 
@@ -115,23 +123,6 @@ export class PalcoDasCorridas extends PalcoComEquipe {
                  where l.user_id in ${sql(personas.map((p) => p.uid))} and l.tipo = 'debito_resgate')::int as debitos`,
     )
     return linha ?? { resgates: -1, debitos: -1 }
-  }
-
-  /**
-   * Estado do brinde depois das confirmações: status, quantos `solicitado` na linha do tempo, a cifra e quantas vezes o
-   * protocolo está na fila de e-mails do participante (só contagens: nada da fila é impresso).
-   */
-  async gravadoDoBrinde(id: number) {
-    const [linha] = await this.noBanco(
-      (sql) => sql<{ status: string; solicitados: number; com_endereco: boolean; nos_emails: number }[]>`
-        select d.status, d.endereco_enc is not null as com_endereco,
-               (select count(*) from public.redemption_events e
-                 where e.redemption_id = d.id and e.status = 'solicitado')::int as solicitados,
-               (select count(*) from private.email_saida s cross join lateral jsonb_array_elements(s.dados -> 'brindes') b
-                 where s.user_id = d.user_id and b ->> 'protocolo' = d.protocolo)::int as nos_emails
-          from public.redemptions d where d.id = ${id}`,
-    )
-    return linha ?? { status: '?', solicitados: -1, com_endereco: false, nos_emails: -1 }
   }
 
   /** As contas do cadastro simultâneo nascem pelo serviço, sem a marca de teste: limpeza dos roteiros (por e-mail). */
@@ -174,23 +165,31 @@ const resgateDesligado: CenarioNoPalco<PalcoDasCorridas> = {
   },
 }
 
-const confirmacaoEmParalelo: CenarioNoPalco<PalcoDasCorridas> = {
-  id: 'CORRIDA-confirmar-resgate-em-paralelo',
-  ataque: `O mesmo participante confirma o resgate do mesmo brinde ${String(CONFIRMACOES_EM_PARALELO)} vezes ao mesmo tempo`,
+const liberacaoEmParalelo: CenarioNoPalco<PalcoDasCorridas> = {
+  id: 'CORRIDA-liberacao-do-brinde-em-paralelo',
+  ataque:
+    `Com um brinde aguardando, o mesmo participante grava o endereço e o celular ${String(GRAVACOES_EM_PARALELO)} ` +
+    'vezes ao mesmo tempo (metade de cada)',
   async executar(palco) {
     const p = palco.participante('end')
     const premio = await palco.criarPremio(FAIXA, 10)
     palco.premios.push(premio)
     const brinde = await palco.concederBrinde(p, premio)
-    const respostas = await Promise.all(
-      Array.from({ length: CONFIRMACOES_EM_PARALELO }, () => palco.confirmarResgate(p, brinde)),
-    )
-    const gravado = await palco.gravadoDoBrinde(brinde)
+    const antes = await palco.brindeNoBanco(brinde)
+    const metade = GRAVACOES_EM_PARALELO / 2
+    const [endereco, celular] = await Promise.all([
+      Promise.all(Array.from({ length: metade }, () => palco.definirEndereco(p))),
+      Promise.all(Array.from({ length: metade }, (_, i) => palco.definirCelular(p, celularDaCorrida(i)))),
+    ])
+    const liberados = liberadosEm([...endereco, ...celular])
+    const gravado = await palco.brindeNoBanco(brinde)
     return resultado(
-      avaliarConfirmacaoEmParalelo(respostas, gravado),
-      `${String(CONFIRMACOES_EM_PARALELO)} confirmações: ${contagem(respostas)}; gravado: ${gravado.status}, ` +
-        `${String(gravado.solicitados)} "solicitado" na linha do tempo, ${gravado.com_endereco ? 'com' : 'SEM'} endereço, ` +
-        `${String(gravado.nos_emails)} vez(es) na fila de e-mails${palco.inesperados(respostas, RECUSAS_DA_CONFIRMACAO)}`,
+      avaliarLiberacaoEmParalelo(endereco, celular, liberados, antes, gravado),
+      `antes: ${antes.status}; endereço: ${contagem(endereco)}; celular: ${contagem(celular)}; ` +
+        `${String(liberados)} liberado(s); gravado: ${gravado.status}, ${String(gravado.solicitados)} "solicitado" na ` +
+        `linha do tempo, ${gravado.com_endereco ? 'com' : 'SEM'} endereço, ${gravado.com_celular ? 'com' : 'SEM'} ` +
+        `celular, ${String(gravado.nos_emails)} vez(es) na fila de e-mails` +
+        palco.inesperados([...endereco, ...celular], RECUSAS_DA_LIBERACAO),
     )
   },
 }
@@ -254,6 +253,6 @@ export const faseCorridas: FaseComPalco<PalcoDasCorridas> = {
     )
     await palco.creditar([palco.participante('end')], FAIXA)
   },
-  cenarios: [resgateDesligado, confirmacaoEmParalelo, mesmoCpf],
+  cenarios: [resgateDesligado, liberacaoEmParalelo, mesmoCpf],
   desmontar: (palco) => palco.desmontar(),
 }

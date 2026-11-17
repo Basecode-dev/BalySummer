@@ -3,9 +3,9 @@ import { avaliarLinhaDeAcesso, faseAcessos } from './acessos.ts'
 import type { AcaoEsperada, LinhaDeAcesso } from './acessos.ts'
 
 /**
- * P-149 (plano v3 §6, item 11; Marco Civil, art. 15): login, envio de cupom, resgate e decisão pelos serviços gravam
- * uma linha em `private.access_logs`, uma por ação e hora, com o IP só cifrado. Aqui, a conferência da linha lida do
- * banco; a fase roda contra o dev e a pilha local.
+ * P-149 (plano v3 §6, item 11; Marco Civil, art. 15): login, envio de cupom, endereço, dados, os desfechos da entrega
+ * (S-12) e decisão pelos serviços gravam uma linha em `private.access_logs`, uma por ação e hora, com o IP só cifrado.
+ * Aqui, a conferência da linha lida do banco; a fase roda contra o dev e a pilha local.
  */
 
 const IP = '2001:db8:1a2b:3c4d:5e6f:7a8b:9c0d:1e2f'
@@ -115,13 +115,13 @@ describe('avaliarLinhaDeAcesso (P-149): a linha do Marco Civil gravada pelo serv
 })
 
 describe('fase acessos', () => {
-  test('um cenário por ação do §6, item 11: login, envio, endereço (S-09), dados (S-11), resgate e decisão', () => {
+  test('um cenário por ação do §6, item 11: login, envio, endereço (S-09), dados (S-11), desfechos (S-12) e decisão', () => {
     expect(faseAcessos.cenarios.map((c) => c.id)).toEqual([
       'MARCO-CIVIL-login',
       'MARCO-CIVIL-envio-de-cupom',
       'MARCO-CIVIL-endereco',
       'MARCO-CIVIL-dados',
-      'MARCO-CIVIL-confirmar-resgate',
+      'MARCO-CIVIL-desfechos-da-entrega',
       'MARCO-CIVIL-decisao',
     ])
   })

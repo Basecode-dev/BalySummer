@@ -15,6 +15,7 @@ import { conta } from './index.ts'
 const GRAVADO = {
   ok: true,
   alterados: ['nome', 'nascimento', 'celular'],
+  brindes_liberados: 0,
   brindes_atualizados: 1,
   brindes_com_a_logistica: 2,
 }
@@ -56,7 +57,12 @@ describe('conta dados (S-11): nome, nascimento e celular, com Turnstile perfil e
     const r = await alterar(amb, entrada({ nome: '  Ana   Souza Lima ' }))
     expect(r).toEqual({
       ok: true,
-      dados: { alterados: ['nome', 'nascimento', 'celular'], brindes_atualizados: 1, brindes_com_a_logistica: 2 },
+      dados: {
+        alterados: ['nome', 'nascimento', 'celular'],
+        brindes_liberados: 0,
+        brindes_atualizados: 1,
+        brindes_com_a_logistica: 2,
+      },
     })
     for (const pedaco of ['Ana', '1990', '21987654321', '98765']) expect(JSON.stringify(r)).not.toContain(pedaco)
     expect(amb.acessos).toEqual(['conta.alterarDados'])
@@ -92,7 +98,7 @@ describe('conta dados (S-11): nome, nascimento e celular, com Turnstile perfil e
     const r = await alterar(amb, semCampo('celular'))
     expect(r).toEqual({
       ok: true,
-      dados: { alterados: ['nascimento'], brindes_atualizados: 0, brindes_com_a_logistica: 2 },
+      dados: { alterados: ['nascimento'], brindes_liberados: 0, brindes_atualizados: 0, brindes_com_a_logistica: 2 },
     })
     const args = amb.chamadasDe('set_profile_data')[0]?.args ?? {}
     expect(args.p_telefone_enc).toBeNull()
@@ -103,13 +109,28 @@ describe('conta dados (S-11): nome, nascimento e celular, com Turnstile perfil e
     const amb = gravando(montarResgate(), {
       ok: true,
       alterados: [],
+      brindes_liberados: 0,
       brindes_atualizados: 0,
       brindes_com_a_logistica: 0,
     })
     expect(await alterar(amb, entrada())).toEqual({
       ok: true,
-      dados: { alterados: [], brindes_atualizados: 0, brindes_com_a_logistica: 0 },
+      dados: { alterados: [], brindes_liberados: 0, brindes_atualizados: 0, brindes_com_a_logistica: 0 },
     })
+  })
+
+  test('S-12 (regulamento vs3): o celular completa o perfil e o banco libera os brindes que esperavam', async () => {
+    const amb = gravando(montarResgate(), { ...GRAVADO, alterados: ['celular'], brindes_liberados: 2 })
+    expect(await alterar(amb, entrada())).toEqual({
+      ok: true,
+      dados: { alterados: ['celular'], brindes_liberados: 2, brindes_atualizados: 1, brindes_com_a_logistica: 2 },
+    })
+  })
+
+  test('S-12, janela do deploy: a função antiga responde sem brindes_liberados → 0 (nada foi liberado)', async () => {
+    const antiga = Object.fromEntries(Object.entries(GRAVADO).filter(([chave]) => chave !== 'brindes_liberados'))
+    const amb = gravando(montarResgate(), antiga)
+    expect(await alterar(amb, entrada())).toMatchObject({ ok: true, dados: { brindes_liberados: 0 } })
   })
 
   test('ordem do pipeline: Turnstile → limite → registro de acesso → senha (e-mail da conta) → função SQL', async () => {
@@ -261,6 +282,8 @@ describe('conta dados (S-11): nome, nascimento e celular, com Turnstile perfil e
       { ...GRAVADO, alterados: ['cpf'] },
       { ...GRAVADO, alterados: ['email'] },
       { ...GRAVADO, brindes_atualizados: -1 },
+      { ...GRAVADO, brindes_liberados: -1 },
+      { ...GRAVADO, brindes_liberados: 1.5 },
       { ok: true, alterados: ['nome'], brindes_atualizados: 0 },
     ]) {
       const amb = gravando(montarResgate(), resposta)

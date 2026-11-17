@@ -134,8 +134,9 @@ export type CodigoLogisticaCatalogo =
   | 'nome_do_produto_invalido'
   | 'premio_com_resgate'
   /**
-   * S-11 (revisão de 13/11): o titular trocou o endereço ou o celular do pedido em conferência depois da última
-   * abertura de quem confirma; ele abre o pedido de novo e confere (D30: a decisão vale para o dado que ele viu)
+   * S-11 (revisão de 13/11) e regulamento_vs3: o pedido em conferência mudou depois da última abertura de quem
+   * confirma (troca do endereço ou do celular, nova liberação do brinde) ou nunca foi aberto por ele; ele abre o
+   * pedido de novo e confere (D30: a decisão vale para o dado que ele viu)
    */
   | 'resgate_alterado'
   /** P-130: o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
@@ -168,13 +169,6 @@ export type CodigoBrindesEspecificacao =
   | 'descricao_invalida'
   /** canal de atendimento que não é `https://` nem `mailto:`, ou acima de 300 caracteres (código de campo e do banco) */
   | 'canal_invalido'
-
-/** resgate_confirmado (05/11): o participante confirma o resgate de cada brinde disponível (regulamento 8.6.1). */
-export type CodigoResgateConfirmado =
-  /** a concessão já foi confirmada (é confirmada uma vez só) */
-  | 'resgate_ja_confirmado'
-  /** a concessão foi cancelada pela equipe: não há o que confirmar */
-  | 'resgate_indisponivel'
 
 /** lgpd_gestao (S-10, 12/11): atendimento LGPD pela gestão e cópia dos dados pelo titular. */
 export type CodigoLgpd =
@@ -217,7 +211,6 @@ export type CodigoErro =
   | CodigoGestao
   | CodigoRegulamentoR1
   | CodigoBrindesEspecificacao
-  | CodigoResgateConfirmado
   | CodigoLgpd
 
 /** O compilador exige uma chave por código comum (nem a mais, nem a menos). */

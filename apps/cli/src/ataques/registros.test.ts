@@ -219,7 +219,7 @@ describe('dependenciasObservadas: o falhou na fábrica e as etapas da linha do s
     const comTurnstile = servico({
       nome: 'teste.captcha',
       entrada: entradaVazia,
-      turnstile: 'resgate',
+      turnstile: 'endereco',
       registrarAcesso: 'teste.pedido',
       executar: () => Promise.resolve(ok(null)),
     })

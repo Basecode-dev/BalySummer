@@ -66,7 +66,7 @@ const completo = servico({
   entrada: z.strictObject({ cpf: z.string().regex(/^\d{11}$/, { error: 'cpf_invalido' }) }),
   saida: z.object({ saldo: z.number() }),
   erros: ['chave_ja_usada'],
-  turnstile: 'resgate',
+  turnstile: 'endereco',
   papeis: ['gestao'],
   limite: (dados) => [{ uso: 'teste', valor: dados.cpf, maximo: 5, janela_s: 60 }],
   registrarAcesso: 'teste.completo',
@@ -91,7 +91,7 @@ describe('servico(): Zod → Turnstile → sessão → papel → limite → aces
       p_user_id: USUARIO,
       p_session_id: SESSAO,
     })
-    expect(deps.turnstile).toHaveBeenCalledWith({ token: 'token-do-widget', acao: 'resgate', ip: CTX.ip })
+    expect(deps.turnstile).toHaveBeenCalledWith({ token: 'token-do-widget', acao: 'endereco', ip: CTX.ip })
   })
 
   test('entrada inválida → entrada_invalida com o código do campo; nada mais é chamado', async () => {
@@ -131,7 +131,7 @@ describe('servico(): Zod → Turnstile → sessão → papel → limite → aces
     deps.turnstile.mockResolvedValueOnce(falha('captcha_invalido'))
     const r = await completo(deps, { entrada: { cpf: '12345678909' }, token: TOKEN, ctx: CTX })
     expect(r).toEqual({ ok: false, erro: 'captcha_invalido' })
-    expect(deps.turnstile).toHaveBeenCalledWith({ token: undefined, acao: 'resgate', ip: CTX.ip })
+    expect(deps.turnstile).toHaveBeenCalledWith({ token: undefined, acao: 'endereco', ip: CTX.ip })
   })
 
   test('sem token de acesso → nao_autenticado; o papel não é conferido', async () => {

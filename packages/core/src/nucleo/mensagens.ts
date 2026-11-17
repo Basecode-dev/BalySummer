@@ -71,9 +71,9 @@ export const mensagens = {
   resgate_nao_encontrado: 'Resgate não encontrado.',
   resgate_fora_de_conferencia: 'Este resgate não está aguardando conferência.',
   resgate_em_conferencia: 'Confira o resgate antes de avançar.',
-  // S-11 (revisão de 13/11): só a equipe (conferência); texto para aprovação do responsável no PR.
-  resgate_alterado:
-    'O participante alterou o endereço ou o celular deste pedido depois que você o abriu. Abra o pedido de novo e confira antes de confirmar.',
+  // S-11 (revisão de 13/11) e regulamento_vs3 (D30): só a equipe (conferência). Geral: vale para a troca do endereço
+  // ou do celular, para a nova liberação do brinde e para o pedido nunca aberto. Texto para aprovação no PR.
+  resgate_alterado: 'O pedido mudou desde a sua última abertura. Abra de novo e confira.',
   /** só equipe (`logistica conferir`); o participante recebe `conta_restrita` */
   conta_sinalizada: 'Conta sinalizada: o resgate não pode ser aprovado. Cancele com motivo.',
   resgate_final: 'Concluído',
@@ -153,9 +153,6 @@ export const mensagens = {
   // ── brindes_especificacao (04/11): descrição e foto das faixas e canal de atendimento, só o administrador ─────
   descricao_invalida: 'Descrição: texto simples, até 600 caracteres, sem os sinais < e >.',
   canal_invalido: 'Informe um link https:// (ex.: https://wa.me/55…) ou mailto:, com até 300 caracteres.',
-  // ── resgate_confirmado (05/11): confirmação do resgate de cada brinde disponível (regulamento 8.6.1) ───────────
-  resgate_ja_confirmado: 'Este resgate já foi confirmado. Acompanhe o andamento no histórico de resgates.',
-  resgate_indisponivel: 'Este brinde não está mais disponível para resgate. Fale com o atendimento da campanha.',
   // ── lgpd_gestao (S-10, 12/11): atendimento LGPD pela gestão e cópia dos dados pelo titular ──────────────────────
   pedido_lgpd_nao_encontrado: 'Pedido não encontrado.',
   pedido_lgpd_tipo_errado: 'Esta ação não vale para este tipo de pedido.',

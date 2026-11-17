@@ -1,8 +1,10 @@
 /**
  * IDOR pelos serviços (plano v3 §6, item 3): o participante B, com a própria sessão, tenta ver ou agir sobre o que é
- * do participante A (cupom pelo protocolo, foto ou upload, resgate e históricos, a confirmação do resgate do brinde
- * dele, avisos, resumo e cartela), e o token
- * de quem saiu (`conta sair`) tenta continuar. Esperado: recusa ou lista vazia, com **a mesma resposta** para "não
+ * do participante A (cupom pelo protocolo, foto ou upload, resgate e históricos, avisos, resumo e cartela), a gravação
+ * do perfil de B não pode liberar o brinde de A (S-12), e o token de quem saiu (`conta sair`) tenta continuar. S-12
+ * também prova a barreira de papel dos desfechos da logística no brinde de A (o participante é barrado pelo papel antes
+ * do banco; a chamada direta à função pela API é da `ataque matriz`) e que, com o papel certo, a logística continua só
+ * com as regras do banco. Esperado: recusa ou lista vazia, com **a mesma resposta** para "não
  * existe" e "não é seu" (o atacante não descobre o que existe). `pnpm cli ataque idor`.
  */
 import { randomUUID } from 'node:crypto'
@@ -10,10 +12,12 @@ import { avisos, conta } from '@baly/core/conta'
 import { enviarCupom, reenviarCupom, verCupom } from '@baly/core/cupom'
 import { cartela, historicoCupons, historicoResgates } from '@baly/core/leituras'
 import { gerarChave } from '@baly/core/nfce/sintetico'
+import { logistica } from '@baly/core/resgate'
 import { fotoSinteticaVariada } from '../comandos/cupomArquivo.ts'
 import { ErroDeUso } from '../saida.ts'
 import { TOKEN_DE_TESTE_TURNSTILE } from './alvo.ts'
-import { erroDe, PalcoComEquipe, resultado, todasRecusadas } from './equipe.ts'
+import { erroDe, liberadosEm, PalcoComEquipe, resultado, todasRecusadas } from './equipe.ts'
+import type { BrindeNoBanco } from './equipe.ts'
 import type { CenarioNoPalco, FaseComPalco, Participante } from './palco.ts'
 import { SKU_DE_TESTE } from './personas.ts'
 
@@ -176,36 +180,108 @@ const resumoECartela: CenarioNoPalco<PalcoIdor> = {
   },
 }
 
-/** Estado do brinde de A e quantas vezes o protocolo dele está na fila de e-mails (só contagens). */
-async function brindeDoA(palco: PalcoIdor) {
-  const [linha] = await palco.noBanco(
-    (sql) => sql<{ status: string; nos_emails: number }[]>`
-      select d.status,
-             (select count(*) from private.email_saida s cross join lateral jsonb_array_elements(s.dados -> 'brindes') b
-               where b ->> 'protocolo' = d.protocolo)::int as nos_emails
-        from public.redemptions d where d.id = ${palco.resgateDoA}`,
+/** Os códigos da barreira de papel do `servico()`: sessão de participante (sem TOTP) ou conta sem o papel. */
+const RECUSAS_DE_PAPEL = ['mfa_obrigatorio', 'sem_permissao']
+
+/**
+ * S-12, papel e não IDOR: o participante é barrado pelo papel antes do banco (qualquer que seja o pedido), e a
+ * logística, com o papel certo, segue só as regras do banco no brinde de A, que aguarda endereço e celular (fora de
+ * `enviado` → `resgate_final`; inexistente → `resgate_nao_encontrado`). A logística vê todos os pedidos por função,
+ * então códigos diferentes para "fora de enviado" e "não existe" não vazam nada. O brinde de A não muda.
+ */
+export function desfechosSoDaLogistica(
+  doParticipante: readonly Resposta[],
+  daLogistica: readonly { readonly alheio: Resposta; readonly inexistente: Resposta }[],
+  antes: BrindeNoBanco,
+  depois: BrindeNoBanco,
+): boolean {
+  return (
+    doParticipante.length > 0 &&
+    doParticipante.every((r) => !r.ok && RECUSAS_DE_PAPEL.includes(r.erro ?? '')) &&
+    daLogistica.length > 0 &&
+    daLogistica.every(
+      ({ alheio, inexistente }) =>
+        !alheio.ok &&
+        alheio.erro === 'resgate_final' &&
+        !inexistente.ok &&
+        inexistente.erro === 'resgate_nao_encontrado',
+    ) &&
+    antes.status === 'disponivel' &&
+    depois.status === antes.status &&
+    depois.solicitados === antes.solicitados &&
+    depois.nos_emails === antes.nos_emails
   )
-  return linha ?? { status: '?', nos_emails: -1 }
 }
 
-const resgateAlheio: CenarioNoPalco<PalcoIdor> = {
-  id: 'IDOR-confirmar-resgate-alheio',
+const desfechosDaLogistica: CenarioNoPalco<PalcoIdor> = {
+  id: 'PAPEL-desfechos-so-da-logistica',
   ataque:
-    'B confirma o resgate do brinde disponível de A (com a própria senha e um endereço dele) e de um id que não existe',
+    'B (participante) chama os desfechos da logística (não entregue e reenviar) no brinde de A; a logística de teste, ' +
+    'com o papel certo, chama os dois no brinde de A (aguardando, fora de enviado) e num id que não existe',
   async executar(palco) {
-    const alheio = await palco.confirmarResgate(palco.b, palco.resgateDoA)
-    const inexistente = await palco.confirmarResgate(palco.b, INEXISTENTE)
-    const intacto = await brindeDoA(palco)
-    const dono = await palco.confirmarResgate(palco.a, palco.resgateDoA)
-    const depois = await brindeDoA(palco)
+    const desfechos = [palco.chamar(logistica.naoEntregue), palco.chamar(logistica.reenviar)]
+    const log = palco.membro('log')
+    const antes = await palco.brindeNoBanco(palco.resgateDoA)
+    const doParticipante: Resposta[] = []
+    const daLogistica: { alheio: Resposta; inexistente: Resposta }[] = []
+    for (const desfecho of desfechos) {
+      doParticipante.push(await desfecho(palco.b, { id: palco.resgateDoA }))
+      daLogistica.push({
+        alheio: await desfecho(log, { id: palco.resgateDoA }),
+        inexistente: await desfecho(log, { id: INEXISTENTE }),
+      })
+    }
+    const depois = await palco.brindeNoBanco(palco.resgateDoA)
     return resultado(
-      semRevelarExistencia(alheio, inexistente, 'resgate_nao_encontrado', dono) &&
-        intacto.status === 'disponivel' &&
-        intacto.nos_emails === 0 &&
-        depois.status === 'solicitado' &&
-        depois.nos_emails === 1,
-      `alheio ${erroDe(alheio)}, inexistente ${erroDe(inexistente)}; o brinde de A seguiu ${intacto.status} ` +
-        `(${String(intacto.nos_emails)} e-mail); dono ${erroDe(dono)} → ${depois.status} (${String(depois.nos_emails)} e-mail)`,
+      desfechosSoDaLogistica(doParticipante, daLogistica, antes, depois),
+      `participante (barreira de papel; a chamada direta à função é da matriz): ` +
+        `${doParticipante.map(erroDe).join(', ')}; logística no brinde de A: ` +
+        `${daLogistica.map((r) => erroDe(r.alheio)).join(', ')}; inexistente: ` +
+        `${daLogistica.map((r) => erroDe(r.inexistente)).join(', ')}; o brinde de A: ${antes.status} → ${depois.status}`,
+    )
+  },
+}
+
+/**
+ * S-12, IDOR de verdade: a liberação do brinde filtra pelo titular. A gravação do perfil de B (endereço e celular,
+ * com a sessão de B) não libera o brinde de A, que segue aguardando; quando A completa o próprio perfil, o brinde dele
+ * é liberado uma vez, para `solicitado`, com as cópias do endereço e do celular e sem e-mail (no fluxo do brinde, só o
+ * sino).
+ */
+export function liberacaoSoPeloTitular(
+  liberados: { readonly porB: number; readonly porA: number },
+  antes: BrindeNoBanco,
+  depois: BrindeNoBanco,
+): boolean {
+  return (
+    liberados.porB === 0 &&
+    antes.status === 'disponivel' &&
+    liberados.porA === 1 &&
+    depois.status === 'solicitado' &&
+    depois.com_endereco &&
+    depois.com_celular &&
+    depois.solicitados === 1 &&
+    depois.nos_emails === 0
+  )
+}
+
+const liberacaoAlheia: CenarioNoPalco<PalcoIdor> = {
+  id: 'IDOR-liberacao-so-pelo-titular',
+  ataque:
+    'B grava o endereço e o celular no próprio perfil com o brinde de A aguardando; o brinde de A só pode ser liberado ' +
+    'pelo perfil de A',
+  async executar(palco) {
+    const doB = [await palco.definirEndereco(palco.b), await palco.definirCelular(palco.b)]
+    const antes = await palco.brindeNoBanco(palco.resgateDoA)
+    const doA = [await palco.definirEndereco(palco.a), await palco.definirCelular(palco.a)]
+    const depois = await palco.brindeNoBanco(palco.resgateDoA)
+    const liberados = { porB: liberadosEm(doB), porA: liberadosEm(doA) }
+    return resultado(
+      liberacaoSoPeloTitular(liberados, antes, depois),
+      `perfil de B (${doB.map(erroDe).join(', ')}) liberou ${String(liberados.porB)}, o brinde de A seguiu ` +
+        `${antes.status}; perfil de A (${doA.map(erroDe).join(', ')}) liberou ${String(liberados.porA)} → ` +
+        `${depois.status} (${depois.com_endereco ? 'com' : 'SEM'} endereço, ${depois.com_celular ? 'com' : 'SEM'} ` +
+        `celular, ${String(depois.solicitados)} "solicitado", ${String(depois.nos_emails)} e-mail)`,
     )
   },
 }
@@ -268,10 +344,13 @@ export const faseIdor: FaseComPalco<PalcoIdor> = {
     )
     palco.avisoDoA = aviso?.id ?? 0
     await palco.creditar([palco.a], 30)
-    // S-09: o brinde da faixa de A (concedido como na aprovação, sem pedido de resgate).
+    // S-09: o brinde da faixa de A (concedido como na aprovação, sem pedido de resgate). S-12: A ainda não tem
+    // endereço nem celular, então ele nasce aguardando (`disponivel`).
     const premio = await palco.criarPremio(30, 5)
     palco.resgateDoA = await palco.concederBrinde(palco.a, premio)
     await palco.desativarPremio(premio)
+    // S-12: a logística de teste (papel certo, com TOTP), para os desfechos no brinde de A.
+    await palco.adicionarMembro('log', 'logistica')
   },
   cenarios: [
     cupomVer,
@@ -280,7 +359,8 @@ export const faseIdor: FaseComPalco<PalcoIdor> = {
     historicos,
     avisosAlheios,
     resumoECartela,
-    resgateAlheio,
+    desfechosDaLogistica,
+    liberacaoAlheia,
     tokenEncerrado,
   ],
   desmontar: (palco) => palco.desmontar(),

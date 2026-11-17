@@ -21,6 +21,9 @@ const GRAVADO = z.object({
   alterados: z.array(z.enum(CAMPOS_ALTERAVEIS)),
   brindes_atualizados: z.int().min(0),
   brindes_com_a_logistica: z.int().min(0),
+  // Janela do deploy (S-12): o site entra no ar no merge e a regulamento_vs3 só no `aplicar`; até lá a função antiga
+  // responde sem a contagem (e não libera nada). Ausente = 0. Depois do `aplicar`, contrair: voltar a exigir a chave.
+  brindes_liberados: z.int().min(0).default(0),
 })
 
 /**
@@ -29,8 +32,10 @@ const GRAVADO = z.object({
  * erros em 15 min, o mesmo do endereço, do resgate e da cópia LGPD); (5) o celular, se veio, cifrado aqui com a AAD do
  * perfil e a UF do DDD (como no cadastro e no resgate); (6) `set_profile_data`, que trava o perfil, confere a idade de
  * novo, grava, copia o celular para os brindes em conferência (`solicitado`) e avisa no sino, com a auditoria só dos
- * nomes dos campos. Menor de 18 pelo banco (`inelegivel`) → `menor_de_idade` no campo do nascimento; conta bloqueada →
- * `conta_restrita`. A senha nunca sai; a resposta diz só **quais** campos mudaram e as contagens dos brindes.
+ * nomes dos campos. S-12 (regulamento vs3): com o perfil completo (endereço e celular), o banco também libera os
+ * brindes que esperavam (`disponivel` → `solicitado`, prazo de 30 dias) e devolve quantos (`brindes_liberados`). Menor
+ * de 18 pelo banco (`inelegivel`) → `menor_de_idade` no campo do nascimento; conta bloqueada → `conta_restrita`. A
+ * senha nunca sai; a resposta diz só **quais** campos mudaram e as contagens dos brindes.
  */
 export const alterarDados = servico({
   nome: 'conta.alterarDados',
@@ -64,7 +69,7 @@ export const alterarDados = servico({
     }
     const lido = GRAVADO.safeParse(r.dados)
     if (!lido.success) return falha('erro_interno')
-    const { alterados, brindes_atualizados, brindes_com_a_logistica } = lido.data
-    return ok<SaidaAlterarDados>({ alterados, brindes_atualizados, brindes_com_a_logistica })
+    const { alterados, brindes_liberados, brindes_atualizados, brindes_com_a_logistica } = lido.data
+    return ok<SaidaAlterarDados>({ alterados, brindes_liberados, brindes_atualizados, brindes_com_a_logistica })
   },
 })
