@@ -6,15 +6,17 @@ import { PedidosLgpdDoSite } from '@/components/site/PedidosLgpdDoSite'
 
 /**
  * Regulamento: o layout da `regulamento.html` do colega (sumário fixo, tipografia da "página séria", âncoras) com o
- * **texto do regulamento oficial** (`public/regulamento.pdf`, a versão "vs2" mandada pela Baly em 10/11, copiada sem
- * alteração; sha256 07c7553ecef086193d1fb824f752c2ecac5c1f0a6c50b62934c91dd10b57457c) transcrito sem alteração: mesma
- * numeração, títulos, parágrafos, alíneas, tabelas e anexos do PDF. Mudou o PDF, muda a transcrição (e o hash). Depois
+ * **texto do regulamento oficial** (a versão "vs3", mandada pela Baly em 17/11 em .docx e convertida para
+ * `public/regulamento.pdf` pelo LibreOffice, sem mudar o conteúdo, por decisão do responsável; sha256
+ * 3da0ee5a2088393be515ad149f18a783524f27123c51ced069e8187f2cf6b469; S-12) transcrito sem alteração: mesma numeração,
+ * títulos, parágrafos, alíneas, tabelas e anexos. Mudou o regulamento, muda a transcrição (e o hash). Depois
  * dos anexos, a política de privacidade: a seção 13 do regulamento do colega, palavra por palavra, com a âncora
  * `#privacidade` (decisão do responsável de 04/11). Estática.
  *
  * Única exceção à transcrição (08/11, decisão do responsável): o 13.8 da política de privacidade, que dava como canal
- * da LGPD um e-mail que não é o SAC da Baly, saiu, e o 13.9 virou 13.8. A seção 13 não vem do PDF oficial (vs1 e vs2
- * vão até o item 12 e os anexos, sem e-mail nenhum; conferido em 10/11), então o PDF não tem esse item (P-268).
+ * da LGPD um e-mail que não é o SAC da Baly, saiu, e o 13.9 virou 13.8. A seção 13 não vem do PDF oficial (vs1, vs2 e
+ * vs3 vão até o item 12 e os anexos, sem e-mail nenhum; conferido em 10/11 e em 17/11), então o PDF não tem esse item
+ * (P-268).
  * Regulamento novo: o PDF, o hash (`regulamento.test.ts`) e a transcrição são trocados juntos.
  */
 export const metadata: Metadata = {
@@ -84,7 +86,7 @@ const SUMARIO: readonly { readonly href: string; readonly rotulo: string }[] = [
   { href: '#r5', rotulo: '5 – Condições de participação' },
   { href: '#r6', rotulo: '6 – Dos produtos participantes e da pontuação' },
   { href: '#r7', rotulo: '7 – Do cadastramento e da validação dos documentos fiscais' },
-  { href: '#r8', rotulo: '8 – Do acúmulo de pontos e do resgate dos brindes' },
+  { href: '#r8', rotulo: '8 – Do acúmulo de pontos e da concessão automática dos brindes' },
   { href: '#r9', rotulo: '9 – Da entrega dos brindes' },
   { href: '#r10', rotulo: '10 – Das condições de elegibilidade e das irregularidades' },
   { href: '#r11', rotulo: '11 – Da proteção de dados pessoais' },
@@ -215,9 +217,8 @@ export default function Regulamento() {
             <I n="2.2.">
               Os pontos acumulados pelos participantes serão utilizados para determinar o atingimento das faixas de
               pontuação estabelecidas neste regulamento, conferindo direito às respectivas recompensas, que serão
-              disponibilizadas automaticamente na plataforma oficial da campanha, após a validação dos documentos
-              fiscais e a confirmação do cumprimento dos requisitos de participação, sendo necessária a confirmação do
-              resgate pelo participante para o processamento e envio dos brindes.
+              disponibilizadas automaticamente, após a validação dos documentos fiscais e a confirmação do cumprimento
+              dos requisitos de participação.
             </I>
             <I n="2.3.">
               A campanha não envolverá sorteio, distribuição de números da sorte, concurso, seleção aleatória de
@@ -248,15 +249,13 @@ export default function Regulamento() {
               período estabelecido no item 4.1.
             </I>
             <I n="4.3.">
-              Os documentos fiscais regularmente cadastrados dentro do período de participação serão analisados e
-              validados pela Promotora no prazo de até 10 (dez) dias úteis, contado da data de seu envio na plataforma
-              oficial, podendo a validação ocorrer após o encerramento da campanha, desde que observado o prazo
-              estabelecido neste regulamento.
+              Os documentos fiscais regularmente cadastrados dentro do período de participação poderão ser validados
+              posteriormente, para fins de reconhecimento dos pontos e concessão dos respectivos brindes.
             </I>
             <I n="4.4.">
               A postagem dos brindes ocorrerá no prazo máximo de 30 (trinta) dias corridos, contado da confirmação do
-              resgate pelo participante na plataforma oficial da campanha, após a validação dos documentos fiscais e dos
-              dados cadastrais necessários ao envio, podendo ocorrer após o encerramento da campanha.
+              atingimento da respectiva faixa de pontuação, após a validação dos documentos fiscais e dos dados
+              cadastrais, podendo ocorrer após o encerramento da campanha.
             </I>
 
             <h2 id="r5">5 – CONDIÇÕES DE PARTICIPAÇÃO</h2>
@@ -277,16 +276,13 @@ export default function Regulamento() {
             <A l="f)">Aguardar a análise e a validação do documento fiscal;</A>
             <A l="g)">Consultar o saldo de pontos creditados em sua conta;</A>
             <A l="h)">
-              Acompanhar a evolução de sua pontuação e o atingimento das faixas de brindes, devendo acessar a plataforma
-              oficial da campanha para confirmar o resgate das recompensas disponibilizadas e validar os dados
-              necessários à entrega.
+              Acompanhar a evolução de sua pontuação e o atingimento das faixas de brindes, cuja concessão ocorrerá
+              automaticamente após a validação dos requisitos estabelecidos neste regulamento.
             </A>
             <I n="5.3.">
-              Para participar da campanha, será obrigatória a realização de cadastro na plataforma oficial, mediante
-              informação do CPF e preenchimento integral de todos os campos cadastrais exigidos, incluindo nome
-              completo, data de nascimento, endereço completo, telefone e endereço eletrônico (e-mail). O participante
-              deverá fornecer informações verdadeiras, completas e atualizadas, sendo indispensável a conclusão do
-              cadastro para o envio e a validação dos documentos fiscais e a atribuição dos respectivos pontos.
+              Cada participante deverá realizar seu cadastro utilizando dados pessoais verdadeiros, completos e
+              atualizados, especialmente nome completo, CPF, data de nascimento, endereço, telefone e endereço
+              eletrônico, conforme os campos exigidos pela plataforma.
             </I>
             <I n="5.4.">
               Será permitida apenas uma conta por CPF, sendo os pontos provenientes de diferentes documentos fiscais
@@ -373,24 +369,10 @@ export default function Regulamento() {
               Os documentos fiscais deverão conter informações suficientes para identificar a compra, o estabelecimento
               emissor, a data de emissão, os produtos adquiridos e suas respectivas quantidades.
             </I>
-            <I n="7.3.1.">
-              Será de exclusiva responsabilidade do participante o correto cadastramento dos documentos fiscais e o
-              envio de toda a documentação e das informações solicitadas pela plataforma digital da campanha, devendo
-              assegurar que os arquivos estejam completos, legíveis, sem rasuras e em condições adequadas para análise e
-              validação. Documentos ilegíveis, incompletos ou que impossibilitem a identificação das informações
-              necessárias poderão ser recusados, sendo facultada ao participante a regularização, quando cabível,
-              observados os prazos estabelecidos neste regulamento.
-            </I>
             <I n="7.4.">
               A Promotora poderá solicitar informações complementares ou a apresentação do documento fiscal original,
               físico ou eletrônico, sempre que necessário para verificar a autenticidade e a regularidade da
               participação.
-            </I>
-            <I n="7.4.1.">
-              A Promotora realizará a análise e a validação dos documentos fiscais cadastrados na plataforma oficial da
-              campanha no prazo de até 10 (dez) dias úteis, contado da data de seu envio pelo participante, desde que os
-              documentos estejam completos, legíveis e contenham todas as informações necessárias à conferência de sua
-              autenticidade e regularidade.
             </I>
             <I n="7.5.">Não serão aceitos documentos fiscais:</I>
             <A l="a)">Emitidos fora do período de aquisição estabelecido neste regulamento;</A>
@@ -416,24 +398,21 @@ export default function Regulamento() {
               participante.
             </I>
 
-            <h2 id="r8">8 – DO ACÚMULO DE PONTOS E DO RESGATE DOS BRINDES</h2>
+            <h2 id="r8">8 – DO ACÚMULO DE PONTOS E DA CONCESSÃO AUTOMÁTICA DOS BRINDES</h2>
             <I n="8.1.">
-              Os pontos acumulados serão utilizados para identificação das faixas de pontuação atingidas pelos
-              participantes, conforme os brindes estabelecidos neste regulamento. Ao atingir cada faixa, o participante
-              terá direito à respectiva recompensa, sendo necessário acessar a plataforma oficial da campanha,
-              disponível em promobaly.com.br, para confirmar o resgate do brinde e validar os dados necessários à sua
-              entrega.
+              Os pontos acumulados serão utilizados exclusivamente para identificação das faixas de pontuação atingidas
+              pelos participantes, conforme os brindes estabelecidos neste regulamento, não sendo necessária solicitação
+              de resgate.
             </I>
             <I n="8.2.">
               Os brindes serão concedidos conforme as faixas de pontuação estabelecidas na tabela a seguir:
             </I>
             <Tabela cabecalho={['PONTOS NECESSÁRIOS', 'RECOMPENSA']} linhas={FAIXAS_8_2} />
             <I n="8.2.1.">
-              Os brindes previstos neste regulamento serão disponibilizados de forma cumulativa e progressiva, conforme
-              o atingimento das respectivas faixas de pontuação, sendo assegurado ao participante o direito a 01 (um)
+              Os brindes previstos neste regulamento serão concedidos de forma cumulativa e progressiva, conforme o
+              atingimento das respectivas faixas de pontuação, sendo assegurado ao participante o recebimento de 01 (um)
               brinde por faixa atingida, independentemente da quantidade de documentos fiscais cadastrados ou da forma
-              como os pontos tenham sido acumulados, mediante confirmação do respectivo resgate na plataforma oficial da
-              campanha para fins de envio.
+              como os pontos tenham sido acumulados.
             </I>
             <I n="8.2.2.">
               Caso o participante acumule pontuação suficiente para atingir simultaneamente duas ou mais faixas, terá
@@ -460,90 +439,60 @@ export default function Regulamento() {
               exclusivamente pela cor disponibilizada pela Promotora.
             </I>
             <I n="8.6.">
-              Após a validação dos documentos fiscais e a confirmação do atingimento das respectivas faixas de
-              pontuação, os brindes serão disponibilizados na conta do participante na plataforma oficial da campanha,
-              para confirmação do resgate.
-            </I>
-            <I n="8.6.1.">
-              Para efetivar o resgate, o participante deverá acessar sua conta no hotsite promobaly.com.br, selecionar a
-              recompensa disponibilizada e confirmar os dados cadastrais e o endereço para entrega.
-            </I>
-            <I n="8.6.2.">
-              A confirmação do resgate será indispensável para o processamento e a postagem do respectivo brinde, não
-              sendo realizado o envio automático sem a manifestação do participante.
-            </I>
-            <I n="8.6.3.">
-              Os brindes correspondentes às faixas de pontuação regularmente atingidas permanecerão disponíveis na
-              plataforma oficial da campanha para confirmação do resgate, inclusive após o encerramento do período de
-              participação, quando a validação dos documentos fiscais ocorrer posteriormente, observados os prazos e
-              procedimentos de comunicação estabelecidos pela Promotora, sem prejuízo dos direitos adquiridos pelos
-              participantes.
-            </I>
-            <I n="8.6.4.">
-              Após a confirmação do resgate e a validação dos dados necessários, a Promotora providenciará a postagem do
-              brinde, observando o prazo estabelecido no item 9.2.
+              A definição aleatória das cores dos ioiôs não implicará seleção de beneficiários, sorteio ou alteração do
+              brinde devido, uma vez que todos os participantes que atingirem as respectivas faixas de pontuação terão
+              direito ao recebimento do mesmo modelo de ioiô, diferenciando-se exclusivamente pela cor disponibilizada
+              pela Promotora.
             </I>
             <I n="8.7.">
+              Os brindes serão concedidos automaticamente após a validação dos documentos fiscais e a confirmação do
+              cumprimento dos requisitos de participação, independentemente de solicitação de resgate.
+            </I>
+            <I n="8.8.">
               A concessão dos brindes não implicará desconto dos pontos acumulados, que permanecerão registrados na
               conta do participante para acompanhamento de sua evolução até o limite máximo de 200 (duzentos) pontos.
             </I>
-            <I n="8.8.">
+            <I n="8.9.">
               Ao atingir 200 (duzentos) pontos, o participante terá direito às 08 (oito) recompensas previstas neste
               regulamento, correspondentes a todas as faixas de pontuação, respeitada a concessão única de cada uma
               delas.
             </I>
-            <I n="8.9.">
+            <I n="8.10.">
               Os brindes não poderão ser convertidos em dinheiro, transferidos a terceiros ou substituídos por valores
               em espécie, ressalvados os direitos legalmente assegurados ao consumidor.
             </I>
-            <I n="8.10.">
+            <I n="8.11.">
               A descrição detalhada, a composição e as características dos brindes integrarão o Anexo II deste
               regulamento.
             </I>
 
             <h2 id="r9">9 – DA ENTREGA DOS BRINDES</h2>
             <I n="9.1.">
-              Os brindes serão enviados aos participantes por meio dos Correios ou de empresa especializada em serviços
-              logísticos, diretamente pela Promotora ou por terceiros contratados, permanecendo a Promotora responsável
-              pelo cumprimento das obrigações previstas neste regulamento.
+              Os brindes serão enviados aos participantes exclusivamente por meio dos Correios do Brasil, na modalidade
+              PAC – Correios, diretamente pela Promotora ou por terceiros por ela contratados, permanecendo a Promotora
+              responsável pelo cumprimento das obrigações previstas neste regulamento.
             </I>
             <I n="9.2.">
-              A Promotora compromete-se a realizar a postagem dos brindes no prazo máximo de 30 (trinta) dias corridos,
-              contado da confirmação do resgate pelo participante na plataforma oficial da campanha, desde que
-              concluídas a validação dos documentos fiscais e a confirmação dos dados cadastrais necessários ao envio.
+              A postagem dos brindes será realizada no prazo máximo de 30 (trinta) dias corridos, contado da confirmação
+              do atingimento da respectiva faixa de pontuação, após a validação dos documentos fiscais e dos dados
+              cadastrais do participante.
             </I>
             <I n="9.3.">
               Os brindes correspondentes a diferentes faixas de pontuação poderão ser enviados em uma única remessa ou
               em remessas distintas, observados os prazos aplicáveis a cada concessão.
             </I>
             <I n="9.4.">
-              O prazo efetivo de entrega dos brindes dependerá dos prazos operacionais e das condições logísticas dos
-              Correios ou da empresa especializada responsável pelo transporte, podendo variar conforme a localidade de
-              destino e eventuais intercorrências no serviço de entrega, permanecendo a Promotora responsável pelo
-              cumprimento das obrigações previstas neste regulamento e na legislação aplicável.
-            </I>
-            <I n="9.4.1.">
-              O compromisso operacional da Promotora será realizar a postagem dos brindes no prazo estabelecido no item
-              9.2, não sendo possível garantir uma data específica para o recebimento, uma vez que o transporte e a
-              distribuição estarão sujeitos aos prazos e procedimentos da empresa responsável pela entrega.
+              O prazo efetivo de recebimento dependerá do serviço de entrega contratado e das condições logísticas da
+              localidade de destino, permanecendo a Promotora responsável pela efetiva entrega dos brindes devidos.
             </I>
             <I n="9.5.">
               Todas as despesas relacionadas ao envio serão de responsabilidade exclusiva da Promotora, não sendo
               exigido do participante qualquer pagamento referente a frete, postagem ou entrega.
             </I>
             <I n="9.6.">
-              Será de exclusiva responsabilidade do participante fornecer, no momento do cadastro, informações pessoais
-              verdadeiras, completas e atualizadas, incluindo nome completo, CPF, telefone, endereço eletrônico e
-              endereço completo para entrega dos brindes, com CEP, número e complemento, quando aplicável.
-            </I>
-            <I n="9.6.1.">
-              O participante deverá manter seus dados cadastrais e endereço de entrega permanentemente atualizados na
-              plataforma oficial da campanha, responsabilizando-se pela exatidão das informações fornecidas.
-            </I>
-            <I n="9.6.2.">
-              A Promotora não será responsável por atrasos ou tentativas frustradas de entrega decorrentes de
-              informações incorretas, incompletas ou desatualizadas fornecidas pelo participante, sem prejuízo da adoção
-              de medidas razoáveis para regularização e efetiva entrega dos brindes devidos.
+              O participante deverá fornecer endereço completo, correto e atualizado, incluindo CEP, número e
+              complemento, quando aplicável, sendo responsável por manter essas informações atualizadas na plataforma
+              oficial da campanha.
             </I>
             <I n="9.7.">
               Caso sejam identificadas inconsistências cadastrais que impeçam a entrega, a Promotora poderá solicitar a
@@ -552,12 +501,22 @@ export default function Regulamento() {
             <I n="9.8.">
               Os brindes correspondentes às faixas atingidas mediante documentos fiscais regularmente cadastrados até
               28/02/2027 poderão ser postados após o encerramento da campanha, observado o prazo estabelecido no item
-              9.2.
+              9.2, sendo que os envios e o atendimento aos participantes serão realizados até 31/03/2027.
             </I>
             <I n="9.9.">
               Na hipótese de extravio, avaria ou falha na entrega imputável à operação logística, a Promotora adotará as
               providências necessárias para assegurar o recebimento do brinde devido ao participante, sem custo
               adicional.
+            </I>
+            <I n="9.10.">
+              A confirmação de entrega do brinde ao participante será considerada como o status &quot;entregue&quot;
+              registrado no sistema de rastreamento dos Correios, com base no respectivo código de rastreio.
+            </I>
+            <I n="9.11.">
+              Serão realizadas até 3 (três) tentativas de entrega por envio. Esgotadas as 3 (três) tentativas de entrega
+              sem sucesso, por qualquer motivo, o participante perderá o direito ao brinde correspondente, não sendo
+              devido reenvio. A Promotora comunicará o participante sobre o insucesso da entrega pelos canais
+              cadastrados.
             </I>
 
             <h2 id="r10">10 – DAS CONDIÇÕES DE ELEGIBILIDADE E DAS IRREGULARIDADES</h2>
@@ -589,9 +548,8 @@ export default function Regulamento() {
             <I n="11.1.">
               Os dados pessoais fornecidos pelos participantes serão tratados pela Promotora para as finalidades
               necessárias à operacionalização da campanha, incluindo cadastro, identificação, validação de documentos
-              fiscais, controle de pontuação, identificação das faixas atingidas, disponibilização das recompensas,
-              confirmação e processamento dos resgates, envio e entrega dos brindes, prevenção a fraudes e atendimento
-              aos participantes.
+              fiscais, controle de pontuação, identificação das faixas atingidas, concessão automática e entrega dos
+              brindes, prevenção a fraudes e atendimento aos participantes.
             </I>
             <I n="11.2.">
               O tratamento dos dados pessoais observará a Lei nº 13.709/2018 – Lei Geral de Proteção de Dados Pessoais
@@ -649,10 +607,8 @@ export default function Regulamento() {
               todo o período de participação.
             </I>
             <I n="12.9.">
-              Eventuais controvérsias decorrentes da interpretação ou execução deste regulamento serão submetidas ao
-              Foro da Comarca de Tubarão, Estado de Santa Catarina, ressalvadas as hipóteses de competência legal
-              obrigatória e o direito do consumidor de recorrer ao foro de seu domicílio, quando assegurado pela
-              legislação aplicável.
+              O atendimento aos participantes da campanha será prestado até 31/03/2027, prazo em que se encerram os
+              envios dos brindes e o suporte relativo à campanha.
             </I>
 
             <hr />

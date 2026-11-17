@@ -9,7 +9,7 @@
 export const PERIODO = { inicio: '05/11/2026', fim: '28/02/2027' } as const
 
 /** Regulamento oficial, publicado sem nenhuma alteração (vs2 de 10/11; o hash está em `regulamento.test.ts`). */
-export const REGULAMENTO_PDF = { href: '/regulamento.pdf', tamanho: 'PDF, 234 KB' } as const
+export const REGULAMENTO_PDF = { href: '/regulamento.pdf', tamanho: 'PDF, 240 KB' } as const
 
 export interface Faixa {
   readonly pontos: number
