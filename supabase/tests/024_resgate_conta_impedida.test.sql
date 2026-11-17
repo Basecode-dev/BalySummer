@@ -50,7 +50,7 @@ begin
   v_id := private.conceder_brinde((select s.uid from s where s.nome = p), v_w.id, v_w.nome, v_w.faixa_pontos,
                                   (select s.uid from s where s.nome = 'l'));
   update public.reward_products w set reservado = w.reservado + 1 where w.id = v_w.id;
-  -- O resgate confirmado como o `confirm_redemption` grava (resgate_confirmado; testado no 031).
+  -- Liberado para a entrega como a liberação grava (regulamento_vs3; testado no 042).
   update public.redemptions d
      set status = 'solicitado', endereco_enc = 'v1:aXY=:ZW5kZXJlY28=:dGFn', endereco_hash = pg_temp.h('end-' || p),
          confirmado_em = now(), prazo_postagem_ate = now() + interval '30 days'
@@ -81,6 +81,8 @@ $$;
 select set_config('t.p1', pg_temp.conceder('p', 'Rimp W1')::text, true);
 select set_config('t.p2', pg_temp.conceder('p', 'Rimp W2')::text, true);
 select set_config('t.q1', pg_temp.conceder('q', 'Rimp W1')::text, true);
+-- D30 (regulamento_vs3): o auditor abre o pedido antes de conferir.
+select public.redemption_review_detail(s.uid, s.sid, current_setting('t.p2')::bigint) from s where s.nome = 'adm';
 select is(pg_temp.logistica('conferir', current_setting('t.p2')::bigint), 'aprovado',
   'controle: com a conta liberada, a logística confere');
 

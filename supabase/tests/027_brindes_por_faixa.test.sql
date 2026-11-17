@@ -151,7 +151,7 @@ select results_eq(
       where d.user_id = pg_temp.u(1) order by w.faixa_pontos $$,
   $$ values ('Faixa T30', 'faixa', 'disponivel', 30, 'casa', true, true, true),
             ('Faixa T45', 'faixa', 'disponivel', 45, 'casa', true, true, true) $$,
-  'as duas faixas cruzadas de uma vez viram concessões (cumulativas) disponíveis, sem endereço nem prazo até a confirmação (resgate_confirmado)');
+  'as duas faixas cruzadas de uma vez viram concessões (cumulativas) aguardando, sem endereço nem prazo enquanto o perfil não tem endereço e celular (regulamento_vs3)');
 select results_eq(
   $$ select b.saldo, b.acumulado, b.resgatado,
             (select count(*)::integer from public.points_ledger l where l.user_id = b.user_id and l.tipo = 'debito_resgate')
@@ -170,7 +170,7 @@ select results_eq(
               where d.user_id = pg_temp.u(1) and e.status = 'disponivel' and e.por = pg_temp.u(20)) $$,
   $$ values (2, 2, 2) $$, 'um aviso, uma auditoria e um evento por concessão');
 select ok((select texto from public.notifications n where n.user_id = pg_temp.u(1) and n.tipo = 'brinde_concedido' order by id limit 1)
-            ~ 'confirme o resgate', 'o aviso pede a confirmação do resgate');
+            ~ 'Cadastre endereço e celular no Perfil', 'o aviso pede endereço e celular no Perfil (regulamento_vs3: sem confirmação)');
 select is((select dados from public.audit_log a where a.acao = 'cupom_aprovado' and a.entidade_id = current_setting('t.c1')),
   '{"pontos": 50, "creditados": 50, "brindes": 2, "risco": 0, "pagina": null, "corrigido": false}'::jsonb,
   'a auditoria da aprovação traz o crédito e as concessões');
@@ -182,7 +182,7 @@ select results_eq(
   $$ select d.status, d.endereco_enc, d.endereco_hash from public.redemptions d
       where d.user_id = pg_temp.u(2) and d.reward_product_id = pg_temp.w('T30') $$,
   $$ values ('disponivel', null::text, null::text) $$,
-  'mesmo com endereço no perfil, a concessão nasce disponível: sem confirmação não há envio (8.6.2)');
+  'com endereço e sem celular no perfil, a concessão nasce aguardando (regulamento_vs3: precisa dos dois)');
 select is((select count(*)::integer from public.redemptions d where d.user_id = pg_temp.u(2)), 1, 'P2 (35 pontos) não recebe a faixa de 45');
 select results_eq(
   $$ select w.disponivel, (select count(*)::integer from public.audit_log a
@@ -239,19 +239,19 @@ select throws_ok($$ select public.set_profile_address(pg_temp.uid('p5'), pg_temp
   '42501', 'account_blocked', 'conta bloqueada não grava endereço');
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a')) - 'atualizado_em',
   '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0, "brindes_com_a_logistica": 0}'::jsonb,
-  'P1 cadastra o endereço: só o perfil muda (resgate_confirmado: o brinde espera a confirmação do resgate)');
+  'P1 cadastra o endereço: sem celular no perfil, nada é liberado (regulamento_vs3)');
 select results_eq(
   $$ select (pg_temp.brinde('p1', 'T45')).status, (pg_temp.brinde('p1', 'T45')).endereco_enc, (pg_temp.brinde('p1', 'T30')).status $$,
   $$ values ('disponivel', null::text, 'cancelado') $$,
-  'o endereço do perfil não libera nem endereça a concessão');
--- Confirmar o resgate com o endereço do perfil (8.6.1; mais casos em 031_resgate_confirmado).
-select is(public.confirm_redemption(pg_temp.uid('p1'), pg_temp.sid('p1'), (pg_temp.brinde('p1', 'T45')).id, null, null, false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') ->> 'status',
-  'solicitado', 'P1 confirma o resgate da faixa de 45 com o endereço do perfil');
+  'só o endereço não libera nem endereça a concessão');
+-- Com o celular, o perfil fica completo e o brinde é liberado (regulamento_vs3; mais casos em 042_regulamento_vs3).
+select is(public.set_profile_data(pg_temp.uid('p1'), pg_temp.sid('p1'), 'Paula Faixa', '1990-01-15', 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') ->> 'brindes_liberados',
+  '1', 'P1 cadastra o celular: o brinde da faixa de 45 vai para a conferência com o endereço do perfil');
 select results_eq(
   $$ select (pg_temp.brinde('p1', 'T45')).status, (pg_temp.brinde('p1', 'T45')).endereco_enc, (pg_temp.brinde('p1', 'T45')).endereco_hash,
             (pg_temp.brinde('p1', 'T45')).prazo_postagem_ate = now() + interval '30 days' $$,
   $$ values ('solicitado', pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a'), true) $$,
-  'a concessão confirmada passa a solicitada, com a cifra e o hash do perfil e a postagem em 30 dias da confirmação (9.2)');
+  'a concessão liberada passa a solicitada, com a cifra e o hash do perfil e a postagem em 30 dias da liberação (9.2)');
 select results_eq(
   $$ select e.status, e.por from public.redemption_events e where e.redemption_id = (pg_temp.brinde('p1', 'T45')).id order by e.id $$,
   $$ values ('disponivel', pg_temp.u(20)), ('solicitado', pg_temp.u(1)) $$,
@@ -260,7 +260,8 @@ select results_eq(
   $$ select p.endereco_enc, p.endereco_hash, p.endereco_em = now() from public.profiles p where p.id = pg_temp.u(1) $$,
   $$ values (pg_temp.cifra('end-p1-a'), pg_temp.h('end-p1-a'), true) $$, 'o perfil guarda a cifra, o hash e a data');
 select is((select dados from public.audit_log a where a.acao = 'endereco_definido' and a.actor = pg_temp.u(1)),
-  '{"brindes_atualizados": 0}'::jsonb, 'auditoria sem o endereço (perfil_editavel: só quantos brindes mudaram)');
+  '{"brindes_atualizados": 0, "brindes_liberados": 0}'::jsonb,
+  'auditoria sem o endereço (perfil_editavel e regulamento_vs3: só quantos brindes mudaram e foram liberados)');
 select is(public.profile_address(pg_temp.uid('p1'), pg_temp.sid('p1')),
   jsonb_build_object('endereco_enc', pg_temp.cifra('end-p1-a'), 'atualizado_em', now()), 'conta endereco: a cifra só para o serviço');
 select is(public.profile_address(pg_temp.uid('p3'), pg_temp.sid('p3')),
@@ -270,18 +271,20 @@ select throws_ok($$ select public.profile_address(pg_temp.uid('p1'), pg_temp.sid
 
 -- Trocar o endereço do perfil: o brinde já com a logística não muda; o confirmado e ainda em conferência (`solicitado`)
 -- recebe o endereço novo (perfil_editavel, S-11, decisão de 13/11; mais casos em 041_perfil_editavel).
+-- D30 (regulamento_vs3): o auditor abre o pedido antes de conferir.
+select public.redemption_review_detail(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p1', 'T45')).id);
 select is(public.release_redemption(pg_temp.uid('a1'), pg_temp.sid('a1'), (pg_temp.brinde('p1', 'T45')).id) ->> 'status', 'aprovado',
   'a logística confere a concessão (solicitado → aprovado)');
 select is(public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-p1-b'), pg_temp.h('end-p1-b')) - 'atualizado_em',
   '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0, "brindes_com_a_logistica": 1}'::jsonb,
   'P1 troca o endereço: o brinde aprovado conta como já com a logística');
 select is((pg_temp.brinde('p1', 'T45')).endereco_enc, pg_temp.cifra('end-p1-a'), 'a concessão aprovada fica com o endereço de antes');
-select is(public.confirm_redemption(pg_temp.uid('p2'), pg_temp.sid('p2'), (pg_temp.brinde('p2', 'T30')).id, null, null, false, 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') ->> 'status',
-  'solicitado', 'P2 confirma o resgate com o endereço do perfil');
+select is(public.set_profile_data(pg_temp.uid('p2'), pg_temp.sid('p2'), 'Pedro Faixa', '1990-01-15', 'v1:Y2Vs:Y2VsdWxhcg==:dGFn', 'SP') ->> 'brindes_liberados',
+  '1', 'P2 cadastra o celular: o brinde é liberado com o endereço do perfil');
 select is(public.set_profile_address(pg_temp.uid('p2'), pg_temp.sid('p2'), pg_temp.cifra('end-p2-b'), pg_temp.h('end-p2-b')) ->> 'brindes_atualizados',
-  '1', 'P2 troca o endereço do perfil depois de confirmar, antes da conferência');
+  '1', 'P2 troca o endereço do perfil depois da liberação, antes da conferência');
 select is((pg_temp.brinde('p2', 'T30')).endereco_enc, pg_temp.cifra('end-p2-b'),
-  'o resgate confirmado e ainda em conferência recebe o endereço novo (S-11)');
+  'o brinde liberado e ainda em conferência recebe o endereço novo (S-11)');
 
 -- =====================================================================================================================
 -- Teto de 200 pontos por CPF no crédito (6.6, 6.9)

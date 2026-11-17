@@ -134,9 +134,9 @@ select x.nome, private.conceder_brinde(pg_temp.u(1), w.id, w.nome, w.faixa_ponto
   from (values ('a', 'Faixa Gestão A'), ('b', 'Faixa Gestão B')) as x (nome, faixa)
   join public.reward_products w on w.nome = x.faixa and w.created_at = now();
 update public.reward_products set reservado = 1 where nome like 'Faixa Gestão %' and created_at = now();
-select public.confirm_redemption(pg_temp.uid('p1'), pg_temp.sid('p1'), b.id, pg_temp.cifra('end-' || b.nome),
-                                 pg_temp.h('end-' || b.nome), true, pg_temp.cifra('cel'), 'SP')
-  from b;
+-- regulamento_vs3: com o endereço e o celular no Perfil, os dois brindes vão sozinhos para a conferência.
+select public.set_profile_address(pg_temp.uid('p1'), pg_temp.sid('p1'), pg_temp.cifra('end-a'), pg_temp.h('end-a'));
+select public.set_profile_data(pg_temp.uid('p1'), pg_temp.sid('p1'), 'Paula Gestão', '1990-01-15', pg_temp.cifra('cel'), 'SP');
 create function pg_temp.b(p text) returns bigint language sql as $$ select b.id from b where b.nome = p $$;
 
 select ok((select count(*) from jsonb_array_elements(

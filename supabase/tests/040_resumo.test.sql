@@ -324,20 +324,21 @@ select is((current_setting('t.l1')::jsonb -> 'serie' -> 30) - 'dia', current_set
 -- =====================================================================================================================
 -- Pedido devolvido pela conferência e confirmado de novo no mesmo dia: uma confirmação, não duas
 -- =====================================================================================================================
--- PD (conta de 40 dias) ganha um brinde hoje, confirma, a auditora devolve e PD confirma de novo: dois eventos
--- `solicitado` hoje para o mesmo pedido.
+-- PD (conta de 40 dias) ganha um brinde hoje, completa o perfil (liberado), a auditora devolve e PD corrige o perfil
+-- (liberado de novo, regulamento_vs3): dois eventos `solicitado` hoje para o mesmo pedido.
 update public.settings set valor = 'false' where chave = 'modo_instabilidade';
-insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, origem, uf, created_at) values
+insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, origem, uf, telefone_enc, created_at) values
   (pg_temp.u(21), 'Participante Resumo Devolvido', pg_temp.h('cpf-21'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'teste',
-   'SP', now() - interval '40 days');
+   'SP', 'v1:aXY=:Y2VsLXJlc3Vtby0yMQ==:dGFn', now() - interval '40 days');
 insert into s values ('pd', tests.sessao(pg_temp.u(21)));
 select set_config('t.pd', private.conceder_brinde(pg_temp.u(21), pg_temp.premio('Resumo Faixa W'), 'Resumo Faixa W', 1,
                                                   pg_temp.u(1))::text, true);
-create function pg_temp.confirmar_pd() returns text language sql as $$
-  select public.confirm_redemption(pg_temp.u(21), pg_temp.sid('pd'), current_setting('t.pd')::bigint,
-                                   'v1:aXY=:ZW5kLXJlc3Vtby0yMQ==:dGFn', pg_temp.h('end-21'), false,
-                                   'v1:aXY=:Y2VsLXJlc3Vtby0yMQ==:dGFn', 'SP') ->> 'status';
-$$;
+-- O endereço no Perfil (o celular já está lá) libera o brinde; devolve o status dele.
+create function pg_temp.confirmar_pd() returns text language plpgsql as $$
+begin
+  perform public.set_profile_address(pg_temp.u(21), pg_temp.sid('pd'), 'v1:aXY=:ZW5kLXJlc3Vtby0yMQ==:dGFn', pg_temp.h('end-21'));
+  return (select d.status from public.redemptions d where d.id = current_setting('t.pd')::bigint);
+end $$;
 select set_config('t.pd1', pg_temp.confirmar_pd(), true);
 select set_config('t.pd2', public.return_redemption(pg_temp.u(1), pg_temp.sid('a'), current_setting('t.pd')::bigint,
                                                     'Corrija o número da casa, por favor.') ->> 'status', true);
@@ -348,7 +349,7 @@ select is(
           where e.redemption_id = current_setting('t.pd')::bigint and e.status = 'solicitado'
             and e.at >= pg_temp.sp(pg_temp.hoje(), '00:00'))],
   array['solicitado', 'disponivel', 'solicitado', '2'],
-  'PD confirma, a conferência devolve e PD confirma de novo hoje: dois eventos de confirmação do mesmo pedido');
+  'PD completa o perfil, a conferência devolve e PD corrige o perfil hoje: dois eventos de liberação do mesmo pedido');
 
 update private.resumo_minuto set calculado_em = now() - interval '61 seconds';
 select set_config('t.c3', pg_temp.resumo(2, 'g')::text, true);
