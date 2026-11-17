@@ -70,6 +70,26 @@ e que mudam estes trechos:
 - **Regulamento:** `public/regulamento.pdf` = vs3, hash no teste, transcrição sem alteração e testes dos trechos novos.
 - Roteiro 3 e ataques: o participante cadastra endereço e celular antes da aprovação; o brinde nasce `solicitado`.
 
+## Revisão de 17/11 (desvios da spec, para o ok do responsável no PR)
+
+Duas revisões independentes (banco; núcleo, CLI e telas) não acharam nada alto. Entraram estes ajustes:
+
+1. **Conta restrita** (sinalizada, CPF impedido ou bloqueada): o brinde não é liberado nem nasce em conferência
+   (caminho conservador, como a confirmação recusava pela P-247); a decisão de liberar depois fica na P-318.
+2. **Conferência do auditor (D30):** a versão vista conta também o evento `solicitado`. Um pedido liberado depois da
+   última abertura (por exemplo, devolvido e corrigido no Perfil) só é confirmado depois de aberto de novo, e confirmar
+   sem nunca ter aberto o pedido é sempre recusado (a tela abre antes; o roteiro 3 também). Depois do `aplicar`, o
+   primeiro "Confirmar" de um pedido aberto antes pede para abrir de novo, uma vez.
+3. **Migração dos dados:** os `disponivel` devolvidos pelo auditor não são liberados; esperam o titular salvar o perfil.
+4. **Reenvio:** a mesma barreira de conflito de interesse da conferência (conta ligada a quem reenvia: recusa com alerta);
+   sem limite de reenvios e sem mexer no estoque (decisão na P-318).
+5. **Brinde devolvido na tela:** selo "Correção pedida", o texto do auditor e "Corrija no Perfil e salve" nas
+   Recompensas, na Cartela e no Histórico (sem correção, fica "Aguardando endereço e celular").
+6. **Avisos do sino** sem "resgate" ("Seu brinde foi conferido / está sendo separado / foi enviado / foi entregue") e o
+   reenvio repetindo o 9.9 inteiro.
+7. **`aplicar` com tráfego:** a migração usa `lock_timeout` de 5 s; se uma trava demorar, ela falha inteira e pode ser
+   repetida.
+
 ## Aceite (testes vistos falhar antes)
 
 - pgTAP: concessão com e sem dados; liberação ao completar o perfil (endereço, depois celular, e o contrário); prazo de
