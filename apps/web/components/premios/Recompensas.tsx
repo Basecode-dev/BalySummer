@@ -78,7 +78,11 @@ export function Recompensas({
               <div className={cx('premio__corpo')}>
                 <div className={cx('linha entre')}>
                   <span className={cx('premio__pts num')}>{f.faixa_pontos} pts</span>
-                  <span className={cx('status', selo.classe)}>{selo.rotulo}</span>
+                  {/* S-12: "Aguardando endereço e celular" é mais largo que o card; o selo quebra a linha em vez de
+                      esticar o card (o `.status` do colega é `nowrap`). Os selos curtos ficam numa linha só. */}
+                  <span className={cx('status', selo.classe)} style={{ whiteSpace: 'normal' }}>
+                    {selo.rotulo}
+                  </span>
                 </div>
                 <div>
                   <h3>{f.nome ?? `Faixa de ${String(f.faixa_pontos)} pontos`}</h3>

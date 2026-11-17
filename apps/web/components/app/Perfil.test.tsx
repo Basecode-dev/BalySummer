@@ -171,7 +171,9 @@ describe('Recompensas: o brinde no regulamento vs3 (S-12)', () => {
 
   test('aguardando: "Aguardando endereço e celular", o que falta e o atalho para o Perfil; nada de confirmar', () => {
     const html = grade([faixa(30, { status: 'disponivel' })])
-    expect(html).toContain(`<span class="${cx('status status--alerta')}">Aguardando endereço e celular</span>`)
+    expect(html).toContain(
+      `<span class="${cx('status status--alerta')}" style="white-space:normal">Aguardando endereço e celular</span>`,
+    )
     expect(html).toContain('Cadastre o endereço e o celular no seu Perfil.')
     expect(html).toMatch(perfilLink)
     expect(html).not.toContain('Confirmar entrega')
@@ -181,7 +183,9 @@ describe('Recompensas: o brinde no regulamento vs3 (S-12)', () => {
 
   test('devolvido pelo auditor: "Correção pedida", o texto do auditor e "Corrigir no Perfil" (sem pedir o que já tem)', () => {
     const html = grade([faixa(45, { status: 'disponivel', correcao: 'O CEP não bate com a cidade.' })])
-    expect(html).toContain(`<span class="${cx('status status--alerta')}">Correção pedida</span>`)
+    expect(html).toContain(
+      `<span class="${cx('status status--alerta')}" style="white-space:normal">Correção pedida</span>`,
+    )
     expect(html).toContain('Precisamos de uma correção:</b> O CEP não bate com a cidade.')
     expect(html).toContain(
       'Corrija no Perfil (Alterar endereço ou Editar meus dados) e salve: o brinde volta sozinho para a conferência.',
@@ -206,7 +210,7 @@ describe('Recompensas: o brinde no regulamento vs3 (S-12)', () => {
     ])
     expect(html.match(/>Em conferência</g)).toHaveLength(2)
     for (const selo of ['Separada', 'Enviada', 'Entregue']) expect(html).toContain(`>${selo}</span>`)
-    expect(html).toContain(`<span class="${cx('status status--erro')}">Não entregue</span>`)
+    expect(html).toContain(`<span class="${cx('status status--erro')}" style="white-space:normal">Não entregue</span>`)
     expect(html).toContain('Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.11).')
     expect(html.match(/Acompanhar entrega/g)).toHaveLength(6)
     expect(html).not.toContain('Completar o perfil')
