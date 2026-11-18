@@ -45,7 +45,7 @@ const HORAS_NO_EIXO = [0, 6, 12, 18, 23] as const
 /**
  * `/admin/resumo` (12/11): indicadores e gráficos da campanha, tudo agregado e sem dado pessoal. Quem vê o quê decide o
  * banco (`admin resumo`, pelo papel): auditor, gestão e leitura recebem a visão completa; a logística, a dela (pedidos,
- * brindes por faixa com o estoque, prazos e a série de confirmações, envios e entregas). Dinâmica pela sessão da
+ * brindes por faixa com o estoque, prazos e a série de liberações, envios e entregas). Dinâmica pela sessão da
  * equipe; os números vêm do instantâneo de 60 s e do cálculo da madrugada, nunca de uma varredura por visita. Os
  * gráficos são SVG e HTML desenhados aqui, sem biblioteca (`components/painel/graficos/`).
  */
@@ -260,7 +260,8 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
     { chave: 'com_cupom', rotulo: 'Enviaram cupom', valor: f.com_cupom },
     { chave: 'com_aprovado', rotulo: 'Tiveram cupom aprovado', valor: f.com_aprovado },
     { chave: 'atingiram_faixa', rotulo: 'Atingiram uma faixa', valor: f.atingiram_faixa },
-    { chave: 'confirmaram_resgate', rotulo: 'Confirmaram o resgate', valor: f.confirmaram_resgate },
+    // S-12 (regulamento vs3): sem confirmação do participante; conta quem teve brinde liberado (`confirmado_em`).
+    { chave: 'confirmaram_resgate', rotulo: 'Tiveram brinde liberado', valor: f.confirmaram_resgate },
     { chave: 'receberam_brinde', rotulo: 'Receberam o brinde', valor: f.receberam_brinde },
   ]
   const fora = r.fila.fora_do_prazo
@@ -278,7 +279,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
         <Kpi rotulo="Cupons recusados" valor={r.hoje.cupons_recusados} />
         <Kpi rotulo="Pontos creditados" valor={r.hoje.pontos_creditados} />
         <Kpi rotulo="Brindes concedidos" valor={r.hoje.brindes_concedidos} />
-        <Kpi rotulo="Resgates confirmados" valor={r.hoje.resgates_confirmados} />
+        <Kpi rotulo="Brindes liberados" valor={r.hoje.resgates_confirmados} />
         <Kpi rotulo="Resgates enviados" valor={r.hoje.resgates_enviados} />
         <Kpi rotulo="Resgates entregues" valor={r.hoje.resgates_entregues} />
       </Grupo>
@@ -341,7 +342,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
         <Cartao
           id="resumo-fila"
           titulo="Fila de moderação"
-          subtitulo="Prazo de análise: 10 dias úteis do envio (regulamento 4.3)."
+          subtitulo="Referência interna de análise: 10 dias úteis do envio."
           acao={
             <LinkDaTela telas={telas} tela="moderacao" href="/admin/moderacao">
               Abrir a moderação
@@ -362,8 +363,8 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
           {fora > 0 ? (
             <Aviso tipo="erro">
               {fora === 1
-                ? '1 cupom está em análise há mais de 10 dias úteis, fora do prazo do regulamento.'
-                : `${numero(fora)} cupons estão em análise há mais de 10 dias úteis, fora do prazo do regulamento.`}
+                ? '1 cupom está em análise há mais de 10 dias úteis, acima da referência interna.'
+                : `${numero(fora)} cupons estão em análise há mais de 10 dias úteis, acima da referência interna.`}
             </Aviso>
           ) : null}
           <BarrasHorizontais
@@ -538,7 +539,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
           <Cartao
             id="resumo-prazos"
             titulo="Prazos de postagem"
-            subtitulo="30 dias da confirmação (regulamento 9.2), dos pedidos ainda com a equipe."
+            subtitulo="30 dias da confirmação da faixa (regulamento 9.2), contados da liberação, dos pedidos ainda com a equipe."
             acao={
               <LinkDaTela telas={telas} tela="resgates" href="/admin/resgates">
                 Ver entregas
@@ -572,7 +573,7 @@ function VisaoLogistica({ r, telas }: { readonly r: SaidaResumoLogistica; readon
       <Cabecalho rotulo="Logística" atualizadoEm={r.atualizado_em} noturnoEm={r.noturno_em} />
 
       <Grupo id="resumo-hoje" titulo="Hoje">
-        <Kpi rotulo="Resgates confirmados" valor={r.hoje.resgates_confirmados} />
+        <Kpi rotulo="Brindes liberados" valor={r.hoje.resgates_confirmados} />
         <Kpi rotulo="Enviados" valor={r.hoje.resgates_enviados} />
         <Kpi rotulo="Entregues" valor={r.hoje.resgates_entregues} />
       </Grupo>
@@ -603,7 +604,7 @@ function VisaoLogistica({ r, telas }: { readonly r: SaidaResumoLogistica; readon
         <Cartao
           id="resumo-prazos"
           titulo="Prazos de postagem"
-          subtitulo="30 dias da confirmação (regulamento 9.2), dos pedidos ainda com a equipe."
+          subtitulo="30 dias da confirmação da faixa (regulamento 9.2), contados da liberação, dos pedidos ainda com a equipe."
         >
           <PrazosDePostagem prazos={r.prazos} />
         </Cartao>
@@ -614,7 +615,7 @@ function VisaoLogistica({ r, telas }: { readonly r: SaidaResumoLogistica; readon
           titulo="Resgates por dia"
           dias={r.serie.map((d) => d.dia)}
           series={[
-            { nome: 'Confirmados', cor: COR.azul, valores: r.serie.map((d) => d.resgates_confirmados) },
+            { nome: 'Liberados', cor: COR.azul, valores: r.serie.map((d) => d.resgates_confirmados) },
             { nome: 'Enviados', cor: COR.laranja, valores: r.serie.map((d) => d.resgates_enviados) },
             { nome: 'Entregues', cor: COR.verde, valores: r.serie.map((d) => d.resgates_entregues) },
           ]}

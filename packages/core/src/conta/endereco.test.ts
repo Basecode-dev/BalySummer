@@ -151,6 +151,16 @@ describe('conta endereco definir (S-09): Turnstile, senha de novo, endereço cif
     })
   })
 
+  test('S-12 (regulamento vs3): o endereço completa o perfil e o banco libera os brindes que esperavam', async () => {
+    const amb = montarResgate()
+    amb.responder('set_profile_address', () => ({ data: { ...GRAVADO, brindes_liberados: 3 }, error: null }))
+    expect(await definir(amb, entrada())).toMatchObject({ ok: true, dados: { brindes_liberados: 3 } })
+    for (const contagem of [-1, 1.5, '1', null]) {
+      amb.responder('set_profile_address', () => ({ data: { ...GRAVADO, brindes_liberados: contagem }, error: null }))
+      expect(await definir(amb, entrada())).toEqual({ ok: false, erro: 'erro_interno' })
+    }
+  })
+
   test('sem Turnstile → captcha_invalido; nada mais roda (nem a senha)', async () => {
     const amb = montarResgate()
     const semToken = Object.fromEntries(Object.entries(entrada()).filter(([campo]) => campo !== 'turnstile'))

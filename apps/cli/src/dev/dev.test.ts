@@ -49,7 +49,7 @@ describe('apps/cli/src/dev: só no projeto de desenvolvimento (P-030)', () => {
       confirmarCadastroPeloDev(
         envDoProjeto(OUTRO_PROJETO),
         deps,
-        { email: 'a@teste.local', ctx: CTX },
+        { email: 'a@teste.local', senha: 'senha-de-teste-1', ctx: CTX },
         {
           admin: { generateLink },
           haPendente,
@@ -66,7 +66,7 @@ describe('apps/cli/src/dev: só no projeto de desenvolvimento (P-030)', () => {
     const r = await confirmarCadastroPeloDev(
       envDoProjeto(REF_DESENVOLVIMENTO),
       deps,
-      { email: 'a@teste.local', ctx: CTX },
+      { email: 'a@teste.local', senha: 'senha-de-teste-1', ctx: CTX },
       { admin: { generateLink }, haPendente: () => Promise.resolve(false) },
     )
     expect(r).toEqual({ ok: false, erro: 'cadastro_expirado' })
@@ -77,7 +77,7 @@ describe('apps/cli/src/dev: só no projeto de desenvolvimento (P-030)', () => {
     const HASH = 'hash-secreto-do-link'
     const generateLink = vi.fn(() =>
       Promise.resolve({
-        data: { properties: { hashed_token: HASH, verification_type: 'magiclink', email_otp: '12345678' } },
+        data: { properties: { hashed_token: HASH, verification_type: 'signup', email_otp: '12345678' } },
         error: null,
       }),
     )
@@ -104,14 +104,16 @@ describe('apps/cli/src/dev: só no projeto de desenvolvimento (P-030)', () => {
     const r = await confirmarCadastroPeloDev(
       envDoProjeto(REF_DESENVOLVIMENTO),
       deps,
-      { email: 'A@Teste.Local', ctx: CTX },
+      { email: 'A@Teste.Local', senha: 'senha-de-teste-1', ctx: CTX },
       {
         admin: { generateLink },
         haPendente: (hash) => Promise.resolve(hash === sinais.hash('email', 'a@teste.local')),
       },
     )
-    expect(generateLink).toHaveBeenCalledWith({ type: 'magiclink', email: 'a@teste.local' })
-    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: HASH, type: 'magiclink' })
+    // 17/11: o link é de `signup`, com a senha do cadastro (o mesmo tipo do código da produção). O `magiclink` fazia o
+    // Auth apagar a senha da conta pendente, e a persona não entrava mais.
+    expect(generateLink).toHaveBeenCalledWith({ type: 'signup', email: 'a@teste.local', password: 'senha-de-teste-1' })
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: HASH, type: 'signup' })
     // O token novo passou pelo serviço (aqui, o dublê da sessão recusa): o resultado é o do serviço.
     expect(r).toEqual({ ok: false, erro: 'sessao_encerrada' })
     expect(JSON.stringify(r)).not.toContain(HASH)
@@ -121,7 +123,11 @@ describe('apps/cli/src/dev: só no projeto de desenvolvimento (P-030)', () => {
   test('só e-mail @teste.local', async () => {
     const deps = { sinais: () => sinais } as unknown as Dependencias
     await expect(
-      confirmarCadastroPeloDev(envDoProjeto(REF_DESENVOLVIMENTO), deps, { email: 'alguem@gmail.com', ctx: CTX }),
+      confirmarCadastroPeloDev(envDoProjeto(REF_DESENVOLVIMENTO), deps, {
+        email: 'alguem@gmail.com',
+        senha: 'senha-de-teste-1',
+        ctx: CTX,
+      }),
     ).rejects.toThrow(ErroDeUso)
   })
 })

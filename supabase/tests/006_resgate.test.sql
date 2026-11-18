@@ -55,9 +55,10 @@ insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, e
   ('Prêmio desativado', 30, 'Modelo C', 9.90, 10, false);
 select set_config('t.w' || row_number() over (order by id), id::text, true)
   from public.reward_products where created_at = now();
--- Brinde da faixa como a aprovação o concede (private.conceder_brinde: nasce `disponivel`), reservando a unidade, e
--- o resgate confirmado como o `confirm_redemption` grava (resgate_confirmado; testado no 031), com o endereço já
--- cifrado pelo servidor. A confirmação vai direto na tabela: a conta bloqueada (BLK) não confirmaria pela função.
+-- Brinde da faixa como a aprovação o concede (private.conceder_brinde: sem endereço e celular no perfil, nasce
+-- `disponivel`), reservando a unidade, e liberado para a entrega como a liberação grava (regulamento_vs3; testado no
+-- 042), com o endereço já cifrado pelo servidor. A liberação vai direto na tabela: a conta bloqueada (BLK) não seria
+-- liberada pela função.
 create function pg_temp.conceder(p text, p_w text) returns bigint language plpgsql as $$
 declare
   v_w  public.reward_products;
@@ -162,6 +163,8 @@ create function pg_temp.avancar(p text, p_rastreio text default null) returns js
 $$;
 select throws_ok($$ select pg_temp.avancar('aud') $$, '42501', 'forbidden', 'auditor não avança resgate (não é logística)');
 select throws_ok($$ select pg_temp.avancar('log_aal1') $$, '42501', 'forbidden', 'logística sem MFA não avança resgate');
+-- D30 (regulamento_vs3): o auditor abre o pedido antes de conferir.
+select public.redemption_review_detail(pg_temp.uid('aud'), pg_temp.sid('aud'), current_setting('t.red1')::bigint);
 select is(public.release_redemption(pg_temp.uid('aud'), pg_temp.sid('aud'), current_setting('t.red1')::bigint) ->> 'status', 'aprovado',
   'solicitado → aprovado (a conferência do auditor, auditoria_resgates)');
 select is(pg_temp.avancar('log') ->> 'status', 'separado', 'aprovado → separado');

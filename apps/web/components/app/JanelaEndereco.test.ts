@@ -1,22 +1,26 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
 import { criarIpConfiavel } from '@baly/core/adaptador'
 import { conta } from '@baly/core/conta'
+import { ACOES_TURNSTILE } from '@baly/core/nucleo'
 import type { AcaoTurnstile, Dependencias } from '@baly/core/nucleo'
-import { resgate } from '@baly/core/resgate'
 
 /**
- * A janela do endereço serve a dois serviços com Turnstile de ações diferentes. Até 13/11 ela mandava sempre a ação
- * `endereco`, e o "Confirmar entrega" falhava na produção com `captcha_invalido` (a chave de teste do dev não devolve
- * ação e escondia o erro). O teste pergunta a cada serviço do núcleo qual ação ele exige e compara com a da janela.
+ * A janela do endereço do perfil. P-305 (13/11): a janela mandava uma ação do Turnstile diferente da que o serviço
+ * exigia, e só a produção falhava (`captcha_invalido`: a chave de teste do dev não devolve a ação). O teste pergunta ao
+ * serviço do núcleo qual ação ele exige e compara com a da janela. S-12 (regulamento vs3, 17/11): saiu o modo
+ * "Confirmar entrega" (com a ação `resgate`, que também saiu do núcleo); a janela só salva o endereço do perfil.
  */
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@/lib/acoes/perfil', () => ({ buscarCepAcao: vi.fn(), definirEnderecoAcao: vi.fn() }))
-vi.mock('@/components/premios/confirmarResgate', () => ({ confirmarResgate: vi.fn() }))
+vi.mock('@/components/seguranca/Turnstile', () => ({ Turnstile: () => null }))
 
-const { acaoDoTurnstileDaJanela } = await import('./JanelaEndereco.tsx')
+const { ACAO_DO_TURNSTILE_DA_JANELA, JanelaEndereco } = await import('./JanelaEndereco.tsx')
 
 /** A ação que o serviço pede ao verificador: o dublê recusa o token, e o serviço para antes da sessão e do banco. */
 async function acaoExigida(
-  servico: (deps: Dependencias, chamada: Parameters<typeof resgate.confirmar>[1]) => Promise<unknown>,
+  servico: (deps: Dependencias, chamada: Parameters<typeof conta.definirEndereco>[1]) => Promise<unknown>,
   entrada: Record<string, unknown>,
 ): Promise<AcaoTurnstile | undefined> {
   let pedida: AcaoTurnstile | undefined
@@ -41,18 +45,31 @@ const ENDERECO = {
   cidade: 'Tubarão',
   uf: 'SC',
 }
-const RECOMPENSA = { nome: 'Ioiô', faixa: 50, descricao: null, imagem: null, protocolo: null, id: 1 }
 
-describe('ação do Turnstile da janela do endereço', () => {
-  test('"Alterar" do perfil: a mesma ação que conta.definirEndereco exige', async () => {
+describe('janela do endereço do perfil', () => {
+  test('ação do Turnstile: a mesma que conta.definirEndereco exige', async () => {
     const exigida = await acaoExigida(conta.definirEndereco, { endereco: ENDERECO, senha: 'senha-de-teste' })
     expect(exigida).toBe('endereco')
-    expect(acaoDoTurnstileDaJanela(null)).toBe(exigida)
+    expect(ACAO_DO_TURNSTILE_DA_JANELA).toBe(exigida)
   })
 
-  test('"Confirmar entrega": a mesma ação que resgate.confirmar exige (não a do endereço)', async () => {
-    const exigida = await acaoExigida(resgate.confirmar, { id: 1, celular: '48999990000', senha: 'senha-de-teste' })
-    expect(exigida).toBe('resgate')
-    expect(acaoDoTurnstileDaJanela(RECOMPENSA)).toBe(exigida)
+  test('S-12: a ação do resgate saiu do núcleo (sem "Confirmar entrega", nada mais a confirmar)', () => {
+    expect(ACOES_TURNSTILE).not.toContain('resgate')
+  })
+
+  test('só o endereço e a senha: sem "Confirmar entrega", sem campo de celular e sem "Entrega confirmada!"', () => {
+    const html = renderToStaticMarkup(
+      createElement(JanelaEndereco, { aberta: true, aoFechar: vi.fn(), nonce: undefined }),
+    )
+    expect(html).toContain('Endereço de entrega')
+    expect(html).toContain('<span>Endereço</span>')
+    expect(html).toContain('<span>Confirmar</span>')
+    expect(html).not.toContain('Recompensa')
+    expect(html).not.toContain('Confirmar entrega')
+    expect(html).not.toContain('Entrega confirmada')
+    expect(html).not.toMatch(/name="celular"/)
+    expect(html).toMatch(/name="senha"/)
+    expect(html).toContain('postagem em até 30 dias da confirmação da faixa')
+    expect(html).not.toContain('após a confirmação')
   })
 })

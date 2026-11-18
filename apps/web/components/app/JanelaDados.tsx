@@ -24,7 +24,8 @@ import { Icone } from './Icone.tsx'
  * (`lib/validacao/cadastro.ts`), que confere tudo de novo, e o banco confere a idade outra vez. O que cada recusa
  * mostra fica em `dadosNaTela.ts` (puro, testado). Depois de uma recusa, o foco vai para o primeiro campo com erro ou,
  * sem campo, para o aviso (`role="alert"`). Ao salvar, fecha, recarrega e o Perfil diz o que mudou (`aoSalvar`). A
- * senha nunca volta.
+ * senha nunca volta. S-12 (regulamento vs3): com o endereço e o celular no perfil, os brindes que os aguardavam são
+ * liberados para o envio, e o Perfil diz quantos.
  */
 
 type Campo = CampoDosDados
@@ -120,8 +121,8 @@ export function JanelaDados({
       turnstile.current?.reiniciar()
       setValores((atuais) => ({ ...atuais, senha: '' }))
       if (resposta.ok) {
-        const { alterados, brindes_atualizados, brindes_com_a_logistica } = resposta.dados
-        aoSalvar({ alterados, brindes_atualizados, brindes_com_a_logistica })
+        const { alterados, brindes_liberados, brindes_atualizados, brindes_com_a_logistica } = resposta.dados
+        aoSalvar({ alterados, brindes_liberados, brindes_atualizados, brindes_com_a_logistica })
         aoFechar()
         router.refresh()
         return

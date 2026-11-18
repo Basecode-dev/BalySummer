@@ -90,6 +90,13 @@ export const ASSINATURAS_APAGADAS: readonly Apagada[] = [
   { assinatura: 'set_product_points(p_sku text, p_pontos integer)', quando: 'catalogo_v2 (Dia 3)' },
   // S-10: a gestão não recebe mais os dados do titular; ele mesmo baixa (lgpd_meus_dados).
   { assinatura: 'lgpd_export(p_actor uuid, p_session_id uuid, p_protocolo text)', quando: 'lgpd_gestao (12/11)' },
+  // S-12 (regulamento vs3): sem a confirmação do resgate pelo participante; o brinde é liberado sozinho.
+  {
+    assinatura:
+      'confirm_redemption(p_user_id uuid, p_session_id uuid, p_id bigint, p_endereco_enc text, p_endereco_hash text, ' +
+      'p_salvar_no_perfil boolean, p_telefone_enc text, p_uf text)',
+    quando: 'regulamento_vs3 (17/11)',
+  },
 ]
 
 export interface LeituraPermitida {

@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vitest'
 import { diaRelativo, tempoRelativo } from '@/components/app/datas'
 import { filtroDaAuditoria, rotuloDaAcao, urlDaAuditoria } from '@/lib/equipe/auditoria'
 import {
-  emailDaResposta,
-  esperaConfirmacao,
+  aguardaEnderecoECelular,
   etapasDaEntrega,
   fotosDasFaixas,
   imagemDaFaixa,
+  pedeCorrecao,
   progressoAteAFaixa,
   seloDaRecompensa,
   tituloDaAtividadeDoBrinde,
@@ -17,19 +17,21 @@ describe('recompensas com as palavras do front do colega', () => {
   test('selo: estado do brinde; sem brinde, pela faixa', () => {
     expect(seloDaRecompensa(null, false)).toEqual({ rotulo: 'Bloqueada', classe: 'status--neutro' })
     expect(seloDaRecompensa(null, true)).toEqual({ rotulo: 'Desbloqueada', classe: 'status--ok' })
-    expect(seloDaRecompensa('aguardando_endereco', true).rotulo).toBe('Desbloqueada')
-    expect(seloDaRecompensa('solicitado', true).rotulo).toBe('Endereço confirmado')
-    expect(seloDaRecompensa('aprovado', true).rotulo).toBe('Endereço confirmado')
+    expect(seloDaRecompensa('solicitado', true).rotulo).toBe('Em conferência')
+    expect(seloDaRecompensa('aprovado', true).rotulo).toBe('Em conferência')
     expect(seloDaRecompensa('enviado', true)).toEqual({ rotulo: 'Enviada', classe: 'status--info' })
     expect(seloDaRecompensa('cancelado', true)).toEqual({ rotulo: 'Cancelada', classe: 'status--neutro' })
   })
 
-  test('regulamento novo: "disponivel" (e o antigo "aguardando_endereco") pede "Confirmar entrega"', () => {
-    expect(esperaConfirmacao('disponivel')).toBe(true)
-    expect(esperaConfirmacao('aguardando_endereco')).toBe(true)
-    expect(esperaConfirmacao('solicitado')).toBe(false)
-    expect(esperaConfirmacao(null)).toBe(false)
-    expect(seloDaRecompensa('disponivel', true)).toEqual({ rotulo: 'Desbloqueada', classe: 'status--ok' })
+  test('regulamento vs3 (S-12): "disponivel" (e o antigo "aguardando_endereco") aguarda o endereço e o celular', () => {
+    expect(aguardaEnderecoECelular('disponivel')).toBe(true)
+    expect(aguardaEnderecoECelular('aguardando_endereco')).toBe(true)
+    expect(aguardaEnderecoECelular('solicitado')).toBe(false)
+    expect(aguardaEnderecoECelular('nao_entregue')).toBe(false)
+    expect(aguardaEnderecoECelular(null)).toBe(false)
+    const aguardando = { rotulo: 'Aguardando endereço e celular', classe: 'status--alerta' }
+    expect(seloDaRecompensa('disponivel', true)).toEqual(aguardando)
+    expect(seloDaRecompensa('aguardando_endereco', true)).toEqual(aguardando)
     expect(etapasDaEntrega('disponivel', '2026-11-05T12:00:00.000Z', []).map((e) => e.feita)).toEqual([
       true,
       false,
@@ -39,11 +41,58 @@ describe('recompensas com as palavras do front do colega', () => {
     ])
   })
 
+  test('devolvido pelo auditor (aguardando com o texto do que corrigir): "Correção pedida"', () => {
+    expect(pedeCorrecao('disponivel', 'O CEP não bate.')).toBe(true)
+    expect(pedeCorrecao('disponivel', null)).toBe(false)
+    expect(pedeCorrecao('disponivel', ' ')).toBe(false)
+    expect(pedeCorrecao('solicitado', 'O CEP não bate.')).toBe(false)
+    expect(seloDaRecompensa('disponivel', true, 'O CEP não bate.')).toEqual({
+      rotulo: 'Correção pedida',
+      classe: 'status--alerta',
+    })
+    expect(seloDaRecompensa('disponivel', true, null).rotulo).toBe('Aguardando endereço e celular')
+    expect(seloDaRecompensa('enviado', true, 'texto antigo').rotulo).toBe('Enviada')
+  })
+
+  test('regulamento vs3, 9.11: "Não entregue" é o desfecho na última etapa, com a data dele', () => {
+    expect(seloDaRecompensa('nao_entregue', true)).toEqual({ rotulo: 'Não entregue', classe: 'status--erro' })
+    expect(tituloDaAtividadeDoBrinde('nao_entregue')).toBe('Recompensa não entregue')
+    const etapas = etapasDaEntrega('nao_entregue', '2026-11-05T12:00:00.000Z', [
+      { status: 'solicitado', em: '2026-11-05T12:00:00.000Z' },
+      { status: 'aprovado', em: '2026-11-06T12:00:00.000Z' },
+      { status: 'separado', em: '2026-11-07T12:00:00.000Z' },
+      { status: 'enviado', em: '2026-11-08T12:00:00.000Z' },
+      { status: 'nao_entregue', em: '2026-11-20T12:00:00.000Z' },
+    ])
+    expect(etapas.map((e) => [e.rotulo, e.feita, e.em])).toEqual([
+      ['Desbloqueada', true, '2026-11-05T12:00:00.000Z'],
+      ['Em conferência', true, '2026-11-05T12:00:00.000Z'],
+      ['Separada', true, '2026-11-07T12:00:00.000Z'],
+      ['Enviada', true, '2026-11-08T12:00:00.000Z'],
+      ['Não entregue', true, '2026-11-20T12:00:00.000Z'],
+    ])
+    // Reenviado (9.9): de volta à separação, a etapa "Enviada" fica por fazer de novo.
+    const reenvio = etapasDaEntrega('separado', '2026-11-05T12:00:00.000Z', [
+      { status: 'solicitado', em: '2026-11-05T12:00:00.000Z' },
+      { status: 'separado', em: '2026-11-07T12:00:00.000Z' },
+      { status: 'enviado', em: '2026-11-08T12:00:00.000Z' },
+      { status: 'separado', em: '2026-11-12T12:00:00.000Z' },
+    ])
+    expect(reenvio.map((e) => [e.rotulo, e.feita])).toEqual([
+      ['Desbloqueada', true],
+      ['Em conferência', true],
+      ['Separada', true],
+      ['Enviada', false],
+      ['Entregue', false],
+    ])
+  })
+
   test('títulos da atividade recente', () => {
     expect(tituloDaAtividadeDoCupom('em_analise')).toBe('Cupom em análise')
     expect(tituloDaAtividadeDoCupom('aprovado')).toBe('Cupom validado')
     expect(tituloDaAtividadeDoCupom('reprovado')).toBe('Cupom recusado')
     expect(tituloDaAtividadeDoBrinde('aguardando_endereco')).toBe('Recompensa desbloqueada')
+    expect(tituloDaAtividadeDoBrinde('solicitado')).toBe('Recompensa em conferência')
     expect(tituloDaAtividadeDoBrinde('enviado')).toBe('Recompensa enviada')
   })
 
@@ -57,14 +106,14 @@ describe('recompensas com as palavras do front do colega', () => {
     ])
     expect(etapas.map((e) => [e.rotulo, e.feita, e.em])).toEqual([
       ['Desbloqueada', true, '2026-11-05T12:00:00.000Z'],
-      ['Endereço confirmado', true, '2026-11-06T12:00:00.000Z'],
+      ['Em conferência', true, '2026-11-06T12:00:00.000Z'],
       ['Separada', true, '2026-11-08T12:00:00.000Z'],
       ['Enviada', true, '2026-11-09T12:00:00.000Z'],
       ['Entregue', false, null],
     ])
   })
 
-  test('brinde que já nasceu com endereço: "Desbloqueada" usa a data da concessão; cancelado para onde estava', () => {
+  test('brinde que já nasceu liberado: "Desbloqueada" usa a data da concessão; cancelado para onde estava', () => {
     const comEndereco = etapasDaEntrega('solicitado', '2026-11-05T12:00:00.000Z', [
       { status: 'solicitado', em: '2026-11-05T12:00:00.000Z' },
     ])
@@ -101,21 +150,6 @@ describe('recompensas com as palavras do front do colega', () => {
     expect([...doRegulamento.keys()]).toEqual([30, 45, 60, 75, 90, 120, 150, 200])
     expect(doRegulamento.get(200)).toEqual({ nome: null, imagem: '/img/premios/lista-frasqueira.webp' })
     expect(fotosDasFaixas(null).size).toBe(8)
-  })
-})
-
-describe('e-mail da confirmação de entrega (decisão do responsável)', () => {
-  test('só o e-mail mascarado do serviço; sem o campo, ou aberto, nada', () => {
-    expect(emailDaResposta({ email: 'a***@g***.com' })).toBe('a***@g***.com')
-    // O formato que o serviço devolve (`mascararEmail` do core): só o começo do nome aparece, o domínio fica.
-    expect(emailDaResposta({ email: 'p***@teste.local' })).toBe('p***@teste.local')
-    expect(emailDaResposta({ email: 'a***@gmail.com' })).toBe('a***@gmail.com')
-    expect(emailDaResposta({ email: 'ana***@gmail.com' })).toBe('ana***@gmail.com')
-    expect(emailDaResposta({ email: 'anas***@gmail.com' })).toBeNull()
-    expect(emailDaResposta({ email: '***@' })).toBeNull()
-    expect(emailDaResposta({ resumo: 'x' })).toBeNull()
-    expect(emailDaResposta({ email: 'ana@gmail.com' })).toBeNull()
-    expect(emailDaResposta({ email: 12 })).toBeNull()
   })
 })
 

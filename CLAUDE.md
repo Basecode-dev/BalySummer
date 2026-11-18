@@ -145,7 +145,8 @@ Sans) · `BarcodeDetector` nativo (QR no navegador)
   do Auth barra só as chamadas diretas); sem SMTP próprio, só **2 e-mails por hora** no projeto, e o Send Email Hook
   **não** tira esse limite (Dia 0), mas o PATCH em `rate_limit_email_sent` pela Management API funciona sem SMTP (no dev,
   100 por hora desde 25/10); `generateLink` não envia e-mail, devolve o código e **cria usuário** com *magic
-  link*; com o hook ligado, o *payload* traz o código (a função não grava nada); **time-box de sessão só no Pro** (as
+  link*; confirmar uma conta pendente pelo *magic link* **apaga a senha** dela (Auth, notado em 17/11): o atalho do dev
+  confirma pelo link de `signup`, com a senha, como o código da produção; com o hook ligado, o *payload* traz o código (a função não grava nada); **time-box de sessão só no Pro** (as
   8 h da equipe são conferidas no banco); o verify do TOTP **apaga as outras sessões `aal1`** do mesmo usuário;
   `/verify` não tem CAPTCHA; um `config push` com o `config.toml` desalinhado **desfaz** configurações do Auth; Auth
   pelo servidor sempre com `Sb-Forwarded-For` derivado do `IpConfiavel`. Resultados do Dia 0 em `specs/dia-0/`.

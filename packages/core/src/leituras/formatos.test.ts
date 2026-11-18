@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { formatarCnpj } from '../nfce/chave.ts'
 import {
   emissaoDoAamm,
+  ETAPAS_DO_RESGATE,
+  ROTULOS_DO_RESGATE,
   rotuloDaAtividade,
   rotuloDaEtapa,
   rotuloDaLoja,
@@ -41,6 +43,17 @@ describe('S05-V5 formatação', () => {
     // S-09: o brinde não debita, então o cancelado não fala de pontos; nunca o motivo interno.
     expect(rotuloDoResgate('cancelado')).toBe('Cancelado')
     expect(rotuloDoResgate('aguardando_endereco')).toBe('Cadastre o endereço de entrega no seu perfil')
+  })
+
+  test('S-12 (regulamento vs3): sem "confirme o resgate"; o brinde aguarda endereço e celular; "Não entregue" (9.11)', () => {
+    expect(rotuloDoResgate('disponivel')).toBe('Aguardando endereço e celular')
+    expect(rotuloDoResgate('nao_entregue')).toBe('Não entregue')
+    expect(rotuloDaEtapa('disponivel')).toBe('Aguardando endereço e celular')
+    expect(rotuloDaEtapa('nao_entregue')).toBe('Não entregue')
+    expect(rotuloDaAtividade('brinde', 'nao_entregue')).toBe('Não entregue')
+    for (const rotulo of [...Object.values(ROTULOS_DO_RESGATE), ...Object.values(ETAPAS_DO_RESGATE)]) {
+      expect(rotulo).not.toMatch(/confirm/i)
+    }
   })
 
   test('rótulo da atividade da cartela pelo tipo; etapas da linha do tempo com os nomes do protótipo', () => {

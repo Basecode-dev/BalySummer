@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 /**
- * Modelos dos e-mails da fila (`private.email_saida`; migrações resgate_confirmado e lgpd_gestao) e o da exclusão
- * LGPD, que o serviço envia direto. Recebem só os `dados` da fila (protocolo, nome e modelo do brinde, faixa e prazo;
+ * Modelos dos e-mails da fila (`private.email_saida`; migrações resgate_confirmado, lgpd_gestao e regulamento_vs3) e o
+ * da exclusão LGPD, que o serviço envia direto. Recebem só os `dados` da fila (protocolo, nome e modelo do brinde, faixa e prazo;
  * na LGPD, o protocolo e a data: nada de dado pessoal) e devolvem o assunto, o texto puro e o HTML. Regras: assunto
  * fixo (nada da fila vai a cabeçalho); todo valor da fila passa por {@link limparTexto} e, no HTML, por
  * {@link escaparHtml}; nenhum link (nem de login: o participante entra pelo site, como sempre); o aviso de
@@ -16,9 +16,19 @@ export const ASSUNTO_DO_RESGATE = `Resgate confirmado · ${CAMPANHA}`
 export const ASSUNTO_DO_LGPD_LIBERADO = `Seus dados estão prontos · ${CAMPANHA}`
 export const ASSUNTO_DO_LGPD_RESPONDIDO = `Resposta ao seu pedido · ${CAMPANHA}`
 export const ASSUNTO_DA_EXCLUSAO = `Seus dados foram excluídos · ${CAMPANHA}`
+/** S-12 (regulamento vs3, 9.11): texto novo, para aprovação do responsável no PR. */
+export const ASSUNTO_DO_BRINDE_NAO_ENTREGUE = `Brinde não entregue · ${CAMPANHA}`
 
-/** Os modelos da fila (`private.email_saida.modelo`), os mesmos que o CHECK do banco aceita. */
-export const MODELOS_DE_EMAIL = ['resgate_confirmado', 'lgpd_liberado', 'lgpd_respondido'] as const
+/**
+ * Os modelos da fila (`private.email_saida.modelo`), os mesmos que o CHECK do banco aceita. S-12: o banco não enfileira
+ * mais o `resgate_confirmado` (saiu a confirmação do resgate); o modelo fica para esvaziar o que já estava na fila.
+ */
+export const MODELOS_DE_EMAIL = [
+  'resgate_confirmado',
+  'lgpd_liberado',
+  'lgpd_respondido',
+  'brinde_nao_entregue',
+] as const
 export type ModeloDeEmail = (typeof MODELOS_DE_EMAIL)[number]
 
 export interface ConteudoDoEmail {
@@ -223,10 +233,32 @@ export function emailDaExclusao(protocolo: string): ConteudoDoEmail | null {
   )
 }
 
+// ── Brinde não entregue (S-12, migração regulamento_vs3; regulamento 9.11): só o protocolo, sem link ──────────────
+
+/** A mesma forma do CHECK `private.email_saida_dados_validos` para `brinde_nao_entregue`: só o protocolo do brinde. */
+export const dadosDoBrindeNaoEntregue = z.strictObject({ protocolo: z.string().regex(PROTOCOLO) })
+
+/**
+ * `brinde_nao_entregue` (regulamento 9.11: "A Promotora comunicará o participante sobre o insucesso da entrega pelos
+ * canais cadastrados"): as 3 tentativas de entrega terminaram sem sucesso e o brinde não é reenviado. Só o protocolo:
+ * nem o nome do brinde, nem o endereço, nem o rastreio.
+ */
+export function emailDoBrindeNaoEntregue(dados: unknown): ConteudoDoEmail | null {
+  const lido = dadosDoBrindeNaoEntregue.safeParse(dados)
+  if (!lido.success) return null
+  return emailSimples(
+    ASSUNTO_DO_BRINDE_NAO_ENTREGUE,
+    `Não foi possível entregar o brinde do protocolo ${lido.data.protocolo}: as 3 tentativas de entrega terminaram ` +
+      'sem sucesso. Conforme o item 9.11 do regulamento, esgotadas as 3 tentativas, o direito a este brinde se ' +
+      'encerra, sem reenvio. Para acompanhar os seus brindes, entre na sua conta no site da promoção.',
+  )
+}
+
 const POR_MODELO: Readonly<Record<ModeloDeEmail, (dados: unknown) => ConteudoDoEmail | null>> = {
   resgate_confirmado: emailDoResgateConfirmado,
   lgpd_liberado: emailDoLgpdLiberado,
   lgpd_respondido: emailDoLgpdRespondido,
+  brinde_nao_entregue: emailDoBrindeNaoEntregue,
 }
 
 function ehModelo(modelo: string): modelo is ModeloDeEmail {

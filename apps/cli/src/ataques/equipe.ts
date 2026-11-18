@@ -12,6 +12,7 @@ import type { EnvApi } from '@baly/core/config'
 import { conta } from '@baly/core/conta'
 import type { CodigoErro, Dependencias, Servico } from '@baly/core/nucleo'
 import { resgate } from '@baly/core/resgate'
+import type { Sql } from '../banco/executor.ts'
 import { pastaDeSessoes } from '../comandos/contaSessao.ts'
 import { codigoTotpDaPersona, consultaPeloBanco, dependenciasComCofreDaPersona } from '../dev/equipe.ts'
 import { nomeDoMembroDeTeste } from '../roteiros/equipe.ts'
@@ -23,8 +24,53 @@ import { PalcoDeParticipantes } from './palco.ts'
 import type { Participante } from './palco.ts'
 import type { ContextoDeAtaque, ResultadoDoCenario } from './tipos.ts'
 
-/** Celular sintético da confirmação do resgate (obrigatório desde a resgate_celular): DDD 11, nenhum SMS sai. */
+/** Celular sintético do perfil (S-12: com o endereço, libera o brinde para a entrega): DDD 11, nenhum SMS sai. */
 const CELULAR_SINTETICO = '11900000000'
+
+/** O brinde como o banco o guarda, só o que os ataques conferem (nada da cifra nem do protocolo sai daqui). */
+export interface BrindeNoBanco {
+  readonly status: string
+  readonly com_endereco: boolean
+  readonly com_celular: boolean
+  /** Quantos `solicitado` na linha do tempo (a liberação vale uma vez só). */
+  readonly solicitados: number
+  /** Quantas vezes o protocolo está na fila de e-mails do titular, em qualquer modelo. */
+  readonly nos_emails: number
+}
+
+const BRINDE_AUSENTE: BrindeNoBanco = {
+  status: '?',
+  com_endereco: false,
+  com_celular: false,
+  solicitados: -1,
+  nos_emails: -1,
+}
+
+/** A leitura de {@link BrindeNoBanco}, pela conexão do dono do banco (dados de teste do palco). */
+export async function lerBrindeNoBanco(sql: Sql, id: number): Promise<BrindeNoBanco> {
+  // O protocolo vai na fila como `dados.protocolo` (brinde_nao_entregue) ou dentro de `dados.brindes`
+  // (resgate_confirmado, que o banco não enfileira mais desde a regulamento_vs3).
+  const [linha] = await sql<BrindeNoBanco[]>`
+    select d.status, d.endereco_enc is not null as com_endereco, d.telefone_enc is not null as com_celular,
+           (select count(*) from public.redemption_events e
+             where e.redemption_id = d.id and e.status = 'solicitado')::int as solicitados,
+           (select count(*) from private.email_saida s
+             where s.user_id = d.user_id
+               and (s.dados ->> 'protocolo' = d.protocolo
+                    or exists (select 1 from jsonb_array_elements(coalesce(s.dados -> 'brindes', '[]'::jsonb)) b
+                                where b ->> 'protocolo' = d.protocolo)))::int as nos_emails
+      from public.redemptions d where d.id = ${id}`
+  return linha ?? BRINDE_AUSENTE
+}
+
+/** Soma dos `brindes_liberados` das respostas aceitas (`conta endereco definir` e `conta dados`). */
+export function liberadosEm(
+  respostas: readonly (
+    { readonly ok: true; readonly dados: { readonly brindes_liberados: number } } | { readonly ok: false }
+  )[],
+): number {
+  return respostas.reduce((total, r) => total + (r.ok ? r.dados.brindes_liberados : 0), 0)
+}
 
 export const resultado = (bloqueado: boolean, evidencia: string): ResultadoDoCenario => ({ bloqueado, evidencia })
 /** O código da recusa, ou `aceito`: nunca os dados (que podem trazer protocolo, saldo ou e-mail mascarado). */
@@ -178,32 +224,29 @@ export class PalcoComEquipe extends PalcoDeParticipantes {
   }
 
   /**
-   * `resgate confirmar` pelo serviço (resgate_confirmado): a senha da persona (reautenticação), o Turnstile de teste e
-   * um endereço e um celular sintéticos, para a concessão `id`.
+   * `conta dados` pelo serviço (S-11), com a senha da persona e um nome e um celular sintéticos. S-12: com o endereço
+   * também no perfil, o banco libera os brindes que esperavam (`brindes_liberados`).
    */
-  confirmarResgate(p: Participante, id: number) {
-    const endereco = {
-      cep: '01001000',
-      logradouro: 'Rua de Teste',
-      numero: String(randomInt(1, 9999)),
-      bairro: 'Centro',
-      cidade: 'São Paulo',
-      uf: 'SP',
-    }
+  definirCelular(p: Participante, celular: string = CELULAR_SINTETICO) {
     const entrada = {
       turnstile: TOKEN_DE_TESTE_TURNSTILE,
-      id,
-      endereco,
-      celular: CELULAR_SINTETICO,
+      nome: 'Teste Ataque Celular',
+      nascimento: '1990-01-15',
+      celular,
       senha: this.senhaDe(p),
     }
-    return this.registros.observar(() => resgate.confirmar(this.deps, { entrada, token: p.token, ctx: p.ctx }))
+    return this.registros.observar(() => conta.alterarDados(this.deps, { entrada, token: p.token, ctx: p.ctx }))
+  }
+
+  /** O brinde `id` como o banco o guarda (status, cópias do endereço e do celular, linha do tempo e fila de e-mails). */
+  brindeNoBanco(id: number): Promise<BrindeNoBanco> {
+    return this.noBanco((sql) => lerBrindeNoBanco(sql, id))
   }
 
   /**
-   * Um brinde da faixa, como a aprovação o concede (`private.conceder_brinde` e a reserva da unidade): nasce
-   * `disponivel` (resgate_confirmado). Preparo de cenário (a concessão pela aprovação é provada no pgTAP 027 e 031).
-   * Devolve o id.
+   * Um brinde da faixa, como a aprovação o concede (`private.conceder_brinde` e a reserva da unidade). S-12
+   * (regulamento vs3): nasce `solicitado` se o perfil já tem endereço e celular, e `disponivel` (aguardando) se falta
+   * um deles. Preparo de cenário (a concessão pela aprovação é provada no pgTAP). Devolve o id.
    */
   async concederBrinde(p: Participante, premioId: number): Promise<number> {
     const [linha] = await this.noBanco(

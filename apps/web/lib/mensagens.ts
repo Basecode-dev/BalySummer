@@ -276,14 +276,15 @@ export const rotulosDaLogistica = {
   abrir: 'Abrir',
   proximos: 'Ver os próximos',
   estados: {
-    // resgate_confirmado: a concessão ainda não confirmada pelo participante (não entra na fila da logística).
-    disponivel: 'Disponível (sem confirmação)',
+    // S-12 (regulamento vs3): a concessão sem endereço ou celular no perfil (não entra na fila da logística).
+    disponivel: 'Aguardando endereço e celular',
     aguardando_endereco: 'Aguardando endereço',
     solicitado: 'Solicitado',
     aprovado: 'Aprovado',
     separado: 'Separado',
     enviado: 'Enviado',
     entregue: 'Entregue',
+    nao_entregue: 'Não entregue',
     cancelado: 'Cancelado',
   },
   voltar_a_lista: 'Voltar à lista',
@@ -320,9 +321,27 @@ export const rotulosDaLogistica = {
   prazo_vencido: 'Prazo de postagem vencido em {data}. Priorize este envio.',
   prazo_postagem: 'Prazo de postagem: até {data}.',
   aguardando_endereco_dica:
-    'O participante ainda não cadastrou o endereço de entrega. O brinde segue para conferência quando ele cadastrar.',
+    'O participante ainda não tem endereço e celular no perfil. O brinde segue para a conferência quando ele completar.',
   cancelar_aviso_faixa: 'Brinde de faixa: não houve débito de pontos, então nada é devolvido.',
   cancelar_aviso_pedido: 'Resgate antigo: os pontos voltam para o participante.',
+  // S-12 (regulamento vs3, 9.9 e 9.11): os dois desfechos do pedido enviado; textos novos, para aprovação no PR.
+  nao_entregue: 'Não entregue (3 tentativas)',
+  nao_entregue_texto:
+    'Use quando os Correios fizeram as 3 tentativas de entrega sem sucesso. O brinde é encerrado sem reenvio (regulamento 9.11), e o participante é avisado no site e por e-mail. Não pode ser desfeito.',
+  nao_entregue_confirmar: 'Encerrar como não entregue',
+  reenviar: 'Extravio, avaria ou falha na entrega: reenviar',
+  reenviar_texto:
+    'Use na hipótese de extravio, avaria ou falha na entrega imputável à operação logística (regulamento 9.9). O pedido volta para a separação, sem o código de rastreio atual (ele fica na auditoria), e será enviado de novo com um rastreio novo, sem custo para o participante. O participante é avisado no site. O estoque não muda: se sair outra unidade, registre o ajuste em Estoque.',
+  reenviar_confirmar: 'Voltar para a separação',
+  desfecho_auditoria: 'Fica registrado na auditoria e gera alerta para a gestão.',
+  ok_nao_entregue: '{protocolo} encerrada como não entregue. O participante foi avisado.',
+  ok_reenviar: '{protocolo} voltou para a separação, para ser enviada de novo. O participante foi avisado.',
+  desfecho_fora_de_enviado:
+    'Só um pedido enviado pode ter este desfecho. Abra o pedido de novo para ver a situação atual.',
+  desfecho_conta: 'Conta sinalizada ou bloqueada: este pedido não pode seguir agora. Fale com a gestão.',
+  // Conta própria ou ligada à de quem reenvia (a barreira de conflito de interesse da conferência; o banco avisa a gestão).
+  desfecho_conflito:
+    'Este pedido é de uma conta ligada à sua: outra pessoa da equipe precisa fazer o reenvio. A gestão foi avisada.',
 } as const
 
 /** CPFs impedidos (S-09; só o administrador). */
@@ -663,16 +682,31 @@ export const rotulosDoParticipante = {
   dados_brinde_atualizado: '1 brinde em conferência recebeu o celular novo.',
   dados_brindes_atualizados: '{n} brindes em conferência receberam o celular novo.',
   dados_brinde_logistica:
-    '1 brinde já está com a logística e segue com o celular confirmado: para corrigir, fale com o atendimento.',
+    '1 brinde já está com a logística e segue com o celular que já estava no pedido: para corrigir, fale com o atendimento.',
   dados_brindes_logistica:
-    '{n} brindes já estão com a logística e seguem com o celular confirmado: para corrigir, fale com o atendimento.',
+    '{n} brindes já estão com a logística e seguem com o celular que já estava nos pedidos: para corrigir, fale com o atendimento.',
   endereco_alterar: 'Alterar endereço',
   endereco_brinde_atualizado: '1 brinde em conferência recebeu o endereço novo.',
   endereco_brindes_atualizados: '{n} brindes em conferência receberam o endereço novo.',
   endereco_brinde_logistica:
-    '1 brinde já está com a logística e segue para o endereço confirmado: para corrigir, fale com o atendimento.',
+    '1 brinde já está com a logística e segue com o endereço que já estava no pedido: para corrigir, fale com o atendimento.',
   endereco_brindes_logistica:
-    '{n} brindes já estão com a logística e seguem para o endereço confirmado: para corrigir, fale com o atendimento.',
+    '{n} brindes já estão com a logística e seguem com o endereço que já estava nos pedidos: para corrigir, fale com o atendimento.',
+
+  // Regulamento vs3 (S-12, 17/11): o brinde é concedido automaticamente e aguarda o endereço e o celular no perfil;
+  // textos novos, para aprovação do responsável no PR (os `endereco_ok_brinde(s)` acima já existiam).
+  dados_ok_brinde: 'Dados atualizados. 1 brinde liberado para envio.',
+  dados_ok_brindes: 'Dados atualizados. {n} brindes liberados para envio.',
+  brinde_aguardando_dica:
+    'Cadastre o endereço e o celular no seu Perfil. Com os dois, o brinde segue sozinho para a conferência, e a postagem é feita em até 30 dias corridos.',
+  brinde_completar_perfil: 'Completar o perfil',
+  // Devolvido pelo auditor (o brinde aguarda, com o texto do que corrigir): a pessoa pode já ter endereço e celular.
+  brinde_correcao_selo: 'Correção pedida',
+  brinde_correcao_titulo: 'Precisamos de uma correção:',
+  brinde_correcao_dica:
+    'Corrija no Perfil (Alterar endereço ou Editar meus dados) e salve: o brinde volta sozinho para a conferência.',
+  brinde_corrigir_perfil: 'Corrigir no Perfil',
+  brinde_nao_entregue_dica: 'Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.11).',
 } as const
 
 // ── LGPD (S-10, 12/11: atendimento pela gestão no painel e cópia dos dados pelo titular no site) ─────────────────
@@ -777,6 +811,11 @@ export const ICONE_DO_AVISO = {
   cupom_reprovado: 'alerta',
   resgate_status: 'brinde',
   brinde_concedido: 'brinde',
+  // S-12 (regulamento vs3): liberado para o envio (perfil completo), não entregue depois das 3 tentativas (9.11) e
+  // reenviado depois de extravio ou avaria (9.9).
+  brinde_liberado: 'brinde',
+  brinde_nao_entregue: 'alerta',
+  brinde_reenvio: 'brinde',
   resgate_cancelado: 'alerta',
   login_tentativas: 'alerta',
   cpf_tentativa: 'alerta',

@@ -7,9 +7,10 @@ import type { AcaoTurnstile } from '@baly/core/nucleo'
 import estilos from '../ui/ui.module.css'
 
 /**
- * Widget do Turnstile (guia do front §A.4), carregado com `next/script` **só** na página que o usa (as 7 ações do
- * contrato: cadastro, reenviar_codigo, entrar, recuperar, admin_entrar, cupom_url, resgate). O nome da ação vai dentro
- * do token e o serviço confere (um token de "entrar" não serve no "resgate"). O token é de uso único: reinicie depois
+ * Widget do Turnstile (guia do front §A.4), carregado com `next/script` **só** na página que o usa (as ações do
+ * contrato, `ACOES_TURNSTILE` do núcleo: cadastro, reenviar_codigo, entrar, recuperar, admin_entrar, cupom_url,
+ * endereco, lgpd_baixar e perfil; a `resgate` saiu com o "Confirmar entrega" na S-12). O nome da ação vai dentro do
+ * token e o serviço confere (um token de "entrar" não serve no "endereco"). O token é de uso único: reinicie depois
  * de cada envio, com sucesso ou não.
  *
  * Em formulário, o widget cria o campo oculto `cf-turnstile-response` (a ação o repassa como `turnstile`). Fora de

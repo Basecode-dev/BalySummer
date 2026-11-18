@@ -97,15 +97,24 @@ update public.reward_products w
  where w.nome like 'Faixa Perfil %' and w.created_at = now();
 create function pg_temp.id(p text) returns bigint language sql as $$ select b.id from b where b.nome = p $$;
 
--- Confirmações (cada brinde com o próprio endereço; o celular é o do perfil) e a conferência de B e de P7.
-create function pg_temp.confirmar(p_brinde text, p_dono integer) returns jsonb language sql as $$
-  select public.confirm_redemption(pg_temp.u(p_dono), pg_temp.sid(p_dono), pg_temp.id(p_brinde),
-                                   pg_temp.cifra('end-' || p_brinde), pg_temp.h('end-' || p_brinde), false,
-                                   pg_temp.cifra('cel-p' || p_dono), 'SP');
-$$;
+-- Brindes em conferência como a liberação grava (regulamento_vs3: a confirmação saiu), cada um com o próprio endereço
+-- para os testes distinguirem; o celular é o do perfil. E a conferência de B e de P7.
+create function pg_temp.confirmar(p_brinde text, p_dono integer) returns void language plpgsql as $$
+begin
+  update public.redemptions d
+     set status = 'solicitado', endereco_enc = pg_temp.cifra('end-' || p_brinde), endereco_hash = pg_temp.h('end-' || p_brinde),
+         telefone_enc = pg_temp.cifra('cel-p' || p_dono), confirmado_em = now(),
+         prazo_postagem_ate = now() + interval '30 days', updated_at = now()
+   where d.id = pg_temp.id(p_brinde);
+  insert into public.redemption_events (redemption_id, user_id, status, por)
+  values (pg_temp.id(p_brinde), pg_temp.u(p_dono), 'solicitado', pg_temp.u(p_dono));
+end $$;
 select pg_temp.confirmar(x.brinde, x.dono)
   from (values ('p1a', 1), ('p1b', 1), ('p1c', 1), ('p2a', 2), ('p6a', 6), ('p7a', 7), ('p7b', 7), ('p10a', 10),
                ('p10b', 10), ('p10c', 10), ('p10d', 10), ('p10e', 10)) as x (brinde, dono);
+-- A auditora abre cada pedido antes de conferir (D30, regulamento_vs3: a confirmação vale para o que ela viu).
+select public.redemption_review_detail(pg_temp.u(8), pg_temp.sid(8), pg_temp.id(x.brinde))
+  from (values ('p1b'), ('p7b'), ('p10a'), ('p10b'), ('p10c'), ('p10d'), ('p10e')) as x (brinde);
 select public.release_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id(x.brinde))
   from (values ('p1b'), ('p7b'), ('p10a'), ('p10b'), ('p10c'), ('p10d'), ('p10e')) as x (brinde);
 -- P10 com a logística: B separado, C enviado, D entregue, E cancelado.
@@ -222,7 +231,7 @@ select is(pg_temp.dados(6, 'Mia Menor', pg_temp.faz_18_hoje()) -> 'alterados', '
 -- Nada mudado: sem efeito nenhum
 -- ---------------------------------------------------------------------------------------------------------------------
 select is(pg_temp.dados(7, '  Nina Nada  ', '1990-01-15'),
-  '{"ok": true, "alterados": [], "brindes_atualizados": 0, "brindes_com_a_logistica": 1}'::jsonb,
+  '{"ok": true, "alterados": [], "brindes_atualizados": 0, "brindes_liberados": 0, "brindes_com_a_logistica": 1}'::jsonb,
   'nada mudado (o nome é comparado sem os espaços das pontas): alterados vazio, um brinde já com a logística');
 select results_eq(
   $$ select p.nome, r.eventos, r.avisos, r.auditorias from public.profiles p, pg_temp.rastros(7) r where p.id = pg_temp.u(7) $$,
@@ -233,8 +242,9 @@ select results_eq(
 -- Caminho feliz: nome, nascimento e celular; o celular novo vale para os brindes em conferência
 -- ---------------------------------------------------------------------------------------------------------------------
 select is(pg_temp.dados(1, '  Paula Corrigida  ', '1991-02-20', 'cel-novo', 'RJ'),
-  '{"ok": true, "alterados": ["nome", "nascimento", "celular"], "brindes_atualizados": 3, "brindes_com_a_logistica": 1}'::jsonb,
-  'P1 corrige os três campos: 3 brindes em conferência atualizados, 1 já com a logística');
+  '{"ok": true, "alterados": ["nome", "nascimento", "celular"], "brindes_atualizados": 3, "brindes_liberados": 0,
+    "brindes_com_a_logistica": 1}'::jsonb,
+  'P1 corrige os três campos: 3 brindes em conferência atualizados, 1 já com a logística (sem endereço no perfil, nada liberado)');
 select results_eq(
   $$ select nome, nascimento, telefone_enc, uf from public.profiles where id = pg_temp.u(1) $$,
   $$ values ('Paula Corrigida', date '1991-02-20', pg_temp.cifra('cel-novo'), 'RJ') $$,
@@ -273,20 +283,20 @@ select is_empty(
 select results_eq(
   $$ select a.entidade, a.entidade_id, a.dados, a.alerta from public.audit_log a
       where a.acao = 'perfil_alterado' and a.actor = pg_temp.u(1) and a.at = now() $$,
-  $$ values ('profiles', pg_temp.u(1)::text, '{"campos": ["nome", "nascimento", "celular"], "brindes_atualizados": 3}'::jsonb,
-             false) $$,
+  $$ values ('profiles', pg_temp.u(1)::text,
+             '{"campos": ["nome", "nascimento", "celular"], "brindes_atualizados": 3, "brindes_liberados": 0}'::jsonb, false) $$,
   'auditoria perfil_alterado: só os nomes dos campos e quantos brindes, sem alerta à gestão');
 select is_empty(
   $$ select 1 from public.audit_log a
       where a.actor = pg_temp.u(1) and a.acao = 'perfil_alterado' and a.at = now()
         and a.dados::text ~ '(Paula|Corrigida|1991|cel-novo|RJ|v1:)' $$,
   'a auditoria não traz o valor de nenhum campo');
-select is(private.audit_chaves('perfil_alterado'), array['campos', 'brindes_atualizados'],
-  'o painel da auditoria mostra os campos e os brindes');
+select is(private.audit_chaves('perfil_alterado'), array['campos', 'brindes_atualizados', 'brindes_liberados'],
+  'o painel da auditoria mostra os campos e os brindes (atualizados e liberados, regulamento_vs3)');
 
 -- Só o nome: o celular nulo mantém o de hoje.
 select is(pg_temp.dados(1, 'Paula Corrigida Silva', '1991-02-20'),
-  '{"ok": true, "alterados": ["nome"], "brindes_atualizados": 0, "brindes_com_a_logistica": 1}'::jsonb,
+  '{"ok": true, "alterados": ["nome"], "brindes_atualizados": 0, "brindes_liberados": 0, "brindes_com_a_logistica": 1}'::jsonb,
   'só o nome: nenhum brinde muda');
 select results_eq(
   $$ select p.nome, p.telefone_enc, p.uf,
@@ -351,8 +361,9 @@ select is(
 -- Endereço do perfil: vale também para os brindes em conferência com entrega em casa
 -- ---------------------------------------------------------------------------------------------------------------------
 select is(public.set_profile_address(pg_temp.u(1), pg_temp.sid(1), pg_temp.cifra('end-novo'), pg_temp.h('end-novo')) - 'atualizado_em',
-  '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 2, "brindes_com_a_logistica": 1}'::jsonb,
-  'P1 troca o endereço: 2 brindes em conferência com entrega em casa atualizados, 1 já com a logística');
+  '{"ok": true, "brindes_liberados": 1, "brindes_atualizados": 2, "brindes_com_a_logistica": 1}'::jsonb,
+  'P1 troca o endereço: 2 brindes em conferência com entrega em casa atualizados, 1 já com a logística e, com o celular '
+  'no perfil, o aguardando (D) liberado (regulamento_vs3)');
 select results_eq(
   $$ select p.endereco_enc, p.endereco_hash, p.endereco_em = now() from public.profiles p where p.id = pg_temp.u(1) $$,
   $$ values (pg_temp.cifra('end-novo'), pg_temp.h('end-novo'), true) $$, 'o perfil guarda o endereço novo');
@@ -362,10 +373,10 @@ select results_eq(
   $$ values ('p1a', 'solicitado', pg_temp.cifra('end-novo'), pg_temp.h('end-novo')),
             ('p1b', 'aprovado', pg_temp.cifra('end-p1b'), pg_temp.h('end-p1b')),
             ('p1c', 'solicitado', pg_temp.cifra('end-novo'), pg_temp.h('end-novo')),
-            ('p1d', 'disponivel', null::text, null::text),
+            ('p1d', 'solicitado', pg_temp.cifra('end-novo'), pg_temp.h('end-novo')),
             ('p1e', 'solicitado', null::text, null::text),
             ('p2a', 'solicitado', pg_temp.cifra('end-p2a'), pg_temp.h('end-p2a')) $$,
-  'o endereço novo (cifra e hash) vai só para os brindes em conferência com entrega em casa do titular');
+  'o endereço novo (cifra e hash) vai só para os brindes em conferência com entrega em casa do titular e para o liberado');
 select results_eq(
   $$ select b.nome, (select count(*)::integer from public.redemption_events e
                       where e.redemption_id = b.id and e.status = 'dados_atualizados')
@@ -381,7 +392,7 @@ select results_eq(
 select results_eq(
   $$ select a.dados, a.alerta from public.audit_log a
       where a.acao = 'endereco_definido' and a.actor = pg_temp.u(1) and a.at = now() $$,
-  $$ values ('{"brindes_atualizados": 2}'::jsonb, false) $$,
+  $$ values ('{"brindes_atualizados": 2, "brindes_liberados": 1}'::jsonb, false) $$,
   'auditoria endereco_definido: só quantos brindes, sem o endereço');
 select ok(private.audit_chaves('endereco_definido') @> array['brindes_atualizados'],
   'o painel da auditoria mostra os brindes atualizados pelo endereço');
@@ -412,8 +423,8 @@ select results_eq(
       where a.acao = 'endereco_visto' and a.actor = pg_temp.u(8) and a.entidade_id = pg_temp.id('p1a')::text
       order by a.id $$,
   $$ select jsonb_build_object('versao', max(e.id)) from public.redemption_events e
-      where e.redemption_id = pg_temp.id('p1a') and e.status = 'dados_atualizados' $$,
-  'a abertura guarda só a versão vista (o último dados_atualizados), sem dado pessoal');
+      where e.redemption_id = pg_temp.id('p1a') and e.status in ('dados_atualizados', 'solicitado') $$,
+  'a abertura guarda só a versão vista (o último dados_atualizados ou solicitado, regulamento_vs3), sem dado pessoal');
 
 -- A logística vê a linha do tempo de status do brinde que ela recebe, sem o evento novo.
 select is(public.release_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1a')) ->> 'status', 'aprovado',
@@ -439,7 +450,7 @@ select is(public.set_profile_address(pg_temp.u(10), pg_temp.sid(10), pg_temp.cif
   '{"ok": true, "brindes_liberados": 0, "brindes_atualizados": 0, "brindes_com_a_logistica": 3}'::jsonb,
   'endereço: com a logística contam só os de entrega em casa aprovados, separados e enviados (não a retirada, o entregue e o cancelado)');
 select is(pg_temp.dados(10, 'Caio Contagem', '1990-01-15', 'cel-p10-novo', 'MG'),
-  '{"ok": true, "alterados": ["celular"], "brindes_atualizados": 0, "brindes_com_a_logistica": 4}'::jsonb,
+  '{"ok": true, "alterados": ["celular"], "brindes_atualizados": 0, "brindes_liberados": 0, "brindes_com_a_logistica": 4}'::jsonb,
   'celular: com a logística contam os aprovados, separados e enviados, também a retirada');
 select results_eq(
   $$ select b.nome, d.telefone_enc from b join public.redemptions d on d.id = b.id where b.nome like 'p10%' order by b.nome $$,

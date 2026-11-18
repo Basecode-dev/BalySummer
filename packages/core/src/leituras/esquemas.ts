@@ -15,8 +15,10 @@ export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornad
 export type StatusCupom = (typeof STATUS_DO_CUPOM)[number]
 
 /**
- * Estados do banco (DECISOES §4, S8): sem estado de conferência. resgate_confirmado (regulamento 8.6): o brinde nasce
- * `disponivel` e espera o participante confirmar o resgate; `aguardando_endereco` é legado (S-09), não é mais gravado.
+ * Estados do banco (DECISOES §4, S8). S-12 (regulamento vs3, 17/11): o brinde é concedido automaticamente; nasce
+ * `solicitado` quando o perfil tem endereço e celular, e `disponivel` (agora "aguardando endereço e celular") quando
+ * falta um deles, até o perfil ficar completo. `nao_entregue`: 3 tentativas de entrega sem sucesso, sem reenvio
+ * (regulamento 9.11; terminal). `aguardando_endereco` é legado (S-09), não é mais gravado.
  */
 export const STATUS_DO_RESGATE = [
   'disponivel',
@@ -26,6 +28,7 @@ export const STATUS_DO_RESGATE = [
   'separado',
   'enviado',
   'entregue',
+  'nao_entregue',
   'cancelado',
 ] as const
 export type StatusResgate = (typeof STATUS_DO_RESGATE)[number]
@@ -155,16 +158,13 @@ export const saidaPremiosPublico = z.array(premioPublico)
 
 /** O brinde concedido ao participante numa faixa (S-09): o último, mesmo cancelado. */
 export const brindeDaFaixa = z.object({
-  /**
-   * resgate_confirmado: o id da concessão, para `resgate confirmar` quando o status é `disponivel`. Nulo só num banco
-   * ainda sem a migração.
-   */
+  /** O id da concessão (o mesmo do histórico de resgates). Nulo só num banco ainda sem a migração resgate_confirmado. */
   id: z.int().positive().nullable(),
   protocolo: texto(40),
   status: statusDoResgate,
-  /** Quando o participante confirmou o resgate; nulo enquanto `disponivel`. */
+  /** S-12: quando o brinde foi liberado para a entrega (perfil com endereço e celular); nulo enquanto `disponivel`. */
   confirmado_em: ts.nullable(),
-  /** Postagem até esta data: confirmação + 30 dias (regulamento 4.4 e 9.2); nulo enquanto `disponivel`. */
+  /** Postagem até esta data: liberação + 30 dias (regulamento 4.4 e 9.2, vs3); nulo enquanto `disponivel`. */
   prazo_postagem_ate: ts.nullable(),
   /** auditoria_resgates (10/11): o que o auditor pediu para corrigir; nulo se não houve devolução. */
   correcao: z.string().nullable(),
@@ -257,7 +257,7 @@ export const itemHistoricoResgate = z.object({
   eventos: z.array(z.object({ status: statusDoResgate, em: ts })),
   rastreio: texto(60).nullable(),
   cancelado: z.boolean(),
-  /** resgate_confirmado: quando o participante confirmou o resgate; nulo enquanto `disponivel` (e no resgate antigo). */
+  /** S-12: quando o brinde foi liberado para a entrega; nulo enquanto `disponivel` (e no resgate antigo). */
   confirmado_em: ts.nullable(),
   prazo_postagem_ate: ts.nullable(),
 })

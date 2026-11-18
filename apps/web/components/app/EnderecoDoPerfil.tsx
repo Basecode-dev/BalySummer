@@ -12,9 +12,10 @@ const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 /**
  * O endereço do perfil: o resumo **mascarado** que o servidor manda e o botão visível "Alterar endereço" (ou
- * "Cadastrar endereço"), que abre a mesma janela de endereço da "Confirmar entrega" (com a senha e o Turnstile). S-11:
- * serve à linha "Endereço" do Perfil e ao atalho das Recompensas; depois de salvar, diz "Endereço salvo." e, quando há,
- * quantos brindes em conferência receberam o endereço novo e quantos já estão com a logística (fale com o atendimento).
+ * "Cadastrar endereço"), que abre a janela do endereço (com a senha e o Turnstile). S-11: serve à linha "Endereço" do
+ * Perfil e ao atalho das Recompensas; depois de salvar, diz "Endereço salvo." e, quando há, quantos brindes em
+ * conferência receberam o endereço novo e quantos já estão com a logística (fale com o atendimento). S-12: e quantos
+ * brindes que aguardavam o endereço e o celular foram liberados para o envio.
  */
 export function EnderecoDoPerfil({
   resumo,
@@ -51,7 +52,6 @@ export function EnderecoDoPerfil({
         aoFechar={() => {
           setAberta(false)
         }}
-        recompensa={null}
         nonce={nonce}
         aoSalvar={(contagens) => {
           setAvisos(avisosDoEndereco(contagens))

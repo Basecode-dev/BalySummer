@@ -165,7 +165,11 @@ const confirmar: Comando = {
 
     let r: Resultado<{ primeiro_nome: string; sessao: SessaoDoAuth }, CodigoErro>
     if (values['codigo-dev']) {
-      r = await confirmarCadastroPeloDev(amb.env, amb.deps, { email, ctx })
+      // O atalho confirma pelo link de `signup`, com a senha do cadastro (a da persona, ou a digitada).
+      const [digitada = ''] = sessao?.senha_de_teste === undefined ? await linhasDaEntrada() : []
+      const senha = sessao?.senha_de_teste ?? digitada
+      if (senha === '') throw new ErroDeUso('Passe a senha do cadastro pela entrada padrão (nunca como argumento).')
+      r = await confirmarCadastroPeloDev(amb.env, amb.deps, { email, senha, ctx })
     } else {
       const [codigo = ''] = await linhasDaEntrada()
       const origem = sessao?.token_cadastro === undefined ? { email } : { token_cadastro: sessao.token_cadastro }

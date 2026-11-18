@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { ErroDeUso } from '../saida.ts'
-import { avaliarConfirmacaoEmParalelo, avaliarResgateDesligado, tamanhoDaCorrida } from './corridas.ts'
+import { avaliarLiberacaoEmParalelo, avaliarResgateDesligado, celularDaCorrida, tamanhoDaCorrida } from './corridas.ts'
 
 const desativado = { ok: false, erro: 'resgate_desativado' }
 const vezes = <T>(n: number, item: T): T[] => Array.from({ length: n }, () => item)
@@ -48,34 +48,40 @@ describe('ataque corridas (plano v3 §6, item 12; S-09): o pedido de resgate des
   })
 })
 
-describe('ataque corridas (resgate_confirmado): a confirmação em paralelo vale uma vez só', () => {
-  const confirmou = { ok: true }
+describe('ataque corridas (S-12): o endereço e o celular gravados em paralelo liberam o brinde uma vez só', () => {
+  const gravou = { ok: true }
   const recusou = (erro: string) => ({ ok: false, erro })
-  const gravado = { status: 'solicitado', solicitados: 1, com_endereco: true, nos_emails: 1 }
+  const aguardando = { status: 'disponivel' }
+  const gravado = { status: 'solicitado', com_endereco: true, com_celular: true, solicitados: 1, nos_emails: 0 }
 
-  test('protegido: uma confirmação aceita, as outras já confirmadas (ou esperando a trava)', () => {
-    const respostas = [
-      confirmou,
-      ...vezes(5, recusou('resgate_ja_confirmado')),
-      ...vezes(2, recusou('tente_novamente')),
-    ]
-    expect(avaliarConfirmacaoEmParalelo(respostas, gravado)).toBe(true)
+  test('protegido: um liberado no total, as gravações aceitas (ou esperando a trava), o brinde solicitado sem e-mail', () => {
+    const endereco = [gravou, gravou, recusou('tente_novamente'), gravou]
+    const celular = vezes(4, gravou)
+    expect(avaliarLiberacaoEmParalelo(endereco, celular, 1, aguardando, gravado)).toBe(true)
   })
 
-  test('dublê sem as travas: duas confirmações aceitas (dois "solicitado", dois e-mails)', () => {
-    const respostas = [confirmou, confirmou, ...vezes(6, recusou('resgate_ja_confirmado'))]
-    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, solicitados: 2, nos_emails: 2 })).toBe(false)
+  test('dublê sem a trava do perfil: dois liberados (dois "solicitado") ou nenhum (cada um viu o perfil incompleto)', () => {
+    const todas = vezes(4, gravou)
+    expect(avaliarLiberacaoEmParalelo(todas, todas, 2, aguardando, { ...gravado, solicitados: 2 })).toBe(false)
+    expect(avaliarLiberacaoEmParalelo(todas, todas, 0, aguardando, { ...gravado, status: 'disponivel' })).toBe(false)
   })
 
-  test('brinde que não saiu de disponivel, sem a cifra ou fora da fila de e-mails reprova', () => {
-    const respostas = [confirmou, ...vezes(7, recusou('resgate_ja_confirmado'))]
-    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, status: 'disponivel', solicitados: 0 })).toBe(false)
-    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, com_endereco: false })).toBe(false)
-    expect(avaliarConfirmacaoEmParalelo(respostas, { ...gravado, nos_emails: 0 })).toBe(false)
+  test('o brinde já liberado antes da corrida, sem a cópia do celular ou com e-mail na fila reprova', () => {
+    const todas = vezes(4, gravou)
+    expect(avaliarLiberacaoEmParalelo(todas, todas, 1, { status: 'solicitado' }, gravado)).toBe(false)
+    expect(avaliarLiberacaoEmParalelo(todas, todas, 1, aguardando, { ...gravado, com_celular: false })).toBe(false)
+    expect(avaliarLiberacaoEmParalelo(todas, todas, 1, aguardando, { ...gravado, nos_emails: 1 })).toBe(false)
   })
 
-  test('nenhuma confirmação aceita, ou recusa fora da lista (senha_incorreta), reprova', () => {
-    expect(avaliarConfirmacaoEmParalelo(vezes(8, recusou('tente_novamente')), gravado)).toBe(false)
-    expect(avaliarConfirmacaoEmParalelo([confirmou, recusou('senha_incorreta')], gravado)).toBe(false)
+  test('sem nenhuma gravação aceita de um dos dois, ou recusa fora da lista (senha_incorreta), reprova', () => {
+    const todas = vezes(4, gravou)
+    expect(avaliarLiberacaoEmParalelo(vezes(4, recusou('tente_novamente')), todas, 1, aguardando, gravado)).toBe(false)
+    expect(avaliarLiberacaoEmParalelo(todas, [gravou, recusou('senha_incorreta')], 1, aguardando, gravado)).toBe(false)
+  })
+
+  test('cada gravação do celular leva um celular sintético diferente, válido (DDD 11, 9 dígitos)', () => {
+    const celulares = [0, 1, 2, 3].map(celularDaCorrida)
+    expect(new Set(celulares).size).toBe(4)
+    for (const c of celulares) expect(c).toMatch(/^119\d{8}$/)
   })
 })

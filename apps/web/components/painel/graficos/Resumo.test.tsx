@@ -175,6 +175,20 @@ describe('tela Resumo', () => {
     }
   })
 
+  test('S-12 (regulamento vs3): os 10 dias úteis são referência interna, sem citar o regulamento; sem "confirmar"', async () => {
+    comTelas('dashboard', 'resumo', 'moderacao')
+    const pagina = await html(COMPLETO)
+    expect(pagina).toContain('Referência interna de análise: 10 dias úteis do envio.')
+    expect(pagina).toContain('5 cupons estão em análise há mais de 10 dias úteis, acima da referência interna.')
+    expect(pagina).not.toContain('regulamento 4.3')
+    expect(pagina).not.toContain('prazo do regulamento')
+    // Sem confirmação do participante: o funil e os indicadores falam de brinde liberado.
+    expect(pagina).toContain('Tiveram brinde liberado')
+    expect(pagina).toContain('Brindes liberados')
+    expect(pagina).not.toContain('Confirmaram o resgate')
+    expect(pagina).not.toContain('Resgates confirmados')
+  })
+
   test('tabela para leitor de tela: oculta pelo <div> com a .sr, nunca pela própria <table> (rolagem no celular)', async () => {
     comTelas('resumo')
     const pagina = await html(COMPLETO)

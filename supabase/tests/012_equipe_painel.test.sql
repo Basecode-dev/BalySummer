@@ -84,7 +84,8 @@ select results_eq(
   'a ação e o alerta são um registro só, com alerta = true');
 -- S-09 (brindes_por_faixa) acrescentou estoque_insuficiente, impedido_adicionado e impedido_removido.
 -- lgpd_gestao (S-10) acrescentou as quatro do atendimento LGPD (P-105: pedido novo, liberar, excluir e responder).
-select is(cardinality(private.acoes_de_alerta()), 27, 'lista mínima do §4.5: 27 ações de alerta (19 + 3 da S-09 + produto_renomeado + 4 do atendimento LGPD)');
+-- regulamento_vs3 (S-12) acrescentou os dois desfechos do brinde enviado (não entregue e reenvio).
+select is(cardinality(private.acoes_de_alerta()), 29, 'lista mínima do §4.5: 29 ações de alerta (19 + 3 da S-09 + produto_renomeado + 4 do atendimento LGPD + 2 desfechos da S-12)');
 
 select throws_ok(format($$ select public.audit_alert_seen(pg_temp.u(1), pg_temp.sid('g1'), %s) $$, current_setting('t.al1')),
   '42501', 'alert_own', 'quem gerou o alerta não o marca como visto');

@@ -21,6 +21,9 @@ const ACOES: Readonly<Record<string, string>> = {
   resgate_avancado: 'Entrega avançou',
   resgate_criado: 'Recompensa criada',
   brinde_concedido: 'Recompensa desbloqueada',
+  // S-12 (regulamento vs3): os dois desfechos do brinde enviado, com alerta à gestão (9.11 e 9.9).
+  brinde_nao_entregue: 'Brinde não entregue (3 tentativas)',
+  brinde_reenvio: 'Brinde reenviado (extravio ou avaria)',
   faixa_retroativa: 'Faixa ativada (retroativa)',
   convite_criado: 'Convite criado',
   conta_criada: 'Conta criada',

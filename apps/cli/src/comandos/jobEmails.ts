@@ -1,6 +1,7 @@
 /**
- * `pnpm cli job emails` (resgate_confirmado): a fila de saída dos e-mails de confirmação do resgate
- * (`private.email_saida`).
+ * `pnpm cli job emails` (resgate_confirmado): a fila de saída dos e-mails (`private.email_saida`): o do resgate
+ * confirmado (só o que já estava na fila: a S-12 tirou a confirmação), os do atendimento LGPD e, desde a S-12, o do
+ * brinde não entregue (regulamento 9.11).
  *
  * - sem opção: o resumo da fila (`email_saida_resumo`), só contagens e códigos de erro; nenhum destinatário;
  * - `--enviar-fake [--limite <n>]`: roda o mesmo job do cron da produção contra um transporte **falso** (nada sai da

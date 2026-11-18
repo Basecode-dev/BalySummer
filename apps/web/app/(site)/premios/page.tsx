@@ -60,8 +60,8 @@ export default async function Premios() {
           ))}
         </ul>
         <p className={cx('cartas__nota')} data-anima="subir">
-          Uma recompensa por faixa, por CPF. Frete grátis, com postagem em até 30 dias após a confirmação do resgate.
-          Imagens meramente ilustrativas.
+          Uma recompensa por faixa, por CPF. Frete grátis, com postagem em até 30 dias da confirmação da faixa. Imagens
+          meramente ilustrativas.
         </p>
         <Link className={cx('botao botao--azul cartas__cta')} data-anima="subir" href="/cadastro">
           Cadastre-se e comece a juntar

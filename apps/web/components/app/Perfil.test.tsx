@@ -7,8 +7,9 @@ import { cx } from './colega.ts'
  * S-11 (P-304): o Perfil e as Recompensas renderizados como o servidor manda ao navegador, com as leituras, as Server
  * Actions, o roteador e o Turnstile dublados (nada é chamado de verdade). No cartão "Meus dados", o botão "Editar meus
  * dados" e a frase que agora cita só o CPF; o endereço com o botão visível "Alterar endereço" (ou "Cadastrar
- * endereço"); nas Recompensas, o atalho para o endereço do perfil. Com duas janelas de endereço na mesma página
- * (o atalho e a "Confirmar entrega"), nenhum id se repete e todo rótulo aponta para um campo que existe.
+ * endereço"); nas Recompensas, o atalho para o endereço do perfil. Nenhum id se repete e todo rótulo aponta para um
+ * campo que existe. S-12 (regulamento vs3): nas Recompensas, sem "Confirmar entrega"; o brinde que aguarda o endereço e
+ * o celular leva ao Perfil, e os outros mostram o andamento (o não entregue, sem reenvio).
  */
 const leituras = vi.hoisted(() => ({ perfil: vi.fn(), endereco: vi.fn(), regras: vi.fn() }))
 vi.mock('next/server', () => ({ connection: () => Promise.resolve() }))
@@ -26,7 +27,6 @@ vi.mock('@/lib/acoes/perfil', () => ({
   definirEnderecoAcao: vi.fn(),
 }))
 vi.mock('@/lib/acoes/sessao', () => ({ sairAcao: vi.fn() }))
-vi.mock('@/components/premios/confirmarResgate', () => ({ confirmarResgate: vi.fn() }))
 vi.mock('@/components/seguranca/Turnstile', () => ({
   Turnstile: ({ acao }: { readonly acao: string }) => <div data-turnstile={acao} />,
 }))
@@ -144,9 +144,77 @@ describe('Recompensas: atalho para o endereço do perfil', () => {
     expect(html).not.toMatch(botao('Alterar endereço'))
   })
 
-  test('duas janelas de endereço (o atalho e a "Confirmar entrega"): nenhum id repetido, nenhum rótulo solto', () => {
+  test('S-12: só a janela do atalho (sem a do "Confirmar entrega"); nenhum id repetido, nenhum rótulo solto', () => {
     const html = recompensas(RESUMO)
-    expect(html.match(/<dialog/g)).toHaveLength(2)
+    expect(html.match(/<dialog/g)).toHaveLength(1)
     expect(idsQuebrados(html)).toEqual({ repetidos: [], soltos: [] })
+  })
+})
+
+describe('Recompensas: o brinde no regulamento vs3 (S-12)', () => {
+  const faixa = (pontos: number, brinde: { status: string; correcao?: string | null } | null) => ({
+    chave: `f${String(pontos)}`,
+    nome: `Brinde de ${String(pontos)}`,
+    faixa_pontos: pontos,
+    descricao: null,
+    imagem_url: null,
+    atingida: true,
+    brinde: brinde === null ? null : { protocolo: `BALY-2026-0000${String(pontos)}`, ...brinde },
+  })
+  const grade = (faixas: ReturnType<typeof faixa>[]) =>
+    renderToStaticMarkup(
+      <Recompensas faixas={faixas} pontos={200} enderecoCadastrado={null} falhaDoEndereco={null} nonce={undefined} />,
+    )
+  const perfilLink = new RegExp(
+    `<a class="${cx('botao botao--destaque botao--bloco')}" href="/app/perfil">Completar o perfil</a>`,
+  )
+
+  test('aguardando: "Aguardando endereço e celular", o que falta e o atalho para o Perfil; nada de confirmar', () => {
+    const html = grade([faixa(30, { status: 'disponivel' })])
+    expect(html).toContain(
+      `<span class="${cx('status status--alerta')}" style="white-space:normal">Aguardando endereço e celular</span>`,
+    )
+    expect(html).toContain('Cadastre o endereço e o celular no seu Perfil.')
+    expect(html).toMatch(perfilLink)
+    expect(html).not.toContain('Confirmar entrega')
+    expect(html).not.toContain('Acompanhar entrega')
+    expect(html).not.toMatch(/<button[^>]*>[^<]*[Cc]onfirm/)
+  })
+
+  test('devolvido pelo auditor: "Correção pedida", o texto do auditor e "Corrigir no Perfil" (sem pedir o que já tem)', () => {
+    const html = grade([faixa(45, { status: 'disponivel', correcao: 'O CEP não bate com a cidade.' })])
+    expect(html).toContain(
+      `<span class="${cx('status status--alerta')}" style="white-space:normal">Correção pedida</span>`,
+    )
+    expect(html).toContain('Precisamos de uma correção:</b> O CEP não bate com a cidade.')
+    expect(html).toContain(
+      'Corrija no Perfil (Alterar endereço ou Editar meus dados) e salve: o brinde volta sozinho para a conferência.',
+    )
+    expect(html).toMatch(/<a class="[^"]*" href="\/app\/perfil">Corrigir no Perfil<\/a>/)
+    expect(html).not.toContain('Aguardando endereço e celular')
+    expect(html).not.toContain('Cadastre o endereço e o celular')
+    // Texto vazio não é pedido de correção: fica o aguardando.
+    const vazio = grade([faixa(45, { status: 'disponivel', correcao: '  ' })])
+    expect(vazio).toContain('Aguardando endereço e celular')
+    expect(vazio).not.toContain('Correção pedida')
+  })
+
+  test('o andamento: em conferência, separada, enviada, entregue e não entregue (sem reenvio)', () => {
+    const html = grade([
+      faixa(30, { status: 'solicitado' }),
+      faixa(45, { status: 'aprovado' }),
+      faixa(60, { status: 'separado' }),
+      faixa(75, { status: 'enviado' }),
+      faixa(90, { status: 'entregue' }),
+      faixa(120, { status: 'nao_entregue' }),
+    ])
+    expect(html.match(/>Em conferência</g)).toHaveLength(2)
+    for (const selo of ['Separada', 'Enviada', 'Entregue']) expect(html).toContain(`>${selo}</span>`)
+    expect(html).toContain(`<span class="${cx('status status--erro')}" style="white-space:normal">Não entregue</span>`)
+    expect(html).toContain('Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.11).')
+    expect(html.match(/Acompanhar entrega/g)).toHaveLength(6)
+    expect(html).not.toContain('Completar o perfil')
+    expect(html).not.toContain('Endereço confirmado')
+    expect(html).not.toContain('Confirmar entrega')
   })
 })

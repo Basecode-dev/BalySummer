@@ -23,11 +23,12 @@ import {
 import type { SaidaConferenciaListar, SaidaConferenciaVer } from './esquemas.ts'
 
 /**
- * Conferência dos pedidos de resgate pelo auditor (auditoria_resgates, 10/11, pedido do responsável): o pedido
- * confirmado pelo participante (`solicitado`) passa pelo auditor antes da logística. Ele lista, abre (endereço e
- * celular decifrados aqui, o e-mail, os pontos, os outros brindes; cada abertura auditada e no teto de endereços),
- * **confirma** (`aprovado`, vai para a logística), **devolve** com um texto para o participante corrigir (volta a
- * `disponivel`) ou **cancela** com motivo. As regras ficam no banco (papel, estado, conflito de interesse, travas).
+ * Conferência dos pedidos de resgate pelo auditor (auditoria_resgates, 10/11, pedido do responsável): o brinde
+ * liberado para a entrega (`solicitado`; S-12, regulamento vs3: sozinho, quando o perfil tem endereço e celular) passa
+ * pelo auditor antes da logística. Ele lista, abre (endereço e celular decifrados aqui, o e-mail, os pontos, os outros
+ * brindes; cada abertura auditada e no teto de endereços), **confirma** (`aprovado`, vai para a logística), **devolve**
+ * com um texto para o participante corrigir no Perfil (volta a `disponivel`, aguardando; a correção libera de novo) ou
+ * **cancela** com motivo. As regras ficam no banco (papel, estado, conflito de interesse, travas).
  */
 
 /** gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. */
@@ -182,9 +183,12 @@ export const ver = servico({
 const ERROS_DA_DECISAO = ['resgate_nao_encontrado', 'resgate_fora_de_conferencia', 'conflito_interesse'] as const
 
 /**
- * Confirmar (auditor ou gestão): `solicitado` → `aprovado`; o pedido entra na fila da logística. S-11: se o titular
- * trocou o endereço ou o celular depois da última abertura de quem confirma, o banco recusa (`resgate_alterado`): abrir
- * o pedido de novo e conferir.
+ * Confirmar (auditor ou gestão): `solicitado` → `aprovado`; o pedido entra na fila da logística. D30 (a decisão vale
+ * para o dado que quem confirma viu; S-11 e regulamento_vs3, seção 6): o banco recusa (`resgate_alterado`) quando o
+ * pedido mudou depois da última abertura (`conferencia ver`) de quem confirma: o titular trocou o endereço ou o
+ * celular, ou o brinde foi liberado de novo (por exemplo, depois de Devolver e de o titular corrigir o Perfil). Como
+ * todo pedido tem o evento `solicitado`, confirmar sem nunca ter aberto o pedido também é recusado. Abrir de novo e
+ * conferir.
  */
 export const confirmar = servico({
   nome: 'conferencia.confirmar',
@@ -201,7 +205,8 @@ export const confirmar = servico({
 
 /**
  * Devolver (auditor ou gestão): o pedido volta a `disponivel`, com o texto para o participante corrigir (10 a 400
- * caracteres; vai só para ele, nunca para a auditoria). Ao confirmar de novo, os 30 dias recomeçam.
+ * caracteres; vai só para ele, nunca para a auditoria). S-12: o titular corrige no Perfil e, ao salvar, o brinde é
+ * liberado de novo (`solicitado`) e os 30 dias recomeçam.
  */
 export const devolver = servico({
   nome: 'conferencia.devolver',

@@ -174,7 +174,12 @@ export function passosDoRoteiro2(e: Entradas): DefinicaoDoPasso[] {
     },
     {
       comando: 'conta confirmar',
-      chamada: { args: json(['conta', 'confirmar'], '--email', p.email, CONTRATO_DA_CLI_2.codigoDoDev), env: envP },
+      // 17/11: o atalho do dev confirma pelo link de `signup`, com a senha do cadastro pela entrada padrão.
+      chamada: {
+        args: json(['conta', 'confirmar'], '--email', p.email, CONTRATO_DA_CLI_2.codigoDoDev),
+        entrada: `${p.senha}\n`,
+        env: envP,
+      },
       verificar: (r) =>
         exigirSucesso(r, (d) =>
           d.primeiro_nome === 'Persona'

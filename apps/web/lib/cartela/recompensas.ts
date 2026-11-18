@@ -1,43 +1,68 @@
 /**
  * As recompensas (brindes por faixa, S-09) com as palavras do front do colega: o selo de cada estado, as 5 etapas da
- * linha do tempo ("Desbloqueada → Endereço confirmado → Separada → Enviada → Entregue") e a arte de cada faixa quando o
+ * linha do tempo ("Desbloqueada → Em conferência → Separada → Enviada → Entregue") e a arte de cada faixa quando o
  * administrador ainda não subiu a foto. Puro: serve ao servidor, ao cliente e aos testes.
  *
- * O sistema tem 8 estados (com `disponivel`, do regulamento novo: o brinde espera o participante confirmar o resgate); o mockup,
- * 5 etapas: `solicitado` (endereço recebido) e `aprovado` (conferido pela
- * logística) contam como "Endereço confirmado"; `cancelado` vira um selo neutro "Cancelada".
+ * Regulamento vs3 (S-12, 17/11): o brinde é concedido automaticamente, sem confirmação do participante. `disponivel`
+ * quer dizer "aguardando endereço e celular" no perfil (com os dois, ele segue sozinho para a conferência);
+ * `solicitado` e `aprovado` são "Em conferência" (o mockup dizia "Endereço confirmado", do tempo em que o participante
+ * confirmava); `nao_entregue` (9.11: 3 tentativas sem sucesso, sem reenvio) é o desfecho na última etapa; `cancelado`
+ * vira um selo neutro "Cancelada". O brinde devolvido pelo auditor (`disponivel` com o texto do que corrigir) é
+ * "Correção pedida": a pessoa pode já ter o endereço e o celular, e precisa corrigir no Perfil e salvar.
  */
 
-export type ClasseDoStatus = 'status--ok' | 'status--info' | 'status--neutro' | 'status--analise' | 'status--erro'
+export type ClasseDoStatus =
+  'status--ok' | 'status--info' | 'status--neutro' | 'status--analise' | 'status--alerta' | 'status--erro'
 
 export interface SeloDaRecompensa {
   readonly rotulo: string
   readonly classe: ClasseDoStatus
 }
 
+const AGUARDANDO: SeloDaRecompensa = { rotulo: 'Aguardando endereço e celular', classe: 'status--alerta' }
+const CORRECAO_PEDIDA: SeloDaRecompensa = { rotulo: 'Correção pedida', classe: 'status--alerta' }
+const EM_CONFERENCIA: SeloDaRecompensa = { rotulo: 'Em conferência', classe: 'status--info' }
+
 const SELOS: Readonly<Record<string, SeloDaRecompensa>> = {
-  disponivel: { rotulo: 'Desbloqueada', classe: 'status--ok' },
-  aguardando_endereco: { rotulo: 'Desbloqueada', classe: 'status--ok' },
-  solicitado: { rotulo: 'Endereço confirmado', classe: 'status--info' },
-  aprovado: { rotulo: 'Endereço confirmado', classe: 'status--info' },
+  disponivel: AGUARDANDO,
+  aguardando_endereco: AGUARDANDO,
+  solicitado: EM_CONFERENCIA,
+  aprovado: EM_CONFERENCIA,
   separado: { rotulo: 'Separada', classe: 'status--info' },
   enviado: { rotulo: 'Enviada', classe: 'status--info' },
   entregue: { rotulo: 'Entregue', classe: 'status--ok' },
+  nao_entregue: { rotulo: 'Não entregue', classe: 'status--erro' },
   cancelado: { rotulo: 'Cancelada', classe: 'status--neutro' },
 }
 
-/** O selo do card (Recompensas, Histórico): estado do brinde concedido; sem brinde, pela faixa. */
-export function seloDaRecompensa(status: string | null, atingida: boolean): SeloDaRecompensa {
-  if (status !== null) return SELOS[status] ?? { rotulo: status, classe: 'status--neutro' }
-  return atingida ? { rotulo: 'Desbloqueada', classe: 'status--ok' } : { rotulo: 'Bloqueada', classe: 'status--neutro' }
+/**
+ * O brinde aguarda o endereço e o celular no perfil (S-12): 'disponivel' ou, no banco de antes, 'aguardando_endereco'.
+ * É quando aparece o atalho para o Perfil (Recompensas, Cartela e Histórico); não há botão de confirmar.
+ */
+export function aguardaEnderecoECelular(status: string | null | undefined): boolean {
+  return status === 'disponivel' || status === 'aguardando_endereco'
 }
 
 /**
- * O brinde espera o participante: 'disponivel' (regulamento novo: selecionar e confirmar o resgate) ou, no banco de
- * antes, 'aguardando_endereco'. É quando aparece "Confirmar entrega".
+ * Devolvido pelo auditor (auditoria_resgates): aguardando, com o texto do que corrigir. O participante corrige no
+ * Perfil e salva, e o brinde volta sozinho para a conferência (a liberação apaga o texto).
  */
-export function esperaConfirmacao(status: string | null | undefined): boolean {
-  return status === 'disponivel' || status === 'aguardando_endereco'
+export function pedeCorrecao(status: string | null | undefined, correcao: string | null | undefined): boolean {
+  return aguardaEnderecoECelular(status) && typeof correcao === 'string' && correcao.trim() !== ''
+}
+
+/**
+ * O selo do card (Recompensas, Histórico): estado do brinde concedido; sem brinde, pela faixa. O aguardando com o texto
+ * do auditor (`correcao`) é "Correção pedida".
+ */
+export function seloDaRecompensa(
+  status: string | null,
+  atingida: boolean,
+  correcao: string | null = null,
+): SeloDaRecompensa {
+  if (pedeCorrecao(status, correcao)) return CORRECAO_PEDIDA
+  if (status !== null) return SELOS[status] ?? { rotulo: status, classe: 'status--neutro' }
+  return atingida ? { rotulo: 'Desbloqueada', classe: 'status--ok' } : { rotulo: 'Bloqueada', classe: 'status--neutro' }
 }
 
 /** O título da atividade recente, como no mockup ("Recompensa desbloqueada", "Recompensa enviada"…). */
@@ -48,13 +73,15 @@ export function tituloDaAtividadeDoBrinde(status: string): string {
       return 'Recompensa desbloqueada'
     case 'solicitado':
     case 'aprovado':
-      return 'Endereço confirmado'
+      return 'Recompensa em conferência'
     case 'separado':
       return 'Recompensa separada'
     case 'enviado':
       return 'Recompensa enviada'
     case 'entregue':
       return 'Recompensa entregue'
+    case 'nao_entregue':
+      return 'Recompensa não entregue'
     case 'cancelado':
       return 'Recompensa cancelada'
     default:
@@ -78,7 +105,10 @@ export function tituloDaAtividadeDoCupom(status: string): string {
   }
 }
 
-export const ETAPAS_DA_ENTREGA = ['Desbloqueada', 'Endereço confirmado', 'Separada', 'Enviada', 'Entregue'] as const
+export const ETAPAS_DA_ENTREGA = ['Desbloqueada', 'Em conferência', 'Separada', 'Enviada', 'Entregue'] as const
+
+/** O desfecho do envio sem sucesso depois das 3 tentativas (regulamento 9.11): ocupa a última etapa. */
+export const ETAPA_NAO_ENTREGUE = 'Não entregue'
 
 /** Até qual etapa (0 a 4) o brinde chegou; `cancelado` fica na última etapa vista antes dele. */
 const POSICAO: Readonly<Record<string, number>> = {
@@ -89,6 +119,7 @@ const POSICAO: Readonly<Record<string, number>> = {
   separado: 2,
   enviado: 3,
   entregue: 4,
+  nao_entregue: 4,
 }
 
 /** Os estados que marcam cada etapa (a data é a do primeiro evento de algum deles). */
@@ -97,7 +128,7 @@ const MARCOS: readonly (readonly string[])[] = [
   ['solicitado', 'aprovado'],
   ['separado'],
   ['enviado'],
-  ['entregue'],
+  ['entregue', 'nao_entregue'],
 ]
 
 export interface EtapaNaTela {
@@ -109,7 +140,8 @@ export interface EtapaNaTela {
 
 /**
  * As 5 etapas do mockup para um brinde: `feita` até o estado atual; a data de cada uma vem dos `eventos` (a primeira
- * vez em que o brinde entrou nela). "Desbloqueada" usa a data da concessão quando o brinde já nasceu com endereço.
+ * vez em que o brinde entrou nela). "Desbloqueada" usa a data da concessão quando o brinde já nasceu liberado. No
+ * brinde não entregue (9.11), a última etapa é "Não entregue", com a data do desfecho.
  */
 export function etapasDaEntrega(
   status: string,
@@ -119,7 +151,8 @@ export function etapasDaEntrega(
   const cancelado = status === 'cancelado'
   const vistos = eventos.filter((e) => e.status !== 'cancelado').map((e) => POSICAO[e.status] ?? -1)
   const ate = cancelado ? Math.max(0, ...vistos) : (POSICAO[status] ?? 0)
-  return ETAPAS_DA_ENTREGA.map((rotulo, i) => {
+  return ETAPAS_DA_ENTREGA.map((padrao, i) => {
+    const rotulo = status === 'nao_entregue' && i === ETAPAS_DA_ENTREGA.length - 1 ? ETAPA_NAO_ENTREGUE : padrao
     const marco = MARCOS[i] ?? []
     const evento = eventos.find((e) => marco.includes(e.status))
     const em = evento?.em ?? (i === 0 ? concedidoEm : null)
@@ -178,15 +211,4 @@ export function fotosDasFaixas(
 export function progressoAteAFaixa(pontos: number, faixa: number): number {
   if (faixa <= 0) return 100
   return Math.max(0, Math.min(100, Math.round((pontos / faixa) * 100)))
-}
-
-/**
- * O e-mail **mascarado** (ex.: `a***@g***.com`) que a saída do `conta.definirEndereco` traz para a frase "Enviamos os
- * detalhes para…" (decisão do responsável: o e-mail é enviado de verdade). Enquanto o serviço não tiver o campo, ou
- * se ele não vier mascarado, `null` e a frase fica sem o endereço. Nunca mostra um e-mail aberto.
- */
-export function emailDaResposta(dados: object): string | null {
-  const email: unknown = Reflect.get(dados, 'email')
-  // Até 3 letras do nome e asteriscos; o domínio pode vir aberto (`a***@gmail.com`, o `mascararEmail` do core) ou não.
-  return typeof email === 'string' && /^[^@\s*]{0,3}\*+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null
 }

@@ -35,10 +35,11 @@ describe('fases do Dia 5 pelos serviços: cobertura do §6 sem id repetido', () 
     expect(new Set(ids).size).toBe(ids.length)
     const esperados = [
       'IDOR-cupom-ver',
-      'IDOR-confirmar-resgate-alheio',
+      'PAPEL-desfechos-so-da-logistica',
+      'IDOR-liberacao-so-pelo-titular',
       'IDOR-token-encerrado',
       'CORRIDA-resgate-pedido-desligado',
-      'CORRIDA-confirmar-resgate-em-paralelo',
+      'CORRIDA-liberacao-do-brinde-em-paralelo',
       'CORRIDA-dois-cadastros-com-o-mesmo-cpf',
       'MOD-proprio-cupom',
       'MOD-conta-ligada-aparelho',

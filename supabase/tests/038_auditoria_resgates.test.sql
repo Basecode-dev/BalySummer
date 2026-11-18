@@ -3,14 +3,16 @@
 -- (vai para a logística), devolve com um texto para o participante corrigir (volta a `disponivel`, sem endereço,
 -- celular nem prazo; o texto aparece no cartão do brinde e no aviso, nunca na auditoria) ou cancela com motivo. Conta
 -- própria ou ligada recusa. A logística não confere, não devolve e não vê o que está em conferência.
+-- regulamento_vs3 (S-12, 17/11): sem confirmação; o brinde vai para a conferência quando o perfil tem endereço e
+-- celular, e o devolvido volta quando o participante corrige o Perfil.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(27);
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Montagem: P1 com dois brindes confirmados (A e B), P2 com um (A), PM no mesmo aparelho do auditor (conflito);
--- A auditor, L logística.
+-- Montagem: P1 com dois brindes em conferência (A e B), P2 com um (A), PM no mesmo aparelho do auditor (conflito);
+-- A auditor, L logística. Os perfis têm o celular; o endereço, cadastrado depois da concessão, libera os brindes.
 -- ---------------------------------------------------------------------------------------------------------------------
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('e8000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -26,10 +28,10 @@ update public.settings set valor = 'false' where chave = 'modo_instabilidade';
 
 insert into auth.users (id, email, email_confirmed_at)
 select pg_temp.u(n), 'auditoria-res-' || n || '@teste.local', now() from unnest(array[1, 2, 3, 8, 9]) as n;
-insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem) values
-  (pg_temp.u(1), 'Paula Pedido', pg_temp.h('cpf-1'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste'),
-  (pg_temp.u(2), 'Pedro Pedido', pg_temp.h('cpf-2'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste'),
-  (pg_temp.u(3), 'Mesmo Aparelho', pg_temp.h('cpf-3'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste');
+insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem, telefone_enc, uf) values
+  (pg_temp.u(1), 'Paula Pedido', pg_temp.h('cpf-1'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste', pg_temp.cifra('cel-1'), 'SP'),
+  (pg_temp.u(2), 'Pedro Pedido', pg_temp.h('cpf-2'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste', pg_temp.cifra('cel-2'), 'SP'),
+  (pg_temp.u(3), 'Mesmo Aparelho', pg_temp.h('cpf-3'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste', pg_temp.cifra('cel-3'), 'SP');
 insert into public.admin_roles (user_id, papel, nome, cpf_hash, origem, ativado_em) values
   (pg_temp.u(8), 'auditor', 'Ana Auditora', pg_temp.h('cpf-a'), 'teste', now()),
   (pg_temp.u(9), 'logistica', 'Lia Logística', pg_temp.h('cpf-l'), 'teste', now());
@@ -58,12 +60,12 @@ create function pg_temp.id(p text) returns bigint language sql as $$ select b.id
 update public.reward_products w
    set reservado = (select count(*) from b join public.redemptions d on d.id = b.id where d.reward_product_id = w.id)
  where w.nome like 'Faixa Auditoria %' and w.created_at = now();
-create function pg_temp.confirmar(p_brinde text, p_dono integer) returns jsonb language sql as $$
-  select public.confirm_redemption(s.uid, s.sid, pg_temp.id(p_brinde), pg_temp.cifra('end-' || p_brinde),
-                                   pg_temp.h('end-' || p_brinde), true, pg_temp.cifra('cel-' || p_dono), 'SP')
+-- O endereço no Perfil (o celular já está lá): libera os brindes do titular (regulamento_vs3).
+create function pg_temp.endereco(p_dono integer) returns jsonb language sql as $$
+  select public.set_profile_address(s.uid, s.sid, pg_temp.cifra('end-' || p_dono), pg_temp.h('end-' || p_dono))
     from s where s.n = p_dono;
 $$;
-select pg_temp.confirmar(x.brinde, x.dono) from (values ('p1a', 1), ('p1b', 1), ('p2a', 2), ('pma', 3)) as x (brinde, dono);
+select pg_temp.endereco(n) from unnest(array[1, 2, 3]) as n;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Quem executa e a tela
@@ -91,7 +93,7 @@ select results_eq(
   $$ select d ->> 'endereco_enc', d ->> 'telefone_enc', d -> 'participante' ->> 'email',
             (d -> 'participante' ->> 'id')::uuid, jsonb_array_length(d -> 'outros_brindes')
        from (select current_setting('t.d')::jsonb as d) x $$,
-  $$ values (pg_temp.cifra('end-p1a'), pg_temp.cifra('cel-1'), 'auditoria-res-1@teste.local', pg_temp.u(1), 1) $$,
+  $$ values (pg_temp.cifra('end-1'), pg_temp.cifra('cel-1'), 'auditoria-res-1@teste.local', pg_temp.u(1), 1) $$,
   'o pedido: endereço e celular cifrados (o serviço decifra), o e-mail e os outros brindes da pessoa');
 select is((select count(*)::integer from public.audit_log where acao = 'endereco_visto' and entidade_id = pg_temp.id('p1a')::text
             and actor = pg_temp.u(8) and at = now()), 1, 'cada abertura do pedido vai para a auditoria');
@@ -121,22 +123,23 @@ select results_eq(
        from public.redemptions where id = pg_temp.id('p1b') $$,
   $$ values ('disponivel', true, 'O CEP não bate com a cidade.') $$,
   'sem endereço, celular, confirmação nem prazo; o texto guardado (espaços normalizados)');
-select is((select texto from public.notifications where user_id = pg_temp.u(1) and titulo = 'Corrija o resgate do seu brinde'),
-  'Faixa Auditoria B · O CEP não bate com a cidade. Depois, confirme a entrega de novo.', 'o aviso ao participante traz o texto');
+select is((select texto from public.notifications where user_id = pg_temp.u(1) and titulo = 'Corrija os dados de entrega do seu brinde'),
+  'Faixa Auditoria B · O CEP não bate com a cidade. Corrija no Perfil: o brinde volta para a conferência quando o perfil for salvo.',
+  'o aviso ao participante traz o texto e pede a correção no Perfil (regulamento_vs3)');
 select ok((select dados = '{"de": "solicitado", "para": "disponivel"}'::jsonb from public.audit_log
             where acao = 'resgate_devolvido' and entidade_id = pg_temp.id('p1b')::text and actor = pg_temp.u(8)),
   'a auditoria registra a devolução sem o texto');
 select is((select f -> 'brinde' ->> 'correcao' from jsonb_array_elements(private.faixas_do_participante(pg_temp.u(1), 0)) as f
             where f ->> 'nome' = 'Faixa Auditoria B'),
   'O CEP não bate com a cidade.', 'o cartão do brinde devolvido mostra o que corrigir');
-select is(pg_temp.confirmar('p1b', 1) ->> 'status', 'solicitado', 'o participante confirma de novo');
+select is(pg_temp.endereco(1) ->> 'brindes_liberados', '1', 'o participante corrige o endereço no Perfil: o brinde é liberado de novo');
 select results_eq(
   $$ select d.prazo_postagem_ate = now() + interval '30 days',
             (select f -> 'brinde' ->> 'correcao' from jsonb_array_elements(private.faixas_do_participante(pg_temp.u(1), 0)) as f
               where f ->> 'nome' = 'Faixa Auditoria B')
        from public.redemptions d where d.id = pg_temp.id('p1b') $$,
   $$ values (true, null::text) $$,
-  'os 30 dias recomeçam na nova confirmação, e o texto some do cartão');
+  'os 30 dias recomeçam na nova liberação, e o texto some do cartão');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Confirmar e cancelar
@@ -146,6 +149,8 @@ select throws_ok($$ select public.release_redemption(pg_temp.u(9), pg_temp.sid(9
 select is(public.redemptions_for_logistics(pg_temp.u(9), pg_temp.sid(9), null,
                                            (select protocolo from public.redemptions where id = pg_temp.id('p1a')), null, 20) -> 'itens',
   '[]'::jsonb, 'em conferência, a logística não vê o pedido');
+-- A correção do Perfil também trocou o endereço de A, em conferência (S-11): o auditor abre o pedido de novo (D30).
+select public.redemption_review_detail(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1a'));
 select is(public.release_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1a')) ->> 'status', 'aprovado',
   'o auditor confirma: vai para a logística');
 select is(jsonb_array_length(public.redemptions_for_logistics(pg_temp.u(9), pg_temp.sid(9), null,

@@ -154,9 +154,6 @@ export const MAPA_SQL = {
   // ── brindes_especificacao: descrição da faixa e canal de atendimento fora da regra (o Zod barra antes) ────────
   reward_description_invalid: 'descricao_invalida',
   support_url_invalid: 'canal_invalido',
-  // ── resgate_confirmado: confirmar o resgate de uma concessão (só a `disponivel`, só uma vez) ───────────────────
-  redemption_already_confirmed: 'resgate_ja_confirmado',
-  redemption_not_available: 'resgate_indisponivel',
   // ── lgpd_gestao (S-10, 12/11): atendimento pela gestão (detalhe, liberar, excluir, fim do login, responder) e a
   // cópia do titular (`lgpd_meus_dados`). Conta sinalizada ou bloqueada na exclusão tem código próprio (só equipe).
   lgpd_request_not_found: 'pedido_lgpd_nao_encontrado',

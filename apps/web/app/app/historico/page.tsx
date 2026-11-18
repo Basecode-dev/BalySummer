@@ -6,7 +6,7 @@ import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { ListaDeNotas } from '@/components/app/ListaDeNotas'
 import { ListaDeBrindes } from '@/components/premios/ListaDeBrindes'
-import { lerBrindes, lerHistoricoCupons, lerResumo } from '@/lib/dados/participante'
+import { lerBrindes, lerCartela, lerHistoricoCupons, lerResumo } from '@/lib/dados/participante'
 
 export const metadata: Metadata = { title: 'Histórico' }
 
@@ -24,11 +24,23 @@ function Erro({ texto }: { readonly texto: string }) {
 /**
  * Histórico (H1 a H4), portado 1:1 do `app-historico.html` do colega: a aba "Cupons" (`historico cupons`, com
  * "Carregar mais") e a aba "Recompensas" (`historico resgates`: os brindes por faixa, com a linha do tempo). Os totais
- * das abas vêm do `conta.resumo` (o mesmo do layout). `#recompensas` no endereço abre a segunda aba.
+ * das abas vêm do `conta.resumo` (o mesmo do layout). `#recompensas` no endereço abre a segunda aba. S-12: o texto do
+ * que o auditor pediu para corrigir (brinde devolvido) vem da `cartela`, lida em paralelo (o histórico não o traz);
+ * sem ela, o brinde aparece só como aguardando.
  */
 export default async function Historico() {
   await connection()
-  const [resumo, historico, brindes] = await Promise.all([lerResumo(), lerHistoricoCupons(), lerBrindes()])
+  const [resumo, historico, brindes, cartela] = await Promise.all([
+    lerResumo(),
+    lerHistoricoCupons(),
+    lerBrindes(),
+    lerCartela(),
+  ])
+  const correcoes = new Map(
+    (cartela.ok ? cartela.dados.faixas : []).flatMap((f) =>
+      f.brinde?.correcao === null || f.brinde?.correcao === undefined ? [] : [[f.brinde.protocolo, f.brinde.correcao]],
+    ),
+  )
   const totalCupons = resumo.ok ? resumo.dados.total_cupons : historico.ok ? historico.dados.itens.length : 0
   const totalBrindes = brindes.ok ? brindes.dados.itens.length : resumo.ok ? resumo.dados.total_resgates : 0
 
@@ -58,7 +70,13 @@ export default async function Historico() {
           {
             nome: 'recompensas',
             rotulo: `Recompensas (${String(totalBrindes)})`,
-            conteudo: brindes.ok ? <ListaDeBrindes brindes={brindes.dados.itens} /> : <Erro texto={brindes.mensagem} />,
+            conteudo: brindes.ok ? (
+              <ListaDeBrindes
+                brindes={brindes.dados.itens.map((b) => ({ ...b, correcao: correcoes.get(b.protocolo) ?? null }))}
+              />
+            ) : (
+              <Erro texto={brindes.mensagem} />
+            ),
           },
         ]}
       />

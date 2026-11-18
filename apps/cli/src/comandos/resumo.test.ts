@@ -95,10 +95,10 @@ describe('saída legível do resumo (12/11)', () => {
       [
         'Resumo · atualizado em 12/11 10:00 (instantâneo de até 60 s) · madrugada em 12/11 03:10',
         'Hoje: 12 cadastros · 30 cupons enviados (20 aprovados, 5 recusados) · 80 pontos · 3 brindes concedidos',
-        'Resgates hoje: 2 confirmados · 1 enviados · 0 entregues',
+        'Brindes hoje: 2 liberados · 1 enviados · 0 entregues',
         'Totais: 1200 participantes (800 com cupom) · 3000 cupons (2500 aprovados, 300 recusados) · 9000 pontos · ' +
           '120 brindes (80 entregues)',
-        'Fila: 40 cupons · mais antigo de 03/11 12:00 · 6 fora do prazo (mais de 10 dias úteis)',
+        'Fila: 40 cupons · mais antigo de 03/11 12:00 · 6 acima da referência interna (mais de 10 dias úteis)',
         'Fila por idade (dias úteis): 0-1: 10 · 2-3: 9 · 4-5: 8 · 6-10: 7 · mais de 10: 6',
         'Prazos de postagem (30 dias): 6 em dia · 2 vencem em até 7 dias · 1 em até 3 dias · 1 atrasados',
       ].join('\n'),
@@ -107,7 +107,7 @@ describe('saída legível do resumo (12/11)', () => {
 
   test('fila vazia: sem "mais antigo"', () => {
     const vazia = { ...COMPLETA.fila, total: 0, mais_antigo_em: null, fora_do_prazo: 0 }
-    expect(textoDoResumo({ ...COMPLETA, fila: vazia })).toContain('Fila: 0 cupons · 0 fora do prazo')
+    expect(textoDoResumo({ ...COMPLETA, fila: vazia })).toContain('Fila: 0 cupons · 0 acima da referência interna')
   })
 
   test('visão da logística: só pedidos, estoque das faixas e prazos (nada da visão completa)', () => {
@@ -115,7 +115,7 @@ describe('saída legível do resumo (12/11)', () => {
     expect(texto).toBe(
       [
         'Resumo da logística · atualizado em 12/11 10:00 (instantâneo de até 60 s) · madrugada ainda não calculada',
-        'Hoje: 2 resgates confirmados · 1 enviados · 0 entregues',
+        'Hoje: 2 brindes liberados · 1 enviados · 0 entregues',
         'Pedidos: 2 em conferência · 3 aprovados · 1 separados · 5 enviados · 9 entregues',
         'Brindes por faixa:',
         '  Ioiô azul (50 pontos): 3 com a logística · estoque -2 de 100',

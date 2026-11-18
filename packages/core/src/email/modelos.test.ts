@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import {
   ASSUNTO_DA_EXCLUSAO,
+  ASSUNTO_DO_BRINDE_NAO_ENTREGUE,
   ASSUNTO_DO_LGPD_LIBERADO,
   ASSUNTO_DO_LGPD_RESPONDIDO,
   ASSUNTO_DO_RESGATE,
   CAMPANHA,
   conteudoDoEmail,
   emailDaExclusao,
+  emailDoBrindeNaoEntregue,
   emailDoLgpdLiberado,
   emailDoLgpdRespondido,
   emailDoResgateConfirmado,
@@ -175,7 +177,41 @@ describe('e-mails do atendimento LGPD (S-10): só o protocolo, sem link e sem da
     expect(conteudoDoEmail('lgpd_respondido', null)).toBeNull()
   })
 
-  test('os modelos da fila: os três que o CHECK do banco aceita', () => {
-    expect([...MODELOS_DE_EMAIL]).toEqual(['resgate_confirmado', 'lgpd_liberado', 'lgpd_respondido'])
+  test('os modelos da fila: os quatro que o CHECK do banco aceita (S-12: brinde_nao_entregue)', () => {
+    expect([...MODELOS_DE_EMAIL]).toEqual([
+      'resgate_confirmado',
+      'lgpd_liberado',
+      'lgpd_respondido',
+      'brinde_nao_entregue',
+    ])
+  })
+})
+
+describe('e-mail do brinde não entregue (S-12, regulamento 9.11): só o protocolo, sem link e sem dado pessoal', () => {
+  test('o texto cita as 3 tentativas e o item 9.11, sem reenvio; aviso de automático e rodapé', () => {
+    const e = conteudoDoEmail('brinde_nao_entregue', { protocolo: 'BALY-2026-000123' })
+    expect(e?.assunto).toBe(ASSUNTO_DO_BRINDE_NAO_ENTREGUE)
+    expect(e?.assunto).toBe(`Brinde não entregue · ${CAMPANHA}`)
+    expect(e?.texto).toContain(
+      'Não foi possível entregar o brinde do protocolo BALY-2026-000123: as 3 tentativas de entrega terminaram sem ' +
+        'sucesso. Conforme o item 9.11 do regulamento, esgotadas as 3 tentativas, o direito a este brinde se encerra, ' +
+        'sem reenvio. Para acompanhar os seus brindes, entre na sua conta no site da promoção.',
+    )
+    for (const corpo of [e?.texto ?? '', e?.html ?? '']) {
+      expect(corpo).toContain('BALY-2026-000123')
+      expect(corpo).toContain('e-mail automático')
+      expect(corpo).toContain('CNPJ 01.731.172/0001-06')
+    }
+    expect(emailDoBrindeNaoEntregue({ protocolo: 'BALY-2026-000123' })).toEqual(e)
+    semLinkNemEmail(e)
+  })
+
+  test('Zod estrito igual ao CHECK do banco: campo a mais, protocolo fora da forma ou de LGPD → null', () => {
+    expect(conteudoDoEmail('brinde_nao_entregue', { protocolo: 'BALY-2026-000123', rastreio: 'BR1' })).toBeNull()
+    expect(conteudoDoEmail('brinde_nao_entregue', { protocolo: 'BALY-2026-123' })).toBeNull()
+    expect(conteudoDoEmail('brinde_nao_entregue', { protocolo: 'LGPD-000123' })).toBeNull()
+    expect(conteudoDoEmail('brinde_nao_entregue', { protocolo: '<b>BALY-2026-000123</b>' })).toBeNull()
+    expect(conteudoDoEmail('brinde_nao_entregue', { brindes: [brinde()] })).toBeNull()
+    expect(conteudoDoEmail('brinde_nao_entregue', null)).toBeNull()
   })
 })

@@ -84,7 +84,7 @@ begin
   v_id := private.conceder_brinde(pg_temp.uid(p), v_w.id, v_w.nome, v_w.faixa_pontos, pg_temp.u(21));
   update public.reward_products r set reservado = r.reservado + 1 where r.id = v_w.id returning r.disponivel into v_disp;
   perform private.alertar_estoque_concessao(pg_temp.u(21), v_w.id, v_disp + 1, v_disp, v_w.estoque_total);
-  -- O resgate confirmado como o `confirm_redemption` grava (resgate_confirmado; testado no 031).
+  -- Liberado para a entrega como a liberação grava (regulamento_vs3; testado no 042).
   update public.redemptions d
      set status = 'solicitado', endereco_enc = 'v1:aXY=:ZW5kZXJlY28=:dGFn', endereco_hash = coalesce(p_hash, pg_temp.h('end-' || p)),
          confirmado_em = now(), prazo_postagem_ate = now() + interval '30 days'
@@ -170,13 +170,15 @@ select throws_ok($$ select pg_temp.conferir('r', current_setting('t.id1')) $$, '
 select throws_ok($$ select pg_temp.conferir('l1', current_setting('t.id1')) $$, '42501', 'forbidden', 'logística sem MFA não confere');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, 'P0001', 'not_released',
   'em solicitado, avançar é recusado: passa antes pela conferência');
+-- D30 (regulamento_vs3): o auditor abre o pedido antes de conferir.
+select public.redemption_review_detail(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.id1')::bigint);
 select is(pg_temp.conferir('a', current_setting('t.id1')),
   jsonb_build_object('ok', true, 'id', current_setting('t.id1')::bigint, 'status', 'aprovado'), 'a logística confere: solicitado → aprovado');
 select results_eq(
   $$ select (select por from public.redemption_events where redemption_id = current_setting('t.id1')::bigint and status = 'aprovado'),
             (select count(*)::integer from public.notifications where user_id = pg_temp.u(1) and tipo = 'resgate_aprovado'),
             (select count(*)::integer from public.audit_log where acao = 'resgate_conferido' and entidade_id = current_setting('t.id1')) $$,
-  $$ values (pg_temp.u(21), 1, 1) $$, 'evento com quem conferiu (o auditor), aviso "Seu resgate foi aprovado" e auditoria');
+  $$ values (pg_temp.u(21), 1, 1) $$, 'evento com quem conferiu (o auditor), aviso "Seu brinde foi conferido" e auditoria');
 select throws_ok($$ select pg_temp.conferir('a', current_setting('t.id1')) $$, 'P0001', 'not_in_review', 'conferir fora de solicitado');
 select is(pg_temp.avancar('l', current_setting('t.id1')) ->> 'status', 'separado', 'aprovado → separado');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, '22023', 'tracking_required', '"enviado" exige o rastreio');
@@ -220,6 +222,7 @@ select is((select dados from public.audit_log where acao = 'resgate_cancelado' a
 -- =====================================================================================================================
 select set_config('t.q1', (pg_temp.conceder('p8', 5) ->> 'id'), true);
 select set_config('t.q2', (pg_temp.conceder('p8', 2) ->> 'id'), true);
+select public.redemption_review_detail(pg_temp.uid('a'), pg_temp.sid('a'), current_setting('t.q2')::bigint);
 select pg_temp.conferir('a', current_setting('t.q2'));
 create function pg_temp.sinalizar(p text, p_protocolo text, p_motivo text default 'cancelamento na conferência') returns jsonb language sql as $$
   select public.flag_participant(pg_temp.uid(p), pg_temp.sid(p), p_protocolo, p_motivo);

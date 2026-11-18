@@ -7,8 +7,15 @@ import { Cartela } from '@/components/app/Cartela'
 import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { acumuladoNaCartela, montarFaixas, pontosDasFaixas, proximaFaixa } from '@/lib/cartela/faixas'
-import { esperaConfirmacao, fotosDasFaixas, imagemDaFaixa, progressoAteAFaixa } from '@/lib/cartela/recompensas'
+import {
+  aguardaEnderecoECelular,
+  fotosDasFaixas,
+  imagemDaFaixa,
+  pedeCorrecao,
+  progressoAteAFaixa,
+} from '@/lib/cartela/recompensas'
 import { lerCartela, lerDatasDaCampanha, lerResumo } from '@/lib/dados/participante'
+import { rotulosDoParticipante as r } from '@/lib/mensagens'
 
 export const metadata: Metadata = { title: 'Minha cartela' }
 
@@ -17,8 +24,10 @@ const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 /**
  * Minha cartela (A4 a A7, S-09), portada 1:1 do `app.html` do colega. Os três estados dele vêm dos dados: "Com pontos"
  * (pontos ou cupom em análise), "Sem cupons" (nada ainda) e "Cartela completa" (todas as faixas atingidas). O cartão
- * "Recompensa desbloqueada!" aparece quando há brinde esperando o endereço. `conta.resumo` (o mesmo do layout, pelo
- * `cache()`) ∥ `cartela`.
+ * "Recompensa desbloqueada!" aparece quando há brinde aguardando o endereço e o celular no perfil (S-12, regulamento
+ * vs3: sem confirmação; com os dois, ele segue sozinho para o envio) e leva ao Perfil; o devolvido pelo auditor vem
+ * antes, como "Correção pedida", com o texto do que corrigir. `conta.resumo` (o mesmo do
+ * layout, pelo `cache()`) ∥ `cartela`.
  */
 export default async function Inicio() {
   await connection()
@@ -56,9 +65,15 @@ export default async function Inicio() {
   const desbloqueadas = lista.filter((f) => f.atingida).length
   const semCupons = pontos === 0 && emAnalise === 0
   const todas = proxima === null
-  const liberada = [...faixas]
+  // O devolvido pelo auditor vem primeiro (há o que corrigir); depois, a faixa mais alta que aguarda o perfil.
+  const aguardando = [...faixas]
+    .filter((f) => aguardaEnderecoECelular(f.brinde?.status))
     .sort((a, b) => b.faixa_pontos - a.faixa_pontos)
-    .find((f) => esperaConfirmacao(f.brinde?.status))
+  const liberada = aguardando.find((f) => pedeCorrecao(f.brinde?.status, f.brinde?.correcao)) ?? aguardando.at(0)
+  const correcao =
+    liberada !== undefined && pedeCorrecao(liberada.brinde?.status, liberada.brinde?.correcao)
+      ? (liberada.brinde?.correcao ?? null)
+      : null
   const imagemLiberada = liberada === undefined ? null : imagemDaFaixa(liberada.faixa_pontos, liberada.imagem_url)
 
   const faixaDaBarra =
@@ -164,15 +179,26 @@ export default async function Inicio() {
               ) : (
                 <img src={imagemLiberada} width={407} height={560} alt="" referrerPolicy="no-referrer" />
               )}
-              <div>
-                <b>Recompensa desbloqueada!</b>
-                <p className={cx('peq suave')}>
-                  Você atingiu a faixa de {liberada.faixa_pontos} pontos: {liberada.nome}. Confirme o endereço para
-                  receber em casa, sem custo.
-                </p>
-              </div>
-              <Link className={cx('botao botao--destaque botao--peq')} href="/app/brindes">
-                Confirmar entrega
+              {correcao === null ? (
+                <div>
+                  <b>Recompensa desbloqueada!</b>
+                  <p className={cx('peq suave')}>
+                    Você atingiu a faixa de {liberada.faixa_pontos} pontos: {liberada.nome}. Cadastre o endereço e o
+                    celular no seu Perfil para receber em casa, sem custo.
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <b>{r.brinde_correcao_selo}</b>
+                  <p className={cx('peq')}>
+                    {liberada.nome} · faixa de {liberada.faixa_pontos} pontos. <b>{r.brinde_correcao_titulo}</b>{' '}
+                    {correcao}
+                  </p>
+                  <p className={cx('peq suave')}>{r.brinde_correcao_dica}</p>
+                </div>
+              )}
+              <Link className={cx('botao botao--destaque botao--peq')} href="/app/perfil">
+                {correcao === null ? r.brinde_completar_perfil : r.brinde_corrigir_perfil}
               </Link>
             </section>
           )}

@@ -3,13 +3,17 @@ import Link from 'next/link'
 import { cx } from '@/components/app/colega'
 import { diaMes, diaMesAno, diaRelativo } from '@/components/app/datas'
 import { Icone } from '@/components/app/Icone'
-import { esperaConfirmacao, etapasDaEntrega, seloDaRecompensa } from '@/lib/cartela/recompensas'
+import { aguardaEnderecoECelular, etapasDaEntrega, pedeCorrecao, seloDaRecompensa } from '@/lib/cartela/recompensas'
+import { rotulosDoParticipante as r } from '@/lib/mensagens'
 
 /**
  * A aba "Recompensas" do `app-historico.html` do colega (S-09; regulamento 9.2, 9.3 e 9.9): cada brinde com a faixa,
  * o protocolo, o rastreio como texto (nunca um link montado com ele), o prazo ("entrega até", a data de postagem do
- * sistema) e a linha do tempo de 5 etapas; esperando o endereço, "Confirmar entrega". Cancelado sem o motivo interno.
- * Server Component: nada aqui roda no aparelho.
+ * sistema) e a linha do tempo de 5 etapas. S-12 (regulamento vs3): aguardando o endereço e o celular, o atalho
+ * "Completar o perfil" (sem confirmação); não entregue depois das 3 tentativas (9.11), o desfecho na última etapa e o
+ * aviso de que não há reenvio. O devolvido pelo auditor: "Correção pedida", o texto do que corrigir e "Corrigir no
+ * Perfil". O prazo é o da postagem (9.2; a entrega depende dos Correios, 9.4). Cancelado sem o motivo interno. Server
+ * Component: nada aqui roda no aparelho.
  */
 
 export interface BrindeNaLista {
@@ -22,6 +26,8 @@ export interface BrindeNaLista {
   readonly eventos: readonly { readonly status: string; readonly em: string }[]
   readonly rastreio: string | null
   readonly prazo_postagem_ate: string | null
+  /** O que o auditor pediu para corrigir (só no brinde devolvido; o histórico não traz, vem da cartela). */
+  readonly correcao?: string | null
 }
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
@@ -30,18 +36,42 @@ const ANTES_DA_POSTAGEM = new Set(['disponivel', 'aguardando_endereco', 'solicit
 
 function Brinde({ brinde }: { readonly brinde: BrindeNaLista }) {
   const titulo = `${brinde.premio.nome} · faixa de ${String(brinde.faixa_pontos)} pontos`
-  if (esperaConfirmacao(brinde.status)) {
+  const correcao = brinde.correcao ?? null
+  if (pedeCorrecao(brinde.status, correcao)) {
+    const selo = seloDaRecompensa(brinde.status, true, correcao)
+    return (
+      <article className={cx('cartao pilha')} style={g('12px')}>
+        <div className={cx('linha entre')}>
+          <b>{titulo}</b>
+          <span className={cx('status', selo.classe)}>{selo.rotulo}</span>
+        </div>
+        <div className={cx('aviso aviso--alerta')} role="status">
+          <Icone nome="alerta" />
+          <div>
+            <b>{r.brinde_correcao_titulo}</b> {correcao}
+          </div>
+        </div>
+        <div className={cx('linha entre')} style={g('12px')}>
+          <p className={cx('peq')}>{r.brinde_correcao_dica}</p>
+          <Link className={cx('botao botao--destaque botao--peq')} href="/app/perfil">
+            {r.brinde_corrigir_perfil}
+          </Link>
+        </div>
+      </article>
+    )
+  }
+  if (aguardaEnderecoECelular(brinde.status)) {
     return (
       <article className={cx('cartao linha entre')} style={g('12px')}>
         <div>
           <b>{titulo}</b>
           <p className={cx('peq suave')}>
-            Desbloqueada {diaRelativo(brinde.em) === 'hoje' ? 'hoje' : `em ${diaMes(brinde.em)}`} · falta confirmar o
-            endereço
+            Desbloqueada {diaRelativo(brinde.em) === 'hoje' ? 'hoje' : `em ${diaMes(brinde.em)}`} · aguardando endereço
+            e celular
           </p>
         </div>
-        <Link className={cx('botao botao--destaque botao--peq')} href="/app/brindes">
-          Confirmar entrega
+        <Link className={cx('botao botao--destaque botao--peq')} href="/app/perfil">
+          {r.brinde_completar_perfil}
         </Link>
       </article>
     )
@@ -63,7 +93,7 @@ function Brinde({ brinde }: { readonly brinde: BrindeNaLista }) {
           </>
         )}
         {brinde.prazo_postagem_ate !== null && ANTES_DA_POSTAGEM.has(brinde.status) ? (
-          <> · entrega até {diaMesAno(brinde.prazo_postagem_ate)}</>
+          <> · postagem até {diaMesAno(brinde.prazo_postagem_ate)}</>
         ) : null}
       </p>
       <ol className={cx('tempo')}>
@@ -74,6 +104,7 @@ function Brinde({ brinde }: { readonly brinde: BrindeNaLista }) {
           </li>
         ))}
       </ol>
+      {brinde.status === 'nao_entregue' ? <p className={cx('peq suave')}>{r.brinde_nao_entregue_dica}</p> : null}
     </article>
   )
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { SaidaLogisticaVer } from '@baly/core/resgate'
-import { detalheParaImprimir } from './logistica.ts'
+import { ErroDeUso } from '../saida.ts'
+import { comandosDaLogistica, detalheParaImprimir, lerOpcoesDoDesfecho, textoDoDesfecho } from './logistica.ts'
 
 const DETALHE: SaidaLogisticaVer = {
   id: 1,
@@ -45,5 +46,42 @@ describe('logistica ver na CLI: o endereço completo nunca sai no terminal (nem 
     const impresso = detalheParaImprimir({ ...DETALHE, endereco: null })
     expect(impresso.endereco).toBeNull()
     expect(impresso.endereco_decifrado).toBe(false)
+  })
+})
+
+describe('logistica nao-entregue e reenviar (S-12): --id e --confirmar antes de qualquer sessão ou chamada', () => {
+  test.each([
+    ['nao-entregue', comandosDaLogistica.naoEntregue],
+    ['reenviar', comandosDaLogistica.reenviar],
+  ])('%s: sem --id ou sem --confirmar → erro de uso (nada é chamado)', async (_nome, comando) => {
+    for (const [args, trecho] of [
+      [['--confirmar'], 'Informe --id'],
+      [['--id', '9'], '--confirmar'],
+      [['--id', '9', '--json'], '--confirmar'],
+    ] as const) {
+      const erro = await comando.executar({ raiz: '.', args }).catch((e: unknown) => e)
+      expect(erro).toBeInstanceOf(ErroDeUso)
+      expect(erro instanceof Error ? erro.message : '').toContain(trecho)
+    }
+  })
+
+  test('as opções: o id vira número (o resto segue cru para o Zod recusar); sessão e --json', () => {
+    expect(lerOpcoesDoDesfecho(['--id', '9', '--confirmar', '--json', '--sessao', 'log'], 'x')).toEqual({
+      id: 9,
+      sessao: 'log',
+      json: true,
+    })
+    expect(lerOpcoesDoDesfecho(['--id', '9; drop', '--confirmar'], 'x').id).toBe('9; drop')
+  })
+
+  test('o texto de cada desfecho: só o protocolo e o que acontece, sem dado da pessoa', () => {
+    expect(textoDoDesfecho({ id: 9, protocolo: 'BALY-2026-000009', status: 'nao_entregue' })).toBe(
+      'Brinde BALY-2026-000009 encerrado como não entregue (3 tentativas, regulamento 9.11): sem reenvio. ' +
+        'O participante é avisado no sino e por e-mail; a gestão recebe o alerta.',
+    )
+    expect(textoDoDesfecho({ id: 9, protocolo: 'BALY-2026-000009', status: 'separado' })).toBe(
+      'Brinde BALY-2026-000009 de volta para a separação, sem rastreio (extraviado ou avariado, regulamento 9.9). ' +
+        'Envie de novo com logistica avancar --rastreio; a gestão recebe o alerta.',
+    )
   })
 })

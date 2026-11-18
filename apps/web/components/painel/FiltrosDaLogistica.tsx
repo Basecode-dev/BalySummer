@@ -9,8 +9,9 @@ import { SELO_DO_RESGATE } from './statusDoResgate.ts'
 /**
  * As ferramentas da lista de entregas do colega (busca + situação), num formulário `GET`: o filtro vale no servidor
  * (`logistica listar`), só por protocolo e situação (a busca por nome não existe, por segurança). Trocar a situação
- * já busca; a busca vai no Enter. Nada de dado pessoal na URL. Só as situações da logística: o brinde `disponivel`
- * (ainda não confirmado pelo participante) e o legado `aguardando_endereco` não chegam a ela.
+ * já busca; a busca vai no Enter. Nada de dado pessoal na URL. Só as situações da logística (`STATUS_DA_LOGISTICA` do
+ * núcleo, com o "Não entregue" da S-12): o brinde `disponivel` (aguardando o endereço e o celular no perfil) e o legado
+ * `aguardando_endereco` não chegam a ela.
  */
 export function FiltrosDaLogistica({
   status,

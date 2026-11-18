@@ -346,8 +346,9 @@ export default async function Inicio() {
               é desconsiderado. Seus brindes continuam garantidos.
             </Gaveta>
             <Gaveta numero="07" pergunta="Como recebo o brinde?">
-              Quando atingir uma faixa, entre na sua área e confirme o resgate e o endereço. O envio é sem custo de
-              frete, com postagem em até 30 dias depois da confirmação.
+              O brinde é concedido automaticamente quando você atinge a faixa, sem precisar pedir. Mantenha o endereço e
+              o celular atualizados no seu Perfil: o envio é pelos Correios, sem custo de frete, com postagem em até 30
+              dias da confirmação da faixa.
             </Gaveta>
             <Gaveta numero="08" pergunta="Como falo com o atendimento?">
               Pelos canais oficiais da campanha. Tenha o protocolo em mãos e nunca envie sua senha.

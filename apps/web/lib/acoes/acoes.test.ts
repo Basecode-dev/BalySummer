@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { avisos, conta, TEXTOS_DOS_MOTIVOS_LGPD } from '@baly/core/conta'
 import { checarChave, enviarCupom, reenviarCupom } from '@baly/core/cupom'
 import { historicoCupons } from '@baly/core/leituras'
-import { resgate } from '@baly/core/resgate'
 import type * as ModuloLimpar from '@/lib/servicos/limpar'
 
 /**
@@ -46,7 +45,6 @@ const cupom = await import('./cupom.ts')
 const sessao = await import('./sessao.ts')
 const sino = await import('./avisos.ts')
 const perfil = await import('./perfil.ts')
-const resgateAcoes = await import('./resgate.ts')
 
 const OK = { ok: true, dados: {} }
 const RECUSA = { ok: false, erro: 'chave_ja_usada', mensagem: 'Cupom já utilizado.' }
@@ -399,14 +397,18 @@ describe('endereço de entrega (S-09)', () => {
       dados: {
         resumo: 'Rua S*********, 1* · Centro · Tubarão/SC · CEP 88703-***',
         atualizado_em: 'x',
-        brindes_liberados: 0,
+        brindes_liberados: 3,
         brindes_atualizados: 2,
         brindes_com_a_logistica: 1,
       },
     })
     const r = await perfil.definirEnderecoAcao(formulario())
     expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
-    expect(r).toMatchObject({ ok: true, dados: { brindes_atualizados: 2, brindes_com_a_logistica: 1 } })
+    // S-12: os brindes liberados para o envio chegam à tela junto com as contagens da S-11.
+    expect(r).toMatchObject({
+      ok: true,
+      dados: { brindes_liberados: 3, brindes_atualizados: 2, brindes_com_a_logistica: 1 },
+    })
     expect(JSON.stringify(r)).not.toContain('senha-de-teste')
   })
 
@@ -491,13 +493,23 @@ describe('dados do cadastro (S-11): nome, nascimento e celular', () => {
   test('aceito revalida a moldura e devolve só os nomes dos campos e as contagens (sem a senha)', async () => {
     chamar.mockResolvedValueOnce({
       ok: true,
-      dados: { alterados: ['nome', 'celular'], brindes_atualizados: 1, brindes_com_a_logistica: 0 },
+      dados: {
+        alterados: ['nome', 'celular'],
+        brindes_liberados: 1,
+        brindes_atualizados: 1,
+        brindes_com_a_logistica: 0,
+      },
     })
     const r = await perfil.alterarDadosAcao(formulario())
     expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
     expect(r).toEqual({
       ok: true,
-      dados: { alterados: ['nome', 'celular'], brindes_atualizados: 1, brindes_com_a_logistica: 0 },
+      dados: {
+        alterados: ['nome', 'celular'],
+        brindes_liberados: 1,
+        brindes_atualizados: 1,
+        brindes_com_a_logistica: 0,
+      },
     })
     expect(JSON.stringify(r)).not.toContain('senha-de-teste')
   })
@@ -521,89 +533,6 @@ describe('dados do cadastro (S-11): nome, nascimento e celular', () => {
   test('senha errada não revalida', async () => {
     chamar.mockResolvedValueOnce({ ok: false, erro: 'senha_incorreta', mensagem: 'Senha incorreta.' })
     expect(await perfil.alterarDadosAcao(formulario())).toMatchObject({ ok: false, erro: 'senha_incorreta' })
-    expect(revalidatePath).not.toHaveBeenCalled()
-  })
-})
-
-describe('resgate: confirmar o resgate de um brinde disponível (resgate_confirmado)', () => {
-  function formulario(campos: Record<string, string>): FormData {
-    const form = new FormData()
-    for (const [nome, valor] of Object.entries({
-      id: '12',
-      celular: '(11) 98765-4321',
-      senha: 'senha-de-teste',
-      'cf-turnstile-response': 'token-resgate',
-      ...campos,
-    }))
-      form.set(nome, valor)
-    return form
-  }
-  const ENDERECO = {
-    cep: '88703-105',
-    logradouro: 'Rua Sintética',
-    numero: '10',
-    bairro: 'Centro',
-    cidade: 'Tubarão',
-    uf: 'SC',
-  }
-
-  test('com o endereço do perfil: só o id, a senha e o Turnstile (campos a mais do cliente somem)', async () => {
-    await resgateAcoes.confirmarResgateAcao(
-      formulario({ usar_endereco_do_perfil: 'sim', user_id: 'outra-pessoa', status: 'solicitado', ...ENDERECO }),
-    )
-    expect(ultimaChamada()).toEqual([
-      resgate.confirmar,
-      { id: 12, celular: '(11) 98765-4321', senha: 'senha-de-teste', turnstile: 'token-resgate' },
-    ])
-  })
-
-  test('com outro endereço: campo a campo; complemento vazio não vai; um salvar_no_perfil forjado não passa', async () => {
-    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: '  ', salvar_no_perfil: 'nao' }))
-    expect(ultimaChamada()).toEqual([
-      resgate.confirmar,
-      {
-        id: 12,
-        endereco: ENDERECO,
-        celular: '(11) 98765-4321',
-        senha: 'senha-de-teste',
-        turnstile: 'token-resgate',
-      },
-    ])
-    await resgateAcoes.confirmarResgateAcao(formulario({ ...ENDERECO, complemento: ' apto 2 ', referencia: ' bar ' }))
-    expect(ultimaChamada()[1]).toMatchObject({ endereco: { complemento: 'apto 2', referencia: 'bar' } })
-  })
-
-  test('id que não é só dígitos vai como texto (o serviço recusa); nunca vira outro número', async () => {
-    await resgateAcoes.confirmarResgateAcao(formulario({ id: '12; drop', usar_endereco_do_perfil: 'sim' }))
-    expect(ultimaChamada()[1]).toMatchObject({ id: '12; drop' })
-  })
-
-  test('aceito revalida a moldura e não devolve a senha; recusado não revalida', async () => {
-    chamar.mockResolvedValueOnce({
-      ok: true,
-      dados: {
-        id: 12,
-        protocolo: 'BALY-2026-000012',
-        status: 'solicitado',
-        confirmado_em: 'x',
-        prazo_postagem_ate: 'y',
-        endereco_salvo: false,
-        email: 'p***@teste.local',
-      },
-    })
-    const r = await resgateAcoes.confirmarResgateAcao(formulario({ usar_endereco_do_perfil: 'sim' }))
-    expect(revalidatePath).toHaveBeenCalledWith('/app', 'layout')
-    expect(JSON.stringify(r)).not.toContain('senha-de-teste')
-    revalidatePath.mockClear()
-    chamar.mockResolvedValueOnce({
-      ok: false,
-      erro: 'resgate_ja_confirmado',
-      mensagem: 'Este resgate já foi confirmado.',
-    })
-    expect(await resgateAcoes.confirmarResgateAcao(formulario({ usar_endereco_do_perfil: 'sim' }))).toMatchObject({
-      ok: false,
-      erro: 'resgate_ja_confirmado',
-    })
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 })

@@ -13,9 +13,10 @@ import type { FalhaDaAcao } from './useAcao'
 
 /**
  * As decisões do auditor sobre um pedido de resgate (auditoria_resgates, 10/11): **Confirmar** (vai para a fila da
- * logística), **Devolver** (com o texto do que o participante precisa corrigir; o brinde volta a "disponível" e ele
- * confirma de novo) e **Cancelar** (definitivo, com motivo). Depois de decidir, volta para a fila: o pedido deixa de
- * estar em conferência.
+ * logística), **Devolver** (com o texto do que o participante precisa corrigir; o brinde volta a aguardar o endereço e
+ * o celular, e S-12, regulamento vs3: ele corrige no Perfil e o brinde volta sozinho para a conferência, sem confirmar
+ * nada) e **Cancelar** (definitivo, com motivo). Depois de decidir, volta para a fila: o pedido deixa de estar em
+ * conferência.
  */
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
@@ -110,8 +111,8 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
       >
         <form className={px('pilha')} style={g('12px')} noValidate onSubmit={(e) => void enviar(e, 'devolver')}>
           <p className={px('peq')}>
-            O brinde volta para o participante, que corrige e confirma de novo; o prazo de 30 dias recomeça na nova
-            confirmação. Ele vê este texto no aviso e no cartão do brinde.
+            O brinde volta para o participante, que corrige o endereço ou o celular no Perfil; ao salvar, o brinde volta
+            sozinho para a conferência, e o prazo de 30 dias recomeça. Ele vê este texto no aviso e no cartão do brinde.
           </p>
           <div className={px('campo', erroTexto !== null && 'campo--erro')}>
             <label htmlFor="conf-texto">O que o participante precisa corrigir</label>
@@ -122,7 +123,7 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
               rows={4}
               maxLength={400}
               required
-              placeholder="Ex.: o CEP não bate com a cidade. Confira o endereço e confirme de novo."
+              placeholder="Ex.: o CEP não bate com a cidade. Corrija o endereço no Perfil."
             />
             <p className={px('mini suave')}>De 10 a 400 caracteres. Não escreva dados pessoais.</p>
             {erroTexto === null ? null : <p className={px('campo__erro')}>{erroTexto}</p>}

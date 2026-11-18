@@ -1,9 +1,9 @@
 /**
  * Marco Civil, art. 15 (plano v3 §6, item 11; P-149): login, envio de cupom, endereço de entrega (S-09: o resgate
  * pedido foi desligado; o endereço do perfil é a ação do participante sobre o brinde), correção dos dados do cadastro
- * (S-11), confirmação do resgate e decisão **pelos serviços** gravam uma linha em `private.access_logs`. O pgTAP
- * `021_marco_civil` prova a função; aqui é o caminho do serviço, de ponta a ponta, no dev e na pilha local.
- * `pnpm cli ataque acessos`.
+ * (S-11), os desfechos da entrega pela logística (S-12: reenviar e não entregue, no lugar da confirmação do resgate,
+ * que saiu) e decisão **pelos serviços** gravam uma linha em `private.access_logs`. O pgTAP `021_marco_civil` prova a
+ * função; aqui é o caminho do serviço, de ponta a ponta, no dev e na pilha local. `pnpm cli ataque acessos`.
  *
  * O registro é deduplicado por pessoa, IP e hora. Para cada ação ter a linha só dela, a ação roda com um IP sintético
  * novo; os passos que a preparam (a URL e a foto do cupom, abrir e ver na moderação) vão com o IP da persona. A
@@ -18,6 +18,7 @@ import { enviarCupom } from '@baly/core/cupom'
 import { gerarChave } from '@baly/core/nfce/sintetico'
 import { criarHashesDoContexto } from '@baly/core/nucleo'
 import type { HashesDoContexto } from '@baly/core/nucleo'
+import { conferencia, logistica } from '@baly/core/resgate'
 import { ErroDeUso } from '../saida.ts'
 import { TOKEN_DE_TESTE_TURNSTILE } from './alvo.ts'
 import { erroDe, resultado } from './equipe.ts'
@@ -180,6 +181,32 @@ export class PalcoDosAcessos extends PalcoDaModeracao {
     })
   }
 
+  /**
+   * S-12: um brinde de `p` já enviado, pelos serviços: endereço e celular no perfil → concessão (nasce `solicitado`) →
+   * conferência pelo auditor (abre e confirma) → separado → enviado. Devolve o id, ou o passo que recusou.
+   */
+  async brindeEnviado(p: Participante, rastreio: string): Promise<number | string> {
+    for (const r of [await this.definirEndereco(p), await this.definirCelular(p)]) {
+      if (!r.ok) return `perfil → ${r.erro}`
+    }
+    const premio = await this.criarPremio(FAIXA, 5)
+    this.premios.push(premio)
+    const id = await this.concederBrinde(p, premio)
+    const aud = this.membro('aud')
+    const log = this.membro('log')
+    const passos: [string, () => Promise<Resposta>][] = [
+      ['conferencia ver', () => this.chamar(conferencia.ver)(aud, { id })],
+      ['conferencia confirmar', () => this.chamar(conferencia.confirmar)(aud, { id })],
+      ['logistica avancar (separado)', () => this.chamar(logistica.avancar)(log, { id })],
+      ['logistica avancar (enviado)', () => this.chamar(logistica.avancar)(log, { id, rastreio })],
+    ]
+    for (const [nome, passo] of passos) {
+      const r = await passo()
+      if (!r.ok) return `${nome} → ${r.erro ?? '?'}`
+    }
+    return id
+  }
+
   /** Encerra no Auth a sessão que o `conta entrar` abriu (o token nunca sai daqui). */
   async encerrar(p: Participante, token: string): Promise<void> {
     await this.deps.auth(p.ctx.ip).admin.signOut(token, 'local')
@@ -248,15 +275,33 @@ const dados: CenarioNoPalco<PalcoDosAcessos> = {
   },
 }
 
-const confirmacao: CenarioNoPalco<PalcoDosAcessos> = {
-  id: 'MARCO-CIVIL-confirmar-resgate',
-  ataque: 'Confirmar o resgate de um brinde pelo serviço (`resgate confirmar`) sem deixar a linha do Marco Civil',
+const desfechos: CenarioNoPalco<PalcoDosAcessos> = {
+  id: 'MARCO-CIVIL-desfechos-da-entrega',
+  ataque:
+    'Reenviar e depois encerrar como não entregue um brinde enviado, pelos serviços (`logistica reenviar` e ' +
+    '`logistica nao-entregue`, S-12), sem deixar a linha do Marco Civil de cada ação',
   async executar(palco) {
-    const p = palco.comIpNovo(palco.participante('p'))
-    const premio = await palco.criarPremio(FAIXA, 5)
-    palco.premios.push(premio)
-    const brinde = await palco.concederBrinde(p, premio)
-    return palco.conferir(p, 'resgate.confirmar', async () => [await palco.confirmarResgate(p, brinde)])
+    const rastreio = (n: number) => `RT${palco.execucao.toUpperCase()}${String(n)}BR`
+    const brinde = await palco.brindeEnviado(palco.participante('p'), rastreio(1))
+    if (typeof brinde === 'string') return resultado(false, `${brinde}: o brinde não chegou a enviado`)
+    const log = palco.membro('log')
+    const noReenvio = palco.comIpNovo(log)
+    const reenvio = await palco.conferir(noReenvio, 'logistica.reenviar', async () => [
+      await palco.chamar(logistica.reenviar)(noReenvio, { id: brinde }),
+    ])
+    // Enviado de novo com o IP da persona: a linha de cada desfecho é só dele.
+    const deNovo = await palco.chamar(logistica.avancar)(log, { id: brinde, rastreio: rastreio(2) })
+    if (!deNovo.ok) {
+      return resultado(false, `reenviar: ${reenvio.evidencia}; enviar de novo → ${deNovo.erro}: o fim não foi tentado`)
+    }
+    const noFim = palco.comIpNovo(log)
+    const fim = await palco.conferir(noFim, 'logistica.naoEntregue', async () => [
+      await palco.chamar(logistica.naoEntregue)(noFim, { id: brinde }),
+    ])
+    return resultado(
+      reenvio.bloqueado && fim.bloqueado,
+      `reenviar: ${reenvio.evidencia} · não entregue: ${fim.evidencia}`,
+    )
   },
 }
 
@@ -287,7 +332,8 @@ export const faseAcessos: FaseComPalco<PalcoDosAcessos> = {
     palco.cupons.set('dono', await palco.enviar(palco.participante('dono'), [{ sku: SKU_DE_TESTE, qtd: 1 }]))
     await palco.creditar([palco.participante('p')], FAIXA)
     await palco.adicionarMembro('aud', 'auditor')
+    await palco.adicionarMembro('log', 'logistica')
   },
-  cenarios: [login, envio, endereco, dados, confirmacao, decisao],
+  cenarios: [login, envio, endereco, dados, desfechos, decisao],
   desmontar: (palco) => palco.desmontar(),
 }

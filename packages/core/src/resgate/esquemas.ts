@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { esquemaCursor } from '../conta/avisos.ts'
-import { esquemaCelular } from '../conta/esquemas.ts'
 import { UFS } from '../endereco/esquemas.ts'
 
 /**
@@ -13,9 +12,11 @@ import { UFS } from '../endereco/esquemas.ts'
 export { UFS }
 
 /**
- * resgate_confirmado (regulamento novo, 8.6): o brinde da faixa nasce `disponivel` e só vai para a logística quando o
- * participante confirma o resgate (`solicitado`). `aguardando_endereco` é legado (S-09): o banco não o grava mais (a
- * migração resgate_confirmado converteu os que havia); fica no tipo até as telas deixarem de citá-lo.
+ * Regulamento vs3 (S-12, 17/11): o brinde da faixa é concedido automaticamente. Com endereço e celular no perfil, nasce
+ * `solicitado` (em conferência, com o prazo de 30 dias); sem um deles, nasce `disponivel`, que agora quer dizer
+ * "aguardando endereço e celular" (mesmo nome, para não mexer nos leitores), e é liberado sozinho quando o perfil fica
+ * completo. `nao_entregue` (regulamento 9.11): encerrado depois de 3 tentativas de entrega, sem reenvio (terminal).
+ * `aguardando_endereco` é legado (S-09): o banco não o grava mais; fica no tipo até as telas deixarem de citá-lo.
  */
 export const STATUS_DO_RESGATE = [
   'disponivel',
@@ -25,13 +26,16 @@ export const STATUS_DO_RESGATE = [
   'separado',
   'enviado',
   'entregue',
+  'nao_entregue',
   'cancelado',
 ] as const
 export type StatusDoResgate = (typeof STATUS_DO_RESGATE)[number]
 
-/** O que a logística filtra (L1): só o resgate confirmado entra na fila dela (resgate_confirmado). */
-/** auditoria_resgates (10/11): `solicitado` (em conferência) é do auditor; a logística começa no `aprovado`. */
-export const STATUS_DA_LOGISTICA = ['aprovado', 'separado', 'enviado', 'entregue', 'cancelado'] as const
+/**
+ * O que a logística filtra (L1). auditoria_resgates (10/11): `solicitado` (em conferência) é do auditor; a logística
+ * começa no `aprovado`. S-12: `nao_entregue` (3 tentativas de entrega, regulamento 9.11) também é dela.
+ */
+export const STATUS_DA_LOGISTICA = ['aprovado', 'separado', 'enviado', 'entregue', 'nao_entregue', 'cancelado'] as const
 export type StatusDaLogistica = (typeof STATUS_DA_LOGISTICA)[number]
 
 /** Motivos do ajuste de estoque (G8): lista fechada, nada de texto livre na auditoria. */
@@ -100,15 +104,15 @@ export const saidaDefinirEndereco = z.object({
   resumo: z.string(),
   atualizado_em: ts,
   /**
-   * Sempre 0 desde a resgate_confirmado: o endereço do perfil só pré-preenche o resgate e não libera brinde (o
-   * participante confirma cada resgate em `resgate.confirmar`). Fica na resposta porque a tela ainda o lê.
+   * S-12 (regulamento vs3): brindes que esperavam endereço e celular (`disponivel`) e foram liberados para a entrega
+   * agora (`solicitado`, prazo de 30 dias a partir daqui), porque o perfil ficou completo.
    */
   brindes_liberados: z.int().min(0),
   /** S-11: brindes já confirmados e ainda em conferência (`solicitado`, entrega em casa) que receberam o endereço novo. */
   brindes_atualizados: z.int().min(0),
   /**
-   * S-11: brindes já com a logística (`aprovado`, `separado`, `enviado`): seguem para o endereço confirmado; a tela diz
-   * quantos e orienta falar com o atendimento.
+   * S-11: brindes já com a logística (`aprovado`, `separado`, `enviado`): seguem com o endereço que já estava no
+   * pedido; a tela diz quantos e orienta falar com o atendimento.
    */
   brindes_com_a_logistica: z.int().min(0),
 })
@@ -121,34 +125,6 @@ export const saidaEnderecoDoPerfil = z.object({
   atualizado_em: ts.nullable(),
 })
 export type SaidaEnderecoDoPerfil = z.output<typeof saidaEnderecoDoPerfil>
-
-/**
- * `resgate confirmar` (regulamento 8.6.1; Turnstile `resgate`, separado pelo pipeline): a concessão `disponivel` do
- * próprio participante, pelo id que a cartela, os prêmios e o histórico mostram. Sem `endereco`, vale o do perfil; o
- * informado sempre vira o endereço do perfil (decisão do responsável de 05/11: como no mockup do colega, sem a escolha).
- * A senha vai de novo (conferida pelo Auth).
- */
-export const entradaConfirmarResgate = z.strictObject({
-  id,
-  endereco: esquemaEndereco.optional(),
-  /** Obrigatório (10/11): vira o celular do perfil e vai, cifrado, para a logística. */
-  celular: esquemaCelular,
-  senha: z.string().min(1).max(72),
-})
-
-export const saidaConfirmarResgate = z.object({
-  id,
-  protocolo: z.string(),
-  status: z.literal('solicitado'),
-  confirmado_em: ts,
-  /** Postagem até esta data: confirmação + 30 dias (regulamento 4.4 e 9.2). */
-  prazo_postagem_ate: ts,
-  /** O endereço informado virou o do perfil. */
-  endereco_salvo: z.boolean(),
-  /** Para onde vai o e-mail de confirmação, mascarado (`a***@teste.local`). */
-  email: z.string(),
-})
-export type SaidaConfirmarResgate = z.output<typeof saidaConfirmarResgate>
 
 // ── Logística (L1 a L5) e sinalização (U4) ──────────────────────────────────────────────────────────────────────
 
@@ -180,7 +156,10 @@ export const saidaLogisticaListar = z.object({
       prazo_postagem_ate: ts.nullable(),
       /** Prazo vencido em estado que depende da logística (solicitado, aprovado ou separado). */
       atrasado: z.boolean(),
-      /** resgate_celular (10/11): a confirmação do participante, de onde contam os 30 dias (a barra do prazo). */
+      /**
+       * resgate_celular (10/11): de onde contam os 30 dias (a barra do prazo). S-12: a liberação para a entrega (o perfil
+       * com endereço e celular), não mais uma confirmação do participante.
+       */
       confirmado_em: ts.nullable(),
       /** Brindes da mesma pessoa que ainda dependem da logística (este incluído): juntar num envio só. */
       abertos_da_pessoa: z.int().min(0),
@@ -272,6 +251,17 @@ export const saidaAvancar = z.object({
   status: z.enum(['separado', 'enviado', 'entregue']),
   rastreio: z.string().nullable(),
 })
+
+/**
+ * S-12, desfechos do brinde enviado (só logística): `logistica.naoEntregue` encerra depois das 3 tentativas de entrega,
+ * sem reenvio (regulamento 9.11; sino e e-mail ao participante, só com o protocolo); `logistica.reenviar` devolve o
+ * extraviado ou avariado para a separação, sem rastreio, para ser enviado de novo (9.9). Entrada só com o `id`.
+ */
+export const saidaNaoEntregue = z.object({ id, protocolo: z.string(), status: z.literal('nao_entregue') })
+export type SaidaNaoEntregue = z.output<typeof saidaNaoEntregue>
+
+export const saidaReenviar = z.object({ id, protocolo: z.string(), status: z.literal('separado') })
+export type SaidaReenviar = z.output<typeof saidaReenviar>
 
 /** Texto livre da equipe (cancelamento, sinalização): 10 a 200 caracteres, conferidos também no banco. */
 export const esquemaMotivo = z

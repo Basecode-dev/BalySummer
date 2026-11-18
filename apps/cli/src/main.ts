@@ -136,8 +136,7 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'producao smtp': comandosDaProducao.smtp,
   'producao ajustar': comandosDaProducao.ajustar,
   'producao primeiro-admin': comandosDaProducao.primeiroAdmin,
-  // resgate_confirmado: o participante confirma o resgate de cada brinde disponível; fila dos e-mails do resgate
-  'brindes confirmar': comandosDoResgate.confirmar,
+  // Fila dos e-mails (resgate_confirmado; S-12: saiu o 'brindes confirmar', o brinde é liberado sozinho)
   'job emails': emailsComando,
   // Tela "Resumo" (12/11): indicadores agregados; a logística vê só a parte dela
   'admin resumo': comandosDoResumo.resumo,
@@ -146,6 +145,9 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'conta baixar-lgpd': comandosDaLgpdDaConta.baixarLgpd,
   // S-11 (frente A): o participante corrige nome, nascimento e celular; o endereço segue no 'conta endereco definir'
   'conta dados': comandosDosDadosDaConta.dados,
+  // S-12 (frente A): os dois desfechos do brinde enviado, só da logística (regulamento vs3, 9.9 e 9.11)
+  'logistica nao-entregue': comandosDaLogistica.naoEntregue,
+  'logistica reenviar': comandosDaLogistica.reenviar,
 }
 
 function ajuda(): string {

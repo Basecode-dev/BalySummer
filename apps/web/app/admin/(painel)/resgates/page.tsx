@@ -135,9 +135,10 @@ export default async function Entregas({
         </>
       )}
       <p className={px('mini suave')}>
-        Prazo (regulamento 9.2): postagem em até 30 dias corridos a partir da confirmação do resgate pelo participante,
-        sem custo de frete. Entregas podem ser agrupadas, respeitando o prazo de cada recompensa: o selo "brindes"
-        mostra quem tem mais de um. A barra fica amarela com 7 dias ou menos e vermelha com 3.
+        Prazo (regulamento 9.2): postagem em até 30 dias corridos da confirmação da faixa, contados de quando o brinde é
+        liberado (com o endereço e o celular no perfil), sem custo de frete. Entregas podem ser agrupadas, respeitando o
+        prazo de cada recompensa: o selo "brindes" mostra quem tem mais de um. A barra fica amarela com 7 dias ou menos
+        e vermelha com 3.
       </p>
     </>
   )
