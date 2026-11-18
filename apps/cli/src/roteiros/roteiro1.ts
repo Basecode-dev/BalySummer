@@ -96,7 +96,8 @@ export function passosDoRoteiro1(persona: PersonaDoRoteiro, turnstile: string, e
     },
     {
       comando: 'conta confirmar',
-      chamada: { args: conta('confirmar', '--email', persona.email, CONTRATO_DA_CLI.codigoDoDev), env },
+      // 17/11: o atalho do dev confirma pelo link de `signup`, com a senha do cadastro pela entrada padrão.
+      chamada: { args: conta('confirmar', '--email', persona.email, CONTRATO_DA_CLI.codigoDoDev), entrada: senha, env },
       verificar: (r) =>
         exigirSucesso(
           r,
