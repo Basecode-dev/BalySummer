@@ -13,6 +13,8 @@ import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { SINAIS } from '@baly/core/moderacao/esquemas'
 import type { CodigoSinal } from '@baly/core/moderacao/esquemas'
 import { abrir, proximo } from '@/lib/acoes/moderacao'
+import { enderecoDoCupom } from '@/lib/moderacao/regras'
+import type { OrdemDaFila } from '@/lib/moderacao/regras'
 import { haQuanto } from '@/lib/equipe/datas'
 import { espiar, guardar } from '@/lib/estado'
 import { rotulosDosSinais } from '@/lib/mensagens'
@@ -44,9 +46,9 @@ export function FilaCega({ total, porSinal, maisAntigoEm }: PropsFilaCega) {
   const [falhaAbrir, setFalhaAbrir] = useState<FalhaDaAcao | null>(null)
   const [reservaAtiva, setReservaAtiva] = useState<{ id: number; protocolo: string } | null>(null)
 
-  function irPara(id: number, protocolo: string, reservadoAte: string) {
+  function irPara(id: number, protocolo: string, reservadoAte: string, ordem: OrdemDaFila = 'risco') {
     guardar('reserva', { id, protocolo, reservado_ate: reservadoAte })
-    router.push(`/admin/moderacao/${String(id)}${sinal === '' ? '' : `?sinal=${sinal}`}`)
+    router.push(enderecoDoCupom(id, sinal, ordem))
   }
 
   function lembrarReserva(r: FalhaDaAcao) {
@@ -66,7 +68,7 @@ export function FilaCega({ total, porSinal, maisAntigoEm }: PropsFilaCega) {
       lembrarReserva(r)
       return
     }
-    irPara(r.dados.id, r.dados.protocolo, r.dados.reservado_ate)
+    irPara(r.dados.id, r.dados.protocolo, r.dados.reservado_ate, maisAntigo ? 'antigo' : 'risco')
   }
 
   async function abrirPorProtocolo(evento: SubmitEvent<HTMLFormElement>) {

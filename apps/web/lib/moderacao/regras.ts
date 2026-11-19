@@ -12,6 +12,25 @@ export function sinalValido(valor: unknown): valor is CodigoSinal {
   return typeof valor === 'string' && (SINAIS as readonly string[]).includes(valor)
 }
 
+/**
+ * A ordem do "próximo cupom": o sorteio entre os 10 primeiros por risco (padrão) ou o mais antigo (P-324). Vai no
+ * `?ordem=antigo` do endereço do cupom, para o próximo, pedido depois de cada decisão, seguir a mesma ordem.
+ */
+export type OrdemDaFila = 'risco' | 'antigo'
+
+export function ordemValida(valor: unknown): OrdemDaFila {
+  return valor === 'antigo' ? 'antigo' : 'risco'
+}
+
+/** O endereço do cupom reservado, com o filtro por sinal e a ordem que a fila estava usando. */
+export function enderecoDoCupom(id: number, sinal: CodigoSinal | '', ordem: OrdemDaFila): string {
+  const busca = new URLSearchParams()
+  if (sinal !== '') busca.set('sinal', sinal)
+  if (ordem === 'antigo') busca.set('ordem', 'antigo')
+  const consulta = busca.toString()
+  return `/admin/moderacao/${String(id)}${consulta === '' ? '' : `?${consulta}`}`
+}
+
 // ── Risco (contrato §1.3) ─────────────────────────────────────────────────────────────────────────────────────────
 export type NivelRisco = 'baixo' | 'medio' | 'alto'
 
