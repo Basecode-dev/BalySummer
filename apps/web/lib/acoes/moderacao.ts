@@ -9,10 +9,18 @@ import { comoInteiro, comoTexto, texto } from '@/lib/equipe/formulario'
  * motivo de reprovação, itens corrigidos, resultado da página e `foto_id`; nunca ator, pontos, status, risco ou URL.
  */
 
-/** M2: o próximo da fila (sorteio entre os 10 primeiros), com filtro opcional por sinal. */
-export async function proximo(sinal: unknown) {
+/**
+ * M2: o próximo da fila (sorteio entre os 10 primeiros), com filtro opcional por sinal; com `maisAntigo` (P-324), o
+ * mais antigo da fila (filtrada).
+ */
+export async function proximo(sinal: unknown, maisAntigo: unknown = false) {
   const filtro = comoTexto(sinal)
-  const r = await (await equipe()).chamar(nucleo().moderacao.proximo, filtro === '' ? {} : { sinal: filtro })
+  const r = await (
+    await equipe()
+  ).chamar(nucleo().moderacao.proximo, {
+    ...(filtro === '' ? {} : { sinal: filtro }),
+    ...(maisAntigo === true ? { mais_antigo: true } : {}),
+  })
   return limpar(r)
 }
 
