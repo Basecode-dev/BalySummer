@@ -25,11 +25,12 @@ import {
   correcaoEnviavel,
   decisoesPermitidas,
   diasForaDoPeriodo,
+  enderecoDoCupom,
   linkSeguro,
   nivelRisco,
   paginaDaDecisao,
 } from '@/lib/moderacao/regras'
-import type { Decisao } from '@/lib/moderacao/regras'
+import type { Decisao, OrdemDaFila } from '@/lib/moderacao/regras'
 import { FichaParticipante } from './FichaParticipante'
 import { FotoCupom } from './FotoCupom'
 
@@ -55,6 +56,8 @@ export interface PropsCupomAberto {
   readonly periodo: { readonly inicio: string; readonly fim: string } | null
   /** O filtro por sinal da fila, para pedir o próximo com o mesmo filtro. */
   readonly sinalDoFiltro: CodigoSinal | ''
+  /** A ordem da fila (P-324): depois de cada decisão, o próximo vem na mesma ordem (por risco ou o mais antigo). */
+  readonly ordem: OrdemDaFila
 }
 
 /** Erros que encerram este cupom para esta pessoa: a tela só oferece voltar à fila. */
@@ -82,7 +85,7 @@ function textoDaRecusa(falha: FalhaDaAcao): string {
   }
 }
 
-export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: PropsCupomAberto) {
+export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, ordem }: PropsCupomAberto) {
   const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
@@ -127,10 +130,10 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro }: 
   }
 
   async function seguirParaOProximo() {
-    const r = await executar(() => proximo(sinalDoFiltro))
+    const r = await executar(() => proximo(sinalDoFiltro, ordem === 'antigo'))
     if (r.ok) {
       guardar('reserva', { id: r.dados.id, protocolo: r.dados.protocolo, reservado_ate: r.dados.reservado_ate })
-      router.replace(`/admin/moderacao/${String(r.dados.id)}${sinalDoFiltro === '' ? '' : `?sinal=${sinalDoFiltro}`}`)
+      router.replace(enderecoDoCupom(r.dados.id, sinalDoFiltro, ordem))
       return
     }
     router.replace('/admin/moderacao')

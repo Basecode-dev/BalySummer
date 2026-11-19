@@ -6,9 +6,11 @@ import {
   decisoesPermitidas,
   diaBr,
   diasForaDoPeriodo,
+  enderecoDoCupom,
   linkSeguro,
   motivoSugerido,
   nivelRisco,
+  ordemValida,
   paginaDaDecisao,
   sinalValido,
 } from './regras.ts'
@@ -222,5 +224,21 @@ describe('chave e link', () => {
     expect(sinalValido('foto_repetida')).toBe(true)
     expect(sinalValido('qualquer')).toBe(false)
     expect(sinalValido(['foto_repetida'])).toBe(false)
+  })
+})
+
+// P-324 (19/11, retorno da Baly): quem pegou pelo "Pegar o mais antigo" segue na ordem de idade depois de cada decisão.
+describe('ordem da fila e endereço do cupom', () => {
+  it('só "antigo" vira a ordem por idade; o resto (ausente, inventado, lista) é o sorteio por risco', () => {
+    expect(ordemValida('antigo')).toBe('antigo')
+    for (const v of [undefined, '', 'risco', 'ANTIGO', 'mais_antigo', ['antigo'], 1])
+      expect(ordemValida(v)).toBe('risco')
+  })
+
+  it('o endereço leva o sinal e a ordem só quando há; a ordem por risco não aparece', () => {
+    expect(enderecoDoCupom(42, '', 'risco')).toBe('/admin/moderacao/42')
+    expect(enderecoDoCupom(42, 'conta_nova', 'risco')).toBe('/admin/moderacao/42?sinal=conta_nova')
+    expect(enderecoDoCupom(42, '', 'antigo')).toBe('/admin/moderacao/42?ordem=antigo')
+    expect(enderecoDoCupom(42, 'conta_nova', 'antigo')).toBe('/admin/moderacao/42?sinal=conta_nova&ordem=antigo')
   })
 })

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
 import { lerCupom, lerMotivos, lerRegras, textoDeSinal } from '@/lib/dados/equipe'
-import { sinalValido } from '@/lib/moderacao/regras'
+import { ordemValida, sinalValido } from '@/lib/moderacao/regras'
 
 export const metadata: Metadata = { title: 'Cupom' }
 
@@ -59,6 +59,7 @@ export default async function CupomReservado({
       motivos={motivos.ok ? motivos.dados : null}
       periodo={regras.ok ? { inicio: regras.dados.compras_inicio, fim: regras.dados.compras_fim } : null}
       sinalDoFiltro={sinalValido(busca.sinal) ? busca.sinal : ''}
+      ordem={ordemValida(busca.ordem)}
     />
   )
 }
