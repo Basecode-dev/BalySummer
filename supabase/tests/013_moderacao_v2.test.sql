@@ -140,8 +140,8 @@ select hasnt_column('public', 'receipts', 'sefaz_situacao', 'sai a última colun
 select results_eq(
   $$ select chave::text, valor, so_migracao from public.settings where chave like 'mod\_%' order by 1 $$,
   $$ values ('mod_adiamento_min', '60'::jsonb, true), ('mod_decisoes_hora', '90'::jsonb, true),
-            ('mod_reserva_min', '5'::jsonb, true), ('mod_sorteio_k', '10'::jsonb, true) $$,
-  'parâmetros da moderação: sorteio de 10, reserva de 5 min, 90 decisões por hora, adiamento de 60 min (só migração)');
+            ('mod_reserva_min', '30'::jsonb, true), ('mod_sorteio_k', '10'::jsonb, true) $$,
+  'parâmetros da moderação: sorteio de 10, reserva de 30 min (reserva_30_min), 90 decisões por hora, adiamento de 60 min (só migração)');
 select results_eq(
   $$ select x ->> 'texto', (x ->> 'permite_reenvio')::boolean, (x ->> 'sinaliza_conta')::boolean
        from jsonb_array_elements(public.rejection_reasons_staff(pg_temp.uid('a1'), pg_temp.sid('a1'))) as x
@@ -200,8 +200,8 @@ select is((select array_agg(k order by k) from jsonb_object_keys(current_setting
   array['id', 'ok', 'pagina_obrigatoria', 'protocolo', 'reservado_ate'], 'próximo: id, protocolo, reserva e página obrigatória');
 select results_eq(
   format($$ select claimed_by, claimed_at, claimed_until, 'C-' || id from public.receipts where id = %s $$, current_setting('t.r')::jsonb ->> 'id'),
-  format($$ values (pg_temp.u(1), now(), now() + interval '5 minutes', %L) $$, current_setting('t.r')::jsonb ->> 'protocolo'),
-  'reserva de 5 minutos com início gravado');
+  format($$ values (pg_temp.u(1), now(), now() + interval '30 minutes', %L) $$, current_setting('t.r')::jsonb ->> 'protocolo'),
+  'reserva de 30 minutos com início gravado (reserva_30_min)');
 select throws_ok($$ select pg_temp.proximo('a1') $$, 'P0001', 'claim_active', 'com uma reserva vigente, o auditor não pega outro cupom');
 select isnt((pg_temp.proximo('a2') ->> 'id'), current_setting('t.r')::jsonb ->> 'id', 'dois auditores recebem cupons diferentes');
 select pg_temp.liberar('a1', (current_setting('t.r')::jsonb ->> 'id')::bigint);

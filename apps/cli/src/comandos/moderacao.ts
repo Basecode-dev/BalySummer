@@ -83,7 +83,7 @@ const fila: Comando = {
 
 const proximo: Comando = {
   uso: `moderacao proximo [--sinal <${SINAIS[0]}|…>] [--mais-antigo]`,
-  resumo: 'Próximo cupom (M2): sorteio entre os 10 primeiros da fila (ou o mais antigo), com reserva de 5 min',
+  resumo: 'Próximo cupom (M2): sorteio entre os 10 primeiros da fila (ou o mais antigo), com reserva de 30 min',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],

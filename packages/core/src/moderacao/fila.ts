@@ -9,7 +9,7 @@ import { ehSinal } from './textos.ts'
 
 /**
  * Fila cega (S-06; S4): contagem, "Próximo cupom" e "Abrir por protocolo". Uma fila só, por risco e idade; o sorteio
- * entre os 10 primeiros, a reserva de 5 min, o conflito de interesse e o teto de decisões ficam no banco. Do cliente
+ * entre os 10 primeiros, a reserva de 30 min, o conflito de interesse e o teto de decisões ficam no banco. Do cliente
  * vêm só o sinal do filtro, o protocolo e o motivo.
  */
 
@@ -63,7 +63,7 @@ function reserva(r: ResultadoSql): Resultado<SaidaReserva, CodigoErro> {
 }
 
 /**
- * M2: sorteio entre os 10 primeiros (dentro do filtro, quando houver), com reserva de 5 min. Com `mais_antigo`
+ * M2: sorteio entre os 10 primeiros (dentro do filtro, quando houver), com reserva de 30 min. Com `mais_antigo`
  * (fila_mais_antigo, P-324): o mais antigo elegível. O `p_mais_antigo` só vai quando pedido, para o sorteio funcionar
  * também antes do `aplicar` da migração.
  */
