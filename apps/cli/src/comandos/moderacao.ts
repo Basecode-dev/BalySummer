@@ -82,11 +82,17 @@ const fila: Comando = {
 }
 
 const proximo: Comando = {
-  uso: `moderacao proximo [--sinal <${SINAIS[0]}|…>]`,
-  resumo: 'Próximo cupom (M2): sorteio entre os 10 primeiros da fila, com reserva de 5 min',
+  uso: `moderacao proximo [--sinal <${SINAIS[0]}|…>] [--mais-antigo]`,
+  resumo: 'Próximo cupom (M2): sorteio entre os 10 primeiros da fila (ou o mais antigo), com reserva de 30 min',
   async executar({ args }) {
-    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, sinal: { type: 'string' } } })
-    const entrada = values.sinal === undefined ? {} : { sinal: values.sinal }
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, sinal: { type: 'string' }, 'mais-antigo': { type: 'boolean', default: false } },
+    })
+    const entrada = {
+      ...(values.sinal === undefined ? {} : { sinal: values.sinal }),
+      ...(values['mais-antigo'] ? { mais_antigo: true } : {}),
+    }
     const { r } = await comSessao(values.sessao, entrada, (s, amb, c) => s.proximo(amb.deps, c))
     if (!r.ok && r.erro === 'fila_vazia' && values.sinal !== undefined && !values.json) {
       escreverErro(textosDaModeracao.fila_vazia_com_sinal)

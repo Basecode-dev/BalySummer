@@ -112,10 +112,10 @@ select is((public.claim_next_receipt(pg_temp.aud(), current_setting('t.s_aud')::
 select throws_ok($$ select public.claim_next_receipt(pg_temp.aud(), current_setting('t.s_aud')::uuid, null) $$, 'P0001', 'claim_active',
   'pedir de novo, com a reserva vigente, é recusado (decida ou libere antes)');
 select results_eq(
-  $$ select claimed_by, claimed_until > now() + interval '4 minutes' and claimed_until <= now() + interval '5 minutes'
+  $$ select claimed_by, claimed_until > now() + interval '29 minutes' and claimed_until <= now() + interval '30 minutes'
        from public.receipts where id = current_setting('t.r3')::bigint $$,
   $$ values ('cccccccc-0000-4000-8000-0000000000d3'::uuid, true) $$,
-  'o cupom fica reservado por 5 minutos para quem abriu');
+  'o cupom fica reservado por 30 minutos para quem abriu (reserva_30_min)');
 select is((public.claim_next_receipt(pg_temp.aud2(), current_setting('t.s_aud2')::uuid, null) ->> 'id')::bigint, pg_temp.r(4),
   'o segundo auditor recebe outro cupom (o de risco 99, que não é dele)');
 select throws_ok(

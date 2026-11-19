@@ -197,6 +197,20 @@ describe('moderacao proximo (M2)', () => {
     expect(inventado.rpc).not.toHaveBeenCalled()
   })
 
+  // fila_mais_antigo (19/11, P-324): o botão "Pegar o mais antigo".
+  test('mais_antigo: p_mais_antigo vai true (com ou sem sinal); sem ele, o parâmetro nem vai ao banco', async () => {
+    const antigo = await rodar(proximo, { mais_antigo: true }, { [F.proximo]: RESERVA })
+    expect(argsDe(antigo.rpc, F.proximo)).toMatchObject({ p_sinal: null, p_mais_antigo: true })
+    expect(antigo.r).toMatchObject({ ok: true, dados: { id: 123, protocolo: 'C-123' } })
+    const comSinal = await rodar(proximo, { sinal: 'conta_nova', mais_antigo: true }, { [F.proximo]: RESERVA })
+    expect(argsDe(comSinal.rpc, F.proximo)).toMatchObject({ p_sinal: 'conta_nova', p_mais_antigo: true })
+    const sorteio = await rodar(proximo, { mais_antigo: false }, { [F.proximo]: RESERVA })
+    expect(argsDe(sorteio.rpc, F.proximo)).not.toHaveProperty('p_mais_antigo')
+    const invalido = await rodar(proximo, { mais_antigo: 'sim' }, { [F.proximo]: RESERVA })
+    expect(invalido.r).toMatchObject({ ok: false, erro: 'entrada_invalida' })
+    expect(invalido.rpc).not.toHaveBeenCalled()
+  })
+
   test.each([
     ['fila sem elegível (nulo)', okSql(null), 'fila_vazia'],
     ['fila sem elegível (recusa)', recusaSql('queue_empty'), 'fila_vazia'],

@@ -60,7 +60,8 @@ const semRepeticao = (lista: readonly string[]): boolean => new Set(lista).size 
 export const entradaFila = z.strictObject({})
 
 /** M2: filtro opcional por sinal; o sorteio entre os 10 primeiros continua dentro do filtro. */
-export const entradaProximo = z.strictObject({ sinal: z.enum(SINAIS).optional() })
+/** M2. `mais_antigo` (P-324, 19/11): o botão "Pegar o mais antigo", no lugar do sorteio por risco. */
+export const entradaProximo = z.strictObject({ sinal: z.enum(SINAIS).optional(), mais_antigo: z.boolean().optional() })
 
 /** M3. A tela e a CLI mostram o aviso "Não escreva dados pessoais no motivo." (`textosDaModeracao.aviso_motivo`). */
 export const entradaAbrir = z.strictObject({
