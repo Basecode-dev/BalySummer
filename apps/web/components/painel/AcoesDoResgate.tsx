@@ -271,7 +271,7 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
       )}
       <p className={px('mini suave')}>
         Desbloqueada → Em conferência → Separada → Enviada (com rastreio) → Entregue, ou Não entregue depois das 3
-        tentativas (item 9.11). Em falta de estoque, a recompensa pode ser substituída por produtos Baly ou outra
+        tentativas (item 9.5). Em falta de estoque, a recompensa pode ser substituída por produtos Baly ou outra
         recompensa de valor equivalente, com aviso prévio ao participante (item 9.5).
       </p>
 

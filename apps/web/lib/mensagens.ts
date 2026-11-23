@@ -324,14 +324,14 @@ export const rotulosDaLogistica = {
     'O participante ainda não tem endereço e celular no perfil. O brinde segue para a conferência quando ele completar.',
   cancelar_aviso_faixa: 'Brinde de faixa: não houve débito de pontos, então nada é devolvido.',
   cancelar_aviso_pedido: 'Resgate antigo: os pontos voltam para o participante.',
-  // S-12 (regulamento vs3, 9.9 e 9.11): os dois desfechos do pedido enviado; textos novos, para aprovação no PR.
+  // S-12 (regulamento vs3, 9.9 e 9.11; na vs4 de 23/11, 9.10 e 9.5): os dois desfechos do pedido enviado; textos novos, para aprovação no PR.
   nao_entregue: 'Não entregue (3 tentativas)',
   nao_entregue_texto:
-    'Use quando os Correios fizeram as 3 tentativas de entrega sem sucesso. O brinde é encerrado sem reenvio (regulamento 9.11), e o participante é avisado no site e por e-mail. Não pode ser desfeito.',
+    'Use quando os Correios fizeram as 3 tentativas de entrega sem sucesso. O brinde é encerrado sem reenvio (regulamento 9.5), e o participante é avisado no site e por e-mail. Não pode ser desfeito.',
   nao_entregue_confirmar: 'Encerrar como não entregue',
   reenviar: 'Extravio, avaria ou falha na entrega: reenviar',
   reenviar_texto:
-    'Use na hipótese de extravio, avaria ou falha na entrega imputável à operação logística (regulamento 9.9). O pedido volta para a separação, sem o código de rastreio atual (ele fica na auditoria), e será enviado de novo com um rastreio novo, sem custo para o participante. O participante é avisado no site. O estoque não muda: se sair outra unidade, registre o ajuste em Estoque.',
+    'Use na hipótese de extravio, avaria ou falha na entrega imputável à operação logística (regulamento 9.10). O pedido volta para a separação, sem o código de rastreio atual (ele fica na auditoria), e será enviado de novo com um rastreio novo, sem custo para o participante. O participante é avisado no site. O estoque não muda: se sair outra unidade, registre o ajuste em Estoque.',
   reenviar_confirmar: 'Voltar para a separação',
   desfecho_auditoria: 'Fica registrado na auditoria e gera alerta para a gestão.',
   ok_nao_entregue: '{protocolo} encerrada como não entregue. O participante foi avisado.',
@@ -706,7 +706,7 @@ export const rotulosDoParticipante = {
   brinde_correcao_dica:
     'Corrija no Perfil (Alterar endereço ou Editar meus dados) e salve: o brinde volta sozinho para a conferência.',
   brinde_corrigir_perfil: 'Corrigir no Perfil',
-  brinde_nao_entregue_dica: 'Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.11).',
+  brinde_nao_entregue_dica: 'Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.5).',
 } as const
 
 // ── LGPD (S-10, 12/11: atendimento pela gestão no painel e cópia dos dados pelo titular no site) ─────────────────

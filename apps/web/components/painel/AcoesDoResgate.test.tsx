@@ -60,7 +60,7 @@ describe('logística: os desfechos do pedido enviado (S-12)', () => {
       <ConfirmacaoDoDesfecho tipo="nao_entregue" enviando={false} falha={null} aoConfirmar={vi.fn()} />,
     )
     expect(html).toContain('os Correios fizeram as 3 tentativas de entrega sem sucesso')
-    expect(html).toContain('O brinde é encerrado sem reenvio (regulamento 9.11)')
+    expect(html).toContain('O brinde é encerrado sem reenvio (regulamento 9.5)')
     expect(html).toContain('o participante é avisado no site e por e-mail')
     expect(html).toContain('Não pode ser desfeito.')
     expect(html).toContain('Fica registrado na auditoria e gera alerta para a gestão.')
@@ -72,7 +72,7 @@ describe('logística: os desfechos do pedido enviado (S-12)', () => {
       <ConfirmacaoDoDesfecho tipo="reenviar" enviando={false} falha={null} aoConfirmar={vi.fn()} />,
     )
     expect(html).toContain(
-      'Use na hipótese de extravio, avaria ou falha na entrega imputável à operação logística (regulamento 9.9).',
+      'Use na hipótese de extravio, avaria ou falha na entrega imputável à operação logística (regulamento 9.10).',
     )
     expect(html).toContain('O pedido volta para a separação')
     expect(html).toContain('será enviado de novo com um rastreio novo')

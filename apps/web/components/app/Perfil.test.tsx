@@ -211,7 +211,7 @@ describe('Recompensas: o brinde no regulamento vs3 (S-12)', () => {
     expect(html.match(/>Em conferência</g)).toHaveLength(2)
     for (const selo of ['Separada', 'Enviada', 'Entregue']) expect(html).toContain(`>${selo}</span>`)
     expect(html).toContain(`<span class="${cx('status status--erro')}" style="white-space:normal">Não entregue</span>`)
-    expect(html).toContain('Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.11).')
+    expect(html).toContain('Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.5).')
     expect(html.match(/Acompanhar entrega/g)).toHaveLength(6)
     expect(html).not.toContain('Completar o perfil')
     expect(html).not.toContain('Endereço confirmado')

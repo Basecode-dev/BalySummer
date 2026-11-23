@@ -6,16 +6,16 @@ import { PedidosLgpdDoSite } from '@/components/site/PedidosLgpdDoSite'
 
 /**
  * Regulamento: o layout da `regulamento.html` do colega (sumário fixo, tipografia da "página séria", âncoras) com o
- * **texto do regulamento oficial** (a versão "vs3", mandada pela Baly em 17/11 em .docx e convertida para
+ * **texto do regulamento oficial** (a versão "vs4", mandada pela Baly em 23/11 em .docx e convertida para
  * `public/regulamento.pdf` pelo LibreOffice, sem mudar o conteúdo, por decisão do responsável; sha256
- * 3da0ee5a2088393be515ad149f18a783524f27123c51ced069e8187f2cf6b469; S-12) transcrito sem alteração: mesma numeração,
+ * af660f20a66fb042c7775cf27df6f32e817b329936cf4738fec23922f4cf0d4b; no lugar da vs3 de 17/11) transcrito sem alteração: mesma numeração,
  * títulos, parágrafos, alíneas, tabelas e anexos. Mudou o regulamento, muda a transcrição (e o hash). Depois
  * dos anexos, a política de privacidade: a seção 13 do regulamento do colega, palavra por palavra, com a âncora
  * `#privacidade` (decisão do responsável de 04/11). Estática.
  *
  * Única exceção à transcrição (08/11, decisão do responsável): o 13.8 da política de privacidade, que dava como canal
  * da LGPD um e-mail que não é o SAC da Baly, saiu, e o 13.9 virou 13.8. A seção 13 não vem do PDF oficial (vs1, vs2 e
- * vs3 vão até o item 12 e os anexos, sem e-mail nenhum; conferido em 10/11 e em 17/11), então o PDF não tem esse item
+ * vs3 e vs4 vão até o item 12 e os anexos, sem e-mail nenhum; conferido em 10/11, 17/11 e 23/11), então o PDF não tem esse item
  * (P-268).
  * Regulamento novo: o PDF, o hash (`regulamento.test.ts`) e a transcrição são trocados juntos.
  */
@@ -242,7 +242,7 @@ export default function Regulamento() {
             <h2 id="r4">4 – PERÍODOS DA CAMPANHA</h2>
             <I n="4.1.">
               O período de aquisição dos produtos participantes, cadastramento dos documentos fiscais e acumulação de
-              pontos será de 05/11/2026 a 28/02/2027.
+              pontos será de 05/11/2026 a 28/02/2027, ou enquanto durarem os estoques dos prêmios e brindes.
             </I>
             <I n="4.2.">
               Somente serão aceitos documentos fiscais correspondentes a compras realizadas e cadastradas durante o
@@ -355,6 +355,12 @@ export default function Regulamento() {
               completar referido limite, sendo automaticamente desconsiderado o excedente, sem possibilidade de
               transferência, compensação ou aproveitamento posterior.
             </I>
+            <I n="6.10.">
+              Para que o cadastro seja considerado válido, o cupom fiscal deverá apresentar, de forma clara e explícita,
+              o sabor e a litragem dos produtos Baly adquiridos, permitindo sua correta identificação e atribuição dos
+              pontos correspondentes. Cupons fiscais que apresentem apenas descrições genéricas, como “Energético Baly”,
+              sem a identificação do sabor e da litragem, não serão aceitos para fins de pontuação na campanha.
+            </I>
 
             <h2 id="r7">7 – DO CADASTRAMENTO E DA VALIDAÇÃO DOS DOCUMENTOS FISCAIS</h2>
             <I n="7.1.">
@@ -367,7 +373,8 @@ export default function Regulamento() {
             </I>
             <I n="7.3.">
               Os documentos fiscais deverão conter informações suficientes para identificar a compra, o estabelecimento
-              emissor, a data de emissão, os produtos adquiridos e suas respectivas quantidades.
+              emissor, a data de emissão, os produtos adquiridos e suas respectivas quantidades, sendo que o prazo de
+              conferência das notas da Promotora é de 10 dias úteis.
             </I>
             <I n="7.4.">
               A Promotora poderá solicitar informações complementares ou a apresentação do documento fiscal original,
@@ -469,8 +476,10 @@ export default function Regulamento() {
             <h2 id="r9">9 – DA ENTREGA DOS BRINDES</h2>
             <I n="9.1.">
               Os brindes serão enviados aos participantes exclusivamente por meio dos Correios do Brasil, na modalidade
-              PAC – Correios, diretamente pela Promotora ou por terceiros por ela contratados, permanecendo a Promotora
-              responsável pelo cumprimento das obrigações previstas neste regulamento.
+              PAC – Correios, com contratação obrigatória do serviço de Aviso de Recebimento (A.R.) em cada postagem,
+              para fins de confirmação de recebimento pelo participante, diretamente pela Promotora ou por terceiros por
+              ela contratados, permanecendo a Promotora responsável pelo cumprimento das obrigações previstas neste
+              regulamento.
             </I>
             <I n="9.2.">
               A postagem dos brindes será realizada no prazo máximo de 30 (trinta) dias corridos, contado da confirmação
@@ -486,37 +495,39 @@ export default function Regulamento() {
               localidade de destino, permanecendo a Promotora responsável pela efetiva entrega dos brindes devidos.
             </I>
             <I n="9.5.">
-              Todas as despesas relacionadas ao envio serão de responsabilidade exclusiva da Promotora, não sendo
-              exigido do participante qualquer pagamento referente a frete, postagem ou entrega.
+              Serão realizadas até 2 (duas) tentativas de entrega por envio. Esgotadas as 3 (três) tentativas de entrega
+              sem sucesso, por qualquer motivo, o participante perderá o direito ao brinde correspondente, não sendo
+              devido reenvio. A Promotora comunicará o participante sobre o insucesso da entrega pelos canais
+              cadastrados, mantendo arquivado o comprovante de A.R. e o histórico de rastreamento do envio.
             </I>
             <I n="9.6.">
+              Todas as despesas relacionadas ao envio, incluindo a postagem na modalidade PAC – Correios e o serviço de
+              Aviso de Recebimento (A.R.) contratado em cada postagem, serão de responsabilidade exclusiva da Promotora,
+              não sendo exigido do participante qualquer pagamento referente a frete, postagem, A.R. ou entrega.
+            </I>
+            <I n="9.7.">
               O participante deverá fornecer endereço completo, correto e atualizado, incluindo CEP, número e
               complemento, quando aplicável, sendo responsável por manter essas informações atualizadas na plataforma
               oficial da campanha.
             </I>
-            <I n="9.7.">
+            <I n="9.8.">
               Caso sejam identificadas inconsistências cadastrais que impeçam a entrega, a Promotora poderá solicitar a
               regularização das informações necessárias, comunicando o participante pelos canais cadastrados.
             </I>
-            <I n="9.8.">
+            <I n="9.9.">
               Os brindes correspondentes às faixas atingidas mediante documentos fiscais regularmente cadastrados até
               28/02/2027 poderão ser postados após o encerramento da campanha, observado o prazo estabelecido no item
-              9.2, sendo que os envios e o atendimento aos participantes serão realizados até 31/03/2027.
+              9.2.
             </I>
-            <I n="9.9.">
+            <I n="9.10.">
               Na hipótese de extravio, avaria ou falha na entrega imputável à operação logística, a Promotora adotará as
               providências necessárias para assegurar o recebimento do brinde devido ao participante, sem custo
               adicional.
             </I>
-            <I n="9.10.">
-              A confirmação de entrega do brinde ao participante será considerada como o status &quot;entregue&quot;
-              registrado no sistema de rastreamento dos Correios, com base no respectivo código de rastreio.
-            </I>
             <I n="9.11.">
-              Serão realizadas até 3 (três) tentativas de entrega por envio. Esgotadas as 3 (três) tentativas de entrega
-              sem sucesso, por qualquer motivo, o participante perderá o direito ao brinde correspondente, não sendo
-              devido reenvio. A Promotora comunicará o participante sobre o insucesso da entrega pelos canais
-              cadastrados.
+              A confirmação de recebimento do brinde pelo participante será comprovada por meio do Aviso de Recebimento
+              (A.R.) contratado junto aos Correios em cada postagem, complementado pelo status &quot;entregue&quot;
+              registrado no sistema de rastreamento dos Correios.
             </I>
 
             <h2 id="r10">10 – DAS CONDIÇÕES DE ELEGIBILIDADE E DAS IRREGULARIDADES</h2>
@@ -605,10 +616,6 @@ export default function Regulamento() {
             <I n="12.8.">
               Este regulamento estará disponível para consulta no hotsite oficial da campanha, promobaly.com.br, durante
               todo o período de participação.
-            </I>
-            <I n="12.9.">
-              O atendimento aos participantes da campanha será prestado até 31/03/2027, prazo em que se encerram os
-              envios dos brindes e o suporte relativo à campanha.
             </I>
 
             <hr />

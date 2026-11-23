@@ -405,8 +405,8 @@ export function AssistenteCupom({
           </span>
           <h2 tabIndex={-1}>Seus {enviado.pontos} pontos estão em análise</h2>
           <p className={cx('suave')}>
-            Protocolo <b className={cx('mono')}>{enviado.protocolo}</b>. A análise leva até 5 dias úteis. Avisamos assim
-            que os pontos forem validados.
+            Protocolo <b className={cx('mono')}>{enviado.protocolo}</b>. A análise leva até 10 dias úteis. Avisamos
+            assim que os pontos forem validados.
           </p>
           <div className={cx('selinhos')}>
             {Array.from({ length: Math.min(enviado.pontos, 200) }, (_, i) => (

@@ -147,6 +147,6 @@ describe('Histórico: aba Recompensas', () => {
     )
     expect(html).toContain(`<span class="${cx('status status--erro')}">Não entregue</span>`)
     expect(html).toMatch(/<li data-feito="">Não entregue<small>20\/11<\/small><\/li>/)
-    expect(html).toContain('Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.11).')
+    expect(html).toContain('Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.5).')
   })
 })

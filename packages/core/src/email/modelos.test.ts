@@ -188,13 +188,13 @@ describe('e-mails do atendimento LGPD (S-10): só o protocolo, sem link e sem da
 })
 
 describe('e-mail do brinde não entregue (S-12, regulamento 9.11): só o protocolo, sem link e sem dado pessoal', () => {
-  test('o texto cita as 3 tentativas e o item 9.11, sem reenvio; aviso de automático e rodapé', () => {
+  test('o texto cita as 3 tentativas e o item 9.5 (vs4; era o 9.11 da vs3), sem reenvio; aviso de automático e rodapé', () => {
     const e = conteudoDoEmail('brinde_nao_entregue', { protocolo: 'BALY-2026-000123' })
     expect(e?.assunto).toBe(ASSUNTO_DO_BRINDE_NAO_ENTREGUE)
     expect(e?.assunto).toBe(`Brinde não entregue · ${CAMPANHA}`)
     expect(e?.texto).toContain(
       'Não foi possível entregar o brinde do protocolo BALY-2026-000123: as 3 tentativas de entrega terminaram sem ' +
-        'sucesso. Conforme o item 9.11 do regulamento, esgotadas as 3 tentativas, o direito a este brinde se encerra, ' +
+        'sucesso. Conforme o item 9.5 do regulamento, esgotadas as 3 tentativas, o direito a este brinde se encerra, ' +
         'sem reenvio. Para acompanhar os seus brindes, entre na sua conta no site da promoção.',
     )
     for (const corpo of [e?.texto ?? '', e?.html ?? '']) {
