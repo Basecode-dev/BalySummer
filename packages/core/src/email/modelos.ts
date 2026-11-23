@@ -249,7 +249,7 @@ export function emailDoBrindeNaoEntregue(dados: unknown): ConteudoDoEmail | null
   return emailSimples(
     ASSUNTO_DO_BRINDE_NAO_ENTREGUE,
     `Não foi possível entregar o brinde do protocolo ${lido.data.protocolo}: as 3 tentativas de entrega terminaram ` +
-      'sem sucesso. Conforme o item 9.11 do regulamento, esgotadas as 3 tentativas, o direito a este brinde se ' +
+      'sem sucesso. Conforme o item 9.5 do regulamento, esgotadas as 3 tentativas, o direito a este brinde se ' +
       'encerra, sem reenvio. Para acompanhar os seus brindes, entre na sua conta no site da promoção.',
   )
 }
