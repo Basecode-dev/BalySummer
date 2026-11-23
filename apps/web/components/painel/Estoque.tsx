@@ -133,56 +133,65 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
                           </span>
                         </div>
                       </td>
-                      <td className={px('dir')}>{numero(item.estoque_total)}</td>
-                      <td className={px('dir')}>{numero(item.reservado)}</td>
-                      <td className={px('dir')}>{numero(item.entregue)}</td>
-                      <td className={px('dir')}>
-                        <b>{numero(item.disponivel)}</b>
-                      </td>
-                      <td style={{ minWidth: '130px' }}>
-                        <div
-                          className={px('barra')}
-                          role="progressbar"
-                          aria-valuenow={Math.round(pct)}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                        >
-                          <span style={{ width: `${String(pct)}%` }} />
-                        </div>
-                        <span className={px('mini num')}>{porcento(item.pct_restante)}</span>
-                      </td>
-                      <td>
-                        <span className={px('status', classe)}>{nivel}</span>
-                      </td>
-                      <td className={px('dir')}>
-                        <div
-                          className={px('linha')}
-                          style={{ '--g': '6px', flexWrap: 'nowrap', justifyContent: 'flex-end' } as CSSProperties}
-                        >
-                          {podeRepor ? (
-                            <button
-                              className={px('botao botao--peq')}
-                              type="button"
-                              onClick={() => {
-                                abrir('repor', item)
-                              }}
+                      {item.por_modelo ? (
+                        <td colSpan={7} className={px('peq suave')}>
+                          Estoque por modelo de ioiô (abaixo): {numero(item.reservado)} concedidos ·{' '}
+                          {numero(item.entregue)} entregues
+                        </td>
+                      ) : (
+                        <>
+                          <td className={px('dir')}>{numero(item.estoque_total)}</td>
+                          <td className={px('dir')}>{numero(item.reservado)}</td>
+                          <td className={px('dir')}>{numero(item.entregue)}</td>
+                          <td className={px('dir')}>
+                            <b>{numero(item.disponivel)}</b>
+                          </td>
+                          <td style={{ minWidth: '130px' }}>
+                            <div
+                              className={px('barra')}
+                              role="progressbar"
+                              aria-valuenow={Math.round(pct)}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
                             >
-                              Repor
-                            </button>
-                          ) : null}
-                          {podeAjustar ? (
-                            <button
-                              className={px('botao botao--contorno botao--peq')}
-                              type="button"
-                              onClick={() => {
-                                abrir('ajustar', item)
-                              }}
+                              <span style={{ width: `${String(pct)}%` }} />
+                            </div>
+                            <span className={px('mini num')}>{porcento(item.pct_restante)}</span>
+                          </td>
+                          <td>
+                            <span className={px('status', classe)}>{nivel}</span>
+                          </td>
+                          <td className={px('dir')}>
+                            <div
+                              className={px('linha')}
+                              style={{ '--g': '6px', flexWrap: 'nowrap', justifyContent: 'flex-end' } as CSSProperties}
                             >
-                              Ajustar total
-                            </button>
-                          ) : null}
-                        </div>
-                      </td>
+                              {podeRepor ? (
+                                <button
+                                  className={px('botao botao--peq')}
+                                  type="button"
+                                  onClick={() => {
+                                    abrir('repor', item)
+                                  }}
+                                >
+                                  Repor
+                                </button>
+                              ) : null}
+                              {podeAjustar ? (
+                                <button
+                                  className={px('botao botao--contorno botao--peq')}
+                                  type="button"
+                                  onClick={() => {
+                                    abrir('ajustar', item)
+                                  }}
+                                >
+                                  Ajustar total
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </>
+                      )}
                     </tr>
                   )
                 })

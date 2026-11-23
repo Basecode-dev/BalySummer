@@ -141,21 +141,27 @@ const ver: Comando = {
 }
 
 const avancar: Comando = {
-  uso: 'logistica avancar --id <n> [--rastreio <código>]',
-  resumo: 'Avança o resgate (L4; só logística): aprovado → separado → enviado (rastreio) → entregue',
+  uso: 'logistica avancar --id <n> [--rastreio <código>] [--modelo <id>]',
+  resumo: 'Avança o resgate (L4; só logística): aprovado → separado (ioiô: --modelo) → enviado (rastreio) → entregue',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
-      options: { ...OPCOES_COMUNS, id: { type: 'string' }, rastreio: { type: 'string' } },
+      options: { ...OPCOES_COMUNS, id: { type: 'string' }, rastreio: { type: 'string' }, modelo: { type: 'string' } },
     })
     const amb = ambienteDaEquipe()
     const { token, ctx } = sessaoDaPersona(amb, values.sessao)
-    const entrada = semIndefinidos({ id: numeroOuTexto(values.id), rastreio: values.rastreio })
+    const entrada = semIndefinidos({
+      id: numeroOuTexto(values.id),
+      rastreio: values.rastreio,
+      modelo_id: values.modelo === undefined ? undefined : numeroOuTexto(values.modelo),
+    })
     const r = await logistica.avancar(amb.deps, { entrada, token, ctx })
     return imprimirResultado(
       r,
       values.json,
-      (d) => `Resgate ${String(d.id)}: ${d.status}${d.rastreio === null ? '' : ` · rastreio ${d.rastreio}`}`,
+      (d) =>
+        `Resgate ${String(d.id)}: ${d.status}${d.rastreio === null ? '' : ` · rastreio ${d.rastreio}`}` +
+        (d.modelo === null ? '' : ` · modelo ${d.modelo.nome}`),
     )
   },
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRef, useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import { Icone } from '@/components/app/Icone'
@@ -37,6 +38,10 @@ export interface PropsAcoesDoResgate {
   /** S-09: brinde da faixa (sem débito: cancelar não devolve pontos) ou resgate antigo (devolve). */
   readonly origem: 'faixa' | 'pedido'
   readonly temRastreio: boolean
+  /** S-13: faixa com estoque por modelo (os ioiôs): a separação pede o modelo. */
+  readonly porModelo?: boolean
+  /** S-13: os modelos com unidade em estoque, para a separação de um ioiô. */
+  readonly modelos?: readonly { readonly id: number; readonly nome: string; readonly disponivel: number }[]
 }
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
@@ -96,7 +101,15 @@ export function ConfirmacaoDoDesfecho({
   )
 }
 
-export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: PropsAcoesDoResgate) {
+export function AcoesDoResgate({
+  id,
+  protocolo,
+  status,
+  origem,
+  temRastreio,
+  porModelo = false,
+  modelos = [],
+}: PropsAcoesDoResgate) {
   const avisar = useAvisos()
   const executar = useAcao()
   const [cancelando, setCancelando] = useState(false)
@@ -233,7 +246,44 @@ export function AcoesDoResgate({ id, protocolo, status, origem, temRastreio }: P
         </form>
       ) : passo === null && !cancelavel(status) ? null : (
         <div className={px('linha')} style={g('8px')}>
-          {passo === 'separado' && !soCancelar ? (
+          {passo === 'separado' && !soCancelar && porModelo ? (
+            modelos.length === 0 ? (
+              <p className={px('peq')}>
+                Nenhum modelo de ioiô com unidade em estoque. Reponha em{' '}
+                <Link href="/admin/estoque" prefetch={false}>
+                  Estoque
+                </Link>{' '}
+                para separar.
+              </p>
+            ) : (
+              <form
+                className={px('linha')}
+                style={g('8px')}
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void avancarCom(new FormData(e.currentTarget))
+                }}
+              >
+                <label className={px('sr')} htmlFor="modelo-do-ioio">
+                  Modelo do ioiô
+                </label>
+                <select id="modelo-do-ioio" name="modelo_id" className={px('entrada')} required defaultValue="">
+                  <option value="" disabled>
+                    Escolha o modelo
+                  </option>
+                  {modelos.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nome} · {m.disponivel} em estoque
+                    </option>
+                  ))}
+                </select>
+                <button className={px('botao')} type="submit" disabled={enviando}>
+                  <Icone nome="check" />
+                  Marcar como separada
+                </button>
+              </form>
+            )
+          ) : passo === 'separado' && !soCancelar ? (
             <button
               className={px('botao')}
               type="button"

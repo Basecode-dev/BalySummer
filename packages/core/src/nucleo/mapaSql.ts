@@ -135,6 +135,13 @@ export const MAPA_SQL = {
   address_cap: 'limite_excedido',
   stock_below_reserved: 'estoque_abaixo_reservado',
   reward_in_use: 'premio_com_resgate',
+  // S-13 (estoque_por_modelo): os modelos de ioiô e a separação com o modelo.
+  stock_by_model: 'estoque_por_modelo',
+  model_required: 'modelo_obrigatorio',
+  model_out_of_stock: 'modelo_sem_saldo',
+  model_not_found: 'modelo_nao_encontrado',
+  model_exists: 'modelo_existente',
+  model_has_stock: 'modelo_com_saldo',
   // P-130 (frente B, Dia 6): `restock` e `create_reward` com `p_idem`; o mesmo idem com outros parâmetros.
   idem_reutilizado: 'idem_reutilizado',
   // perfil_editavel (S-11, revisão de 13/11): `release_redemption` com troca do titular depois da última abertura.

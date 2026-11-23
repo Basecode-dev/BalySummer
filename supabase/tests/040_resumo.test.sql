@@ -222,7 +222,8 @@ select is(
                             'pontos_creditados', 'brindes_concedidos', 'resgates_confirmados', 'resgates_enviados',
                             'resgates_entregues']),
         pg_temp.lista(array['premio_id', 'nome', 'modelo', 'faixa_pontos', 'ativo', 'disponivel', 'em_conferencia',
-                            'com_logistica', 'enviados', 'entregues', 'cancelados', 'estoque_total', 'estoque_restante']),
+                            'com_logistica', 'enviados', 'entregues', 'cancelados', 'estoque_total', 'estoque_restante',
+                            'por_modelo']),
         pg_temp.lista(array['faixa', 'total'])],
   'visão completa: itens da série, dos brindes por faixa e da fila com as chaves do contrato');
 select is(pg_temp.chaves(current_setting('t.l1')::jsonb),
@@ -291,13 +292,15 @@ $$;
 select is(pg_temp.brinde('t.c1', 'Resumo Faixa W'),
   jsonb_build_object('premio_id', pg_temp.premio('Resumo Faixa W'), 'nome', 'Resumo Faixa W', 'modelo', 'Modelo W',
                      'faixa_pontos', 1, 'ativo', false, 'disponivel', 1, 'em_conferencia', 2, 'com_logistica', 2,
-                     'enviados', 1, 'entregues', 1, 'cancelados', 1, 'estoque_total', 5, 'estoque_restante', -2),
+                     'enviados', 1, 'entregues', 1, 'cancelados', 1, 'estoque_total', 5, 'estoque_restante', -2,
+                     'por_modelo', false),
   'brindes por faixa: cada situação contada; a faixa inativa com brinde aparece; restante negativo quando falta estoque');
 select is(jsonb_build_array(pg_temp.brinde('t.c1', 'Resumo Faixa W2'), pg_temp.brinde('t.c1', 'Resumo Faixa W3')),
   jsonb_build_array(
     jsonb_build_object('premio_id', pg_temp.premio('Resumo Faixa W2'), 'nome', 'Resumo Faixa W2', 'modelo', 'Modelo W2',
                        'faixa_pontos', 98001, 'ativo', true, 'disponivel', 0, 'em_conferencia', 0, 'com_logistica', 0,
-                       'enviados', 0, 'entregues', 0, 'cancelados', 0, 'estoque_total', 10, 'estoque_restante', 10),
+                       'enviados', 0, 'entregues', 0, 'cancelados', 0, 'estoque_total', 10, 'estoque_restante', 10,
+                       'por_modelo', false),
     null),
   'brindes por faixa: a faixa ativa sem brinde aparece zerada; a inativa sem brinde fica de fora');
 select ok(

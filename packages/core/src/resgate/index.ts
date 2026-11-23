@@ -6,6 +6,11 @@
 import {
   estoqueAjustar,
   estoqueListar,
+  estoqueModeloAjustar,
+  estoqueModeloCriar,
+  estoqueModeloRemover,
+  estoqueModeloRepor,
+  estoqueModelos,
   estoqueRepor,
   premiosApagar,
   premiosAtivar,
@@ -52,7 +57,17 @@ export const conferencia = {
 /** U4 (gestão). */
 export const participante = { sinalizar } as const
 
-export const estoque = { listar: estoqueListar, repor: estoqueRepor, ajustar: estoqueAjustar } as const
+/** S-13: os modelos de ioiô (estoque comum às faixas de ioiô). */
+export const estoque = {
+  listar: estoqueListar,
+  repor: estoqueRepor,
+  ajustar: estoqueAjustar,
+  modelos: estoqueModelos,
+  modeloCriar: estoqueModeloCriar,
+  modeloRemover: estoqueModeloRemover,
+  modeloRepor: estoqueModeloRepor,
+  modeloAjustar: estoqueModeloAjustar,
+} as const
 
 /** G1 a G3: o `produtos listar` público continua em `@baly/core/catalogo`. */
 export const produtosEquipe = {

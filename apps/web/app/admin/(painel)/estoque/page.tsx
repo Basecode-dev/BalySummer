@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
 import { Estoque } from '@/components/painel/Estoque'
-import { lerEstoque, lerEu } from '@/lib/dados/equipe'
+import { ModelosDeIoio } from '@/components/painel/ModelosDeIoio'
+import { lerEstoque, lerEu, lerModelos } from '@/lib/dados/equipe'
 import { podeAjustar, podeRepor } from '@/lib/equipe/papeis'
 
 export const metadata: Metadata = { title: 'Estoque' }
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: 'Estoque' }
  * logística e gestão). Os botões seguem o papel do `equipe.eu`; quem barra é o serviço.
  */
 export default async function PaginaDoEstoque() {
-  const [eu, estoque] = await Promise.all([lerEu(), lerEstoque()])
+  const [eu, estoque, modelos] = await Promise.all([lerEu(), lerEstoque(), lerModelos()])
   const papeis = eu.ok ? eu.dados.papeis : []
   return (
     <>
@@ -33,8 +34,14 @@ export default async function PaginaDoEstoque() {
       ) : (
         <Aviso tipo="erro">{estoque.mensagem}</Aviso>
       )}
+      {modelos.ok ? (
+        <ModelosDeIoio dados={modelos.dados} podeRepor={podeRepor(papeis)} podeAjustar={podeAjustar(papeis)} />
+      ) : (
+        <Aviso tipo="erro">{modelos.mensagem}</Aviso>
+      )}
       <p className={px('mini suave')}>
-        Repor: logística e gestão. Ajustar o total: auditor e gestão, e gera alerta para a gestão.
+        Repor: logística e gestão. Ajustar o total: auditor e gestão, e gera alerta para a gestão. Criar e remover
+        modelos de ioiô: logística, auditor e gestão.
       </p>
     </>
   )

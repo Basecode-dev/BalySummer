@@ -7,16 +7,23 @@ import type { Papel, ResultadoSql } from '../nucleo/servico.ts'
 import { servico } from '../nucleo/servico.ts'
 import {
   entradaAjustar,
+  entradaAjustarModelo,
+  entradaCriarModelo,
   entradaCriarPremio,
   entradaEditarPremio,
   entradaId,
   entradaNomeDoProduto,
   entradaPontosDoProduto,
   entradaRepor,
+  entradaReporModelo,
   entradaSku,
   saidaEstoque,
+  saidaEstoqueDoModelo,
   saidaEstoqueListar,
   saidaHistoricoDePontos,
+  saidaModeloCriado,
+  saidaModeloRemovido,
+  saidaModelos,
   saidaNomeDoProduto,
   saidaPontosDoProduto,
   saidaPremioApagado,
@@ -26,6 +33,7 @@ import {
   saidaProdutoAtivo,
   saidaProdutosEquipe,
   saidaReposicao,
+  saidaReposicaoDoModelo,
 } from './esquemas.ts'
 
 /**
@@ -55,9 +63,12 @@ function lista<T>(r: ResultadoSql, esquema: z.ZodType<T>): Resultado<T, CodigoEr
  * Descrição e caminho ausentes (banco ainda sem a migração brindes_especificacao) valem como nulos.
  */
 const respostaEstoqueListar = z.array(
-  saidaEstoqueListar.element
-    .omit({ imagem_url: true, descricao: true })
-    .extend({ descricao: z.string().nullish(), imagem_path: z.string().max(80).nullish() }),
+  saidaEstoqueListar.element.omit({ imagem_url: true, descricao: true }).extend({
+    descricao: z.string().nullish(),
+    imagem_path: z.string().max(80).nullish(),
+    // S-13: com padrão, para a lista não cair entre o deploy e o `aplicar` da estoque_por_modelo.
+    por_modelo: z.boolean().default(false),
+  }),
 )
 
 /**
@@ -114,7 +125,7 @@ export const estoqueRepor = servico({
   nome: 'estoque.repor',
   entrada: entradaRepor,
   saida: saidaReposicao,
-  erros: ['quantidade_invalida', 'premio_indisponivel', 'idem_reutilizado'],
+  erros: ['quantidade_invalida', 'premio_indisponivel', 'idem_reutilizado', 'estoque_por_modelo'],
   papeis: ['logistica', 'gestao'],
   registrarAcesso: 'estoque.repor',
   executar: async (dados, { sql }) => {
@@ -132,7 +143,7 @@ export const estoqueAjustar = servico({
   nome: 'estoque.ajustar',
   entrada: entradaAjustar,
   saida: saidaEstoque,
-  erros: ['estoque_abaixo_reservado', 'quantidade_invalida', 'premio_indisponivel'],
+  erros: ['estoque_abaixo_reservado', 'quantidade_invalida', 'premio_indisponivel', 'estoque_por_modelo'],
   papeis: EDITORES,
   registrarAcesso: 'estoque.ajustar',
   executar: async (dados, { sql }) => {
@@ -142,6 +153,111 @@ export const estoqueAjustar = servico({
       p_motivo: dados.motivo ?? null,
     })
     return r.ok ? lerEstoque(r.dados) : r
+  },
+})
+
+// ── Estoque por modelo de ioiô (S-13) ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * As faixas de ioiô usam um estoque comum, por modelo (migração estoque_por_modelo). Papéis como os do estoque:
+ * listar, criar e remover = logística, auditor e gestão; repor = logística e gestão; ajustar o total = auditor e
+ * gestão. O banco confere de novo e grava a auditoria (remover e ajustar com alerta à gestão).
+ */
+const QUEM_VE_O_ESTOQUE: readonly [Papel, ...Papel[]] = ['logistica', 'auditor', 'gestao']
+
+export const estoqueModelos = servico({
+  nome: 'estoque.modelos',
+  entrada: entradaVazia,
+  saida: saidaModelos,
+  papeis: QUEM_VE_O_ESTOQUE,
+  executar: async (_dados, { sql }) => lista(await sql.chamar('stock_models'), saidaModelos),
+})
+
+const CRIADO = z.object({ ok: z.literal(true), id: z.int().positive(), nome: z.string() })
+
+export const estoqueModeloCriar = servico({
+  nome: 'estoque.modeloCriar',
+  entrada: entradaCriarModelo,
+  saida: saidaModeloCriado,
+  erros: ['modelo_existente', 'nome_do_modelo_invalido'],
+  papeis: QUEM_VE_O_ESTOQUE,
+  registrarAcesso: 'estoque.modeloCriar',
+  executar: async (dados, { sql }) => {
+    const lido = lista(await sql.chamar('create_reward_model', { p_nome: dados.nome }), CRIADO)
+    return lido.ok ? ok({ id: lido.dados.id, nome: lido.dados.nome }) : lido
+  },
+})
+
+const REMOVIDO = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  removido: z.enum(['apagado', 'desativado']),
+})
+
+/** Só com saldo zero; o modelo já usado em pedido é desativado (o histórico fica), o nunca usado é apagado. */
+export const estoqueModeloRemover = servico({
+  nome: 'estoque.modeloRemover',
+  entrada: entradaId,
+  saida: saidaModeloRemovido,
+  erros: ['modelo_nao_encontrado', 'modelo_com_saldo'],
+  papeis: QUEM_VE_O_ESTOQUE,
+  registrarAcesso: 'estoque.modeloRemover',
+  executar: async (dados, { sql }) => {
+    const lido = lista(await sql.chamar('remove_reward_model', { p_id: dados.id }), REMOVIDO)
+    if (!lido.ok) return lido
+    return lido.dados.id === dados.id ? ok({ id: lido.dados.id, removido: lido.dados.removido }) : falha('erro_interno')
+  },
+})
+
+const ESTOQUE_DO_MODELO = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  estoque_total: z.int(),
+  disponivel: z.int(),
+  repetido: z.boolean().optional(),
+})
+
+/** Repor: soma unidades (P-130: o mesmo `idem` não soma de novo). */
+export const estoqueModeloRepor = servico({
+  nome: 'estoque.modeloRepor',
+  entrada: entradaReporModelo,
+  saida: saidaReposicaoDoModelo,
+  erros: ['quantidade_invalida', 'modelo_nao_encontrado', 'idem_reutilizado'],
+  papeis: ['logistica', 'gestao'],
+  registrarAcesso: 'estoque.modeloRepor',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('restock_model', {
+      p_id: dados.modelo_id,
+      p_quantidade: dados.quantidade,
+      p_idem: dados.idem ?? randomUUID(),
+    })
+    if (!r.ok) return r
+    const lido = ESTOQUE_DO_MODELO.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.modelo_id) return falha('erro_interno')
+    const { id, estoque_total, disponivel, repetido } = lido.data
+    return ok({ id, estoque_total, disponivel, repetido: repetido ?? false })
+  },
+})
+
+/** Ajustar o total (descontar avaria, contagem etc.): nunca abaixo do que já foi separado; alerta à gestão. */
+export const estoqueModeloAjustar = servico({
+  nome: 'estoque.modeloAjustar',
+  entrada: entradaAjustarModelo,
+  saida: saidaEstoqueDoModelo,
+  erros: ['estoque_abaixo_reservado', 'quantidade_invalida', 'modelo_nao_encontrado'],
+  papeis: EDITORES,
+  registrarAcesso: 'estoque.modeloAjustar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('adjust_model_stock', {
+      p_id: dados.modelo_id,
+      p_total: dados.estoque_total,
+      p_motivo: dados.motivo ?? null,
+    })
+    if (!r.ok) return r
+    const lido = ESTOQUE_DO_MODELO.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.modelo_id) return falha('erro_interno')
+    const { id, estoque_total, disponivel } = lido.data
+    return ok({ id, estoque_total, disponivel })
   },
 })
 

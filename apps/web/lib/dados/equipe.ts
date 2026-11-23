@@ -50,6 +50,8 @@ export const lerRegras = cache(async () => {
 
 /** `estoque listar` (T1, G4): os prêmios (faixas), inclusive os inativos. */
 export const lerEstoque = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.listar, {}), 'equipe'))
+/** S-13: os modelos de ioiô e o estoque comum das faixas de ioiô. */
+export const lerModelos = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.modelos, {}), 'equipe'))
 
 export interface FiltroDaLogistica {
   readonly status?: StatusDoResgate

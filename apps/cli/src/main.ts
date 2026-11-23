@@ -115,6 +115,12 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'estoque listar': comandosDoEstoque.listar,
   'estoque repor': comandosDoEstoque.repor,
   'estoque ajustar': comandosDoEstoque.ajustar,
+  // S-13: os modelos de ioiô.
+  'estoque modelos': comandosDoEstoque.modelos,
+  'estoque modelo-criar': comandosDoEstoque.modeloCriar,
+  'estoque modelo-remover': comandosDoEstoque.modeloRemover,
+  'estoque modelo-repor': comandosDoEstoque.modeloRepor,
+  'estoque modelo-ajustar': comandosDoEstoque.modeloAjustar,
   'produtos pontos': produtos.pontos,
   'produtos ativar': produtos.ativar,
   'produtos desativar': produtos.desativar,

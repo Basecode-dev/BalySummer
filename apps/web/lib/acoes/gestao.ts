@@ -141,6 +141,49 @@ export async function reporEstoque(premioId: unknown, form: FormData) {
   return limpar(r)
 }
 
+// ── Modelos de ioiô (S-13): estoque comum às faixas de ioiô ─────────────────────────────────────────────────────────
+
+/** Novo modelo, com estoque zero (logística, auditor e gestão). */
+export async function criarModelo(form: FormData) {
+  const r = await (await equipe()).chamar(estoque.modeloCriar, { nome: texto(form, 'nome') })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** Remover um modelo sem saldo: o já usado em pedido é desativado, o nunca usado é apagado. */
+export async function removerModelo(id: unknown) {
+  const r = await (await equipe()).chamar(estoque.modeloRemover, { id: comoInteiro(id) })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** Repor um modelo (logística e gestão), com `idem` (P-130). */
+export async function reporModelo(modeloId: unknown, form: FormData) {
+  const r = await (
+    await equipe()
+  ).chamar(estoque.modeloRepor, {
+    modelo_id: comoInteiro(modeloId),
+    quantidade: inteiro(form, 'quantidade'),
+    ...idemDe(form),
+  })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** Ajustar o total de um modelo (auditor e gestão), com o motivo da lista fechada; alerta à gestão. */
+export async function ajustarModelo(modeloId: unknown, form: FormData) {
+  const motivo = opcional(form, 'motivo')
+  const r = await (
+    await equipe()
+  ).chamar(estoque.modeloAjustar, {
+    modelo_id: comoInteiro(modeloId),
+    estoque_total: inteiro(form, 'estoque_total'),
+    ...(motivo === undefined ? {} : { motivo: comoTexto(motivo) }),
+  })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
 // ── Produtos participantes (G1 a G3; a aba "Produtos participantes" do catálogo) ─────────────────────────────────────
 
 /** G2: pontos por unidade (1 a 1.000), só do SKU; vale para cupons enviados a partir de agora. */
