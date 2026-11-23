@@ -145,6 +145,20 @@ export type CodigoLogisticaCatalogo =
   | 'faixa_ativa'
   /** faixas-adm (S-09, 04/11): `premios editar` não muda nome nem modelo da faixa que já tem brinde concedido */
   | 'faixa_com_brindes'
+  /** S-13 (estoque por modelo): a faixa de ioiô não tem estoque próprio; repor e ajustar são pelos modelos */
+  | 'estoque_por_modelo'
+  /** S-13: separar um ioiô pede o modelo */
+  | 'modelo_obrigatorio'
+  /** S-13: o modelo escolhido não tem unidade em mãos */
+  | 'modelo_sem_saldo'
+  /** S-13: modelo que não existe ou já foi removido */
+  | 'modelo_nao_encontrado'
+  /** S-13: já há um modelo ativo com este nome */
+  | 'modelo_existente'
+  /** S-13: remover um modelo pede saldo zero */
+  | 'modelo_com_saldo'
+  /** S-13: o nome do modelo, de 2 a 60 caracteres */
+  | 'nome_do_modelo_invalido'
 
 export type CodigoGestao =
   | 'alerta_nao_encontrado'

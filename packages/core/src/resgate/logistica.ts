@@ -115,6 +115,10 @@ const DETALHE = z.object({
     )
     .default([]),
   eventos: z.array(z.object({ status, em: z.string(), por: z.string().nullable() })),
+  // S-13: com padrão, para o detalhe não cair entre o deploy e o `aplicar` da estoque_por_modelo.
+  por_modelo: z.boolean().default(false),
+  modelo_escolhido: z.object({ id: z.int().positive(), nome: z.string() }).nullable().default(null),
+  modelos_disponiveis: z.array(z.object({ id: z.int().positive(), nome: z.string(), disponivel: z.int() })).default([]),
   cupons_aprovados: z.object({
     itens: z.array(
       z.object({
@@ -179,6 +183,9 @@ export const ver = servico({
       origem: d.origem,
       prazo_postagem_ate: d.prazo_postagem_ate,
       atrasado: d.atrasado,
+      por_modelo: d.por_modelo,
+      modelo_escolhido: d.modelo_escolhido,
+      modelos_disponiveis: d.modelos_disponiveis,
       cupons_aprovados: {
         itens: d.cupons_aprovados.itens.map(({ protocolo, emissao, loja, pontos, aprovado_em }) => ({
           protocolo,
@@ -204,27 +211,44 @@ const AVANCO = z.object({
   id: z.int().positive(),
   status: z.enum(['separado', 'enviado', 'entregue']),
   rastreio: z.string().nullable(),
+  modelo: z.object({ id: z.int().positive(), nome: z.string() }).optional(),
 })
 
-/** L4 (só logística): aprovado → separado → enviado (rastreio obrigatório) → entregue. */
+/**
+ * L4 (só logística): aprovado → separado → enviado (rastreio obrigatório) → entregue. S-13: na separação de um ioiô,
+ * o modelo é obrigatório (com saldo); o `p_modelo_id` só vai quando veio, para os outros avanços funcionarem também
+ * antes do `aplicar` da estoque_por_modelo.
+ */
 export const avancar = servico({
   nome: 'logistica.avancar',
   entrada: entradaAvancar,
   saida: saidaAvancar,
-  erros: [...ERROS_DO_ESTADO, 'rastreio_obrigatorio', 'resgate_em_conferencia', 'resgate_final'],
+  erros: [
+    ...ERROS_DO_ESTADO,
+    'rastreio_obrigatorio',
+    'resgate_em_conferencia',
+    'resgate_final',
+    'modelo_obrigatorio',
+    'modelo_sem_saldo',
+    'modelo_nao_encontrado',
+  ],
   papeis: ['logistica'],
   registrarAcesso: 'logistica.avancar',
   executar: async (dados, { sql }) => {
     const r = await sql.chamar(
       'advance_redemption',
-      { p_id: dados.id, p_rastreio: dados.rastreio ?? null },
+      {
+        p_id: dados.id,
+        p_rastreio: dados.rastreio ?? null,
+        ...(dados.modelo_id === undefined ? {} : { p_modelo_id: dados.modelo_id }),
+      },
       { sobrescrita: SINALIZADA },
     )
     if (!r.ok) return r
     const lido = AVANCO.safeParse(r.dados)
     if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
-    const { id, status: novo, rastreio } = lido.data
-    return ok({ id, status: novo, rastreio })
+    const { id, status: novo, rastreio, modelo } = lido.data
+    return ok({ id, status: novo, rastreio, modelo: modelo ?? null })
   },
 })
 

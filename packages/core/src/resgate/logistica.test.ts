@@ -265,10 +265,49 @@ describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor de
       error: null,
     }))
     const r = await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123, rastreio: ' BR123456789BR ' })
-    expect(r).toEqual({ ok: true, dados: { id: 123, status: 'enviado', rastreio: 'BR123456789BR' } })
+    expect(r).toEqual({ ok: true, dados: { id: 123, status: 'enviado', rastreio: 'BR123456789BR', modelo: null } })
     const sem = await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123 })
     expect(sem.ok).toBe(true)
     expect(amb.chamadasDe('advance_redemption')[1]?.args.p_rastreio).toBeNull()
+  })
+
+  // S-13: a separação de um ioiô leva o modelo; sem ele, o parâmetro nem vai ao banco (funciona antes do `aplicar`).
+  test('avancar com modelo: p_modelo_id vai, o modelo volta; sem modelo, o parâmetro não vai', async () => {
+    const amb = montarResgate()
+    amb.responder('advance_redemption', (args) => ({
+      data: {
+        ok: true,
+        id: 123,
+        status: 'separado',
+        rastreio: null,
+        ...(args.p_modelo_id === undefined ? {} : { modelo: { id: args.p_modelo_id, nome: 'Melancia' } }),
+      },
+      error: null,
+    }))
+    expect(await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123, modelo_id: 7 })).toEqual({
+      ok: true,
+      dados: { id: 123, status: 'separado', rastreio: null, modelo: { id: 7, nome: 'Melancia' } },
+    })
+    expect(amb.chamadasDe('advance_redemption')[0]?.args).toMatchObject({ p_id: 123, p_modelo_id: 7 })
+    await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123 })
+    expect(amb.chamadasDe('advance_redemption')[1]?.args).not.toHaveProperty('p_modelo_id')
+    expect(await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123, modelo_id: 0 })).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
+    })
+  })
+
+  test.each([
+    ['model_required', 'modelo_obrigatorio'],
+    ['model_out_of_stock', 'modelo_sem_saldo'],
+    ['model_not_found', 'modelo_nao_encontrado'],
+  ])('avancar com modelo: %s → %s', async (sql, contrato) => {
+    const amb = montarResgate()
+    amb.lancar('advance_redemption', sql)
+    expect(await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123, modelo_id: 7 })).toEqual({
+      ok: false,
+      erro: contrato,
+    })
   })
 
   test.each([

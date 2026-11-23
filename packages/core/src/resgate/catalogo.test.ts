@@ -39,7 +39,123 @@ const PREMIO = {
 const ITEM_DO_BANCO = { ...PREMIO, imagem_path: FOTO }
 
 /** O que o serviço devolve: a URL pública no lugar do caminho. */
-const ITEM_DO_ESTOQUE = { ...PREMIO, imagem_url: `${PROJETO}/storage/v1/object/public/premios/${FOTO}` }
+const ITEM_DO_ESTOQUE = {
+  ...PREMIO,
+  imagem_url: `${PROJETO}/storage/v1/object/public/premios/${FOTO}`,
+  // S-13: o banco sem a coluna (antes do `aplicar`) vale como faixa comum.
+  por_modelo: false,
+}
+
+// ── S-13: estoque por modelo de ioiô ────────────────────────────────────────────────────────────────────────────
+
+const MODELOS = {
+  modelos: [{ id: 7, nome: 'Melancia', estoque_total: 40, separado: 3, disponivel: 37, ativo: true }],
+  estoque: { total: 40, separado: 3, em_maos: 37, pendentes: 5, restante: 32 },
+  faixas: [{ premio_id: 2, nome: '01 ioiô BALY', faixa_pontos: 30, ativo: true }],
+}
+
+describe('estoque por modelo de ioiô (S-13)', () => {
+  test('listar a faixa por modelo: o banco diz por_modelo; sem a migração, vale falso', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_list', () => ({ data: [{ ...ITEM_DO_BANCO, por_modelo: true }], error: null }))
+    expect(await chamar(estoque.listar, amb, amb.logistica.token, {})).toEqual({
+      ok: true,
+      dados: [{ ...ITEM_DO_ESTOQUE, por_modelo: true }],
+    })
+  })
+
+  test('modelos: logística, auditor e gestão; leitura não', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_models', () => ({ data: MODELOS, error: null }))
+    for (const conta of [amb.logistica, amb.auditor, amb.gestao]) {
+      expect(await chamar(estoque.modelos, amb, conta.token, {})).toEqual({ ok: true, dados: MODELOS })
+    }
+    expect(await chamar(estoque.modelos, amb, amb.leitura.token, {})).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('criar: o nome vai sem espaços sobrando; curto, longo ou com < > recusado no campo; repetido → modelo_existente', async () => {
+    const amb = montarResgate()
+    amb.responder('create_reward_model', () => ({ data: { ok: true, id: 9, nome: 'Uva Verde' }, error: null }))
+    expect(await chamar(estoque.modeloCriar, amb, amb.logistica.token, { nome: '  Uva   Verde ' })).toEqual({
+      ok: true,
+      dados: { id: 9, nome: 'Uva Verde' },
+    })
+    expect(amb.chamadasDe('create_reward_model')[0]?.args).toMatchObject({ p_nome: 'Uva Verde' })
+    for (const nome of ['X', 'a'.repeat(61), 'Uva <b>']) {
+      expect(await chamar(estoque.modeloCriar, amb, amb.logistica.token, { nome })).toEqual({
+        ok: false,
+        erro: 'entrada_invalida',
+        campos: { nome: 'nome_do_modelo_invalido' },
+      })
+    }
+    amb.lancar('create_reward_model', 'model_exists')
+    expect(await chamar(estoque.modeloCriar, amb, amb.auditor.token, { nome: 'Melancia' })).toEqual({
+      ok: false,
+      erro: 'modelo_existente',
+    })
+  })
+
+  test('remover: apagado ou desativado; com saldo → modelo_com_saldo', async () => {
+    const amb = montarResgate()
+    amb.responder('remove_reward_model', () => ({ data: { ok: true, id: 7, removido: 'desativado' }, error: null }))
+    expect(await chamar(estoque.modeloRemover, amb, amb.gestao.token, { id: 7 })).toEqual({
+      ok: true,
+      dados: { id: 7, removido: 'desativado' },
+    })
+    amb.lancar('remove_reward_model', 'model_has_stock')
+    expect(await chamar(estoque.modeloRemover, amb, amb.logistica.token, { id: 7 })).toEqual({
+      ok: false,
+      erro: 'modelo_com_saldo',
+    })
+  })
+
+  test('repor: logística e gestão, com idem (gerado se não vier); auditor não repõe', async () => {
+    const amb = montarResgate()
+    amb.responder('restock_model', () => ({
+      data: { ok: true, id: 7, estoque_total: 50, disponivel: 47, repetido: true },
+      error: null,
+    }))
+    expect(
+      await chamar(estoque.modeloRepor, amb, amb.logistica.token, { modelo_id: 7, quantidade: 10, idem: IDEM }),
+    ).toEqual({ ok: true, dados: { id: 7, estoque_total: 50, disponivel: 47, repetido: true } })
+    expect(amb.chamadasDe('restock_model')[0]?.args).toMatchObject({ p_id: 7, p_quantidade: 10, p_idem: IDEM })
+    await chamar(estoque.modeloRepor, amb, amb.gestao.token, { modelo_id: 7, quantidade: 1 })
+    expect(amb.chamadasDe('restock_model')[1]?.args.p_idem).toMatch(UUID)
+    expect(await chamar(estoque.modeloRepor, amb, amb.auditor.token, { modelo_id: 7, quantidade: 1 })).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+  })
+
+  test('ajustar: auditor e gestão; abaixo do separado → estoque_abaixo_reservado; logística não ajusta', async () => {
+    const amb = montarResgate()
+    amb.lancar('adjust_model_stock', 'stock_below_reserved')
+    const entrada = { modelo_id: 7, estoque_total: 1, motivo: 'avaria' }
+    expect(await chamar(estoque.modeloAjustar, amb, amb.auditor.token, entrada)).toEqual({
+      ok: false,
+      erro: 'estoque_abaixo_reservado',
+    })
+    expect(amb.chamadasDe('adjust_model_stock')[0]?.args).toMatchObject({ p_id: 7, p_total: 1, p_motivo: 'avaria' })
+    expect(await chamar(estoque.modeloAjustar, amb, amb.logistica.token, entrada)).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+  })
+
+  test('repor ou ajustar a própria faixa por modelo → estoque_por_modelo', async () => {
+    const amb = montarResgate()
+    amb.lancar('restock', 'stock_by_model')
+    amb.lancar('adjust_stock', 'stock_by_model')
+    expect(await chamar(estoque.repor, amb, amb.logistica.token, { premio_id: 2, quantidade: 5 })).toEqual({
+      ok: false,
+      erro: 'estoque_por_modelo',
+    })
+    expect(await chamar(estoque.ajustar, amb, amb.gestao.token, { premio_id: 2, estoque_total: 5 })).toEqual({
+      ok: false,
+      erro: 'estoque_por_modelo',
+    })
+  })
+})
 
 describe('estoque (T1, T2, G8)', () => {
   test('listar: logística, auditor e gestão; leitura não', async () => {

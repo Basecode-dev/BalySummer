@@ -114,6 +114,11 @@ export default async function DetalheDaEntrega({
             )}
             <div style={{ flex: 1 }}>
               <b>{d.premio.nome === d.premio.modelo ? d.premio.nome : `${d.premio.nome} · ${d.premio.modelo}`}</b>
+              {d.modelo_escolhido === null ? null : (
+                <p className={px('peq')}>
+                  Modelo separado: <b>{d.modelo_escolhido.nome}</b>
+                </p>
+              )}
               <p className={px('peq suave')}>
                 Faixa de {d.pontos} pontos
                 {desbloqueio === null ? null : <> · desbloqueada em {diaMes(desbloqueio)}</>}
@@ -241,6 +246,8 @@ export default async function DetalheDaEntrega({
             status={d.status}
             origem={d.origem}
             temRastreio={d.rastreio !== null}
+            porModelo={d.por_modelo}
+            modelos={d.modelos_disponiveis}
           />
         </div>
       </div>

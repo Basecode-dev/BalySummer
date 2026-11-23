@@ -29,6 +29,9 @@ const DETALHE: SaidaLogisticaVer = {
   origem: 'faixa',
   prazo_postagem_ate: '2026-12-04T12:00:00.000Z',
   atrasado: false,
+  por_modelo: false,
+  modelo_escolhido: null,
+  modelos_disponiveis: [],
   cupons_aprovados: { itens: [], proximo_cursor: null },
 }
 

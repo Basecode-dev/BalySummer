@@ -23,9 +23,15 @@ function releitura(): void {
 /** L4: o próximo passo (Separado → Enviado com rastreio → Entregue). */
 export async function avancar(id: unknown, form: FormData) {
   const rastreio = opcional(form, 'rastreio')
+  // S-13: na separação de um ioiô, o modelo escolhido.
+  const modelo = opcional(form, 'modelo_id')
   const r = await (
     await equipe()
-  ).chamar(logistica.avancar, { id: comoInteiro(id), ...(rastreio === undefined ? {} : { rastreio }) })
+  ).chamar(logistica.avancar, {
+    id: comoInteiro(id),
+    ...(rastreio === undefined ? {} : { rastreio }),
+    ...(modelo === undefined ? {} : { modelo_id: comoInteiro(modelo) }),
+  })
   if (r.ok) releitura()
   return limpar(r)
 }

@@ -87,6 +87,14 @@ export const mensagens = {
   premio_com_resgate: 'Prêmio com resgate: só é possível desativar.',
   /** P-130: `estoque repor` e `premios criar` com o mesmo `idem` e outros dados */
   idem_reutilizado: 'Este pedido já foi feito com outros dados. Atualize a tela e tente de novo.',
+  // S-13: estoque por modelo de ioiô.
+  estoque_por_modelo: 'Esta faixa usa o estoque por modelo: reponha e ajuste nos modelos de ioiô.',
+  modelo_obrigatorio: 'Escolha o modelo do ioiô para separar.',
+  modelo_sem_saldo: 'Este modelo não tem unidade em estoque. Escolha outro ou reponha no Estoque.',
+  modelo_nao_encontrado: 'Modelo não encontrado. Atualize a tela.',
+  modelo_existente: 'Já existe um modelo com este nome.',
+  modelo_com_saldo: 'Este modelo ainda tem unidades em estoque. Ajuste o total antes de remover.',
+  nome_do_modelo_invalido: 'O nome do modelo deve ter de 2 a 60 caracteres.',
 
   // ── Frente U: chave, foto e envio do cupom ─────────────────────────────────────────────────────────────────────
   qr_nao_reconhecido: 'Este QR code não é de um cupom fiscal eletrônico. Digite a chave.',

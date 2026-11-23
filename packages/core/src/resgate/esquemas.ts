@@ -216,6 +216,12 @@ export const saidaLogisticaVer = z.object({
   origem: z.enum(ORIGENS_DO_RESGATE),
   prazo_postagem_ate: ts.nullable(),
   atrasado: z.boolean(),
+  /** S-13: a faixa usa o estoque por modelo (os ioiôs): a separação pede o modelo. */
+  por_modelo: z.boolean(),
+  /** S-13: o modelo escolhido na separação (nulo antes dela, ou na faixa comum). */
+  modelo_escolhido: z.object({ id, nome: z.string() }).nullable(),
+  /** S-13: antes da separação de um ioiô, os modelos com unidade em estoque (a tela oferece só estes). */
+  modelos_disponiveis: z.array(z.object({ id, nome: z.string(), disponivel: z.int() })),
   cupons_aprovados: z.object({
     itens: z.array(
       z.object({
@@ -244,12 +250,16 @@ export const entradaAvancar = z.strictObject({
     .max(60, { error: 'rastreio_obrigatorio' })
     .refine((rastreio) => !/\p{Cc}/u.test(rastreio), { error: 'rastreio_obrigatorio' })
     .optional(),
+  /** S-13: na separação de um ioiô, o modelo escolhido (o banco confere se está ativo e tem saldo). */
+  modelo_id: id.optional(),
 })
 
 export const saidaAvancar = z.object({
   id,
   status: z.enum(['separado', 'enviado', 'entregue']),
   rastreio: z.string().nullable(),
+  /** S-13: o modelo gravado na separação de um ioiô; nulo nos outros avanços. */
+  modelo: z.object({ id, nome: z.string() }).nullable(),
 })
 
 /**
@@ -395,6 +405,8 @@ export const saidaEstoqueListar = z.array(
     ativo: z.boolean(),
     valor_mercado: z.number().nullable(),
     teve_resgate: z.boolean(),
+    /** S-13: faixa com estoque por modelo (os ioiôs): os números próprios não valem; o estoque é o dos modelos. */
+    por_modelo: z.boolean(),
   }),
 )
 export type SaidaEstoqueListar = z.output<typeof saidaEstoqueListar>
@@ -431,6 +443,62 @@ export const saidaEstoque = z.object({
 
 /** T2: `repetido` = o mesmo `idem` já tinha reposto (o banco devolve o resultado da primeira vez, sem somar de novo). */
 export const saidaReposicao = saidaEstoque.extend({ repetido: z.boolean() })
+
+// ── Estoque por modelo de ioiô (S-13) ───────────────────────────────────────────────────────────────────────────
+
+/** Os modelos (total recebido, separado e em mãos), o estoque comum e as faixas que usam os modelos. */
+export const saidaModelos = z.object({
+  modelos: z.array(
+    z.object({
+      id,
+      nome: z.string(),
+      estoque_total: z.int(),
+      /** Unidades atribuídas a pedidos não cancelados: separados, enviados, entregues e não entregues. */
+      separado: z.int(),
+      /** Em mãos, sem dono: o que a logística pode separar. */
+      disponivel: z.int(),
+      ativo: z.boolean(),
+    }),
+  ),
+  /** Estoque comum: em mãos − pendentes (ioiôs concedidos que ainda esperam a separação) = restante. */
+  estoque: z.object({
+    total: z.int(),
+    separado: z.int(),
+    em_maos: z.int(),
+    pendentes: z.int(),
+    restante: z.int(),
+  }),
+  faixas: z.array(z.object({ premio_id: id, nome: z.string(), faixa_pontos: z.int(), ativo: z.boolean() })),
+})
+export type SaidaModelos = z.output<typeof saidaModelos>
+
+export const entradaCriarModelo = z.strictObject({
+  nome: z
+    .string({ error: 'nome_do_modelo_invalido' })
+    .transform((nome) => nome.replace(/\s+/g, ' ').trim())
+    .pipe(
+      z
+        .string()
+        .min(2, { error: 'nome_do_modelo_invalido' })
+        .max(60, { error: 'nome_do_modelo_invalido' })
+        .refine((nome) => !/[\p{Cc}<>]/u.test(nome), { error: 'nome_do_modelo_invalido' }),
+    ),
+})
+export const saidaModeloCriado = z.object({ id, nome: z.string() })
+export const saidaModeloRemovido = z.object({ id, removido: z.enum(['apagado', 'desativado']) })
+
+export const entradaReporModelo = z.strictObject({
+  modelo_id: id,
+  quantidade: entradaRepor.shape.quantidade,
+  idem,
+})
+export const entradaAjustarModelo = z.strictObject({
+  modelo_id: id,
+  estoque_total: entradaAjustar.shape.estoque_total,
+  motivo: z.enum(MOTIVOS_DO_AJUSTE).optional(),
+})
+export const saidaEstoqueDoModelo = z.object({ id, estoque_total: z.int(), disponivel: z.int() })
+export const saidaReposicaoDoModelo = saidaEstoqueDoModelo.extend({ repetido: z.boolean() })
 
 // ── Produtos da equipe (G1 a G3) ────────────────────────────────────────────────────────────────────────────────
 

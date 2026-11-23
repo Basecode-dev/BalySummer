@@ -30,6 +30,7 @@ const base = {
   pct_restante: 100,
   estado: 'disponivel',
   valor_mercado: 89.9,
+  por_modelo: false,
 } as const
 
 const ITENS: SaidaEstoqueListar = [
