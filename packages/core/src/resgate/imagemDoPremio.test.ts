@@ -127,10 +127,10 @@ describe('premios imagem url (pedirUploadImagem)', () => {
     expect(amb.acessos).toContain('premios.pedirUploadImagem')
   })
 
-  test('gestão, logística e participante: barrados antes do banco; auditor sem a marca: o banco recusa', async () => {
+  test('leitura, logística e participante: barrados antes do banco; auditor sem a marca: o banco recusa', async () => {
     const { amb, servicos } = montar()
     bancoDaFoto(amb)
-    expect(await chamar(servicos.pedirUploadImagem, amb, amb.gestao.token, { id: 9 })).toEqual({
+    expect(await chamar(servicos.pedirUploadImagem, amb, amb.leitura.token, { id: 9 })).toEqual({
       ok: false,
       erro: 'sem_permissao',
     })
@@ -330,7 +330,7 @@ describe('premios imagem processar (processarImagem): sem decodificar', () => {
 
   test('não-administrador: sem_permissao; upload de outro (ou inexistente): foto_invalida; vencido: upload_expirado', async () => {
     const { amb, servicos } = montar()
-    expect(await chamar(servicos.processarImagem, amb, amb.gestao.token, { upload_id: randomUUID() })).toEqual({
+    expect(await chamar(servicos.processarImagem, amb, amb.logistica.token, { upload_id: randomUUID() })).toEqual({
       ok: false,
       erro: 'sem_permissao',
     })
@@ -375,7 +375,7 @@ describe('premios imagem remover (removerImagem)', () => {
 
   test('não-administrador: sem_permissao; faixa inexistente: premio_indisponivel', async () => {
     const { amb, servicos } = montar()
-    expect(await chamar(servicos.removerImagem, amb, amb.gestao.token, { id: 9 })).toEqual({
+    expect(await chamar(servicos.removerImagem, amb, amb.logistica.token, { id: 9 })).toEqual({
       ok: false,
       erro: 'sem_permissao',
     })

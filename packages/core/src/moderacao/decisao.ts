@@ -7,7 +7,7 @@ import { ATOR_DA_MODERACAO, FUNCOES_SQL_DA_MODERACAO as F, respostaDecisao, resp
 
 /**
  * A decisão do auditor (M9 a M12) e os motivos de reprovação (M11). Todas as regras ficam no banco, na ordem da S-06
- * (sessão e papel, travas, estado e reserva, conflito, teto de 90 por hora, foto vista, conta do dono, página
+ * (sessão e papel, travas, estado e reserva, conflito, teto de decisões por hora (300 por pessoa desde 24/11), foto vista, conta do dono, página
  * obrigatória, correção só para menos, motivo); o serviço só valida a forma e mapeia a recusa.
  */
 

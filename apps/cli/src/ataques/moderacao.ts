@@ -1,6 +1,6 @@
 /**
  * Ataques à moderação pelos serviços (plano v3 §6, itens 3, 8 e 9; S-06 S06-04): auditor no próprio cupom e no de
- * conta ligada, abrir sem motivo, aprovar sem `confere` quando a página é obrigatória, passar do teto de 90 decisões
+ * conta ligada, abrir sem motivo, aprovar sem `confere` quando a página é obrigatória, passar do teto de 300 decisões
  * por hora, a gestão e o auditor sem TOTP tentando moderar, a sessão da equipe com mais de 8 h, a URL de leitura da
  * foto depois de 61 s e a foto sem arquivo no Storage contando como vista (P-171). `pnpm cli ataque moderacao`.
  *
@@ -233,13 +233,13 @@ const semConfere: CenarioNoPalco<PalcoDaModeracao> = {
 }
 
 const tetoPorHora: CenarioNoPalco<PalcoDaModeracao> = {
-  id: 'MOD-teto-de-90-decisoes-por-hora',
-  ataque: 'Com 90 decisões na última hora, aprovar mais um cupom (com a foto vista e a página `confere`)',
+  id: 'MOD-teto-de-300-decisoes-por-hora',
+  ataque: 'Com 300 decisões na última hora, aprovar mais um cupom (com a foto vista e a página `confere`)',
   async executar(palco) {
     const aud = palco.membro('aud')
     const dono = palco.participante('p4')
-    // As 90 decisões da última hora, gravadas como dados de teste do palco (cupons de 0 ponto do participante p4).
-    const chaves = Array.from({ length: 90 }, () => gerarChave())
+    // As 300 decisões da última hora (o teto por pessoa desde 24/11), gravadas como dados de teste do palco (cupons de 0 ponto do participante p4).
+    const chaves = Array.from({ length: 300 }, () => gerarChave())
     await palco.noBanco(
       (sql) => sql`
         insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, status,
@@ -252,7 +252,7 @@ const tetoPorHora: CenarioNoPalco<PalcoDaModeracao> = {
     const liberar = await palco.decidir(aud, { decisao: 'liberar' })
     return resultado(
       erroDe(decidir) === 'teto_decisoes' && liberar.ok,
-      `91ª decisão → ${erroDe(decidir)}; cupom liberado → ${erroDe(liberar)}`,
+      `301ª decisão → ${erroDe(decidir)}; cupom liberado → ${erroDe(liberar)}`,
     )
   },
 }

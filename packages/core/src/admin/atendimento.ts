@@ -43,7 +43,7 @@ export const canalAtendimento = servico({
   entrada: entradaCanalAtendimento,
   saida: saidaCanalAtendimento,
   erros: ['canal_invalido'],
-  papeis: ['auditor'],
+  papeis: ['auditor', 'gestao'],
   registrarAcesso: 'admin.canalAtendimento',
   executar: async ({ url }, { sql }) => {
     const r = await sql.chamar('set_support_url', { p_url: url === null || url === '' ? null : url })

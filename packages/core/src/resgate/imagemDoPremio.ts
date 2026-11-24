@@ -134,8 +134,8 @@ export function criarArmazemDeImagensDoPremio(storage: StorageDosPremios): Armaz
 
 // ── Serviços ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** O administrador é auditor; a marca (`admin_roles.adm`) é conferida no banco. */
-const ADMINISTRADOR: readonly [Papel, ...Papel[]] = ['auditor']
+/** O auditor administrador (marca `admin_roles.adm`) ou a gestão (24/11); o banco confere em `private.eh_adm`. */
+const ADMINISTRADOR: readonly [Papel, ...Papel[]] = ['auditor', 'gestao']
 
 const caminhoDaImagem = (premioId: number, uploadId: string) => `${String(premioId)}/${uploadId}.jpg`
 

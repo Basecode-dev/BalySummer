@@ -89,7 +89,7 @@ select ok(private.telas_do_papel('gestao') @> array['moderacao', 'conferencia']
   'a gestão ganha Moderação e Auditar resgates; leitura e logística, não');
 select ok(not private.papel(pg_temp.uid('g'), pg_temp.sid('g'), 'auditor'),
   'private.papel continua sem hierarquia: a gestão não "é" auditor');
-select ok(not private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')), 'as faixas continuam só do auditor administrador');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')), 'a gestão administra as faixas (gestao_administra_e_teto_300, 24/11)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Moderação pela gestão

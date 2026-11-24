@@ -46,8 +46,8 @@ import {
  */
 
 const EDITORES: readonly [Papel, ...Papel[]] = ['auditor', 'gestao']
-/** Faixas (prêmios): o administrador é auditor; a gestão nem chega ao banco. */
-const ADMINISTRADOR: readonly [Papel, ...Papel[]] = ['auditor']
+/** Faixas (prêmios): o auditor administrador ou a gestão (24/11, gestao_administra_e_teto_300); o banco confere. */
+const ADMINISTRADOR: readonly [Papel, ...Papel[]] = ['auditor', 'gestao']
 
 /** A lista do banco, só com os campos do contrato (o que não está no esquema não sai). */
 function lista<T>(r: ResultadoSql, esquema: z.ZodType<T>): Resultado<T, CodigoErro> {

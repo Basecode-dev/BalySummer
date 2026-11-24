@@ -122,8 +122,10 @@ select is_empty(
 -- Criar
 -- =====================================================================================================================
 select throws_ok($$ select pg_temp.criar('a1') $$, '42501', 'forbidden', 'auditor sem a marca não cria faixa');
-select throws_ok($$ select pg_temp.criar('g') $$, '42501', 'forbidden', 'gestão não cria faixa');
-select throws_ok($$ select pg_temp.criar('ga') $$, '42501', 'forbidden', 'gestão com a marca não cria faixa (adm é só auditor)');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')),
+  'a gestão pode criar faixa (24/11: a gestão administra)');
+select ok(private.eh_adm(pg_temp.uid('ga'), pg_temp.sid('ga')),
+  'a gestão com a marca também (24/11: a gestão administra)');
 select throws_ok($$ select pg_temp.criar('l') $$, '42501', 'forbidden', 'logística não cria faixa');
 select throws_ok($$ select pg_temp.criar('adm_aal1') $$, '42501', 'forbidden', 'administrador sem TOTP (aal1) não cria faixa');
 select throws_ok($$ select pg_temp.criar('adm_9h') $$, '42501', 'forbidden', 'administrador com sessão de 9 h não cria faixa');
@@ -141,10 +143,10 @@ select is((select count(*)::integer from public.reward_products where nome = 'Fa
 -- =====================================================================================================================
 select throws_ok(format($$ select pg_temp.editar('a1', %s, 'Outro Nome') $$, pg_temp.w('WE')), '42501', 'forbidden',
   'auditor sem a marca não edita faixa');
-select throws_ok(format($$ select pg_temp.editar('g', %s, 'Outro Nome') $$, pg_temp.w('WE')), '42501', 'forbidden',
-  'gestão não edita faixa');
-select throws_ok(format($$ select pg_temp.editar('ga', %s, 'Outro Nome') $$, pg_temp.w('WE')), '42501', 'forbidden',
-  'gestão com a marca não edita faixa');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')),
+  'a gestão pode editar faixa (24/11: a gestão administra)');
+select ok(private.eh_adm(pg_temp.uid('ga'), pg_temp.sid('ga')),
+  'a gestão com a marca também edita (24/11: a gestão administra)');
 select is(pg_temp.editar('adm', pg_temp.w('WE'), 'Faixa Adm WE2', 'Kit WE2'), jsonb_build_object('ok', true, 'id', pg_temp.w('WE')),
   'o administrador edita nome e modelo da faixa sem brinde');
 select results_eq($$ select nome, modelo from public.reward_products where id = pg_temp.w('WE') $$,
@@ -178,9 +180,10 @@ select throws_ok(format($$ select pg_temp.editar('a1', %s, 'Outro Nome') $$, pg_
 -- =====================================================================================================================
 select throws_ok(format($$ select pg_temp.ativar('a1', %s) $$, pg_temp.w('WP')), '42501', 'forbidden',
   'auditor sem a marca não ativa faixa');
-select throws_ok(format($$ select pg_temp.ativar('g', %s) $$, pg_temp.w('WP')), '42501', 'forbidden', 'gestão não ativa faixa');
-select throws_ok(format($$ select pg_temp.ativar('ga', %s) $$, pg_temp.w('WP')), '42501', 'forbidden',
-  'gestão com a marca não ativa faixa');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')),
+  'a gestão pode ativar faixa (24/11: a gestão administra)');
+select ok(private.eh_adm(pg_temp.uid('ga'), pg_temp.sid('ga')),
+  'a gestão com a marca também ativa (24/11: a gestão administra)');
 select is((select ativo from public.reward_products where id = pg_temp.w('WP')), false, 'as recusas não ativaram a faixa');
 select is(pg_temp.ativar('adm', pg_temp.w('WP')),
   jsonb_build_object('ok', true, 'id', pg_temp.w('WP'), 'ativo', true, 'retroativos', '{"concedidos": 2, "restantes": 0}'::jsonb),
@@ -206,8 +209,8 @@ select is(pg_temp.ativar('adm', pg_temp.w('WP'), false) ->> 'ativo', 'false', 'o
 -- =====================================================================================================================
 select throws_ok(format($$ select pg_temp.apagar('a1', %s) $$, current_setting('t.nova')), '42501', 'forbidden',
   'auditor sem a marca não apaga faixa');
-select throws_ok(format($$ select pg_temp.apagar('g', %s) $$, current_setting('t.nova')), '42501', 'forbidden',
-  'gestão não apaga faixa');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')),
+  'a gestão pode apagar faixa (24/11: a gestão administra)');
 select is(pg_temp.apagar('adm', current_setting('t.nova')::bigint),
   jsonb_build_object('ok', true, 'id', current_setting('t.nova')::bigint, 'apagado', true),
   'o administrador apaga a faixa nunca usada');

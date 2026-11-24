@@ -106,10 +106,10 @@ select results_eq(
 -- =====================================================================================================================
 select throws_ok($$ select pg_temp.descrever('a1', pg_temp.w('WN'), 'Texto') $$, '42501', 'forbidden',
   'auditor sem a marca não edita a descrição');
-select throws_ok($$ select pg_temp.descrever('g', pg_temp.w('WN'), 'Texto') $$, '42501', 'forbidden',
-  'gestão não edita a descrição');
-select throws_ok($$ select pg_temp.descrever('ga', pg_temp.w('WN'), 'Texto') $$, '42501', 'forbidden',
-  'gestão com a marca não edita a descrição (adm é só auditor)');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')),
+  'a gestão pode editar a descrição (24/11: a gestão administra)');
+select ok(private.eh_adm(pg_temp.uid('ga'), pg_temp.sid('ga')),
+  'a gestão com a marca também (24/11: a gestão administra)');
 select throws_ok($$ select pg_temp.descrever('adm_aal1', pg_temp.w('WN'), 'Texto') $$, '42501', 'forbidden',
   'administrador sem TOTP (aal1) não edita a descrição');
 select throws_ok($$ select pg_temp.descrever('adm_9h', pg_temp.w('WN'), 'Texto') $$, '42501', 'forbidden',
@@ -120,7 +120,8 @@ select throws_ok($$ select pg_temp.emitir('l', pg_temp.w('WN')) $$, '42501', 'fo
   'logística não pede URL de upload da foto');
 select throws_ok($$ select pg_temp.emitir('p', pg_temp.w('WN')) $$, '42501', 'forbidden',
   'participante não pede URL de upload da foto');
-select throws_ok($$ select pg_temp.tirar('g', pg_temp.w('WN')) $$, '42501', 'forbidden', 'gestão não tira a foto');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')),
+  'a gestão pode tirar a foto (24/11: a gestão administra)');
 select throws_ok($$ select pg_temp.reservar('a1', gen_random_uuid()) $$, '42501', 'forbidden',
   'auditor sem a marca não reserva upload');
 select throws_ok($$ select pg_temp.registrar('a1', gen_random_uuid()) $$, '42501', 'forbidden',
@@ -129,8 +130,8 @@ select throws_ok($$ select pg_temp.recusar('a1', gen_random_uuid()) $$, '42501',
   'auditor sem a marca não recusa upload');
 select throws_ok($$ select pg_temp.canal('a1', 'https://wa.me/5548999999999') $$, '42501', 'forbidden',
   'auditor sem a marca não muda o canal de atendimento');
-select throws_ok($$ select pg_temp.canal('g', 'https://wa.me/5548999999999') $$, '42501', 'forbidden',
-  'gestão não muda o canal de atendimento');
+select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')),
+  'a gestão pode mudar o canal de atendimento (24/11: a gestão administra)');
 select throws_ok($$ select pg_temp.canal('adm_aal1', 'https://wa.me/5548999999999') $$, '42501', 'forbidden',
   'administrador sem TOTP não muda o canal de atendimento');
 
@@ -326,8 +327,8 @@ reset role;
 select results_eq(
   $$ select x.nome, public.staff_me(s.uid, s.sid) -> 'telas' ? 'atendimento'
        from (values ('adm'), ('a1'), ('ga')) as x (nome) join s on s.nome = x.nome order by x.nome $$,
-  $$ values ('a1', false), ('adm', true), ('ga', false) $$,
-  'admin eu: só o administrador vê a tela atendimento');
+  $$ values ('a1', false), ('adm', true), ('ga', true) $$,
+  'admin eu: o administrador e a gestão (24/11) veem a tela atendimento');
 
 select * from finish();
 rollback;

@@ -139,9 +139,9 @@ select hasnt_function('private', 'receipt_for_review', array['bigint'], 'private
 select hasnt_column('public', 'receipts', 'sefaz_situacao', 'sai a última coluna da SEFAZ (P-060)');
 select results_eq(
   $$ select chave::text, valor, so_migracao from public.settings where chave like 'mod\_%' order by 1 $$,
-  $$ values ('mod_adiamento_min', '60'::jsonb, true), ('mod_decisoes_hora', '90'::jsonb, true),
+  $$ values ('mod_adiamento_min', '60'::jsonb, true), ('mod_decisoes_hora', '300'::jsonb, true),
             ('mod_reserva_min', '30'::jsonb, true), ('mod_sorteio_k', '10'::jsonb, true) $$,
-  'parâmetros da moderação: sorteio de 10, reserva de 30 min (reserva_30_min), 90 decisões por hora, adiamento de 60 min (só migração)');
+  'parâmetros da moderação: sorteio de 10, reserva de 30 min (reserva_30_min), 300 decisões por hora (gestao_administra_e_teto_300), adiamento de 60 min (só migração)');
 select results_eq(
   $$ select x ->> 'texto', (x ->> 'permite_reenvio')::boolean, (x ->> 'sinaliza_conta')::boolean
        from jsonb_array_elements(public.rejection_reasons_staff(pg_temp.uid('a1'), pg_temp.sid('a1'))) as x
@@ -599,8 +599,10 @@ select throws_ok(format($$ select pg_temp.abrir('a1', %s) $$, current_setting('t
   'cupom já decidido não é aberto de novo');
 
 -- =====================================================================================================================
--- Teto de 90 decisões por hora (S06-P9)
+-- Teto de decisões por hora (S06-P9), por pessoa. O valor real é 300 (conferido acima); aqui o teste fixa 90 na
+-- transação para exercitar o mecanismo com poucos cupons.
 -- =====================================================================================================================
+update public.settings set valor = '90' where chave = 'mod_decisoes_hora';
 insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, pontos_declarados, status,
                              rejection_reason_id, reviewed_by, reviewed_at)
 select pg_temp.u(20), lpad((1000000 + n)::text, 44, '7'), '12345678000190', 'SP', '2610', '001', lpad(n::text, 9, '0'), 1,
