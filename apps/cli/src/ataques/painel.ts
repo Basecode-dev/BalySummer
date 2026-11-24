@@ -100,21 +100,26 @@ function chamarFaixas(palco: PalcoComEquipe, p: Participante) {
 
 const faixaSoAdministrador: CenarioNoPalco<PalcoComEquipe> = {
   id: 'PAINEL-faixa-so-administrador',
-  ataque: 'O auditor sem a marca de administrador e a gestão (aal2) ativam, desativam, editam e apagam uma faixa',
+  ataque:
+    'O auditor sem a marca de administrador e a logística (aal2) ativam, desativam, editam e apagam uma faixa (a gestão ' +
+    'administra desde 24/11, como o administrador)',
   async executar(palco) {
-    const [auditor, gestao, adm] = await Promise.all([
+    const [auditor, logistica, gestao, adm] = await Promise.all([
       chamarFaixas(palco, palco.membro('auditor')),
+      chamarFaixas(palco, palco.membro('logistica')),
       chamarFaixas(palco, palco.membro('gestao')),
       chamarFaixas(palco, palco.membro('adm')),
     ])
     const lista = (r: readonly { readonly ok: boolean; readonly erro?: string }[]) => r.map(erroDe).join(', ')
-    // Controle: o administrador passa da conferência e chega à faixa (que não existe), então a recusa dos outros é
-    // mesmo a da marca, não a do alvo.
+    // Controle: o administrador e a gestão (gestao_administra_e_teto_300) passam da conferência e chegam à faixa (que
+    // não existe), então a recusa dos outros é mesmo a do papel, não a do alvo.
     return resultado(
       todasRecusadas(auditor, ['sem_permissao']) &&
-        todasRecusadas(gestao, ['sem_permissao']) &&
+        todasRecusadas(logistica, ['sem_permissao']) &&
+        todasRecusadas(gestao, ['premio_indisponivel']) &&
         todasRecusadas(adm, ['premio_indisponivel']),
-      `auditor sem a marca → ${lista(auditor)}; gestão → ${lista(gestao)}; administrador (controle) → ${lista(adm)}`,
+      `auditor sem a marca → ${lista(auditor)}; logística → ${lista(logistica)}; gestão (administra) → ` +
+        `${lista(gestao)}; administrador (controle) → ${lista(adm)}`,
     )
   },
 }
@@ -150,29 +155,37 @@ function chamarEspecificacao(palco: PalcoComEquipe, p: Participante, canal: stri
 const especificacaoSoAdministrador: CenarioNoPalco<PalcoComEquipe> = {
   id: 'PAINEL-especificacao-so-administrador',
   ataque:
-    'O auditor sem a marca e a gestão (aal2) editam a descrição, pedem URL, processam e removem a foto de uma faixa e ' +
-    'trocam o canal de atendimento',
+    'O auditor sem a marca e a logística (aal2) editam a descrição, pedem URL, processam e removem a foto de uma faixa ' +
+    'e trocam o canal de atendimento (a gestão administra desde 24/11, como o administrador)',
   async executar(palco) {
     const canal = await canalAtual(palco)
-    const [auditor, gestao, adm] = await Promise.all([
+    const [auditor, logistica, gestao, adm] = await Promise.all([
       chamarEspecificacao(palco, palco.membro('auditor'), canal),
+      chamarEspecificacao(palco, palco.membro('logistica'), canal),
       chamarEspecificacao(palco, palco.membro('gestao'), canal),
       chamarEspecificacao(palco, palco.membro('adm'), canal),
     ])
     const lista = (r: readonly { readonly ok: boolean; readonly erro?: string }[]) => r.map(erroDe).join(', ')
-    // Controle: o administrador passa da conferência e para no alvo (faixa e upload inexistentes; o canal regravado
-    // com o mesmo valor volta `aceito` sem mudar nada), então a recusa dos outros é mesmo a da marca.
-    const [editar, pedir, processar, remover, canalAdm] = adm
-    const controle =
-      erroDe(editar) === 'premio_indisponivel' &&
-      erroDe(pedir) === 'premio_indisponivel' &&
-      erroDe(processar) === 'foto_invalida' &&
-      erroDe(remover) === 'premio_indisponivel' &&
-      canalAdm.ok &&
-      !canalAdm.dados.alterado
+    // Controle: o administrador e a gestão passam da conferência e param no alvo (faixa e upload inexistentes; o canal
+    // regravado com o mesmo valor volta `aceito` sem mudar nada), então a recusa dos outros é mesmo a do papel.
+    const passaDaConferencia = (r: typeof adm) => {
+      const [editar, pedir, processar, remover, canalDele] = r
+      return (
+        erroDe(editar) === 'premio_indisponivel' &&
+        erroDe(pedir) === 'premio_indisponivel' &&
+        erroDe(processar) === 'foto_invalida' &&
+        erroDe(remover) === 'premio_indisponivel' &&
+        canalDele.ok &&
+        !canalDele.dados.alterado
+      )
+    }
     return resultado(
-      todasRecusadas(auditor, ['sem_permissao']) && todasRecusadas(gestao, ['sem_permissao']) && controle,
-      `auditor sem a marca → ${lista(auditor)}; gestão → ${lista(gestao)}; administrador (controle) → ${lista(adm)}`,
+      todasRecusadas(auditor, ['sem_permissao']) &&
+        todasRecusadas(logistica, ['sem_permissao']) &&
+        passaDaConferencia(gestao) &&
+        passaDaConferencia(adm),
+      `auditor sem a marca → ${lista(auditor)}; logística → ${lista(logistica)}; gestão (administra) → ` +
+        `${lista(gestao)}; administrador (controle) → ${lista(adm)}`,
     )
   },
 }
