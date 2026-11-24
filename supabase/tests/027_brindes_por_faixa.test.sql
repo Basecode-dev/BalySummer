@@ -433,22 +433,23 @@ select results_eq(
   $$ select (x ->> 'adm')::boolean, x -> 'telas' ? 'impedidos'
        from (values (public.staff_me(pg_temp.uid('adm'), pg_temp.sid('adm'))), (public.staff_me(pg_temp.uid('a1'), pg_temp.sid('a1'))),
                     (public.staff_me(pg_temp.uid('ga'), pg_temp.sid('ga')))) as t (x) $$,
-  $$ values (true, true), (false, false), (false, false) $$,
-  'admin eu: o administrador vê a tela impedidos; auditor comum e gestão com a marca, não');
+  $$ values (true, true), (false, false), (true, true) $$,
+  'admin eu: o administrador e a gestão (24/11) veem a tela impedidos; o auditor comum, não');
 select is(public.staff_me(pg_temp.uid('adm'), pg_temp.sid('adm_aal1')) -> 'telas', '[]'::jsonb, 'administrador com aal1: nenhuma tela');
 select results_eq(
   $$ select private.eh_adm(pg_temp.uid('adm'), pg_temp.sid('adm')), private.eh_adm(pg_temp.uid('adm'), pg_temp.sid('adm_aal1')),
             private.eh_adm(pg_temp.uid('a1'), pg_temp.sid('a1')), private.eh_adm(pg_temp.uid('ga'), pg_temp.sid('ga')),
             private.eh_adm(pg_temp.uid('adm'), pg_temp.sid('a1')) $$,
-  $$ values (true, false, false, false, false) $$,
-  'eh_adm: auditor com papel válido (aal2, TOTP, sessão dele) e a marca; gestão com a marca não vale');
+  $$ values (true, false, false, true, false) $$,
+  'eh_adm: auditor com papel válido (aal2, TOTP, sessão dele) e a marca, ou a gestão (24/11)');
 
 create function pg_temp.adicionar(p text, p_cpf text, p_mascara text default '***.123.456-**',
                                   p_motivo text default 'funcionário da Baly informado') returns jsonb language sql as $$
   select public.impedido_add(pg_temp.uid(p), pg_temp.sid(p), pg_temp.h(p_cpf), p_mascara, p_motivo);
 $$;
 select throws_ok($$ select pg_temp.adicionar('a1', 'cpf-novo') $$, '42501', 'forbidden', 'auditor comum não adiciona');
-select throws_ok($$ select pg_temp.adicionar('ga', 'cpf-novo') $$, '42501', 'forbidden', 'gestão com a marca não adiciona');
+select ok(private.eh_adm(pg_temp.uid('ga'), pg_temp.sid('ga')),
+  'a gestão pode adicionar CPF impedido (24/11: a gestão administra)');
 select throws_ok($$ select pg_temp.adicionar('adm', 'cpf-novo', '123.456.789-09') $$, '22023', 'invalid_input', 'CPF completo não é guardado');
 select throws_ok($$ select pg_temp.adicionar('adm', 'cpf-novo', '***.123.456-**', 'curto') $$, '22023', 'reason_required', 'motivo curto');
 select set_config('t.imp1', pg_temp.adicionar('adm', 'cpf-novo')::text, true);

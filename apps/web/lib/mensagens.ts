@@ -187,7 +187,7 @@ export const rotulosDosPremios = {
   aviso_auditoria:
     'Toda mudança vai para a auditoria. Mudanças de pontos, de produtos, de prêmios e do estoque geram alerta para a gestão.',
   novo: 'Novo prêmio',
-  so_administrador: 'Só o administrador cria e altera as faixas.',
+  so_administrador: 'Só o administrador e a gestão criam e alteram as faixas.',
   vazio: 'Nenhum prêmio cadastrado.',
   faixa: 'Faixa',
   premio: 'Prêmio',
@@ -258,7 +258,7 @@ export const rotulosDoAtendimento = {
   ok_salvo: 'Canal de atendimento salvo.',
   ok_igual: 'Nada mudou: o canal já era este.',
   ok_removido: 'Canal removido: o link não aparece mais.',
-  so_administrador: 'Só o administrador altera o canal de atendimento.',
+  so_administrador: 'Só o administrador e a gestão alteram o canal de atendimento.',
 } as const
 
 export const rotulosDaLogistica = {

@@ -75,7 +75,7 @@ export const impedidosListar = servico({
   nome: 'admin.impedidosListar',
   entrada: entradaImpedidosListar,
   saida: saidaImpedidosListar,
-  papeis: ['auditor'],
+  papeis: ['auditor', 'gestao'],
   registrarAcesso: 'admin.impedidosListar',
   executar: async (dados, { sql }) => {
     const r = await sql.chamar(
@@ -102,7 +102,7 @@ export const impedidoAdicionar = servico({
   entrada: entradaImpedidoAdicionar,
   saida: saidaImpedidoAdicionar,
   erros: ['cpf_invalido', 'cpf_ja_impedido', 'motivo_obrigatorio'],
-  papeis: ['auditor'],
+  papeis: ['auditor', 'gestao'],
   registrarAcesso: 'admin.impedidoAdicionar',
   executar: async (dados, ajuda) => {
     const r = await ajuda.sql.chamar(
@@ -128,7 +128,7 @@ export const impedidoRemover = servico({
   entrada: entradaImpedidoRemover,
   saida: saidaImpedidoRemover,
   erros: ['impedido_nao_encontrado'],
-  papeis: ['auditor'],
+  papeis: ['auditor', 'gestao'],
   registrarAcesso: 'admin.impedidoRemover',
   executar: async (dados, { sql }) => {
     const r = await sql.chamar('impedido_remove', { p_id: dados.id }, { ator: 'p_actor' })

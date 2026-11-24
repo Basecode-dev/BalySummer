@@ -591,13 +591,22 @@ describe('faixas-adm (S-09, 04/11): faixas só pelo administrador', () => {
     ['delete_reward', (amb, token) => chamar(premios.apagar, amb, token, { id: 9 })],
   ]
 
-  test('gestão, logística e leitura: sem_permissao nos cinco, sem chegar ao banco', async () => {
+  test('logística e leitura: sem_permissao nos cinco, sem chegar ao banco', async () => {
     const amb = montarResgate()
     for (const [funcao, servico] of cinco) {
-      for (const conta of [amb.gestao, amb.logistica, amb.leitura]) {
+      for (const conta of [amb.logistica, amb.leitura]) {
         expect(await servico(amb, conta.token)).toEqual({ ok: false, erro: 'sem_permissao' })
       }
       expect(amb.chamadasDe(funcao)).toHaveLength(0)
+    }
+  })
+
+  test('gestão (24/11, gestao_administra_e_teto_300): chega ao banco nos cinco, que confere em private.eh_adm', async () => {
+    const amb = montarResgate()
+    for (const [funcao, servico] of cinco) {
+      amb.lancar(funcao, 'forbidden', '42501')
+      await servico(amb, amb.gestao.token)
+      expect(amb.chamadasDe(funcao).length, funcao).toBeGreaterThan(0)
     }
   })
 

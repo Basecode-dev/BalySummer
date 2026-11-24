@@ -54,7 +54,7 @@ const ITENS: SaidaEstoqueListar = [
   },
 ]
 
-const FRASE = 'Só o administrador cria e altera as faixas.'
+const FRASE = 'Só o administrador e a gestão criam e alteram as faixas.'
 
 describe('prêmios por faixa', () => {
   test('sem adm (auditor, gestão): a lista só para leitura, sem botão nem formulário, com a frase', () => {

@@ -86,9 +86,9 @@ describe('admin impedidos listar (S-09): só o administrador; CPF mascarado; nun
     })
   })
 
-  test('logística, gestão e participante nem chegam ao banco (papel auditor, aal2)', async () => {
+  test('logística, leitura e participante nem chegam ao banco (auditor ou gestão, aal2)', async () => {
     const amb = montarResgate()
-    for (const conta of [amb.logistica, amb.gestao]) {
+    for (const conta of [amb.logistica, amb.leitura]) {
       expect(await chamar(admin.impedidosListar, amb, conta.token, {})).toEqual({ ok: false, erro: 'sem_permissao' })
     }
     expect(await chamar(admin.impedidosListar, amb, amb.participante.token, {})).toEqual({
@@ -96,6 +96,13 @@ describe('admin impedidos listar (S-09): só o administrador; CPF mascarado; nun
       erro: 'mfa_obrigatorio',
     })
     expect(amb.chamadasDe('impedidos_list')).toHaveLength(0)
+  })
+
+  test('gestão (24/11, gestao_administra_e_teto_300): chega ao banco, que confere em private.eh_adm', async () => {
+    const amb = montarResgate()
+    amb.lancar('impedidos_list', 'forbidden', '42501')
+    await chamar(admin.impedidosListar, amb, amb.gestao.token, {})
+    expect(amb.chamadasDe('impedidos_list')).toHaveLength(1)
   })
 })
 

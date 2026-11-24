@@ -44,7 +44,7 @@ describe('fases do Dia 5 pelos serviços: cobertura do §6 sem id repetido', () 
       'MOD-proprio-cupom',
       'MOD-conta-ligada-aparelho',
       'MOD-abrir-sem-motivo',
-      'MOD-teto-de-90-decisoes-por-hora',
+      'MOD-teto-de-300-decisoes-por-hora',
       'MOD-aprovar-sem-confere',
       'MOD-leitura-e-aal1-nao-moderam',
       'MOD-sessao-da-equipe-com-mais-de-8h',
