@@ -8,14 +8,15 @@ import type { ItemHistoricoCupom } from '@baly/core/leituras/esquemas'
 import { maisCuponsAcao } from '@/lib/acoes/cupom'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { cx } from './colega.ts'
-import { diaRelativo } from './datas.ts'
+import { diaMesAno, diaRelativo } from './datas.ts'
 import { Icone } from './Icone.tsx'
 
 /**
  * A aba "Cupons" do `app-historico.html` do colega (H2, H3): cada cupom com a loja (ou o CNPJ), o estado, a compra
  * (mês/ano: a chave só traz isso), quando foi enviado, os itens e o protocolo. Recusado aparece só como "Reprovado",
  * **sem o motivo** (10/11, pedido da Baly: o auditor só recusa); "Enviar nova foto" só nos cupons antigos cujo motivo
- * permitia (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor.
+ * permitia (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor. S-14: o cupom devolvido
+ * pela equipe mostra o motivo e "Corrigir cupom" até o fim do cadastro.
  */
 
 export type NotaDaLista = ItemHistoricoCupom
@@ -34,6 +35,8 @@ function estado(nota: NotaDaLista): { readonly rotulo: string; readonly classe: 
       return { rotulo: 'Recusado', classe: 'status--erro' }
     case 'estornado':
       return { rotulo: 'Estornado', classe: 'status--erro' }
+    case 'devolvido':
+      return { rotulo: 'Devolvido para correção', classe: 'status--alerta' }
   }
 }
 
@@ -46,7 +49,7 @@ function itens(nota: NotaDaLista): string {
 
 function Nota({ nota }: { readonly nota: NotaDaLista }) {
   const e = estado(nota)
-  const zerado = nota.status === 'reprovado' || nota.status === 'estornado'
+  const zerado = nota.status === 'reprovado' || nota.status === 'estornado' || nota.status === 'devolvido'
   return (
     <article className={cx('cartao pilha')} style={g('8px')}>
       <div className={cx('linha entre')}>
@@ -71,6 +74,30 @@ function Nota({ nota }: { readonly nota: NotaDaLista }) {
                 Enviar nova foto
               </Link>
             </div>
+          </div>
+        </div>
+      ) : null}
+      {nota.status === 'devolvido' && nota.devolucao !== null ? (
+        <div className={cx('aviso aviso--alerta')}>
+          <Icone nome="alerta" />
+          <div className={cx('pilha')} style={g('8px')}>
+            <p>A equipe devolveu este cupom para você corrigir. {nota.devolucao.texto}</p>
+            {nota.pode_corrigir ? (
+              <>
+                <p className={cx('peq suave')}>Corrija até {diaMesAno(nota.devolucao.ate)}.</p>
+                <div className={cx('linha')} style={g('8px')}>
+                  <Link
+                    className={cx('botao botao--peq')}
+                    href={`/app/cupom/corrigir/${nota.protocolo}`}
+                    prefetch={false}
+                  >
+                    Corrigir cupom
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <p className={cx('peq suave')}>O prazo para corrigir terminou com o fim do cadastro.</p>
+            )}
           </div>
         </div>
       ) : null}

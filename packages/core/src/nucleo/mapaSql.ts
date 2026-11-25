@@ -175,6 +175,10 @@ export const MAPA_SQL = {
   lgpd_login_not_closed: 'login_nao_encerrado',
   lgpd_request_not_released: 'dados_nao_liberados',
   lgpd_download_expired: 'download_expirado',
+  // ── devolver_para_correcao (S-14, 25/11): devolver ao participante e corrigir ────────────────────────────────
+  return_not_allowed: 'devolucao_nao_permitida',
+  return_reason_invalid: 'entrada_invalida',
+  correction_not_allowed: 'correcao_nao_permitida',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

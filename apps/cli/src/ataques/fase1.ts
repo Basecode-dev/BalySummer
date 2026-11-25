@@ -478,6 +478,10 @@ const FUNCOES = [
   'return_redemption',
   // Tela "Resumo" (12/11): só service_role; anônimo recebe a recusa do próprio Postgres
   'admin_resumo',
+  // S-14 (devolver para correção): só service_role
+  'correct_receipt',
+  'return_receipt',
+  'return_rejected_receipt',
 ] as const
 
 const apiAnonima: Cenario = {

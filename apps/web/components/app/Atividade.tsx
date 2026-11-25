@@ -24,6 +24,7 @@ function icone(item: ItemDaAtividade): { readonly nome: NomeDoIcone; readonly cl
   if (item.status === 'aprovado') return { nome: 'check', classe: 'item__ico' }
   if (item.status === 'reprovado' || item.status === 'estornado')
     return { nome: 'x', classe: 'item__ico item__ico--alerta' }
+  if (item.status === 'devolvido') return { nome: 'alerta', classe: 'item__ico item__ico--alerta' }
   return { nome: 'recibo', classe: 'item__ico' }
 }
 

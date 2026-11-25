@@ -15,6 +15,7 @@ import type { MotivoFoto } from '../foto/jpeg.ts'
  * | `recusarUpload`  | `reject_upload`          | `p_upload_id`, `p_motivo`                                                    |
  * | `enviar`         | `submit_receipt`         | `p_access_key`, `p_items`, `p_foto_ids`, `p_idem`                            |
  * | `reenviar`       | `resubmit_receipt`       | `p_receipt_id`, `p_foto_ids`, `p_idem`                                       |
+ * | `corrigir`       | `correct_receipt`        | `p_id`, `p_items`, `p_foto_ids`, `p_idem` (S-14)                             |
  */
 export const FUNCOES_SQL_DO_CUPOM = {
   checarChave: 'check_receipt_key',
@@ -24,6 +25,7 @@ export const FUNCOES_SQL_DO_CUPOM = {
   recusarUpload: 'reject_upload',
   enviar: 'submit_receipt',
   reenviar: 'resubmit_receipt',
+  corrigir: 'correct_receipt',
 } as const
 
 /**

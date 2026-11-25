@@ -84,3 +84,29 @@ export async function decidir(pedido: unknown) {
   const r = await (await equipe()).chamar(nucleo().moderacao.decidir, entrada)
   return limpar(r)
 }
+
+/**
+ * S-14: "Devolver para correção" do cupom reservado (auditor e gestão), com um motivo da lista. O banco confere a
+ * reserva, a foto vista, o conflito de interesse e a devolução única.
+ */
+export async function devolver(id: unknown, motivo: unknown) {
+  const r = await (
+    await equipe()
+  ).chamar(nucleo().moderacao.devolver, {
+    id: comoInteiro(id),
+    motivo: comoTexto(motivo),
+  })
+  return limpar(r)
+}
+
+/** S-14: só a gestão devolve um cupom já recusado, pelo protocolo, com o motivo da lista e uma justificativa. */
+export async function devolverRecusado(form: FormData) {
+  const r = await (
+    await equipe()
+  ).chamar(nucleo().moderacao.devolverRecusado, {
+    protocolo: texto(form, 'protocolo').trim().toUpperCase(),
+    motivo: texto(form, 'motivo'),
+    justificativa: texto(form, 'justificativa'),
+  })
+  return limpar(r)
+}

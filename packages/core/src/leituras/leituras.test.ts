@@ -74,12 +74,14 @@ const CHAVES_DO_ITEM_DE_CUPOM = [
   'chave',
   'cnpj',
   'corrigido',
+  'devolucao',
   'emissao',
   'enviado_em',
   'id',
   'itens',
   'loja',
   'motivo',
+  'pode_corrigir',
   'pode_reenviar',
   'pontos',
   'prazo_ate',
@@ -779,6 +781,56 @@ describe('S05-04 historico cupons por cursor (keyset (created_at, id) decrescent
     const { deps } = dublesDoCupom({ historico_cupons: okSql({ itens: [errado] }) })
     const r = await historicoCupons(deps, { entrada: {}, token: TOKEN, ctx: CTX })
     expect(r).toMatchObject({ ok: true, dados: { itens: [{ pode_reenviar: false, motivo: null, prazo_ate: null }] } })
+  })
+
+  test('S-14: devolvido para correção, com o motivo, o texto, o prazo em ISO e "Corrigir cupom"', async () => {
+    const devolvido = cupomDoBanco(9, {
+      status: 'devolvido',
+      pontos: 0,
+      prazo_ate: null,
+      devolucao: { motivo: 'itens', texto: 'Os itens não conferem com o cupom.', ate: '2027-03-01T02:59:59+00:00' },
+      pode_corrigir: true,
+    })
+    const { deps } = dublesDoCupom({ historico_cupons: okSql({ itens: [devolvido] }) })
+    const r = await historicoCupons(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(r).toMatchObject({
+      ok: true,
+      dados: {
+        itens: [
+          {
+            status: 'devolvido',
+            pontos: 0,
+            devolucao: {
+              motivo: 'itens',
+              texto: 'Os itens não conferem com o cupom.',
+              ate: '2027-03-01T02:59:59.000Z',
+            },
+            pode_corrigir: true,
+            pode_reenviar: false,
+          },
+        ],
+      },
+    })
+  })
+
+  test('S-14: devolução e "Corrigir" só no devolvido; sem a migração (sem os campos), nulo e falso', async () => {
+    const errado = cupomDoBanco(10, {
+      status: 'em_analise',
+      devolucao: { motivo: 'foto', texto: 'A foto está ilegível ou cortada.', ate: '2027-03-01T02:59:59+00:00' },
+      pode_corrigir: true,
+    })
+    const antigo = cupomDoBanco(11)
+    const { deps } = dublesDoCupom({ historico_cupons: okSql({ itens: [errado, antigo] }) })
+    const r = await historicoCupons(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(r).toMatchObject({
+      ok: true,
+      dados: {
+        itens: [
+          { devolucao: null, pode_corrigir: false },
+          { devolucao: null, pode_corrigir: false },
+        ],
+      },
+    })
   })
 })
 

@@ -135,6 +135,33 @@ const RPCS: readonly (readonly [string, string, string, CorpoDaRpc])[] = [
       p_idem: randomUUID(),
     }),
   ],
+  // S-14 (devolver para correção): a correção e as duas devoluções são só do servidor.
+  [
+    'S14-A1',
+    'correct_receipt',
+    'atual',
+    (p) => ({
+      p_user_id: p.uid,
+      p_session_id: p.sid,
+      p_id: 1,
+      p_items: [{ sku: SKU_DE_TESTE, qtd: 1 }],
+      p_foto_ids: [],
+      p_idem: randomUUID(),
+    }),
+  ],
+  ['S14-A1', 'return_receipt', 'atual', (p) => ({ p_user_id: p.uid, p_session_id: p.sid, p_id: 1, p_motivo: 'itens' })],
+  [
+    'S14-A1',
+    'return_rejected_receipt',
+    'atual',
+    (p) => ({
+      p_user_id: p.uid,
+      p_session_id: p.sid,
+      p_id: 1,
+      p_motivo: 'itens',
+      p_justificativa: 'tentativa direta pela API',
+    }),
+  ],
   ['S03-A1', 'check_receipt_key', 'antiga', () => ({ p_access_key: gerarChave() })],
   [
     'S03-A1',

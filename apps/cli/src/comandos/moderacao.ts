@@ -6,7 +6,13 @@
 import { parseArgs } from 'node:util'
 import { criarDbAdmin } from '@baly/core/db'
 import { textosDaModeracao } from '@baly/core/mensagens'
-import { criarAssinadorDeFotos, criarServicosDaModeracao, PAGINAS, SINAIS } from '@baly/core/moderacao'
+import {
+  criarAssinadorDeFotos,
+  criarServicosDaModeracao,
+  MOTIVOS_DA_DEVOLUCAO,
+  PAGINAS,
+  SINAIS,
+} from '@baly/core/moderacao'
 import type { ServicosDaModeracao } from '@baly/core/moderacao'
 import type { CodigoErro, Resultado } from '@baly/core/nucleo'
 import type { Comando } from '../comando.ts'
@@ -292,4 +298,58 @@ const decidir: Comando = {
   },
 }
 
-export const comandosDaModeracao = { fila, proximo, abrir, ver, foto, ficha, motivos, decidir }
+const LISTA_DE_MOTIVOS = MOTIVOS_DA_DEVOLUCAO.join(' | ')
+
+function textoDaDevolucao(d: { protocolo: string }): string {
+  return `${d.protocolo} devolvido para correção. O participante foi avisado no sino.`
+}
+
+const devolver: Comando = {
+  uso: `moderacao devolver --id 123 --motivo (${LISTA_DE_MOTIVOS})`,
+  resumo: 'Devolve o cupom reservado ao participante para correção (S-14), com a foto vista; uma vez por cupom',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, id: { type: 'string' }, motivo: { type: 'string' } },
+    })
+    const entrada = { id: inteiro(values.id, '--id'), motivo: exigirOpcao(values.motivo, '--motivo') }
+    const { r } = await comSessao(values.sessao, entrada, (s, amb, c) => s.devolver(amb.deps, c))
+    return imprimirResultado(r, values.json, textoDaDevolucao)
+  },
+}
+
+const devolverRecusado: Comando = {
+  uso: `moderacao devolver-recusado --protocolo C-123 --motivo (${LISTA_DE_MOTIVOS}) --justificativa "10 a 200 caracteres"`,
+  resumo: 'Só a gestão: devolve para correção um cupom já recusado (S-14), com justificativa (sem dado pessoal)',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: {
+        ...OPCOES_COMUNS,
+        protocolo: { type: 'string' },
+        motivo: { type: 'string' },
+        justificativa: { type: 'string' },
+      },
+    })
+    const entrada = {
+      protocolo: exigirOpcao(values.protocolo, '--protocolo'),
+      motivo: exigirOpcao(values.motivo, '--motivo'),
+      justificativa: exigirOpcao(values.justificativa, '--justificativa'),
+    }
+    const { r } = await comSessao(values.sessao, entrada, (s, amb, c) => s.devolverRecusado(amb.deps, c))
+    return imprimirResultado(r, values.json, textoDaDevolucao)
+  },
+}
+
+export const comandosDaModeracao = {
+  fila,
+  proximo,
+  abrir,
+  ver,
+  foto,
+  ficha,
+  motivos,
+  decidir,
+  devolver,
+  devolverRecusado,
+}

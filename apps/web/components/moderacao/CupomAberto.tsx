@@ -13,9 +13,15 @@ import { Folha } from '@/components/painel/Folha'
 import { useAcao } from '@/components/painel/useAcao'
 import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { useAgora } from '@/components/painel/useAgora'
-import { motivoDaRecusa } from '@baly/core/moderacao/esquemas'
-import type { CodigoSinal, ResultadoPagina, SaidaMotivos, SaidaVer } from '@baly/core/moderacao/esquemas'
-import { decidir, proximo } from '@/lib/acoes/moderacao'
+import { MOTIVOS_DA_DEVOLUCAO, motivoDaRecusa, TEXTOS_DA_DEVOLUCAO } from '@baly/core/moderacao/esquemas'
+import type {
+  CodigoSinal,
+  MotivoDaDevolucao,
+  ResultadoPagina,
+  SaidaMotivos,
+  SaidaVer,
+} from '@baly/core/moderacao/esquemas'
+import { decidir, devolver, proximo } from '@/lib/acoes/moderacao'
 import { dataHora, relogio, segundosAte } from '@/lib/equipe/datas'
 import { guardar } from '@/lib/estado'
 import { mensagem, preencher, rotulosDoPainel, textosDaModeracao } from '@/lib/mensagens'
@@ -99,6 +105,10 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
   const [encerrado, setEncerrado] = useState<FalhaDaAcao | null>(null)
   const [folhaReprovar, setFolhaReprovar] = useState(false)
   const [folhaFicha, setFolhaFicha] = useState(false)
+  // S-14: devolver para correção, com um motivo da lista.
+  const [folhaDevolver, setFolhaDevolver] = useState(false)
+  const [motivoDaDevolucao, setMotivoDaDevolucao] = useState<MotivoDaDevolucao | null>(null)
+  const [devolvendo, setDevolvendo] = useState(false)
   // Recusa única (10/11, pedido da Baly): sem escolher motivo; o painel manda sempre o genérico (`recusa_unica`).
   const recusa = motivos === null ? null : motivoDaRecusa(motivos)
 
@@ -175,7 +185,25 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
     await seguirParaOProximo()
   }
 
+  async function devolverParaCorrecao() {
+    if (motivoDaDevolucao === null) return
+    setDevolvendo(true)
+    setFalha(null)
+    const r = await executar(() => devolver(cupom.id, motivoDaDevolucao))
+    setDevolvendo(false)
+    setFolhaDevolver(false)
+    if (!r.ok) {
+      setFalha(r)
+      if (ENCERRAM.has(r.erro)) setEncerrado(r)
+      return
+    }
+    avisar(`${cupom.protocolo} devolvido para correção. O participante foi avisado.`)
+    await seguirParaOProximo()
+  }
+
   const enviadoDia = diaRelativo(cupom.enviado_em)
+  // Devolver: com a reserva e a foto vista (o banco confere de novo); uma vez por cupom.
+  const podeDevolver = reservaValendo && fotoVista && cupom.correcao === null
   const vencida = encerrado !== null || restante === 0
 
   return (
@@ -241,6 +269,15 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
         <Aviso tipo="erro">{textoDaRecusa(falha)}</Aviso>
       )}
       {cupom.reenvio_de === null ? null : <Aviso>Reenvio de {cupom.reenvio_de}, com foto nova.</Aviso>}
+      {cupom.correcao === null ? null : (
+        <Aviso tipo="alerta">
+          <b>Corrigido pelo participante</b> {diaRelativo(cupom.correcao.corrigido_em)} às{' '}
+          {horaSp(cupom.correcao.corrigido_em)}, depois de devolvido ({TEXTOS_DA_DEVOLUCAO[cupom.correcao.motivo]})
+          {cupom.correcao.foto_nova ? ', com foto nova' : ', com a mesma foto'}. Antes:{' '}
+          {cupom.correcao.itens_antes.map((i) => `${String(i.qtd)}× ${i.nome} ${i.embalagem}`).join(', ')} ={' '}
+          {cupom.correcao.pontos_antes} pts. Esta é a única correção: não dá para devolver de novo.
+        </Aviso>
+      )}
       {foraDoPeriodo === null ? null : (
         <Aviso tipo="alerta">
           {preencher(rotulosDoPainel.dia_da_compra_alerta, {
@@ -491,6 +528,17 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
                 Recusar
               </button>
               <button
+                className={px('botao botao--contorno')}
+                type="button"
+                disabled={!podeDevolver || decidindo !== null || devolvendo}
+                onClick={() => {
+                  setMotivoDaDevolucao(null)
+                  setFolhaDevolver(true)
+                }}
+              >
+                Devolver para correção
+              </button>
+              <button
                 className={px('botao botao--texto')}
                 type="button"
                 disabled={!permitidas.liberar || decidindo !== null}
@@ -547,6 +595,52 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
             </button>
           </form>
         )}
+      </Folha>
+
+      <Folha
+        aberta={folhaDevolver}
+        titulo="Devolver para correção"
+        aoFechar={() => {
+          setFolhaDevolver(false)
+        }}
+      >
+        <p className={px('peq suave')}>
+          O cupom sai da fila e volta para o participante corrigir os itens e, se quiser, a foto, até o fim do cadastro.
+          Ele vê o motivo no sino e no histórico. Depois da correção, o cupom volta à fila com a data do envio. Cada
+          cupom só pode ser devolvido uma vez.
+        </p>
+        <form
+          className={px('pilha')}
+          style={g('14px')}
+          onSubmit={(e) => {
+            e.preventDefault()
+            void devolverParaCorrecao()
+          }}
+        >
+          <div className={px('pilha')} style={g('8px')} role="radiogroup" aria-label="Motivo da devolução">
+            {MOTIVOS_DA_DEVOLUCAO.map((m) => (
+              <label key={m} className={px('linha')} style={g('8px')}>
+                <input
+                  type="radio"
+                  name="motivo_devolucao"
+                  value={m}
+                  checked={motivoDaDevolucao === m}
+                  onChange={() => {
+                    setMotivoDaDevolucao(m)
+                  }}
+                />
+                <span>{TEXTOS_DA_DEVOLUCAO[m]}</span>
+              </label>
+            ))}
+          </div>
+          <button
+            className={px('botao botao--bloco')}
+            type="submit"
+            disabled={motivoDaDevolucao === null || devolvendo}
+          >
+            {devolvendo ? 'Devolvendo…' : 'Devolver ao participante'}
+          </button>
+        </form>
       </Folha>
 
       <Folha

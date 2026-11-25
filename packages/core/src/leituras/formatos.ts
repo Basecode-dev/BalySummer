@@ -11,6 +11,7 @@ export const ROTULOS_DO_CUPOM: Readonly<Record<StatusCupom, string>> = {
   aprovado: 'Aprovado',
   reprovado: 'Reprovado',
   estornado: 'Estornado',
+  devolvido: 'Devolvido para correção',
 }
 
 /** "Aprovado com correção" quando o auditor corrigiu para menos (`corrigido`). */

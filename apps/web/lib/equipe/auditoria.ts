@@ -9,6 +9,9 @@ const ACOES: Readonly<Record<string, string>> = {
   cupom_reprovado: 'Cupom recusado',
   cupom_liberado: 'Cupom devolvido à fila',
   cupom_recebido: 'Cupom recebido',
+  // S-14 (25/11): devolvido ao participante e corrigido por ele.
+  cupom_devolvido: 'Cupom devolvido para correção',
+  cupom_corrigido: 'Cupom corrigido pelo participante',
   cupom_aberto_por_protocolo: 'Cupom aberto por protocolo',
   ficha_aberta: 'Ficha aberta',
   endereco_visto: 'Endereço lido',

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { paraTs } from '../cupom/sql.ts'
 import { REGEX_CHAVE } from '../nfce/chave.ts'
-import { LIGACOES, SITUACOES_DA_CONTA, STATUS_DO_CUPOM } from './esquemas.ts'
+import { LIGACOES, MOTIVOS_DA_DEVOLUCAO, SITUACOES_DA_CONTA, STATUS_DO_CUPOM } from './esquemas.ts'
 
 /**
  * As funções da migração `moderacao_v2` (frente B; S-06), todas `service_role`, com o ator e a sessão da
@@ -22,6 +22,9 @@ export const FUNCOES_SQL_DA_MODERACAO = {
   motivos: 'rejection_reasons_staff',
   decidir: 'review_receipt',
   liberar: 'release_receipt',
+  /** S-14 (migração `devolver_para_correcao`): devolver o cupom reservado e, só a gestão, o já recusado. */
+  devolver: 'return_receipt',
+  devolverRecusado: 'return_rejected_receipt',
 } as const
 
 /** O auditor vai como `p_user_id` (CLAUDE.md, D34); trocar por `p_actor` é só aqui, se a B preferir. */
@@ -89,6 +92,18 @@ export const respostaVer = z.object({
     }),
   ),
   pagina: z.object({ obrigatoria: z.boolean(), url: z.string().nullable().optional() }),
+  /** S-14: opcional, para o cupom não cair entre a publicação e o `aplicar` da migração (lição do P-333). */
+  correcao: z
+    .object({
+      motivo: z.enum(MOTIVOS_DA_DEVOLUCAO),
+      devolvido_em: tsDoBanco,
+      corrigido_em: tsDoBanco,
+      pontos_antes: inteiro,
+      foto_nova: z.boolean(),
+      itens_antes: z.array(z.object({ sku: z.string(), nome: z.string(), embalagem: z.string(), qtd: inteiro })),
+    })
+    .nullable()
+    .optional(),
 })
 
 /** O caminho volta **só ao serviço**, que assina a URL de 60 s; ele nunca sai daqui. */
@@ -139,6 +154,9 @@ export const respostaDecisao = z.object({
   pontos: inteiro.optional(),
   permite_reenvio: z.boolean().optional(),
 })
+
+/** S-14: `return_receipt` e `return_rejected_receipt` (a recusa devolvida já virou falha no `chamar`). */
+export const respostaDevolucao = z.object({ id: idDoBanco, status: z.literal('devolvido') })
 
 /** `{uid}/{uuid}.jpg`, o mesmo do `cupom processar` (S-03). Outro formato: o serviço não assina. */
 export const REGEX_CAMINHO_DA_FOTO =

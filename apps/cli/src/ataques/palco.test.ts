@@ -101,6 +101,8 @@ describe('fase com palco (P-083): contas de teste divididas pelos cenários, lim
       'S05-A1',
       'S05-A2',
       'S05-A3',
+      // S-14: a correção e as devoluções direto na API
+      'S14-A1',
     ]
     for (const prefixo of prefixos) expect(ids.some((id) => id.includes(prefixo))).toBe(true)
   })

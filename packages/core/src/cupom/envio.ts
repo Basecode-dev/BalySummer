@@ -4,7 +4,7 @@ import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
 import { servico } from '../nucleo/servico.ts'
 import type { ResultadoSql } from '../nucleo/servico.ts'
 import { ERROS_DA_CHAVE } from './checarChave.ts'
-import { entradaEnviarCupom, entradaReenviarCupom, saidaEnvio } from './esquemas.ts'
+import { entradaCorrigirCupom, entradaEnviarCupom, entradaReenviarCupom, saidaEnvio } from './esquemas.ts'
 import type { SaidaEnvio } from './esquemas.ts'
 import { FUNCOES_SQL_DO_CUPOM, paraTs, respostaEnvio } from './sql.ts'
 
@@ -32,6 +32,17 @@ export const ERROS_DO_REENVIO = [
   'foto_invalida',
   'cupom_nao_encontrado',
   'conta_restrita',
+] as const satisfies readonly CodigoErro[]
+
+/** S-14: a correção do cupom devolvido. */
+export const ERROS_DA_CORRECAO = [
+  'correcao_nao_permitida',
+  'cupom_nao_encontrado',
+  'foto_invalida',
+  'itens_invalidos',
+  'produto_inativo',
+  'conta_restrita',
+  'cadastro_encerrado',
 ] as const satisfies readonly CodigoErro[]
 
 /**
@@ -90,5 +101,29 @@ export const reenviarCupom = servico({
   executar: async ({ protocolo, fotos, idem }, { sql }) =>
     cupomRecebido(
       await sql.chamar(FUNCOES_SQL_DO_CUPOM.reenviar, { p_receipt_id: protocolo, p_foto_ids: fotos, p_idem: idem }),
+    ),
+})
+
+/**
+ * `cupom corrigir` (S-14, 25/11): o cupom que a equipe devolveu para correção, pelo protocolo (a chave nunca vai na
+ * URL), com os itens e, se quiser, uma foto nova. O banco confere o dono (`cupom_nao_encontrado`, igual a
+ * inexistente), que o cupom está devolvido (`correcao_nao_permitida`), o fim do cadastro, os itens e a foto como no
+ * envio; refaz os pontos pelo catálogo e devolve o cupom à fila com a data do envio original. Não conta no limite
+ * diário. O mesmo `idem` devolve a mesma correção.
+ */
+export const corrigirCupom = servico({
+  nome: 'cupom.corrigir',
+  entrada: entradaCorrigirCupom,
+  saida: saidaEnvio,
+  erros: ERROS_DA_CORRECAO,
+  registrarAcesso: 'cupom.corrigir',
+  executar: async ({ protocolo, itens, fotos, idem }, { sql }) =>
+    cupomRecebido(
+      await sql.chamar(FUNCOES_SQL_DO_CUPOM.corrigir, {
+        p_id: protocolo,
+        p_items: itens.map(({ sku, qtd }) => ({ sku, qtd })),
+        p_foto_ids: fotos,
+        p_idem: idem,
+      }),
     ),
 })
