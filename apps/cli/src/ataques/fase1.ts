@@ -458,6 +458,8 @@ const COLUNAS_INTERNAS = [
   'reward_products?select=disponivel',
   // S-09: o estado do estoque também é só interno (o brinde devido nunca aparece como "Esgotado").
   'reward_products?select=estado',
+  // S-15: a peça comum da faixa (o fardo) é só interna.
+  'reward_products?select=peca_id',
 ] as const
 const FUNCOES = [
   'submit_receipt',
@@ -482,6 +484,10 @@ const FUNCOES = [
   'correct_receipt',
   'return_receipt',
   'return_rejected_receipt',
+  // S-15 (o fardo, peça comum às faixas): só service_role
+  'stock_parts',
+  'restock_part',
+  'adjust_part_stock',
 ] as const
 
 const apiAnonima: Cenario = {

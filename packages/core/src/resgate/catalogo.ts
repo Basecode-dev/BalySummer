@@ -8,6 +8,7 @@ import { servico } from '../nucleo/servico.ts'
 import {
   entradaAjustar,
   entradaAjustarModelo,
+  entradaAjustarPeca,
   entradaCriarModelo,
   entradaCriarPremio,
   entradaEditarPremio,
@@ -16,14 +17,17 @@ import {
   entradaPontosDoProduto,
   entradaRepor,
   entradaReporModelo,
+  entradaReporPeca,
   entradaSku,
   saidaEstoque,
+  saidaEstoqueDaPeca,
   saidaEstoqueDoModelo,
   saidaEstoqueListar,
   saidaHistoricoDePontos,
   saidaModeloCriado,
   saidaModeloRemovido,
   saidaModelos,
+  saidaPecas,
   saidaNomeDoProduto,
   saidaPontosDoProduto,
   saidaPremioApagado,
@@ -33,6 +37,7 @@ import {
   saidaProdutoAtivo,
   saidaProdutosEquipe,
   saidaReposicao,
+  saidaReposicaoDaPeca,
   saidaReposicaoDoModelo,
 } from './esquemas.ts'
 
@@ -258,6 +263,73 @@ export const estoqueModeloAjustar = servico({
     if (!lido.success || lido.data.id !== dados.modelo_id) return falha('erro_interno')
     const { id, estoque_total, disponivel } = lido.data
     return ok({ id, estoque_total, disponivel })
+  },
+})
+
+// ── Peças comuns às faixas (S-15: o fardo) ──────────────────────────────────────────────────────────────────────
+
+/**
+ * O fardo de Baly Limão das faixas de 45, 75 e 200 (migração fardo_comum): um estoque só, que a concessão reserva e a
+ * entrega baixa junto com a faixa. Papéis como os do estoque: ler = logística, auditor e gestão; repor = logística e
+ * gestão; ajustar o total = auditor e gestão (alerta à gestão). O banco confere de novo e grava a auditoria.
+ */
+export const estoquePecas = servico({
+  nome: 'estoque.pecas',
+  entrada: entradaVazia,
+  saida: saidaPecas,
+  papeis: QUEM_VE_O_ESTOQUE,
+  executar: async (_dados, { sql }) => lista(await sql.chamar('stock_parts'), saidaPecas),
+})
+
+const ESTOQUE_DA_PECA = ESTOQUE.extend({ id: z.int().positive() })
+
+function lerEstoqueDaPeca(r: ResultadoSql, pecaId: number) {
+  if (!r.ok) return r
+  const lido = ESTOQUE_DA_PECA.safeParse(r.dados)
+  if (!lido.success || lido.data.id !== pecaId) return falha('erro_interno')
+  const { id, estoque_total, disponivel, estado, repetido } = lido.data
+  return ok({ id, estoque_total, disponivel, estado, repetido: repetido ?? false })
+}
+
+/** Repor: soma unidades (P-130: o mesmo `idem` não soma de novo). */
+export const estoquePecaRepor = servico({
+  nome: 'estoque.pecaRepor',
+  entrada: entradaReporPeca,
+  saida: saidaReposicaoDaPeca,
+  erros: ['quantidade_invalida', 'peca_nao_encontrada', 'idem_reutilizado'],
+  papeis: ['logistica', 'gestao'],
+  registrarAcesso: 'estoque.pecaRepor',
+  executar: async (dados, { sql }) =>
+    lerEstoqueDaPeca(
+      await sql.chamar('restock_part', {
+        p_id: dados.peca_id,
+        p_quantidade: dados.quantidade,
+        p_idem: dados.idem ?? randomUUID(),
+      }),
+      dados.peca_id,
+    ),
+})
+
+/** Ajustar o total (descontar avaria, contagem etc.): nunca abaixo do reservado; alerta à gestão. */
+export const estoquePecaAjustar = servico({
+  nome: 'estoque.pecaAjustar',
+  entrada: entradaAjustarPeca,
+  saida: saidaEstoqueDaPeca,
+  erros: ['estoque_abaixo_reservado', 'quantidade_invalida', 'peca_nao_encontrada'],
+  papeis: EDITORES,
+  registrarAcesso: 'estoque.pecaAjustar',
+  executar: async (dados, { sql }) => {
+    const r = lerEstoqueDaPeca(
+      await sql.chamar('adjust_part_stock', {
+        p_id: dados.peca_id,
+        p_total: dados.estoque_total,
+        p_motivo: dados.motivo ?? null,
+      }),
+      dados.peca_id,
+    )
+    if (!r.ok) return r
+    const { id, estoque_total, disponivel, estado } = r.dados
+    return ok({ id, estoque_total, disponivel, estado })
   },
 })
 

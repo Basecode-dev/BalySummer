@@ -3,9 +3,9 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
-import type { SaidaEstoqueListar } from '@baly/core/resgate/esquemas'
+import type { SaidaEstoqueListar, SaidaPecas } from '@baly/core/resgate/esquemas'
 import { MOTIVOS_DO_AJUSTE, REPOSICAO_MAXIMA } from '@baly/core/resgate/esquemas'
-import { ajustarEstoque, reporEstoque } from '@/lib/acoes/gestao'
+import { ajustarEstoque, ajustarPeca, reporEstoque, reporPeca } from '@/lib/acoes/gestao'
 import { imagemDaFaixa } from '@/lib/cartela/recompensas'
 import { numero } from '@/lib/equipe/datas'
 import { rotulosDoEstoque } from '@/lib/mensagens'
@@ -14,6 +14,7 @@ import { useAvisos } from './Avisos'
 import { Campo } from './Campo.tsx'
 import { px } from './colega.ts'
 import { Folha } from './Folha'
+import { faixasEmTexto } from './ModelosDeIoio.tsx'
 import { erroDoCampo, useAcao } from './useAcao'
 import type { FalhaDaAcao } from './useAcao'
 
@@ -22,9 +23,15 @@ import type { FalhaDaAcao } from './useAcao'
  * gera um `idem` ao abrir a janela e o repete no "tentar de novo" (P-130); "Ajustar total" (auditor e gestão) leva o
  * motivo da lista fechada (nada de texto livre na auditoria). Os botões seguem o papel do `equipe.eu`; quem barra é o
  * serviço.
+ *
+ * S-15 (P-338): as peças comuns a várias faixas (o fardo de Baly Limão das faixas de 45, 75 e 200) aparecem no topo,
+ * cada uma numa linha própria, com os mesmos números e botões; a faixa que leva a peça diz isso, e os números dela
+ * são da outra peça (Energito, Cooler, caixa do kit).
  */
 type Item = SaidaEstoqueListar[number]
-type Janela = { readonly tipo: 'repor' | 'ajustar'; readonly item: Item; readonly idem: string } | null
+type Peca = SaidaPecas[number]
+type Alvo = { readonly tipo: 'faixa'; readonly item: Item } | { readonly tipo: 'peca'; readonly peca: Peca }
+type Janela = { readonly tipo: 'repor' | 'ajustar'; readonly alvo: Alvo; readonly idem: string } | null
 
 const NIVEL = {
   disponivel: ['Normal', 'status--ok'],
@@ -40,11 +47,16 @@ export function porcento(pct: number): string {
 
 export interface PropsEstoque {
   readonly itens: SaidaEstoqueListar
+  /** S-15: vazio enquanto o banco não tem a migração fardo_comum. */
+  readonly pecas?: SaidaPecas
   readonly podeRepor: boolean
   readonly podeAjustar: boolean
 }
 
-export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
+const nomeDoAlvo = (alvo: Alvo) => (alvo.tipo === 'faixa' ? alvo.item.nome : alvo.peca.nome)
+const totalDoAlvo = (alvo: Alvo) => (alvo.tipo === 'faixa' ? alvo.item.estoque_total : alvo.peca.estoque_total)
+
+export function Estoque({ itens, pecas = [], podeRepor, podeAjustar }: PropsEstoque) {
   const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
@@ -52,10 +64,13 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
 
-  function abrir(tipo: 'repor' | 'ajustar', item: Item) {
+  function abrir(tipo: 'repor' | 'ajustar', alvo: Alvo) {
     setFalha(null)
-    setJanela({ tipo, item, idem: crypto.randomUUID() })
+    setJanela({ tipo, alvo, idem: crypto.randomUUID() })
   }
+
+  /** A peça comum que cada faixa leva (premio_id → nome da peça). */
+  const pecaDaFaixa = new Map(pecas.flatMap((p) => p.faixas.map((f) => [f.premio_id, p.nome] as const)))
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -64,11 +79,15 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
     form.set('idem', janela.idem)
     setEnviando(true)
     setFalha(null)
-    const premio = janela.item.premio_id
+    const { alvo } = janela
     const r =
-      janela.tipo === 'repor'
-        ? await executar(() => reporEstoque(premio, form))
-        : await executar(() => ajustarEstoque(premio, form))
+      alvo.tipo === 'peca'
+        ? janela.tipo === 'repor'
+          ? await executar(() => reporPeca(alvo.peca.id, form))
+          : await executar(() => ajustarPeca(alvo.peca.id, form))
+        : janela.tipo === 'repor'
+          ? await executar(() => reporEstoque(alvo.item.premio_id, form))
+          : await executar(() => ajustarEstoque(alvo.item.premio_id, form))
     setEnviando(false)
     if (!r.ok) {
       setFalha(r)
@@ -80,8 +99,35 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
     router.refresh()
   }
 
+  const celulas = (n: Numeros, alvo: Alvo) => (
+    <CelulasDoEstoque
+      numeros={n}
+      aoRepor={
+        podeRepor
+          ? () => {
+              abrir('repor', alvo)
+            }
+          : null
+      }
+      aoAjustar={
+        podeAjustar
+          ? () => {
+              abrir('ajustar', alvo)
+            }
+          : null
+      }
+    />
+  )
+
   return (
     <>
+      {pecas
+        .filter((p) => p.disponivel < 0)
+        .map((p) => (
+          <Aviso key={p.id} tipo="alerta">
+            Faltam {numero(-p.disponivel)} de {p.nome} para os brindes já concedidos. Reponha no Estoque.
+          </Aviso>
+        ))}
       <div className={px('cartao tabela-cartao')}>
         <div className={px('rolagem')}>
           <table className={px('tabela')}>
@@ -98,7 +144,21 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
               </tr>
             </thead>
             <tbody>
-              {itens.length === 0 ? (
+              {pecas.map((p) => (
+                <tr key={`peca-${String(p.id)}`}>
+                  <td>
+                    <b>{p.nome}</b>
+                    <br />
+                    <span className={px('mini suave')}>
+                      {p.faixas.length === 0
+                        ? 'Estoque comum (nenhuma faixa leva)'
+                        : `Estoque comum às faixas de ${faixasEmTexto(p.faixas)}`}
+                    </span>
+                  </td>
+                  {celulas(p, { tipo: 'peca', peca: p })}
+                </tr>
+              ))}
+              {itens.length === 0 && pecas.length === 0 ? (
                 <tr>
                   <td colSpan={8} className={px('suave')}>
                     {rotulosDoEstoque.vazio}
@@ -107,8 +167,7 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
               ) : (
                 itens.map((item) => {
                   const imagem = imagemDaFaixa(item.faixa_pontos, item.imagem_url)
-                  const pct = Math.max(0, Math.min(100, item.pct_restante))
-                  const [nivel, classe] = NIVEL[item.estado]
+                  const peca = pecaDaFaixa.get(item.premio_id)
                   return (
                     <tr key={item.premio_id}>
                       <td>
@@ -129,6 +188,7 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
                             <span className={px('mini suave')}>
                               Faixa de {item.faixa_pontos}
                               {item.ativo ? '' : ' · inativa'}
+                              {peca === undefined ? '' : ` · + 1 ${peca} (estoque comum)`}
                             </span>
                           </span>
                         </div>
@@ -139,58 +199,7 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
                           {numero(item.entregue)} entregues
                         </td>
                       ) : (
-                        <>
-                          <td className={px('dir')}>{numero(item.estoque_total)}</td>
-                          <td className={px('dir')}>{numero(item.reservado)}</td>
-                          <td className={px('dir')}>{numero(item.entregue)}</td>
-                          <td className={px('dir')}>
-                            <b>{numero(item.disponivel)}</b>
-                          </td>
-                          <td style={{ minWidth: '130px' }}>
-                            <div
-                              className={px('barra')}
-                              role="progressbar"
-                              aria-valuenow={Math.round(pct)}
-                              aria-valuemin={0}
-                              aria-valuemax={100}
-                            >
-                              <span style={{ width: `${String(pct)}%` }} />
-                            </div>
-                            <span className={px('mini num')}>{porcento(item.pct_restante)}</span>
-                          </td>
-                          <td>
-                            <span className={px('status', classe)}>{nivel}</span>
-                          </td>
-                          <td className={px('dir')}>
-                            <div
-                              className={px('linha')}
-                              style={{ '--g': '6px', flexWrap: 'nowrap', justifyContent: 'flex-end' } as CSSProperties}
-                            >
-                              {podeRepor ? (
-                                <button
-                                  className={px('botao botao--peq')}
-                                  type="button"
-                                  onClick={() => {
-                                    abrir('repor', item)
-                                  }}
-                                >
-                                  Repor
-                                </button>
-                              ) : null}
-                              {podeAjustar ? (
-                                <button
-                                  className={px('botao botao--contorno botao--peq')}
-                                  type="button"
-                                  onClick={() => {
-                                    abrir('ajustar', item)
-                                  }}
-                                >
-                                  Ajustar total
-                                </button>
-                              ) : null}
-                            </div>
-                          </td>
-                        </>
+                        celulas(item, { tipo: 'faixa', item })
                       )}
                     </tr>
                   )
@@ -211,7 +220,7 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
         {janela === null ? null : (
           <>
             <p>
-              Item: <b>{janela.item.nome}</b>
+              Item: <b>{nomeDoAlvo(janela.alvo)}</b>
             </p>
             <form
               className={px('pilha')}
@@ -246,7 +255,7 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
                     inputMode="numeric"
                     autoComplete="off"
                     required
-                    defaultValue={janela.item.estoque_total}
+                    defaultValue={totalDoAlvo(janela.alvo)}
                     dica="Não pode ficar abaixo do que já foi reservado e entregue."
                     erro={erroDoCampo(falha, 'estoque_total')}
                   />
@@ -270,6 +279,69 @@ export function Estoque({ itens, podeRepor, podeAjustar }: PropsEstoque) {
           </>
         )}
       </Folha>
+    </>
+  )
+}
+
+/** Os números de uma linha do estoque (faixa ou peça comum). */
+interface Numeros {
+  readonly estoque_total: number
+  readonly reservado: number
+  readonly entregue: number
+  readonly disponivel: number
+  readonly pct_restante: number
+  readonly estado: Item['estado']
+}
+
+interface PropsCelulas {
+  readonly numeros: Numeros
+  readonly aoRepor: (() => void) | null
+  readonly aoAjustar: (() => void) | null
+}
+
+function CelulasDoEstoque({ numeros: n, aoRepor, aoAjustar }: PropsCelulas) {
+  const pct = Math.max(0, Math.min(100, n.pct_restante))
+  const [nivel, classe] = NIVEL[n.estado]
+  return (
+    <>
+      <td className={px('dir')}>{numero(n.estoque_total)}</td>
+      <td className={px('dir')}>{numero(n.reservado)}</td>
+      <td className={px('dir')}>{numero(n.entregue)}</td>
+      <td className={px('dir')}>
+        <b>{numero(n.disponivel)}</b>
+      </td>
+      <td style={{ minWidth: '130px' }}>
+        <div
+          className={px('barra')}
+          role="progressbar"
+          aria-valuenow={Math.round(pct)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <span style={{ width: `${String(pct)}%` }} />
+        </div>
+        <span className={px('mini num')}>{porcento(n.pct_restante)}</span>
+      </td>
+      <td>
+        <span className={px('status', classe)}>{nivel}</span>
+      </td>
+      <td className={px('dir')}>
+        <div
+          className={px('linha')}
+          style={{ '--g': '6px', flexWrap: 'nowrap', justifyContent: 'flex-end' } as CSSProperties}
+        >
+          {aoRepor === null ? null : (
+            <button className={px('botao botao--peq')} type="button" onClick={aoRepor}>
+              Repor
+            </button>
+          )}
+          {aoAjustar === null ? null : (
+            <button className={px('botao botao--contorno botao--peq')} type="button" onClick={aoAjustar}>
+              Ajustar total
+            </button>
+          )}
+        </div>
+      </td>
     </>
   )
 }

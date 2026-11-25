@@ -184,6 +184,35 @@ export async function ajustarModelo(modeloId: unknown, form: FormData) {
   return limpar(r)
 }
 
+// ── Peças comuns às faixas (S-15): o fardo das faixas de 45, 75 e 200 ───────────────────────────────────────────
+
+/** Repor uma peça comum (logística e gestão), com `idem` (P-130). */
+export async function reporPeca(pecaId: unknown, form: FormData) {
+  const r = await (
+    await equipe()
+  ).chamar(estoque.pecaRepor, {
+    peca_id: comoInteiro(pecaId),
+    quantidade: inteiro(form, 'quantidade'),
+    ...idemDe(form),
+  })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** Ajustar o total de uma peça comum (auditor e gestão), com o motivo da lista fechada; alerta à gestão. */
+export async function ajustarPeca(pecaId: unknown, form: FormData) {
+  const motivo = opcional(form, 'motivo')
+  const r = await (
+    await equipe()
+  ).chamar(estoque.pecaAjustar, {
+    peca_id: comoInteiro(pecaId),
+    estoque_total: inteiro(form, 'estoque_total'),
+    ...(motivo === undefined ? {} : { motivo: comoTexto(motivo) }),
+  })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
 // ── Produtos participantes (G1 a G3; a aba "Produtos participantes" do catálogo) ─────────────────────────────────────
 
 /** G2: pontos por unidade (1 a 1.000), só do SKU; vale para cupons enviados a partir de agora. */

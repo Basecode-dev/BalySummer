@@ -145,6 +145,8 @@ const DO_CONTRATO = [
   'modelo_existente',
   'modelo_com_saldo',
   'nome_do_modelo_invalido',
+  // S-15 (25/11): o fardo, peça comum às faixas
+  'peca_nao_encontrada',
   // P-171 (04/11): arquivo da foto ausente do Storage, na moderação
   'foto_indisponivel',
   // brindes_especificacao (04/11): descrição da faixa e canal de atendimento, só o administrador
@@ -186,9 +188,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 140 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(140)
-    expect(new Set(DO_CONTRATO).size).toBe(140)
+  test('são exatamente os 141 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(141)
+    expect(new Set(DO_CONTRATO).size).toBe(141)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

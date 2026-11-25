@@ -124,6 +124,10 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'estoque modelo-remover': comandosDoEstoque.modeloRemover,
   'estoque modelo-repor': comandosDoEstoque.modeloRepor,
   'estoque modelo-ajustar': comandosDoEstoque.modeloAjustar,
+  // S-15: o fardo, peça comum às faixas de 45, 75 e 200
+  'estoque pecas': comandosDoEstoque.pecas,
+  'estoque peca-repor': comandosDoEstoque.pecaRepor,
+  'estoque peca-ajustar': comandosDoEstoque.pecaAjustar,
   'produtos pontos': produtos.pontos,
   'produtos ativar': produtos.ativar,
   'produtos desativar': produtos.desativar,

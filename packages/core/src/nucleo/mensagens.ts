@@ -95,6 +95,8 @@ export const mensagens = {
   modelo_existente: 'Já existe um modelo com este nome.',
   modelo_com_saldo: 'Este modelo ainda tem unidades em estoque. Ajuste o total antes de remover.',
   nome_do_modelo_invalido: 'O nome do modelo deve ter de 2 a 60 caracteres.',
+  // S-15: o fardo, peça comum às faixas.
+  peca_nao_encontrada: 'Item não encontrado. Atualize a tela.',
 
   // ── Frente U: chave, foto e envio do cupom ─────────────────────────────────────────────────────────────────────
   qr_nao_reconhecido: 'Este QR code não é de um cupom fiscal eletrônico. Digite a chave.',

@@ -6,7 +6,8 @@
  * [--idem <uuid>]` → `{estoque_total, disponivel, estado, repetido}` (P-130); `estoque ajustar --id n --total t
  * [--motivo avaria|contagem|devolucao_fornecedor|correcao]` → `{estoque_total, disponivel, estado}`. S-13: `estoque
  * modelos`, `modelo-criar --nome`, `modelo-remover --id`, `modelo-repor --id --quantidade [--idem]` e `modelo-ajustar
- * --id --total [--motivo]` (os modelos de ioiô, estoque comum às faixas de ioiô).
+ * --id --total [--motivo]` (os modelos de ioiô, estoque comum às faixas de ioiô). S-15: `estoque pecas`, `peca-repor
+ * --id --quantidade [--idem]` e `peca-ajustar --id --total [--motivo]` (o fardo, comum às faixas de 45, 75 e 200).
  */
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
@@ -196,6 +197,81 @@ const modeloAjustar: Comando = {
   },
 }
 
+// ── S-15: o fardo, peça comum às faixas ─────────────────────────────────────────────────────────────────────────
+
+const pecas: Comando = {
+  uso: 'estoque pecas',
+  resumo: 'As peças comuns às faixas (S-15, o fardo): total, reservado, entregue, disponível e as faixas que as levam',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: OPCOES_COMUNS })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await estoque.pecas(amb.deps, { entrada: {}, token, ctx })
+    return imprimirResultado(r, values.json, (itens) =>
+      itens.length === 0
+        ? 'Nenhuma peça comum.'
+        : itens
+            .map(
+              (p) =>
+                `#${String(p.id)} ${p.nome} · total ${String(p.estoque_total)} · reservado ${String(p.reservado)} · ` +
+                `entregue ${String(p.entregue)} · disponível ${String(p.disponivel)} (${ESTADOS[p.estado] ?? p.estado})` +
+                ` · faixas ${p.faixas.map((f) => String(f.faixa_pontos)).join(', ') || 'nenhuma'}`,
+            )
+            .join('\n'),
+    )
+  },
+}
+
+const pecaRepor: Comando = {
+  uso: 'estoque peca-repor --id <peça> --quantidade <n> [--idem <uuid>]',
+  resumo: 'Repõe unidades de uma peça comum (S-15; logística e gestão); o mesmo --idem não soma de novo',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, id: { type: 'string' }, quantidade: { type: 'string' }, idem: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const idem = values.idem ?? randomUUID()
+    const entrada = { peca_id: numeroOuTexto(values.id), quantidade: numeroOuTexto(values.quantidade), idem }
+    const r = await estoque.pecaRepor(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(
+      r,
+      values.json,
+      (d) =>
+        (d.repetido ? 'Reposição já feita com este idem (nada somado de novo).' : `+${String(values.quantidade)}.`) +
+        ` Peça #${String(d.id)}: total ${String(d.estoque_total)}, disponível ${String(d.disponivel)}` +
+        ` (${ESTADOS[d.estado] ?? d.estado}). idem ${idem}`,
+    )
+  },
+}
+
+const pecaAjustar: Comando = {
+  uso: 'estoque peca-ajustar --id <peça> --total <n> [--motivo avaria|contagem|devolucao_fornecedor|correcao]',
+  resumo: 'Ajusta o total de uma peça comum (S-15; auditor e gestão): nunca abaixo do reservado; alerta a gestão',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, id: { type: 'string' }, total: { type: 'string' }, motivo: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const entrada = {
+      peca_id: numeroOuTexto(values.id),
+      estoque_total: numeroOuTexto(values.total),
+      ...(values.motivo === undefined ? {} : { motivo: values.motivo }),
+    }
+    const r = await estoque.pecaAjustar(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(
+      r,
+      values.json,
+      (d) =>
+        `Peça #${String(d.id)} ajustada: total ${String(d.estoque_total)}, disponível ${String(d.disponivel)}` +
+        ` (${ESTADOS[d.estado] ?? d.estado}).`,
+    )
+  },
+}
+
 export const comandosDoEstoque = {
   listar,
   repor,
@@ -205,4 +281,7 @@ export const comandosDoEstoque = {
   modeloRemover,
   modeloRepor,
   modeloAjustar,
+  pecas,
+  pecaRepor,
+  pecaAjustar,
 }
