@@ -117,8 +117,14 @@ const COMPLETA_SAIDA = {
   atualizado_em: '2026-11-12T13:00:00.123Z',
   noturno_em: '2026-11-12T06:10:00.000Z',
   fila: { ...COMPLETA.fila, mais_antigo_em: '2026-11-03T15:00:00.500Z' },
+  // S-13: sem a chave no banco, a faixa sai como comum.
+  brindes_por_faixa: [{ ...BRINDE, por_modelo: false }],
 }
-const LOGISTICA_SAIDA = { ...semOk(LOGISTICA), atualizado_em: '2026-11-12T13:00:00.000Z' }
+const LOGISTICA_SAIDA = {
+  ...semOk(LOGISTICA),
+  atualizado_em: '2026-11-12T13:00:00.000Z',
+  brindes_por_faixa: [{ ...BRINDE, por_modelo: false }],
+}
 
 describe('admin resumo: as duas visões passam inteiras, sem o ok e com os horários em ISO', () => {
   test('visão completa (auditor, gestão, leitura): a forma inteira do contrato', async () => {
@@ -134,6 +140,21 @@ describe('admin resumo: as duas visões passam inteiras, sem o ok e com os horá
     expect(argsDe(rpc, F.resumo)).toEqual({ p_actor: auditor, p_session_id: sessao })
     expect(r).toEqual({ ok: true, dados: COMPLETA_SAIDA })
     expect(saidaResumo.safeParse(COMPLETA_SAIDA).success).toBe(true)
+  })
+
+  // 25/11: a estoque_por_modelo (S-13, 23/11) passou a mandar `por_modelo` em cada brinde por faixa, o esquema estrito
+  // recusava a chave e o Resumo inteiro caía em erro_interno na produção ("Algo deu errado").
+  test('S-13: o brinde por faixa com por_modelo passa nas duas visões; sem a chave (banco antigo), vale falso', async () => {
+    const comModelo = { ...COMPLETA, brindes_por_faixa: [{ ...BRINDE, por_modelo: true }] }
+    const completa = await rodar({}, { [F.resumo]: okSql(comModelo) })
+    expect(completa.r).toMatchObject({ ok: true, dados: { brindes_por_faixa: [{ premio_id: 7, por_modelo: true }] } })
+    const logistica = await rodar(
+      {},
+      { [F.resumo]: okSql({ ...LOGISTICA, brindes_por_faixa: [{ ...BRINDE, por_modelo: true }] }) },
+    )
+    expect(logistica.r).toMatchObject({ ok: true, dados: { brindes_por_faixa: [{ por_modelo: true }] } })
+    const antigo = await rodar({}, { [F.resumo]: okSql(COMPLETA) })
+    expect(antigo.r).toMatchObject({ ok: true, dados: { brindes_por_faixa: [{ por_modelo: false }] } })
   })
 
   test('visão da logística: só pedidos, brindes por faixa, prazos e a série dela', async () => {
