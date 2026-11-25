@@ -32,6 +32,11 @@ Uma concessão leva **1 fardo**. O participante não vê diferença (o brinde te
   (ajustar o total, auditor e gestão, nunca abaixo do reservado, alerta à gestão). A auditoria mostra o nome da peça.
 - **Pode cair:** alerta de estoque baixo ou insuficiente do fardo na concessão, e o fardo no Resumo e no Painel (a tela
   do Estoque mostra o nível e quanto falta).
+- **Limites (revisão de 25/11):** a ligação faixa → fardo é feita só pela migração; uma faixa criada depois (por exemplo,
+  um brinde novo no lugar do de 75) não leva o fardo, e não há tela para ligar: pede migração nova. A trava `baly:faixas`
+  segura as aprovações durante o `aplicar`, mas um cancelamento, uma exclusão LGPD ou uma entrega já em andamento naquele
+  segundo terminaria com o código antigo: depois do `aplicar`, conferir que o reservado e o entregue do fardo batem com a
+  soma das faixas.
 
 ## Serviços, CLI e tela
 
