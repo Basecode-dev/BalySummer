@@ -54,6 +54,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'moderacao ficha': comandosDaModeracao.ficha,
   'moderacao motivos': comandosDaModeracao.motivos,
   'moderacao decidir': comandosDaModeracao.decidir,
+  'moderacao devolver': comandosDaModeracao.devolver,
+  'moderacao devolver-recusado': comandosDaModeracao.devolverRecusado,
   'admin painel': comandosDoPainel.painel,
   'auditoria listar': comandosDaAuditoria.listar,
   'alerta visto': comandosDaAuditoria.visto,
@@ -78,6 +80,7 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'cupom processar': comandosDoCupom.processar,
   'cupom enviar': comandosDoCupom.enviar,
   'cupom reenviar': comandosDoCupom.reenviar,
+  'cupom corrigir': comandosDoCupom.corrigir,
   'cupom ver': comandosDasLeituras.cupomVer,
   // Frente U: leituras do participante (S-05)
   catalogo: comandosDasLeituras.catalogo,

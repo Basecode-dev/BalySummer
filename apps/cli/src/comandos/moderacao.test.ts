@@ -60,6 +60,7 @@ const cupom: SaidaVer = {
   fotos: [{ foto_id: FOTO_ID, ordem: 1 }],
   sinais: [{ codigo: 'muitos_itens', gravidade: 'alerta', params: { unidades: 20 } }],
   pagina: { obrigatoria: true, url: null },
+  correcao: null,
 }
 
 const foto: SaidaFoto = { url: URL_ASSINADA, expira_em: '2026-10-25T13:01:00.000Z' }

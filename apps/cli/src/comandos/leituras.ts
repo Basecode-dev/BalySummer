@@ -189,6 +189,10 @@ function linhasDoCupom(c: ItemHistoricoCupom): string[] {
   if (c.prazo_ate !== null) linhas.push(`   Análise normalmente até ${quando(c.prazo_ate)}.`)
   if (c.motivo !== null) linhas.push(`   Motivo: ${c.motivo}`)
   if (c.pode_reenviar) linhas.push(`   Pode enviar de novo: cupom reenviar --protocolo ${c.protocolo} --foto <foto_id>`)
+  // S-14: devolvido pela equipe para correção.
+  if (c.devolucao !== null) linhas.push(`   Devolvido para correção: ${c.devolucao.texto} Prazo: ${c.devolucao.ate}`)
+  if (c.pode_corrigir)
+    linhas.push(`   Corrija: cupom corrigir --protocolo ${c.protocolo} --item sku=qtd… [--foto <foto_id>]`)
   return linhas
 }
 

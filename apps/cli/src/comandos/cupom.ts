@@ -3,13 +3,21 @@
  * sobre a sessão da CLI da frente A (`--sessao`, padrão `padrao`):
  *
  *   checar-chave → url (+ PUT do arquivo) → processar → enviar      ·      reenviar (pelo protocolo, só foto nova)
+ *   corrigir (S-14: o cupom devolvido pela equipe, pelo protocolo, com os itens e foto nova opcional)
  *
  * A CLI faz o papel do aparelho: lê o QR com `lerQr` e manda só a chave; monta a foto sintética e faz o PUT na
  * `url_upload`. Nunca imprime a `url_upload`, o caminho da foto nem o texto do QR.
  */
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
-import { checarChave, criarArmazemDeFotos, criarServicosDoCupom, enviarCupom, reenviarCupom } from '@baly/core/cupom'
+import {
+  checarChave,
+  corrigirCupom,
+  criarArmazemDeFotos,
+  criarServicosDoCupom,
+  enviarCupom,
+  reenviarCupom,
+} from '@baly/core/cupom'
 import type { ServicosDoCupom } from '@baly/core/cupom'
 import { criarDbAdmin } from '@baly/core/db'
 import { lerQr } from '@baly/core/nfce'
@@ -210,4 +218,23 @@ const reenviar: Comando = {
   },
 }
 
-export const comandosDoCupom = { checar, url, processar, enviar, reenviar }
+const corrigir: Comando = {
+  uso: 'cupom corrigir --protocolo <C-123> --item sku=qtd… [--foto <foto_id>] [--idem <uuid>]',
+  resumo: 'Corrige o cupom devolvido pela equipe (S-14): todos os itens de novo e, se quiser, uma foto nova',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_DO_ENVIO, protocolo: { type: 'string' }, item: { type: 'string', multiple: true } },
+    })
+    const protocolo = exigirOpcao(values.protocolo, '--protocolo')
+    const itens = lerItens(values.item ?? [])
+    const idem = values.idem ?? randomUUID()
+    const amb = ambienteDaCli()
+    const { token, ctx } = chamadaComSessao(amb.pasta, values.sessao)
+    const entrada = { protocolo, itens, fotos: values.foto ?? [], idem }
+    const r = await corrigirCupom(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(r, values.json, textoDoEnvio(idem))
+  },
+}
+
+export const comandosDoCupom = { checar, url, processar, enviar, reenviar, corrigir }

@@ -157,6 +157,7 @@ export const ver = servico({
           : [],
       ),
       pagina: { obrigatoria: c.pagina.obrigatoria, url: urlDaPagina(c.pagina.url) },
+      correcao: c.correcao ?? null,
     })
   },
 })

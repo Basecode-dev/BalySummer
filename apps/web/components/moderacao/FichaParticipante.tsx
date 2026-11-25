@@ -25,6 +25,8 @@ const SITUACAO_DO_CUPOM = {
   aprovado: ['Aprovado', 'status--ok'],
   reprovado: ['Recusado', 'status--erro'],
   estornado: ['Estornado', 'status--erro'],
+  // S-14: devolvido ao participante para correção.
+  devolvido: ['Devolvido para correção', 'status--alerta'],
 } as const
 
 export function FichaParticipante({ protocolo }: { readonly protocolo: string }) {

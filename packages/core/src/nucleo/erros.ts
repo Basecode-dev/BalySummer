@@ -59,6 +59,8 @@ export type CodigoCupom =
   | 'qr_homologacao'
   | 'chave_ja_usada'
   | 'reenvio_nao_permitido'
+  /** S-14: só o cupom devolvido para correção se corrige, uma vez */
+  | 'correcao_nao_permitida'
   | 'reenvio_mesma_foto'
   | 'limite_uploads'
   | 'foto_tipo_invalido'
@@ -116,6 +118,8 @@ export type CodigoModeracao =
   | 'conta_impedida'
   /** P-171: o arquivo da foto não está no Storage (a vista não é gravada); o auditor libera o cupom e avisa */
   | 'foto_indisponivel'
+  /** S-14: o cupom já foi devolvido uma vez, ou não está recusado (aprovado é estorno, em análise volta pela moderação) */
+  | 'devolucao_nao_permitida'
 
 export type CodigoLogisticaCatalogo =
   | 'resgate_nao_encontrado'

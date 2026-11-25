@@ -1,7 +1,14 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { checarChave, enviarCupom, MAX_FOTOS_POR_CUPOM, MAX_ITENS_POR_CUPOM, reenviarCupom } from '@baly/core/cupom'
+import {
+  checarChave,
+  corrigirCupom,
+  enviarCupom,
+  MAX_FOTOS_POR_CUPOM,
+  MAX_ITENS_POR_CUPOM,
+  reenviarCupom,
+} from '@baly/core/cupom'
 import type { ServicosDoCupom } from '@baly/core/cupom'
 import { historicoCupons } from '@baly/core/leituras'
 import { comRotulo } from '@/lib/dados/participante'
@@ -71,6 +78,23 @@ export async function reenviarCupomAcao(entrada: unknown) {
     await participante()
   ).chamar(reenviarCupom, {
     protocolo: texto(campo(entrada, 'protocolo'), 20),
+    fotos: textos(campo(entrada, 'fotos'), MAX_FOTOS_POR_CUPOM, UUID),
+    idem: texto(campo(entrada, 'idem'), UUID),
+  })
+  if (r.ok) revalidatePath('/app', 'layout')
+  return limpar(r)
+}
+
+/**
+ * S-14: a correção do cupom devolvido pela equipe: os itens (todos, como no envio) e, se houver, a foto nova. Repetir
+ * com o mesmo `idem` devolve a mesma correção.
+ */
+export async function corrigirCupomAcao(entrada: unknown) {
+  const r = await (
+    await participante()
+  ).chamar(corrigirCupom, {
+    protocolo: texto(campo(entrada, 'protocolo'), 20),
+    itens: itensDoCliente(campo(entrada, 'itens'), MAX_ITENS_POR_CUPOM),
     fotos: textos(campo(entrada, 'fotos'), MAX_FOTOS_POR_CUPOM, UUID),
     idem: texto(campo(entrada, 'idem'), UUID),
   })

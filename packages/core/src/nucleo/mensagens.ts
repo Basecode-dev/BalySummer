@@ -112,6 +112,7 @@ export const mensagens = {
   chave_ja_usada:
     'Cupom já utilizado. Cada cupom vale uma única vez. A tentativa foi registrada para a equipe antifraude.',
   reenvio_nao_permitido: 'Este cupom não pode ser enviado de novo.',
+  correcao_nao_permitida: 'Este cupom não está aguardando correção.',
   reenvio_mesma_foto: 'Envie uma foto nova do cupom.',
   limite_uploads: 'Você enviou muitas fotos. Tente de novo mais tarde.',
   foto_tipo_invalido: 'Envie uma imagem (JPG ou PNG).',
@@ -178,6 +179,9 @@ export const mensagens = {
   login_nao_encerrado: 'Os dados foram apagados, mas o acesso da conta não foi encerrado. Tente de novo.',
   dados_nao_liberados: 'A cópia dos seus dados ainda não foi liberada. Avisaremos quando estiver pronta.',
   download_expirado: 'O prazo para baixar esta cópia terminou. Faça um novo pedido.',
+  // ── devolver_para_correcao (S-14, 25/11) ─────────────────────────────────────────────────────────────────────
+  devolucao_nao_permitida:
+    'Este cupom não pode ser devolvido: ele já foi devolvido uma vez, ou não está recusado (aprovado não volta).',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

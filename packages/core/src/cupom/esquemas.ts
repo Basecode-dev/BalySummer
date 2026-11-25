@@ -66,6 +66,17 @@ export const entradaEnviarCupom = z.strictObject({ chave: chaveDigitada, fotos, 
 /** K6: pelo protocolo, só foto nova. Chave, itens e pontos são copiados do primeiro envio pelo banco. */
 export const entradaReenviarCupom = z.strictObject({ protocolo, fotos, idem: uuidDoCliente })
 
+/**
+ * S-14: o cupom devolvido para correção, pelo protocolo. Os itens são todos os do cupom (como no envio: os pontos saem
+ * do catálogo, no banco); a foto nova é opcional (lista vazia = fica a foto do envio).
+ */
+export const entradaCorrigirCupom = z.strictObject({
+  protocolo,
+  itens,
+  fotos: z.array(uuidDoCliente).max(MAX_FOTOS_POR_CUPOM).refine(semRepeticao, { error: 'entrada_invalida' }),
+  idem: uuidDoCliente,
+})
+
 /** `cupom ver` (H2): um cupom do histórico, pelo protocolo (`C-123` ou `123`). */
 export const entradaVerCupom = z.strictObject({ id: protocolo })
 
@@ -116,6 +127,7 @@ export type EntradaChecarChave = z.input<typeof entradaChecarChave>
 export type EntradaProcessarFoto = z.input<typeof entradaProcessarFoto>
 export type EntradaEnviarCupom = z.input<typeof entradaEnviarCupom>
 export type EntradaReenviarCupom = z.input<typeof entradaReenviarCupom>
+export type EntradaCorrigirCupom = z.input<typeof entradaCorrigirCupom>
 export type SaidaChecarChave = z.output<typeof saidaChecarChave>
 export type SaidaPedirUpload = z.output<typeof saidaPedirUpload>
 export type SaidaProcessarFoto = z.output<typeof saidaProcessarFoto>

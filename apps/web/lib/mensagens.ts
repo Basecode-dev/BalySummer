@@ -142,6 +142,7 @@ export const rotulosDoStatusDoCupom = {
   aprovado: 'Aprovado',
   reprovado: 'Reprovado',
   estornado: 'Estornado',
+  devolvido: 'Devolvido para correção',
 } as const
 
 export const rotulosDoEstoque = {
@@ -809,6 +810,9 @@ export const ICONE_DO_AVISO = {
   cupom_recebido: 'nota',
   cupom_aprovado: 'ok',
   cupom_reprovado: 'alerta',
+  // S-14: devolvido para correção e a correção recebida.
+  cupom_devolvido: 'alerta',
+  cupom_corrigido: 'nota',
   resgate_status: 'brinde',
   brinde_concedido: 'brinde',
   // S-12 (regulamento vs3): liberado para o envio (perfil completo), não entregue depois das 3 tentativas (9.11) e

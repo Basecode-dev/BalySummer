@@ -6,7 +6,7 @@ import { codigoDoErroSql, codigoDoMotivoSql } from '../nucleo/mapaSql.ts'
 import { ehCodigoErro } from '../nucleo/mensagens.ts'
 import type { Contexto } from '../nucleo/servico.ts'
 import { argsDe, dublesDoCupom, excecaoSql, okSql, recusaSql, TOKEN } from './dubles.fixture.ts'
-import { enviarCupom, reenviarCupom } from './index.ts'
+import { corrigirCupom, enviarCupom, reenviarCupom } from './index.ts'
 
 const CTX: Contexto = { ip: criarIpConfiavel('203.0.113.9'), user_agent: 'cli-teste/1.0', aparelho: 'aparelho-y' }
 
@@ -42,7 +42,7 @@ const SAIDA_DO_CONTRATO = {
 }
 
 function cenario(resposta = RESPOSTA_DO_BANCO) {
-  return dublesDoCupom({ submit_receipt: resposta, resubmit_receipt: resposta })
+  return dublesDoCupom({ submit_receipt: resposta, resubmit_receipt: resposta, correct_receipt: resposta })
 }
 
 describe('enviarCupom (cupom enviar)', () => {
@@ -363,6 +363,81 @@ describe('reenviarCupom (cupom reenviar): pelo protocolo, só foto nova', () => 
     expect(deps.turnstile).not.toHaveBeenCalled()
     expect(deps.registrarAcesso).toHaveBeenCalledTimes(1)
     expect(deps.registrarAcesso).toHaveBeenCalledWith(expect.objectContaining({}), CTX, 'cupom.reenviar')
+  })
+})
+
+describe('corrigirCupom (cupom corrigir, S-14): o cupom devolvido, pelo protocolo, com itens e foto nova opcional', () => {
+  const CORRECAO = { protocolo: 'C-123', itens: [{ sku: 'pipoca_doce', qtd: 3 }], fotos: [] as string[], idem: IDEM }
+
+  test('protocolo → id; itens só com SKU e quantidade; sem foto nova, lista vazia; a sessão na função', async () => {
+    const { deps, ordem, rpc, usuario, sessao } = cenario()
+    const r = await corrigirCupom(deps, { entrada: CORRECAO, token: TOKEN, ctx: CTX })
+    expect(r).toEqual({ ok: true, dados: SAIDA_DO_CONTRATO })
+    expect(ordem).toEqual(['sessao', 'acesso:cupom.corrigir', 'sql:correct_receipt'])
+    expect(argsDe(rpc, 'correct_receipt')).toEqual({
+      p_id: 123,
+      p_items: [{ sku: 'pipoca_doce', qtd: 3 }],
+      p_foto_ids: [],
+      p_idem: IDEM,
+      p_user_id: usuario,
+      p_session_id: sessao,
+    })
+    expect(deps.turnstile).not.toHaveBeenCalled()
+  })
+
+  test('com foto nova, o foto_id vai em minúsculas', async () => {
+    const { deps, rpc } = cenario()
+    await corrigirCupom(deps, { entrada: { ...CORRECAO, fotos: [FOTO.toUpperCase()] }, token: TOKEN, ctx: CTX })
+    expect(argsDe(rpc, 'correct_receipt').p_foto_ids).toEqual([FOTO])
+  })
+
+  test('chave, pontos, status, protocolo inválido, itens vazios ou repetidos → entrada_invalida, sem banco', async () => {
+    const { deps, rpc, ordem } = cenario()
+    const invalidas: unknown[] = [
+      { ...CORRECAO, chave: CHAVE },
+      { ...CORRECAO, pontos: 10 },
+      { ...CORRECAO, status: 'em_analise' },
+      { ...CORRECAO, protocolo: 'C-0' },
+      { ...CORRECAO, itens: [] },
+      { ...CORRECAO, itens: [{ sku: 'pipoca_doce', qtd: 0 }] },
+      {
+        ...CORRECAO,
+        itens: [
+          { sku: 'pipoca_doce', qtd: 1 },
+          { sku: 'pipoca_doce', qtd: 2 },
+        ],
+      },
+      { ...CORRECAO, itens: [{ sku: 'pipoca_doce', qtd: 1, pontos_unit: 9 }] },
+      { ...CORRECAO, fotos: [FOTO, FOTO] },
+      { ...CORRECAO, idem: 'x' },
+      { protocolo: 'C-123', itens: CORRECAO.itens, idem: IDEM },
+    ]
+    for (const entrada of invalidas) {
+      expect(await corrigirCupom(deps, { entrada, token: TOKEN, ctx: CTX })).toMatchObject({
+        ok: false,
+        erro: 'entrada_invalida',
+      })
+    }
+    expect(rpc).not.toHaveBeenCalled()
+    expect(ordem).toEqual([])
+  })
+
+  test.each([
+    ['correction_not_allowed', 'correcao_nao_permitida'],
+    ['receipt_not_found', 'cupom_nao_encontrado'],
+    ['cadastro_encerrado', 'cadastro_encerrado'],
+    ['items_invalid', 'itens_invalidos'],
+    ['product_inactive', 'produto_inativo'],
+    ['photo_invalid', 'foto_invalida'],
+    ['account_blocked', 'conta_restrita'],
+  ])('%s → %s (lançado ou devolvido)', async (sql, contrato) => {
+    for (const resposta of [excecaoSql(sql), recusaSql(sql)]) {
+      const { deps } = cenario(resposta)
+      expect(await corrigirCupom(deps, { entrada: CORRECAO, token: TOKEN, ctx: CTX })).toEqual({
+        ok: false,
+        erro: contrato,
+      })
+    }
   })
 })
 

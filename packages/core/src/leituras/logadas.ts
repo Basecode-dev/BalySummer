@@ -171,6 +171,10 @@ export function itemDoCupom(c: z.output<typeof respostaCupom>): ItemHistoricoCup
     return null
   }
   const reprovado = c.status === 'reprovado'
+  const devolvido = c.status === 'devolvido'
+  // S-14: o motivo e o prazo só no devolvido (o banco manda nulo nos outros; sem a migração, nem manda).
+  const devolucao = devolvido ? (c.devolucao ?? null) : null
+  const ate = devolucao === null ? null : paraTs(devolucao.ate)
   return {
     id: c.id,
     protocolo: `C-${String(c.id)}`,
@@ -188,6 +192,8 @@ export function itemDoCupom(c: z.output<typeof respostaCupom>): ItemHistoricoCup
     motivo: reprovado ? c.motivo : null,
     pode_reenviar: reprovado && c.pode_reenviar,
     prazo_ate: prazo,
+    devolucao: devolucao === null || ate === null ? null : { motivo: devolucao.motivo, texto: devolucao.texto, ate },
+    pode_corrigir: devolvido && c.pode_corrigir === true,
   }
 }
 

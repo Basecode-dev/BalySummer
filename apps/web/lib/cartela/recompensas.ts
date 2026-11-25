@@ -100,6 +100,8 @@ export function tituloDaAtividadeDoCupom(status: string): string {
       return 'Cupom recusado'
     case 'estornado':
       return 'Cupom estornado'
+    case 'devolvido':
+      return 'Cupom devolvido para correção'
     default:
       return 'Cupom'
   }

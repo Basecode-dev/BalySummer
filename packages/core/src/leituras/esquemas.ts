@@ -11,7 +11,8 @@ import { decodificarCursor } from './cursor.ts'
  * regra 7). Campo opcional do contrato (`loja?`, `motivo?`…) sai sempre, como `null` quando não há valor.
  */
 
-export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornado'] as const
+/** S-14 (25/11): `devolvido` = devolvido pela equipe para o participante corrigir (sem pontos até a correção). */
+export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornado', 'devolvido'] as const
 export type StatusCupom = (typeof STATUS_DO_CUPOM)[number]
 
 /**
@@ -238,6 +239,10 @@ export const itemHistoricoCupom = z.object({
   motivo: texto(200).nullable(),
   pode_reenviar: z.boolean(),
   prazo_ate: ts.nullable(),
+  /** S-14: só no devolvido: o motivo (da lista da equipe), o texto que o participante vê e o prazo (fim do cadastro). */
+  devolucao: z.object({ motivo: z.enum(['itens', 'foto', 'outra_nota']), texto: texto(200), ate: ts }).nullable(),
+  /** S-14: devolvido e ainda dentro do prazo: "Corrigir cupom". */
+  pode_corrigir: z.boolean(),
 })
 export const saidaHistoricoCupons = z.object({
   itens: z.array(itemHistoricoCupom),

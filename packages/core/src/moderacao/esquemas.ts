@@ -30,7 +30,20 @@ export type ResultadoPagina = (typeof PAGINAS)[number]
 
 export const SITUACOES_DA_CONTA = ['ativo', 'sinalizado', 'bloqueado'] as const
 export const LIGACOES = ['aparelho', 'endereco'] as const
-export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornado'] as const
+/** S-14 (25/11): `devolvido` = devolvido ao participante para correção (fora da fila, sem pontos). */
+export const STATUS_DO_CUPOM = ['em_analise', 'aprovado', 'reprovado', 'estornado', 'devolvido'] as const
+
+/**
+ * S-14: os motivos da devolução para correção (lista fechada; sem texto livre). O texto é o que o participante vê no
+ * sino e no histórico, igual ao de `private.texto_da_devolucao` (migração `devolver_para_correcao`).
+ */
+export const MOTIVOS_DA_DEVOLUCAO = ['itens', 'foto', 'outra_nota'] as const
+export type MotivoDaDevolucao = (typeof MOTIVOS_DA_DEVOLUCAO)[number]
+export const TEXTOS_DA_DEVOLUCAO = {
+  itens: 'Os itens não conferem com o cupom.',
+  foto: 'A foto está ilegível ou cortada.',
+  outra_nota: 'A foto é de outra nota.',
+} as const satisfies Record<MotivoDaDevolucao, string>
 
 /** Motivo do "abrir por protocolo": texto livre de 10 a 200 caracteres (S4), conferido também no banco. */
 export const MOTIVO_MINIMO = 10
@@ -75,6 +88,23 @@ export const entradaAbrir = z.strictObject({
 
 /** M4 a M8. */
 export const entradaVer = z.strictObject({ id: idDoCupom })
+
+/** S-14: devolver ao participante o cupom reservado (auditor e gestão), com um motivo da lista. */
+export const entradaDevolver = z.strictObject({ id: idDoCupom, motivo: z.enum(MOTIVOS_DA_DEVOLUCAO) })
+
+/**
+ * S-14: a gestão devolve um cupom já recusado, pelo protocolo, com o motivo da lista e uma justificativa de 10 a 200
+ * caracteres (guardada fora da auditoria; a tela mostra "Não escreva dados pessoais").
+ */
+export const entradaDevolverRecusado = z.strictObject({
+  protocolo,
+  motivo: z.enum(MOTIVOS_DA_DEVOLUCAO),
+  justificativa: z
+    .string({ error: 'motivo_obrigatorio' })
+    .trim()
+    .min(MOTIVO_MINIMO, { error: 'motivo_obrigatorio' })
+    .max(MOTIVO_MAXIMO, { error: 'motivo_obrigatorio' }),
+})
 
 /** M5: uma foto do cupom reservado, pedida de novo a cada exibição. */
 export const entradaFoto = z.strictObject({ id: idDoCupom, foto_id: fotoId })
@@ -179,7 +209,21 @@ export const saidaVer = z.object({
     }),
   ),
   pagina: z.object({ obrigatoria: z.boolean(), url: z.string().nullable() }),
+  /** S-14: corrigido pelo participante depois de devolvido (os itens e pontos de antes e se veio foto nova). */
+  correcao: z
+    .object({
+      motivo: z.enum(MOTIVOS_DA_DEVOLUCAO),
+      devolvido_em: ts,
+      corrigido_em: ts,
+      pontos_antes: contagem,
+      foto_nova: z.boolean(),
+      itens_antes: z.array(z.object({ sku: z.string(), nome: z.string(), embalagem: z.string(), qtd: contagem })),
+    })
+    .nullable(),
 })
+
+/** S-14: a devolução feita (o participante foi avisado no sino). */
+export const saidaDevolucao = z.object({ id: idDoCupom, protocolo: z.string(), status: z.literal('devolvido') })
 
 /** M5: a URL de 60 s fica no objeto do serviço; a CLI nunca a imprime. */
 export const saidaFoto = z.object({ url: z.url({ protocol: /^https?$/ }), expira_em: ts })
@@ -257,3 +301,6 @@ export type SaidaFoto = z.output<typeof saidaFoto>
 export type SaidaFicha = z.output<typeof saidaFicha>
 export type SaidaMotivos = z.output<typeof saidaMotivos>
 export type SaidaDecisao = z.output<typeof saidaDecisao>
+export type EntradaDevolver = z.input<typeof entradaDevolver>
+export type EntradaDevolverRecusado = z.input<typeof entradaDevolverRecusado>
+export type SaidaDevolucao = z.output<typeof saidaDevolucao>

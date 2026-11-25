@@ -122,6 +122,12 @@ export const respostaCupom = z.object({
   motivo: z.string().max(200).nullable(),
   pode_reenviar: z.boolean(),
   prazo_ate: tsDoBanco.nullable(),
+  /** S-14: opcionais, para o histórico não cair entre a publicação e o `aplicar` da migração (lição do P-333). */
+  devolucao: z
+    .object({ motivo: z.enum(['itens', 'foto', 'outra_nota']), texto: z.string().min(1).max(200), ate: tsDoBanco })
+    .nullable()
+    .optional(),
+  pode_corrigir: z.boolean().optional(),
 })
 export const respostaHistoricoCupons = z.object({ itens: z.array(respostaCupom).max(200) })
 
