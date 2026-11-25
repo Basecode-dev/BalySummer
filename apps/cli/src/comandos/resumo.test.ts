@@ -17,6 +17,7 @@ const BRINDE = {
   cancelados: 1,
   estoque_total: 100,
   estoque_restante: -2,
+  por_modelo: false,
 }
 const PRAZOS = { em_dia: 6, ate_7_dias: 2, ate_3_dias: 1, atrasados: 1 }
 const HOJE = {

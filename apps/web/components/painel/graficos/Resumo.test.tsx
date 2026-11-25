@@ -50,6 +50,7 @@ const brinde = {
   cancelados: 1,
   estoque_total: 8,
   estoque_restante: -3,
+  por_modelo: false,
 }
 
 const COMPLETO: SaidaResumoCompleto = saidaResumoCompleto.parse({

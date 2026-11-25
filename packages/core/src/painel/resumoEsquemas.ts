@@ -47,6 +47,11 @@ const brindePorFaixa = z.strictObject({
   estoque_total: contagem,
   /** `estoque_total − reservado`; negativo quando há mais concessões que unidades. */
   estoque_restante: z.int(),
+  /**
+   * S-13 (estoque_por_modelo): faixa de ioiô com estoque comum, por modelo; aí o total e o restante são os do estoque
+   * comum. Com padrão (falso) para o banco sem a migração. Faltava aqui e o Resumo caía de 23/11 a 25/11.
+   */
+  por_modelo: z.boolean().default(false),
 })
 
 /** Prazo de postagem (30 dias da confirmação) dos pedidos que ainda dependem da equipe (solicitado, aprovado, separado). */
