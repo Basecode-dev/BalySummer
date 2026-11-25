@@ -79,6 +79,7 @@ describe('moderacao devolver (S-14)', () => {
     [excecaoSql('receipt_not_found', 'P0002'), 'cupom_nao_encontrado'],
     [recusaSql('conflict_of_interest'), 'conflito_interesse'],
     [recusaSql('cadastro_encerrado'), 'cadastro_encerrado'],
+    [excecaoSql('owner_restricted', '42501'), 'conta_nao_aprovavel'],
     [excecaoSql('forbidden', '42501'), 'sem_permissao'],
   ])('recusa do banco → %s', async (resposta, codigo) => {
     const { r } = await rodar(devolver, { id: 123, motivo: 'foto' }, { [F.devolver]: resposta })
@@ -140,6 +141,7 @@ describe('moderacao devolver-recusado (S-14, só a gestão)', () => {
     [excecaoSql('return_not_allowed'), 'devolucao_nao_permitida'],
     [excecaoSql('reason_required', '22023'), 'motivo_obrigatorio'],
     [recusaSql('cadastro_encerrado'), 'cadastro_encerrado'],
+    [excecaoSql('owner_restricted', '42501'), 'conta_nao_aprovavel'],
   ])('recusa do banco → %s', async (resposta, codigo) => {
     const { r } = await rodar(devolverRecusado, ENTRADA, { [F.devolverRecusado]: resposta })
     expect(r).toEqual({ ok: false, erro: codigo })

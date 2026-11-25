@@ -15,9 +15,11 @@ set lock_timeout = '5s';
 -- =====================================================================================================================
 -- 1. O status e a devolução
 -- =====================================================================================================================
+-- `not valid` + `validate`: a validação da tabela inteira não segura `receipts` em ACCESS EXCLUSIVE (banco no ar).
 alter table public.receipts drop constraint receipts_status_check;
 alter table public.receipts add constraint receipts_status_check
-  check (status in ('em_analise', 'aprovado', 'reprovado', 'estornado', 'devolvido'));
+  check (status in ('em_analise', 'aprovado', 'reprovado', 'estornado', 'devolvido')) not valid;
+alter table public.receipts validate constraint receipts_status_check;
 
 create table private.receipt_returns (
   receipt_id      bigint primary key references public.receipts (id) on delete cascade,
@@ -59,7 +61,9 @@ as $$
 $$;
 
 -- A devolução, com o cupom já travado e conferido por quem chama: guarda os itens e pontos de antes, tira o cupom da
--- fila (e a recusa, se havia), avisa o participante e registra na auditoria. A segunda devolução é recusada.
+-- fila, avisa o participante e registra na auditoria. A segunda devolução é recusada. Do recusado sai a decisão inteira
+-- (motivo, quem, quando e a página oficial): o cupom volta como se não tivesse sido decidido, e a recusa fica na
+-- auditoria (`cupom_reprovado`). Conta bloqueada ou anonimizada não recebe devolução (não teria como corrigir).
 create function private.devolver(p_staff uuid, p_r public.receipts, p_motivo text, p_justificativa text)
 returns jsonb
 language plpgsql
@@ -68,6 +72,11 @@ as $$
 begin
   if exists (select 1 from private.receipt_returns d where d.receipt_id = p_r.id) then
     raise exception 'return_not_allowed';
+  end if;
+  -- O perfil já está travado (for share) por quem chama.
+  if exists (select 1 from public.profiles p
+              where p.id = p_r.user_id and (p.status = 'bloqueado' or p.anonimizado_em is not null)) then
+    raise exception 'owner_restricted' using errcode = '42501';
   end if;
   insert into private.receipt_returns (receipt_id, user_id, motivo, status_anterior, devolvido_por, justificativa,
                                        itens_antes, pontos_antes)
@@ -78,7 +87,12 @@ begin
           p_r.pontos_declarados);
   update public.receipts r
      set status = 'devolvido', rejection_reason_id = null,
-         claimed_by = null, claimed_at = null, claimed_until = null
+         claimed_by = null, claimed_at = null, claimed_until = null,
+         reviewed_by = case when p_r.status = 'reprovado' then null else r.reviewed_by end,
+         reviewed_at = case when p_r.status = 'reprovado' then null else r.reviewed_at end,
+         pagina_resultado = case when p_r.status = 'reprovado' then null else r.pagina_resultado end,
+         pagina_por = case when p_r.status = 'reprovado' then null else r.pagina_por end,
+         pagina_em = case when p_r.status = 'reprovado' then null else r.pagina_em end
    where r.id = p_r.id;
   perform private.notify(p_r.user_id, 'cupom_devolvido', 'Cupom devolvido para correção',
                          'O cupom C-' || p_r.id || ' voltou para você corrigir. ' || private.texto_da_devolucao(p_motivo)
@@ -391,6 +405,12 @@ select private.s14_trocar(
                                                      'ate', (private.setting('cadastro_fim') #>> '{}')::timestamptz)
                              from private.receipt_returns d where d.receipt_id = x.id) end,
            'pode_corrigir', x.status = 'devolvido' and not private.cadastro_encerrado())$t$);
+
+-- A foto substituída na correção não abre nem conta como vista (a URL e a vista passam por aqui).
+select private.s14_trocar(
+  'private.foto_do_cupom_reservado(uuid, bigint, uuid)'::regprocedure,
+  $t$where up.id = p_foto_id and f.receipt_id = p_id;$t$,
+  $t$where up.id = p_foto_id and f.receipt_id = p_id and f.ordem is not null;$t$);
 
 -- Cupom do auditor: só as fotos em uso (a substituída na correção fica fora) e a correção do participante.
 select private.s14_trocar(

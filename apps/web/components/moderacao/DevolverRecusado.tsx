@@ -41,6 +41,7 @@ export function DevolverRecusado() {
 
   const erroProtocolo = erroDoCampo(falha, 'protocolo')
   const erroJustificativa = erroDoCampo(falha, 'justificativa')
+  const erroMotivo = erroDoCampo(falha, 'motivo') === null ? null : 'Escolha o motivo da devolução.'
 
   return (
     <section className={px('cartao pilha')} style={g('14px')}>
@@ -67,9 +68,16 @@ export function DevolverRecusado() {
             />
             {erroProtocolo === null ? null : <p className={px('campo__erro')}>{erroProtocolo}</p>}
           </div>
-          <div className={px('campo')}>
+          <div className={px('campo', erroMotivo !== null && 'campo--erro')}>
             <label htmlFor="devolver-motivo">Motivo (o participante vê)</label>
-            <select className={px('entrada')} id="devolver-motivo" name="motivo" required defaultValue="">
+            <select
+              className={px('entrada')}
+              id="devolver-motivo"
+              name="motivo"
+              required
+              defaultValue=""
+              aria-invalid={erroMotivo === null ? undefined : true}
+            >
               <option value="" disabled>
                 Escolha o motivo
               </option>
@@ -79,6 +87,7 @@ export function DevolverRecusado() {
                 </option>
               ))}
             </select>
+            {erroMotivo === null ? null : <p className={px('campo__erro')}>{erroMotivo}</p>}
           </div>
         </div>
         <div className={px('campo', erroJustificativa !== null && 'campo--erro')}>

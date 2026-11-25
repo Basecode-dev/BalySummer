@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(49);
+select plan(53);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('ee000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -87,7 +87,7 @@ begin
 end $$;
 create temp table c (nome text primary key, id bigint not null) on commit drop;
 insert into c values ('c1', pg_temp.cupom(1)), ('c2', pg_temp.cupom(1)), ('c3', pg_temp.cupom(1)), ('c4', pg_temp.cupom(1)),
-                     ('c5', pg_temp.cupom(1)), ('c6', pg_temp.cupom(2));
+                     ('c5', pg_temp.cupom(1)), ('c6', pg_temp.cupom(2)), ('c7', pg_temp.cupom(2)), ('c8', pg_temp.cupom(2));
 create function pg_temp.c(p text) returns bigint language sql as $$ select c.id from c where c.nome = p $$;
 create function pg_temp.foto_id(p_id bigint) returns uuid language sql as $$
   select u.id from private.uploads_emitidos u join private.receipt_photos f on f.id = u.photo_id
@@ -252,14 +252,20 @@ select results_eq(
        from (select public.receipt_for_review(pg_temp.uid('b'), pg_temp.sid('b'), pg_temp.c('c3')) as x) t $$,
   $$ values (true, 1, current_setting('t.foto')) $$,
   'o auditor vê só a foto nova, com a marca de foto nova');
+select set_config('t.foto_antiga', (select u.id from private.uploads_emitidos u
+                                      join private.receipt_photos f on f.id = u.photo_id
+                                     where f.receipt_id = pg_temp.c('c3') and f.ordem is null)::text, true);
+select throws_ok($$ select public.receipt_photo_view(pg_temp.uid('b'), pg_temp.sid('b'), pg_temp.c('c3'),
+                                                     current_setting('t.foto_antiga')::uuid) $$,
+  'P0002', 'photo_not_found', 'a foto substituída não abre nem conta como vista');
 select public.release_receipt(pg_temp.uid('b'), pg_temp.sid('b'), pg_temp.c('c3'), null);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 4. Cupom já recusado: só a gestão devolve, com justificativa; aprovado não volta
 -- ---------------------------------------------------------------------------------------------------------------------
 select pg_temp.abrir('a', 'c4');
-select is(public.review_receipt(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.c('c4'), 'reprovar', pg_temp.recusa(), null, null)
-            ->> 'status', 'reprovado', 'c4 recusado (recusa única, sem reenvio)');
+select is(public.review_receipt(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.c('c4'), 'reprovar', pg_temp.recusa(), null,
+                                'diverge') ->> 'status', 'reprovado', 'c4 recusado com a página "diverge" (recusa única)');
 select pg_temp.abrir('a', 'c5');
 select is(public.review_receipt(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.c('c5'), 'aprovar', null, null, null) ->> 'status',
   'aprovado', 'c5 aprovado');
@@ -278,13 +284,29 @@ select is(public.return_rejected_receipt(pg_temp.uid('g'), pg_temp.sid('g'), pg_
                                          'participante pediu pelo SAC') ->> 'status',
   'devolvido', 'a gestão devolve o cupom recusado');
 select results_eq(
-  $$ select r.status, r.rejection_reason_id is null, r.bloqueia_chave, d.status_anterior, d.justificativa, d.devolvido_por
+  $$ select r.status, r.rejection_reason_id is null, r.bloqueia_chave, d.status_anterior, d.justificativa, d.devolvido_por,
+            r.reviewed_by is null and r.reviewed_at is null,
+            r.pagina_resultado is null and r.pagina_por is null and r.pagina_em is null
        from public.receipts r join private.receipt_returns d on d.receipt_id = r.id where r.id = pg_temp.c('c4') $$,
-  $$ values ('devolvido'::text, true, true, 'reprovado'::text, 'participante pediu pelo SAC'::text, pg_temp.u(22)) $$,
-  'sai a recusa; a chave continua presa ao cupom; justificativa guardada fora da auditoria');
+  $$ values ('devolvido'::text, true, true, 'reprovado'::text, 'participante pediu pelo SAC'::text, pg_temp.u(22), true,
+             true) $$,
+  'sai a recusa inteira (motivo, quem, quando e a página); a chave continua presa; justificativa fora da auditoria');
 select throws_ok($$ select public.return_rejected_receipt(pg_temp.uid('g'), pg_temp.sid('g'), pg_temp.c('c4'), 'itens',
                                                           'participante pediu pelo SAC') $$,
   'return_not_allowed', 'devolvido não se devolve de novo');
+
+-- Conta bloqueada: não devolve (o participante não teria como corrigir).
+select pg_temp.abrir('a', 'c7');
+select is(public.review_receipt(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.c('c7'), 'reprovar', pg_temp.recusa(), null, null)
+            ->> 'status', 'reprovado', 'c7 recusado');
+select pg_temp.abrir('a', 'c8');
+update public.profiles set status = 'bloqueado' where id = pg_temp.u(2);
+select throws_ok($$ select public.return_rejected_receipt(pg_temp.uid('g'), pg_temp.sid('g'), pg_temp.c('c7'), 'itens',
+                                                          'participante pediu pelo SAC') $$,
+  '42501', 'owner_restricted', 'cupom recusado de conta bloqueada não volta');
+select throws_ok($$ select public.return_receipt(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.c('c8'), 'itens') $$,
+  '42501', 'owner_restricted', 'cupom em análise de conta bloqueada não volta');
+select public.release_receipt(pg_temp.uid('a'), pg_temp.sid('a'), pg_temp.c('c8'), null);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 5. Fim do cadastro: não devolve nem corrige

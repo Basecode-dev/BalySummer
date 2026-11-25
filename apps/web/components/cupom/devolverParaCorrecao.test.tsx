@@ -130,6 +130,20 @@ describe('/app/cupom/corrigir/[protocolo]', () => {
     ).toContain('Este cupom não está aguardando correção.')
   })
 
+  test('produto do envio que saiu do catálogo: fora da correção, com o aviso', async () => {
+    const html = await pagina({
+      ok: true,
+      dados: nota({
+        itens: [
+          { sku: 'trad', nome: 'Baly Tradicional', embalagem: '473 ml', qtd: 2, qtd_aprovada: null },
+          { sku: 'kids', nome: 'Baly Kids', embalagem: '200 ml', qtd: 3, qtd_aprovada: null },
+        ],
+      }),
+    })
+    expect(html).toContain('Não participa mais da campanha e ficou fora da correção: 3× Baly Kids 200 ml.')
+    expect(html).toContain('Enviar correção')
+  })
+
   test('protocolo fora do formato → 404, sem ler nada', async () => {
     leituras.cupom.mockClear()
     await expect(CorrigirCupom({ params: Promise.resolve({ protocolo: 'abc' }) })).rejects.toThrow('404')

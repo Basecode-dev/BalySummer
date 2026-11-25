@@ -9,7 +9,8 @@ import { ATOR_DA_MODERACAO, FUNCOES_SQL_DA_MODERACAO as F, respostaDevolucao } f
 /**
  * S-14 (25/11, pedido da Baly): devolver o cupom ao participante para correção, com um motivo da lista (o participante
  * vê o texto no sino e no histórico). As regras ficam no banco: o cupom reservado por quem devolve, com a foto vista e
- * sem conflito de interesse; uma devolução por cupom; nada depois do fim do cadastro. Não conta no teto de decisões.
+ * sem conflito de interesse; uma devolução por cupom; nada depois do fim do cadastro nem para conta bloqueada
+ * (`conta_nao_aprovavel`). Não conta no teto de decisões.
  */
 
 const COM_ATOR = { ator: ATOR_DA_MODERACAO } as const
@@ -22,6 +23,7 @@ export const ERROS_DO_DEVOLVER = [
   'cupom_nao_encontrado',
   'devolucao_nao_permitida',
   'cadastro_encerrado',
+  'conta_nao_aprovavel',
 ] as const satisfies readonly CodigoErro[]
 
 export const ERROS_DO_DEVOLVER_RECUSADO = [
@@ -30,6 +32,7 @@ export const ERROS_DO_DEVOLVER_RECUSADO = [
   'cupom_nao_encontrado',
   'devolucao_nao_permitida',
   'cadastro_encerrado',
+  'conta_nao_aprovavel',
 ] as const satisfies readonly CodigoErro[]
 
 function devolvido(r: ResultadoSql, id: number) {

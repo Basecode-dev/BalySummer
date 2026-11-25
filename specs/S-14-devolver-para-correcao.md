@@ -30,10 +30,11 @@ O regulamento não muda (12.4: correção de erros materiais e ajustes operacion
 - **`return_receipt`** (auditor e gestão): o cupom **reservado** por quem devolve, em análise, com a foto vista desde a
   reserva; conflito de interesse barrado (como na decisão); não conta no teto de decisões.
 - **`return_rejected_receipt`** (só gestão): cupom **recusado** que ainda prende a chave e não teve reenvio, com
-  justificativa; a recusa sai do cupom (o motivo fica na auditoria).
+  justificativa; a decisão inteira sai do cupom (motivo, quem, quando e a página oficial), e a recusa fica na auditoria.
+- Nas duas: conta bloqueada ou anonimizada não recebe devolução (`owner_restricted`: não teria como corrigir).
 - **`correct_receipt`** (participante, pelo protocolo): só `devolvido` e até o fim do cadastro; itens validados como no
-  envio (pontos do catálogo, teto por cupom); foto nova opcional (a anterior sai da tela do auditor, mas fica guardada
-  no cupom); refaz só os sinais que dependem dos itens e da foto nova (muitos itens, pontos altos, foto repetida, conta
+  envio (pontos do catálogo, teto por cupom); foto nova opcional, até o `max_fotos_cupom` (1 hoje) (a anterior sai da
+  tela do auditor e não abre mais, mas fica guardada no cupom); refaz só os sinais que dependem dos itens e da foto nova (muitos itens, pontos altos, foto repetida, conta
   sinalizada) e a página obrigatória; volta a `em_analise` com a data original. Mesmo `idem` → mesma resposta. Não
   conta no limite diário (não é cupom novo).
 - Todas: D34 (`service_role`, `p_user_id` + `p_session_id`), auditoria (`cupom_devolvido`, `cupom_corrigido`, sem dado
@@ -44,7 +45,7 @@ O regulamento não muda (12.4: correção de erros materiais e ajustes operacion
 ## Serviços, CLI e telas
 
 - `moderacao.devolver` (`id`, `motivo`), `moderacao.devolverRecusado` (`protocolo`, `motivo`, `justificativa`),
-  `cupom.corrigir` (`protocolo`, `itens`, `fotos` de 0 a 1, `idem`). CLI: `moderacao devolver`,
+  `cupom.corrigir` (`protocolo`, `itens`, `fotos` de 0 ao `max_fotos_cupom`, `idem`). CLI: `moderacao devolver`,
   `moderacao devolver-recusado`, `cupom corrigir`.
 - **Painel:** "Devolver para correção" no cupom aberto (folha com os 3 motivos); aviso "Corrigido pelo participante" com
   os itens de antes; na Moderação, só para a gestão, o cartão "Devolver cupom recusado".

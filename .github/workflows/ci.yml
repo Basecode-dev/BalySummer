@@ -233,6 +233,11 @@ jobs:
       - name: Roteiro 4 (reprovação, reenvio e correção)
         run: pnpm cli roteiro 4 --json
 
+      # Roteiro 5 (S-14): o auditor devolve o cupom para correção; o participante corrige os itens com foto nova; o mesmo
+      # cupom volta à fila e é aprovado com os pontos novos (a cartela no fim).
+      - name: Roteiro 5 (devolver para correção)
+        run: pnpm cli roteiro 5 --json
+
       # Painel e auditoria da gestão (S08-01 a S08-03): a leitura vê só agregados; uma gestão regrava `captcha_ativo`
       # com o mesmo valor lido (nada muda) para gerar o alerta, e outra gestão o marca como visto.
       - name: Roteiro do painel (S-08)

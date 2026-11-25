@@ -76,6 +76,8 @@ export default async function CorrigirCupom({ params }: { readonly params: Promi
   }))
   const noCatalogo = new Set(produtos.map((p) => p.sku))
   const iniciais = Object.fromEntries(dados.itens.filter((i) => noCatalogo.has(i.sku)).map((i) => [i.sku, i.qtd]))
+  // Produto do envio que saiu do catálogo depois: não pode ir na correção (o banco recusaria), e a pessoa fica sabendo.
+  const foraDoCatalogo = dados.itens.filter((i) => !noCatalogo.has(i.sku))
 
   return (
     <>
@@ -88,6 +90,15 @@ export default async function CorrigirCupom({ params }: { readonly params: Promi
           para a análise.
         </div>
       </div>
+      {foraDoCatalogo.length === 0 ? null : (
+        <div className={cx('aviso aviso--alerta')} role="status">
+          <Icone nome="info" />
+          <div>
+            Não participa mais da campanha e ficou fora da correção:{' '}
+            {foraDoCatalogo.map((i) => `${String(i.qtd)}× ${i.nome} ${i.embalagem}`).join(', ')}.
+          </div>
+        </div>
+      )}
       <CorrecaoCupom
         protocolo={dados.protocolo}
         catalogo={produtos}
