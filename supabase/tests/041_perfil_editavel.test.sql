@@ -118,7 +118,8 @@ select public.redemption_review_detail(pg_temp.u(8), pg_temp.sid(8), pg_temp.id(
 select public.release_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id(x.brinde))
   from (values ('p1b'), ('p7b'), ('p10a'), ('p10b'), ('p10c'), ('p10d'), ('p10e')) as x (brinde);
 -- P10 com a logística: B separado, C enviado, D entregue, E cancelado.
-select public.advance_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id(x.brinde), 'BR123456789BR')
+select public.advance_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id(x.brinde), 'BR123456789BR', null,
+                                 'https://rastreamento.correios.com.br/app/index.php')
   from (values ('p10b'), ('p10c'), ('p10d'), ('p10c'), ('p10d'), ('p10d')) as x (brinde);
 select public.cancel_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p10e'), 'Cancelado no teste de contagem');
 -- P10 A: pedido confirmado antes da resgate_celular, sem o celular no pedido (a logística lê o do perfil).

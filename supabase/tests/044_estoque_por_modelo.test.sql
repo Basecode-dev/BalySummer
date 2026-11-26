@@ -67,7 +67,8 @@ begin
 end $$;
 create function pg_temp.avancar(p_id bigint, p_rastreio text default null, p_modelo bigint default null) returns jsonb
 language sql as $$
-  select public.advance_redemption(pg_temp.uid('l'), pg_temp.sid('l'), p_id, p_rastreio, p_modelo);
+  select public.advance_redemption(pg_temp.uid('l'), pg_temp.sid('l'), p_id, p_rastreio, p_modelo,
+                                   case when p_rastreio is not null then 'https://rastreamento.correios.com.br/app/index.php' end);
 $$;
 create function pg_temp.criar(p text, p_nome text) returns jsonb language sql as $$
   select public.create_reward_model(pg_temp.uid(p), pg_temp.sid(p), p_nome);
@@ -118,7 +119,7 @@ select results_eq(
                       'public.remove_reward_model(uuid, uuid, bigint)'::regprocedure,
                       'public.restock_model(uuid, uuid, bigint, integer, uuid)'::regprocedure,
                       'public.adjust_model_stock(uuid, uuid, bigint, integer, text)'::regprocedure,
-                      'public.advance_redemption(uuid, uuid, bigint, text, bigint)'::regprocedure)
+                      'public.advance_redemption(uuid, uuid, bigint, text, bigint, text)'::regprocedure)
       order by 1 $$,
   $$ values ('adjust_model_stock', false, false, true, true), ('advance_redemption', false, false, true, true),
             ('create_reward_model', false, false, true, true), ('remove_reward_model', false, false, true, true),
