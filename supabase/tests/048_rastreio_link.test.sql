@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(41);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -137,6 +137,10 @@ select results_eq(
                                 'link', 'https://rastreamento.correios.com.br/app/index.php?objeto=BR123456789BR',
                                 'corrigido', false)) $$,
   'um e-mail de envio na fila, com o protocolo, o brinde, o código e o link');
+select is((select a.dados from public.audit_log a
+            where a.acao = 'resgate_avancado' and a.entidade_id = pg_temp.id('p1')::text and a.at = now()
+              and a.dados ->> 'para' = 'enviado'),
+  '{"de": "separado", "para": "enviado"}'::jsonb, 'a auditoria do avanço guarda de onde e para onde (separado → enviado)');
 
 -- =====================================================================================================================
 -- Leituras com o link

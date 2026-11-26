@@ -117,6 +117,9 @@ declare
   v_novo       text;
   v_rastreio   text := nullif(btrim(p_rastreio), '');
   v_url        text := nullif(btrim(p_rastreio_url), '');
+  -- O código e o link depois do avanço (os novos, ou os que o pedido já tinha); `v_red` fica com o estado de antes.
+  v_cod_final  text;
+  v_url_final  text;
   v_por_modelo boolean;
   v_modelo     private.reward_models;
 begin
@@ -142,11 +145,13 @@ begin
   if v_novo is null then
     raise exception 'redemption_final';
   end if;
+  v_cod_final := coalesce(v_rastreio, v_red.rastreio);
+  v_url_final := coalesce(v_url, v_red.rastreio_url);
   -- S-16: para enviar à casa do participante, o código e o link da transportadora.
-  if v_novo = 'enviado' and v_red.entrega = 'casa' and coalesce(v_rastreio, v_red.rastreio) is null then
+  if v_novo = 'enviado' and v_red.entrega = 'casa' and v_cod_final is null then
     raise exception 'tracking_required' using errcode = '22023';
   end if;
-  if v_novo = 'enviado' and v_red.entrega = 'casa' and coalesce(v_url, v_red.rastreio_url) is null then
+  if v_novo = 'enviado' and v_red.entrega = 'casa' and v_url_final is null then
     raise exception 'tracking_link_required' using errcode = '22023';
   end if;
 
@@ -170,10 +175,9 @@ begin
   end if;
 
   update public.redemptions d
-     set status = v_novo, rastreio = coalesce(v_rastreio, d.rastreio), rastreio_url = coalesce(v_url, d.rastreio_url),
+     set status = v_novo, rastreio = v_cod_final, rastreio_url = v_url_final,
          reward_model_id = coalesce(v_modelo.id, d.reward_model_id), updated_at = now()
-   where d.id = p_id
-  returning * into v_red;
+   where d.id = p_id;
   if v_novo = 'entregue' then
     update public.reward_products w set entregue = w.entregue + 1 where w.id = v_red.reward_product_id;
     -- S-15: a peça comum (o fardo) também.
@@ -186,15 +190,15 @@ begin
                         || case when v_modelo.id is null then '{}'::jsonb
                                 else jsonb_build_object('modelo', v_modelo.nome) end);
   -- S-16: o envio com código e link avisa no sino (com o link) e por e-mail; os outros avanços, como antes.
-  if v_novo = 'enviado' and v_red.rastreio is not null and v_red.rastreio_url is not null then
+  if v_novo = 'enviado' and v_cod_final is not null and v_url_final is not null then
     perform private.avisar_envio(v_dono, p_id, false);
   else
     perform private.notify(v_dono, 'resgate_' || v_novo, case v_novo when 'separado' then 'Seu brinde está sendo separado' when 'enviado' then 'Seu brinde foi enviado' else 'Seu brinde foi entregue' end,
-                           v_red.protocolo || coalesce(' · ' || v_red.rastreio, ''));
+                           v_red.protocolo || coalesce(' · ' || v_cod_final, ''));
   end if;
   -- O modelo só vem na separação de uma faixa por modelo (a resposta dos outros avanços não muda).
-  return jsonb_build_object('ok', true, 'id', p_id, 'status', v_novo, 'rastreio', v_red.rastreio,
-                            'rastreio_url', v_red.rastreio_url)
+  return jsonb_build_object('ok', true, 'id', p_id, 'status', v_novo, 'rastreio', v_cod_final,
+                            'rastreio_url', v_url_final)
          || case when v_modelo.id is null then '{}'::jsonb
                  else jsonb_build_object('modelo', jsonb_build_object('id', v_modelo.id, 'nome', v_modelo.nome)) end;
 end
