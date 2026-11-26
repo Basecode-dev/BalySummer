@@ -397,14 +397,15 @@ const CANCELADO = z.object({
 })
 
 /**
- * L5 (só logística): de aguardando_endereco, solicitado, aprovado ou separado, com motivo; alerta à gestão. O brinde
- * da faixa não debitou nada (`pontos_devolvidos: 0`); o resgate antigo ainda devolve os pontos.
+ * L5 (só logística): de aguardando_endereco, aprovado ou separado, com motivo; alerta à gestão. O brinde da faixa não
+ * debitou nada (`pontos_devolvidos: 0`); o resgate antigo ainda devolve os pontos. S-20: a logística também confere, e
+ * o pedido em conferência (`solicitado`) também se cancela por aqui, com o conflito de interesse.
  */
 export const cancelar = servico({
   nome: 'logistica.cancelar',
   entrada: entradaCancelar,
   saida: saidaCancelar,
-  erros: ['motivo_obrigatorio', 'nao_cancelavel', 'resgate_nao_encontrado'],
+  erros: ['motivo_obrigatorio', 'nao_cancelavel', 'resgate_nao_encontrado', 'conflito_interesse'],
   papeis: ['logistica'],
   registrarAcesso: 'logistica.cancelar',
   executar: async (dados, { sql }) => {

@@ -80,11 +80,16 @@ select is((select count(*)::integer from pg_proc p
               and p.proname = any (array['moderation_queue_stats', 'claim_next_receipt', 'claim_receipt',
                                          'receipt_for_review', 'receipt_photo_path', 'receipt_photo_view',
                                          'participant_sheet_for_review', 'rejection_reasons_staff', 'review_receipt',
-                                         'release_receipt', 'redemptions_for_review', 'redemption_review_detail',
-                                         'release_redemption', 'return_redemption', 'cancel_redemption'])
-              -- S-20: as da conferência aceitam também a logística (`''auditor'', ''gestao'', ''logistica''`).
-              and pg_get_functiondef(p.oid) like '%private.papel(p_user_id, p_session_id, ''auditor'', ''gestao''%'),
-  15, 'as 15 funções da moderação e da conferência aceitam auditor e gestão');
+                                         'release_receipt'])
+              and pg_get_functiondef(p.oid) like '%private.papel(p_user_id, p_session_id, ''auditor'', ''gestao'')%')
+          -- S-20: as 5 da conferência aceitam também a logística (o texto exato dos três papéis está no pgTAP 052).
+          + (select count(*)::integer from pg_proc p
+              where p.pronamespace = 'public'::regnamespace
+                and p.proname = any (array['redemptions_for_review', 'redemption_review_detail', 'release_redemption',
+                                           'return_redemption', 'cancel_redemption'])
+                and pg_get_functiondef(p.oid)
+                    like '%private.papel(p_user_id, p_session_id, ''auditor'', ''gestao'', ''logistica'')%'),
+  15, 'as 10 funções da moderação aceitam só auditor e gestão; as 5 da conferência, também a logística (S-20)');
 select ok(private.telas_do_papel('gestao') @> array['moderacao', 'conferencia']
           and not private.telas_do_papel('leitura') && array['moderacao', 'conferencia']
           and not private.telas_do_papel('logistica') && array['moderacao'],

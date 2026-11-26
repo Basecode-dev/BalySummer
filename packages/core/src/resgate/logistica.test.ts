@@ -500,6 +500,14 @@ describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor de
     }
   })
 
+  test('S-20: em conferência, o conflito de interesse devolvido pelo banco → conflito_interesse', async () => {
+    const amb = montarResgate()
+    amb.responder('cancel_redemption', () => ({ data: { ok: false, motivo: 'conflict_of_interest' }, error: null }))
+    expect(
+      await chamar(logistica.cancelar, amb, amb.logistica.token, { id: 1, motivo: 'Cancelado pela logística' }),
+    ).toEqual({ ok: false, erro: 'conflito_interesse' })
+  })
+
   test('gestão não avança (só logística); a logística não tem mais o conferir', async () => {
     const amb = montarResgate()
     expect(Object.keys(logistica)).not.toContain('conferir')

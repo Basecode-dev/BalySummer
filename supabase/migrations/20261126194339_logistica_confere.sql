@@ -10,8 +10,10 @@
 -- O `cancel_redemption` é reescrito: ele decidia pelo papel (o auditor e a gestão só cancelam em conferência; a
 -- logística, só depois). Com a logística nos dois, ele passa a decidir pela situação do pedido, depois da trava: em
 -- conferência (`solicitado`), quem confere cancela, com o conflito de interesse; depois dela (`disponivel`, `aprovado`
--- ou `separado`), só a logística, como antes. O resto do corpo é o vigente (estoque por modelo, S-13; fardo, S-15).
--- O pgTAP 052 confere o resultado.
+-- ou `separado`), só a logística, como antes. O conflito de interesse vale como antes para o auditor e a gestão (em
+-- qualquer situação: a tentativa vira alerta à gestão) e, para a logística, no pedido em conferência; ele vem antes da
+-- recusa por situação. O resto do corpo é o vigente (estoque por modelo, S-13; fardo, S-15). O pgTAP 052 confere o
+-- resultado.
 do $$
 declare
   v_funcoes text[] := array['redemptions_for_review', 'redemption_review_detail', 'release_redemption',
@@ -71,15 +73,15 @@ begin
   end if;
   -- Travas: resgate → produto de resgate → saldo (gatilho do livro-razão, só no resgate antigo).
   select * into v_red from public.redemptions d where d.id = p_id for update;
-  if not (v_red.status = 'solicitado' or (v_logistica and v_red.status in ('disponivel', 'aprovado', 'separado'))) then
-    raise exception 'redemption_not_cancellable';
-  end if;
-  -- O conflito de interesse vale para quem cancela em conferência (o auditor, a gestão e, agora, a logística).
-  if v_red.status = 'solicitado' then
+  -- O conflito de interesse: para o auditor e a gestão, sempre (como antes); para a logística, em conferência.
+  if v_red.status = 'solicitado' or not v_logistica then
     v_conf := private.barrar_conflito_resgate(p_user_id, p_id, v_dono, 'cancelar');
     if v_conf is not null then
       return v_conf;
     end if;
+  end if;
+  if not (v_red.status = 'solicitado' or (v_logistica and v_red.status in ('disponivel', 'aprovado', 'separado'))) then
+    raise exception 'redemption_not_cancellable';
   end if;
   perform 1 from public.reward_products w where w.id = v_red.reward_product_id for update;
 

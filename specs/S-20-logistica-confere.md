@@ -10,8 +10,14 @@ trabalho: "consegue habilitar rapidão pra logística poder auditar os resgates?
 2. O auditor e a gestão **continuam** conferindo.
 3. A moderação de cupons continua fora da logística (não foi pedida).
 
-Consequência aceita: a mesma pessoa pode confirmar um brinde e depois enviá-lo (a P-294, de 10/11, tinha tirado o
-"Conferir" da logística para separar as duas coisas). Cada confirmação continua auditada com o nome de quem fez.
+Consequências aceitas:
+- A mesma pessoa pode confirmar um brinde e depois enviá-lo (a P-294, de 10/11, tinha tirado o "Conferir" da logística
+  para separar as duas coisas). Cada confirmação continua auditada com o nome de quem fez.
+- Na conferência, a logística passa a ver o que o auditor vê: o e-mail, o CPF mascarado, os pontos acumulados e a
+  contagem de cupons do participante (em Entregas, ela via o nome, o endereço e o celular). Cada abertura é auditada.
+- O "Cancelar" da conferência, para a logística, não se limita ao pedido em conferência: se outra pessoa confirmou o
+  pedido enquanto a tela estava aberta, ele cancela o pedido já com a logística (como ela já podia em Entregas; a
+  gestão recebe o alerta com a situação de origem).
 
 ## Banco (migração `logistica_confere`)
 
@@ -23,6 +29,8 @@ Consequência aceita: a mesma pessoa pode confirmar um brinde e depois enviá-lo
   (auditor, gestão ou logística) cancela, com o conflito de interesse; depois dela (`disponivel`, `aprovado` ou
   `separado`), só a logística, como antes. Hoje ela decide pelo papel (o auditor e a gestão só cancelam em
   conferência, a logística só depois); com a logística nos dois, a regra antiga a impediria de cancelar o que já é dela.
+  O conflito de interesse vem antes da recusa: para o auditor e a gestão, em qualquer situação (como antes, a tentativa
+  vira alerta); para a logística, no pedido em conferência.
 - `private.telas_do_papel('logistica')`: `conferencia`, `resgates`, `resumo` e `estoque`, na ordem do menu dos outros
   papéis (a conferência antes de Entregas); a tela de entrada da logística passa a ser "Auditar resgates".
 - O teto de endereços por hora é por pessoa e o mesmo nas duas telas (abrir um pedido na conferência e em Entregas
