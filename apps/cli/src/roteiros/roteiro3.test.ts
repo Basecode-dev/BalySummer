@@ -130,6 +130,14 @@ function padrao(): Record<string, Resposta> {
       link = valorDe(c, '--link') ?? link
       return okJson({ id: 9, status, rastreio, rastreio_url: link })
     },
+    'logistica envio': () =>
+      okJson({ id: 9, brindes: [{ id: 9, protocolo: PROTOCOLO, status }], modelos_disponiveis: [] }),
+    'logistica avancar-envio': (c) => {
+      mudar(status === 'aprovado' ? 'separado' : 'enviado')
+      rastreio = valorDe(c, '--rastreio') ?? rastreio
+      link = valorDe(c, '--link') ?? link
+      return okJson({ ids: [9], status, rastreio, rastreio_url: link })
+    },
     'logistica planilha': () =>
       okJson({
         linhas: 1,
@@ -200,8 +208,9 @@ const SEQUENCIA = [
   'admin mfa',
   'admin entrar',
   'logistica planilha',
-  'logistica avancar',
-  'logistica avancar',
+  'logistica envio',
+  'logistica avancar-envio',
+  'logistica avancar-envio',
   'historico resgates',
   'logistica reenviar',
   'logistica avancar',
@@ -236,13 +245,19 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     expect(por('premios listar')?.args).toContain('--logado')
     expect(valorDe(por('conferencia ver-pessoa'), '--id')).toBe('9')
     expect(valorDe(por('conferencia confirmar-todos'), '--ids')).toBe('9')
-    expect(valorDe(por('logistica avancar', 1), '--rastreio')).toBeUndefined()
-    expect(valorDe(por('logistica avancar', 2), '--rastreio')).toBe(rastreioDoRoteiro3(resultado.execucao))
-    expect(valorDe(por('logistica avancar', 2), '--link')).toBe(linkDoRoteiro3(rastreioDoRoteiro3(resultado.execucao)))
-    expect(valorDe(por('logistica avancar', 1), '--link')).toBeUndefined()
+    expect(valorDe(por('logistica envio'), '--id')).toBe('9')
+    expect(valorDe(por('logistica avancar-envio', 1), '--ids')).toBe('9')
+    expect(valorDe(por('logistica avancar-envio', 1), '--para')).toBe('separado')
+    expect(valorDe(por('logistica avancar-envio', 1), '--rastreio')).toBeUndefined()
+    expect(valorDe(por('logistica avancar-envio', 2), '--para')).toBe('enviado')
+    expect(valorDe(por('logistica avancar-envio', 2), '--rastreio')).toBe(rastreioDoRoteiro3(resultado.execucao))
+    expect(valorDe(por('logistica avancar-envio', 2), '--link')).toBe(
+      linkDoRoteiro3(rastreioDoRoteiro3(resultado.execucao)),
+    )
+    expect(valorDe(por('logistica avancar-envio', 1), '--link')).toBeUndefined()
     expect(valorDe(por('logistica reenviar'), '--id')).toBe('9')
     expect(por('logistica reenviar')?.args).toContain('--confirmar')
-    expect(valorDe(por('logistica avancar', 3), '--rastreio')).toBe(rastreioDoReenvioDoRoteiro3(resultado.execucao))
+    expect(valorDe(por('logistica avancar', 1), '--rastreio')).toBe(rastreioDoReenvioDoRoteiro3(resultado.execucao))
     expect(rastreioDoReenvioDoRoteiro3(resultado.execucao)).not.toBe(rastreioDoRoteiro3(resultado.execucao))
     expect(valorDe(por('premios desativar'), '--id')).toBe('77')
   })
@@ -467,19 +482,32 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
   test('confirmar depois de uma mudança (resgate_alterado) reprova o passo e a logística não roda', async () => {
     const { resultado, chamadas } = await rodar({ 'conferencia confirmar-todos': () => erroJson('resgate_alterado') })
     expect(resultado.passos[indice('conferencia confirmar-todos')]?.codigo_erro).toBe('resgate_alterado')
-    expect(chamadas.some((c) => nomeDoComando(c) === 'logistica avancar')).toBe(false)
+    expect(chamadas.some((c) => nomeDoComando(c) === 'logistica avancar-envio')).toBe(false)
   })
 
   test('conferência recusada (conta sinalizada) ou avanço sem rastreio reprova o passo', async () => {
     const sinalizada = await rodar({ 'conferencia confirmar-todos': () => erroJson('conta_sinalizada') })
     expect(sinalizada.resultado.passos[indice('conferencia confirmar-todos')]?.codigo_erro).toBe('conta_sinalizada')
     const semRastreio = await rodar({
-      'logistica avancar': (_c, vez) =>
-        vez === 1 ? okJson({ id: 9, status: 'separado' }) : okJson({ id: 9, status: 'enviado', rastreio: null }),
+      'logistica avancar-envio': (_c, vez) =>
+        vez === 1 ? okJson({ ids: [9], status: 'separado' }) : okJson({ ids: [9], status: 'enviado', rastreio: null }),
     })
-    expect(semRastreio.resultado.passos[indice('logistica avancar', 2)]?.evidencia).toBe(
+    expect(semRastreio.resultado.passos[indice('logistica avancar-envio', 2)]?.evidencia).toBe(
       'o rastreio não voltou como enviado',
     )
+    // S-22: o envio que não é só o brinde do roteiro reprova o passo.
+    const envioMaior = await rodar({
+      'logistica envio': () =>
+        okJson({
+          id: 9,
+          brindes: [
+            { id: 9, protocolo: PROTOCOLO, status: 'aprovado' },
+            { id: 10, protocolo: 'BALY-2026-000010', status: 'aprovado' },
+          ],
+          modelos_disponiveis: [],
+        }),
+    })
+    expect(envioMaior.resultado.passos[indice('logistica envio')]?.estado).toBe('falhou')
   })
 
   test('o histórico precisa mostrar o brinde enviado com o rastreio', async () => {

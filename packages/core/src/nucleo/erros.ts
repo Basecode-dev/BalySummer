@@ -153,6 +153,8 @@ export type CodigoLogisticaCatalogo =
   | 'resgate_alterado'
   /** S-21: os pedidos do grupo não são do mesmo dono, ou não vão para o mesmo endereço com a mesma entrega */
   | 'pedidos_nao_agrupados'
+  /** S-22: a situação de um pedido do envio mudou desde que a tela abriu (outra aba, outra pessoa, um cancelamento) */
+  | 'envio_alterado'
   /** P-130: o mesmo `idem` de um pedido já feito (repor, criar prêmio) chegou com outros dados */
   | 'idem_reutilizado'
   /** R2 (S-09): `premios editar` muda a faixa só com o prêmio desativado */

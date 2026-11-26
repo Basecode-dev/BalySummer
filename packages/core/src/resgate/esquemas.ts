@@ -842,3 +842,74 @@ export const saidaPlanilha = z.object({
   arquivo: z.string(),
 })
 export type SaidaPlanilha = z.output<typeof saidaPlanilha>
+
+// ── S-22 (P-346, 26/11): um envio só por pessoa em Entregas ─────────────────────────────────────────────────────────
+
+/** A lista por envio: uma linha por grupo (dono, situação, entrega, endereço e rastreio). */
+export const saidaLogisticaEnvios = z.object({
+  itens: z.array(
+    z.object({
+      /** A cabeça do grupo (o brinde de menor id): o link para o detalhe e o cursor. */
+      id,
+      /** Nome abreviado ("Juliana P."): o completo só no `logistica ver`. */
+      participante: z.string(),
+      status: z.enum(STATUS_DO_RESGATE),
+      rastreio: z.string().nullable(),
+      brindes: z.array(z.object({ id, protocolo: z.string(), modelo: z.string(), pontos: z.int() })).min(1),
+      /** O desbloqueio e a liberação mais antigos, e o prazo que vence primeiro. */
+      em: ts,
+      origem: z.enum(ORIGENS_DO_RESGATE),
+      confirmado_em: ts.nullable(),
+      prazo_postagem_ate: ts.nullable(),
+      atrasado: z.boolean(),
+      abertos_da_pessoa: z.int().min(0),
+    }),
+  ),
+  proximo_cursor: z.string().nullable(),
+})
+export type SaidaLogisticaEnvios = z.output<typeof saidaLogisticaEnvios>
+
+/** O envio de um brinde (em preparo: aprovados e separados do mesmo endereço; enviado: o mesmo rastreio). */
+export const saidaLogisticaEnvio = z.object({
+  id,
+  brindes: z
+    .array(
+      z.object({
+        id,
+        protocolo: z.string(),
+        status: z.enum(STATUS_DO_RESGATE),
+        pontos: z.int(),
+        entrega: z.enum(['casa', 'retirada']),
+        premio: z.object({ nome: z.string(), modelo: z.string() }),
+        /** S-13: faixa de ioiô (a separação pede o modelo). */
+        por_modelo: z.boolean(),
+        modelo_escolhido: z.object({ id, nome: z.string() }).nullable(),
+        rastreio: z.string().nullable(),
+        rastreio_url: z.string().nullable(),
+        confirmado_em: ts.nullable(),
+        prazo_postagem_ate: ts.nullable(),
+        atrasado: z.boolean(),
+      }),
+    )
+    .min(1),
+  /** Os modelos com saldo, quando há ioiô a separar. */
+  modelos_disponiveis: z.array(z.object({ id, nome: z.string(), disponivel: z.int() })),
+})
+export type SaidaLogisticaEnvio = z.output<typeof saidaLogisticaEnvio>
+
+/** Avançar o envio: de 1 a 20 pedidos, para a mesma situação (o banco confere dono, situação, entrega e endereço). */
+export const entradaAvancarEnvio = z.strictObject({
+  ids: idsDoGrupo,
+  para: z.enum(['separado', 'enviado', 'entregue']),
+  /** S-16: no envio, o código e o link (os mesmos para o envio todo). */
+  rastreio: codigoDeRastreio.optional(),
+  rastreio_url: linkDeRastreio.optional(),
+  /** S-13: na separação, o modelo de cada ioiô (id do pedido → id do modelo). */
+  modelos: z.record(z.string().regex(/^[1-9]\d{0,11}$/), id).optional(),
+})
+export const saidaAvancarEnvio = z.object({
+  ids: z.array(id).min(1),
+  status: z.enum(['separado', 'enviado', 'entregue']),
+  rastreio: z.string().nullable(),
+  rastreio_url: z.string().nullable(),
+})

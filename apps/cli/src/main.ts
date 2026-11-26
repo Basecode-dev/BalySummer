@@ -172,6 +172,10 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'logistica rastreio': comandosDaLogistica.rastreio,
   // S-19: a planilha dos brindes a enviar
   'logistica planilha': comandosDaLogistica.planilha,
+  // S-22: um envio só por pessoa
+  'logistica envios': comandosDaLogistica.envios,
+  'logistica envio': comandosDaLogistica.envio,
+  'logistica avancar-envio': comandosDaLogistica.avancarEnvio,
 }
 
 function ajuda(): string {

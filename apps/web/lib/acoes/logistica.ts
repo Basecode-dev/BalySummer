@@ -39,6 +39,35 @@ export async function avancar(id: unknown, form: FormData) {
   return limpar(r)
 }
 
+/**
+ * S-22: o próximo passo do envio inteiro (os ids e a situação vêm da tela; o banco confere dono, situação, entrega e
+ * endereço). Na separação, o modelo de cada ioiô vem do campo `modelo-<id>`; no envio, um código e um link.
+ */
+export async function avancarEnvio(ids: unknown, para: unknown, form: FormData) {
+  const lista = Array.isArray(ids) ? ids.map(comoInteiro) : ids
+  const rastreio = opcional(form, 'rastreio')
+  const link = opcional(form, 'rastreio_url')
+  const modelos: Record<string, unknown> = {}
+  if (Array.isArray(ids)) {
+    for (const id of ids) {
+      const chave = typeof id === 'number' || typeof id === 'string' ? String(id) : ''
+      const modelo = chave === '' ? undefined : opcional(form, `modelo-${chave}`)
+      if (modelo !== undefined) modelos[chave] = comoInteiro(modelo)
+    }
+  }
+  const r = await (
+    await equipe()
+  ).chamar(logistica.avancarEnvio, {
+    ids: lista,
+    para: typeof para === 'string' ? para : '',
+    ...(rastreio === undefined ? {} : { rastreio }),
+    ...(link === undefined ? {} : { rastreio_url: link }),
+    ...(Object.keys(modelos).length === 0 ? {} : { modelos }),
+  })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
 /** L5: cancelar com motivo de 10 a 200 caracteres (fica no resgate, fora da auditoria). */
 export async function cancelar(id: unknown, form: FormData) {
   const r = await (await equipe()).chamar(logistica.cancelar, { id: comoInteiro(id), motivo: texto(form, 'motivo') })

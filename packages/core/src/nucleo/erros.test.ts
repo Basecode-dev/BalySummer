@@ -130,6 +130,8 @@ const DO_CONTRATO = [
   'resgate_alterado',
   // S-21 (conferencia_por_pessoa): os pedidos do grupo não são do mesmo dono, do mesmo endereço ou da mesma entrega
   'pedidos_nao_agrupados',
+  // S-22 (envio_por_pessoa): a situação de um pedido do envio mudou
+  'envio_alterado',
   'idem_reutilizado',
   'alerta_nao_encontrado',
   'alerta_proprio',
@@ -196,9 +198,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 146 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(146)
-    expect(new Set(DO_CONTRATO).size).toBe(146)
+  test('são exatamente os 147 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(147)
+    expect(new Set(DO_CONTRATO).size).toBe(147)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

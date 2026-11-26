@@ -19,7 +19,9 @@ export const metadata: Metadata = { title: 'Entregas' }
  * logística abre o detalhe (leitura auditada, `prefetch={false}`) pelo botão do próximo passo; para a gestão a lista é
  * só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal). 10/11 (pedido da logística):
  * o selo "N brindes" quando a mesma pessoa tem mais de um brinde aberto (para juntar num envio só) e a barra do
- * prazo de 30 dias. S-19 (26/11): "Baixar planilha (CSV)" dos brindes a enviar, só para a logística.
+ * prazo de 30 dias. S-19 (26/11): "Baixar planilha (CSV)" dos brindes a enviar, só para a logística. S-22 (P-346):
+ * **uma linha por envio** (os brindes da mesma pessoa, na mesma situação, para o mesmo endereço e com o mesmo rastreio),
+ * com os protocolos, as recompensas e o prazo que vence primeiro; o botão abre o detalhe, com o quadro "Neste envio".
  */
 export default async function Entregas({
   searchParams,
@@ -77,17 +79,31 @@ export default async function Entregas({
                       const acao = acaoDoResgate(r.status)
                       return (
                         <tr key={r.id}>
-                          <td className={px('mono')}>{r.protocolo}</td>
+                          <td className={px('mono')}>
+                            {r.brindes.map((b, n) => (
+                              <span key={b.id}>
+                                {n === 0 ? null : <br />}
+                                {b.protocolo}
+                              </span>
+                            ))}
+                          </td>
                           <td>
                             {r.participante}
-                            {r.abertos_da_pessoa > 1 ? (
+                            {r.brindes.length > 1 ? (
                               <>
                                 <br />
-                                <span className={px('status status--info')}>{r.abertos_da_pessoa} brindes</span>
+                                <span className={px('status status--info')}>{r.brindes.length} brindes</span>
                               </>
                             ) : null}
                           </td>
-                          <td>{r.premio.modelo}</td>
+                          <td>
+                            {r.brindes.map((b, n) => (
+                              <span key={b.id}>
+                                {n === 0 ? null : <br />}
+                                {b.modelo}
+                              </span>
+                            ))}
+                          </td>
                           <td className={px('num')}>
                             {diaMesHora(r.em)}
                             <PrazoDaPostagem
@@ -138,9 +154,9 @@ export default async function Entregas({
       )}
       <p className={px('mini suave')}>
         Prazo (regulamento 9.2): postagem em até 30 dias corridos da confirmação da faixa, contados de quando o brinde é
-        liberado (com o endereço e o celular no perfil), sem custo de frete. Entregas podem ser agrupadas, respeitando o
-        prazo de cada recompensa: o selo "brindes" mostra quem tem mais de um. A barra fica amarela com 7 dias ou menos
-        e vermelha com 3.
+        liberado (com o endereço e o celular no perfil), sem custo de frete. Os brindes da mesma pessoa para o mesmo
+        endereço vêm numa linha só (o selo "brindes"), para sair num envio só, respeitando o prazo que vence primeiro. A
+        barra fica amarela com 7 dias ou menos e vermelha com 3.
       </p>
     </>
   )

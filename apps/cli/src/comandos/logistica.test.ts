@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import type { SaidaLogisticaVer } from '@baly/core/resgate'
 import { ErroDeUso } from '../saida.ts'
-import { comandosDaLogistica, detalheParaImprimir, lerOpcoesDoDesfecho, textoDoDesfecho } from './logistica.ts'
+import {
+  comandosDaLogistica,
+  detalheParaImprimir,
+  lerOpcoesDoDesfecho,
+  modelosDaOpcao,
+  textoDoDesfecho,
+} from './logistica.ts'
 
 const DETALHE: SaidaLogisticaVer = {
   id: 1,
@@ -87,5 +93,14 @@ describe('logistica nao-entregue e reenviar (S-12): --id e --confirmar antes de 
       'Brinde BALY-2026-000009 de volta para a separação, sem rastreio (extraviado ou avariado, regulamento 9.9). ' +
         'Envie de novo com logistica avancar --rastreio; a gestão recebe o alerta.',
     )
+  })
+})
+
+describe('S-22: --modelos do avancar-envio', () => {
+  test('pares pedido:modelo viram um objeto; sem a opção, nada; formato ruim vai como veio (o serviço recusa)', () => {
+    expect(modelosDaOpcao('41:3, 57:4')).toEqual({ '41': 3, '57': 4 })
+    expect(modelosDaOpcao(undefined)).toBeUndefined()
+    expect(modelosDaOpcao('41-3')).toBe('41-3')
+    expect(modelosDaOpcao('41:x')).toEqual({ '41': 'x' })
   })
 })

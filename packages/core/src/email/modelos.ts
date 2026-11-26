@@ -23,6 +23,8 @@ export const ASSUNTO_DO_BRINDE_NAO_ENTREGUE = `Brinde não entregue · ${CAMPANH
 /** S-16 (link de rastreio): textos novos, para aprovação do responsável no PR. */
 export const ASSUNTO_DO_BRINDE_ENVIADO = `Seu brinde foi enviado · ${CAMPANHA}`
 export const ASSUNTO_DO_RASTREIO_ATUALIZADO = `Rastreio do seu brinde atualizado · ${CAMPANHA}`
+/** S-22 (envio por pessoa): texto novo, para aprovação do responsável no PR. */
+export const ASSUNTO_DOS_BRINDES_ENVIADOS = `Seus brindes foram enviados · ${CAMPANHA}`
 
 /**
  * Os modelos da fila (`private.email_saida.modelo`), os mesmos que o CHECK do banco aceita. S-12: o banco não enfileira
@@ -269,6 +271,12 @@ export const dadosDoBrindeEnviado = z.strictObject({
   rastreio: z.string().min(3).max(60),
   link: z.string().refine((link) => ehLinkDeRastreio(link)),
   corrigido: z.boolean(),
+  /** S-22: os outros brindes do mesmo envio (o mesmo código), de 1 a 19 (`private.junto_do_envio_valido`). */
+  junto: z
+    .array(z.strictObject({ protocolo: z.string().regex(PROTOCOLO), nome: z.string().min(1).max(200) }))
+    .min(1)
+    .max(19)
+    .optional(),
 })
 
 /**
@@ -279,11 +287,20 @@ export const dadosDoBrindeEnviado = z.strictObject({
 export function emailDoBrindeEnviado(dados: unknown): ConteudoDoEmail | null {
   const lido = dadosDoBrindeEnviado.safeParse(dados)
   if (!lido.success) return null
-  const { protocolo, nome, rastreio, link, corrigido } = lido.data
-  const assunto = corrigido ? ASSUNTO_DO_RASTREIO_ATUALIZADO : ASSUNTO_DO_BRINDE_ENVIADO
+  const { protocolo, nome, rastreio, link, corrigido, junto } = lido.data
+  // S-22: o envio com vários brindes (um código só) lista todos.
+  const brindes = [{ protocolo, nome }, ...(junto ?? [])]
+  const varios = brindes.length > 1
+  const assunto = corrigido
+    ? ASSUNTO_DO_RASTREIO_ATUALIZADO
+    : varios
+      ? ASSUNTO_DOS_BRINDES_ENVIADOS
+      : ASSUNTO_DO_BRINDE_ENVIADO
   const abertura = corrigido
     ? 'O rastreio do seu brinde foi atualizado. Use o código e o link abaixo.'
-    : 'Seu brinde foi enviado para o endereço de entrega que você confirmou na plataforma.'
+    : varios
+      ? `Seus ${String(brindes.length)} brindes foram enviados juntos, no mesmo pacote, para o endereço de entrega que você confirmou na plataforma.`
+      : 'Seu brinde foi enviado para o endereço de entrega que você confirmou na plataforma.'
   const dominio = dominioDoLink(link)
   const site = 'Você também vê o rastreio no site da campanha, em Histórico > Recompensas.'
 
@@ -294,8 +311,9 @@ export function emailDoBrindeEnviado(dados: unknown): ConteudoDoEmail | null {
     '',
     abertura,
     '',
-    `Brinde: ${limparTexto(nome)}`,
-    `Protocolo: ${protocolo}`,
+    ...(varios
+      ? brindes.map((b) => `Brinde: ${limparTexto(b.nome)} · protocolo ${b.protocolo}`)
+      : [`Brinde: ${limparTexto(nome)}`, `Protocolo: ${protocolo}`]),
     `Código de rastreio: ${limparTexto(rastreio)}`,
     `Acompanhe a entrega (${dominio}): ${link}`,
     '',
@@ -316,8 +334,14 @@ export function emailDoBrindeEnviado(dados: unknown): ConteudoDoEmail | null {
     '<p style="margin:0 0 12px">Olá!</p>',
     `<p style="margin:0 0 12px">${escaparHtml(abertura)}</p>`,
     '<p style="margin:0 0 12px">',
-    `Brinde: <strong>${escaparHtml(nome)}</strong><br>`,
-    `Protocolo: <strong>${escaparHtml(protocolo)}</strong><br>`,
+    ...(varios
+      ? brindes.map(
+          (b) => `Brinde: <strong>${escaparHtml(b.nome)}</strong> · protocolo ${escaparHtml(b.protocolo)}<br>`,
+        )
+      : [
+          `Brinde: <strong>${escaparHtml(nome)}</strong><br>`,
+          `Protocolo: <strong>${escaparHtml(protocolo)}</strong><br>`,
+        ]),
     `Código de rastreio: <strong>${escaparHtml(rastreio)}</strong>`,
     '</p>',
     `<p style="margin:0 0 12px"><a href="${escaparHtml(link)}">Acompanhar a entrega</a> (${escaparHtml(dominio)})</p>`,

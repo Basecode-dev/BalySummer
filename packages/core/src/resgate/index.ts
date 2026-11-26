@@ -36,6 +36,7 @@ import {
   ver as conferenciaVer,
 } from './conferencia.ts'
 import { confirmarTodos, devolverTodos, pessoas, verPessoa } from './conferenciaPorPessoa.ts'
+import { avancarEnvio, envio, envios } from './envio.ts'
 import { avancar, cancelar, corrigirRastreio, listar, naoEntregue, reenviar, sinalizar, ver } from './logistica.ts'
 import { pedir } from './pedir.ts'
 import { planilha } from './planilha.ts'
@@ -57,6 +58,10 @@ export const logistica = {
   listar,
   ver,
   avancar,
+  // S-22: um envio só por pessoa (a lista por envio, o envio de um brinde e o avanço do envio inteiro)
+  envios,
+  envio,
+  avancarEnvio,
   cancelar,
   naoEntregue,
   reenviar,

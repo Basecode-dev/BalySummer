@@ -61,12 +61,12 @@ export interface FiltroDaLogistica {
   readonly cursor?: string
 }
 
-/** `logistica listar` (L1): sem endereço; nome abreviado. */
+/** `logistica envios` (L1; S-22: uma linha por envio): sem endereço; nome abreviado. */
 export const lerLogistica = cache(async (filtro: FiltroDaLogistica) =>
   exigirSessao(
     await (
       await equipe()
-    ).chamar(logistica.listar, {
+    ).chamar(logistica.envios, {
       ...(filtro.status === undefined ? {} : { status: filtro.status }),
       ...(filtro.protocolo === undefined ? {} : { protocolo: filtro.protocolo }),
       ...(filtro.cursor === undefined ? {} : { cursor: filtro.cursor }),
@@ -78,6 +78,11 @@ export const lerLogistica = cache(async (filtro: FiltroDaLogistica) =>
 /** `admin impedidos listar` (S-09): só o administrador; CPF sempre mascarado. */
 export const lerImpedidos = cache(async (cursor: string | undefined) =>
   exigirSessao(await (await equipe()).chamar(admin.impedidosListar, cursor === undefined ? {} : { cursor }), 'equipe'),
+)
+
+/** S-22: os brindes do envio do brinde (sem endereço, sem auditoria de leitura). Só logística. */
+export const lerEnvio = cache(async (id: number) =>
+  exigirSessao(await (await equipe()).chamar(logistica.envio, { id }), 'equipe'),
 )
 
 /** `logistica ver` (L2): endereço, auditado e com teto por hora. Só logística. */

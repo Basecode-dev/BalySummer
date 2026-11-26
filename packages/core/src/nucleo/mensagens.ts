@@ -76,6 +76,8 @@ export const mensagens = {
   resgate_alterado: 'O pedido mudou desde a sua última abertura. Abra de novo e confira.',
   // S-21: texto para aprovação no PR.
   pedidos_nao_agrupados: 'Estes pedidos não vão juntos (outra pessoa ou outro endereço). Abra de novo e confira.',
+  // S-22: texto para aprovação no PR.
+  envio_alterado: 'O envio mudou desde que você abriu a tela. Abra de novo e confira.',
   /** só equipe (`logistica conferir`); o participante recebe `conta_restrita` */
   conta_sinalizada: 'Conta sinalizada: o resgate não pode ser aprovado. Cancele com motivo.',
   resgate_final: 'Concluído',
