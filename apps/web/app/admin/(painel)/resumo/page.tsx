@@ -22,6 +22,7 @@ import {
   porcentagem,
   ROTULOS_DA_IDADE,
   rotuloDaFaixaDePontos,
+  textoDeDiasUteis,
   textoDeHoras,
   textoPorcento,
 } from '@/lib/equipe/graficos'
@@ -31,6 +32,9 @@ import { rotulosDoPainel } from '@/lib/mensagens'
 export const metadata: Metadata = { title: 'Resumo' }
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
+
+/** S-18 (26/11): a série vai do primeiro dia da campanha (no mínimo 30 dias) até hoje. */
+const PERIODO_DA_SERIE = 'Dia a dia desde o início da campanha, e hoje (parcial).'
 
 const PAPEIS: Readonly<Record<SaidaResumoCompleto['equipe_7d'][number]['papel'], string>> = {
   auditor: 'Auditor',
@@ -303,7 +307,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
         <Kpi rotulo="Brindes entregues" valor={t.brindes_entregues} />
       </Grupo>
 
-      <Cartao id="resumo-cupons-por-dia" titulo="Cupons por dia" subtitulo="Últimos 30 dias e hoje (parcial).">
+      <Cartao id="resumo-cupons-por-dia" titulo="Cupons por dia" subtitulo={PERIODO_DA_SERIE}>
         <GraficoDeLinhas
           titulo="Cupons por dia"
           dias={dias}
@@ -316,7 +320,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
       </Cartao>
 
       <div className={px('colunas colunas--meio')}>
-        <Cartao id="resumo-cadastros-por-dia" titulo="Cadastros por dia" subtitulo="Últimos 30 dias e hoje (parcial).">
+        <Cartao id="resumo-cadastros-por-dia" titulo="Cadastros por dia" subtitulo={PERIODO_DA_SERIE}>
           <GraficoDeLinhas
             titulo="Cadastros por dia"
             dias={dias}
@@ -324,11 +328,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
             series={[{ nome: 'Cadastros', cor: COR.azul, valores: r.serie.map((d) => d.cadastros) }]}
           />
         </Cartao>
-        <Cartao
-          id="resumo-pontos-por-dia"
-          titulo="Pontos creditados por dia"
-          subtitulo="Últimos 30 dias e hoje (parcial)."
-        >
+        <Cartao id="resumo-pontos-por-dia" titulo="Pontos creditados por dia" subtitulo={PERIODO_DA_SERIE}>
           <GraficoDeLinhas
             titulo="Pontos creditados por dia"
             dias={dias}
@@ -370,13 +370,30 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
           <BarrasHorizontais
             titulo="Cupons na fila por idade, em dias úteis desde o envio"
             vazio="Nenhum cupom na fila."
-            itens={r.fila.por_idade.map((idade) => ({
-              chave: idade.faixa,
-              rotulo: ROTULOS_DA_IDADE[idade.faixa],
-              valor: idade.total,
-              cor: idade.faixa === 'mais_de_10' ? COR.erro : COR.azul,
-            }))}
+            itens={
+              // S-18: um dia útil por barra, de 0 até o cupom mais antigo; sem os dias (banco antes do `aplicar`), as
+              // faixas de antes.
+              r.fila.por_dia === null
+                ? r.fila.por_idade.map((idade) => ({
+                    chave: idade.faixa,
+                    rotulo: ROTULOS_DA_IDADE[idade.faixa],
+                    valor: idade.total,
+                    cor: idade.faixa === 'mais_de_10' ? COR.erro : COR.azul,
+                  }))
+                : r.fila.por_dia.map((d) => ({
+                    chave: String(d.dias_uteis),
+                    rotulo: textoDeDiasUteis(d.dias_uteis),
+                    valor: d.total,
+                    cor: d.dias_uteis > 10 ? COR.erro : COR.azul,
+                  }))
+            }
           />
+          {r.fila.por_dia === null || r.fila.total === 0 ? null : (
+            <p className={px('mini suave')}>
+              Dias úteis: de segunda a sexta, sem contar feriados. Uma barra por dia, do envio de hoje até o cupom mais
+              antigo.
+            </p>
+          )}
         </Cartao>
 
         <Cartao
@@ -546,7 +563,7 @@ function VisaoCompleta({ r, telas }: { readonly r: SaidaResumoCompleto; readonly
               </LinkDaTela>
             }
           >
-            <PrazosDePostagem prazos={r.prazos} />
+            <PrazosDePostagem prazos={r.prazos} porDia={r.prazos_por_dia} />
           </Cartao>
           <Cartao id="resumo-lojas" titulo="Lojas por UF" subtitulo="Até ontem; cupons aprovados pela UF da loja.">
             <BarrasHorizontais
@@ -606,11 +623,11 @@ function VisaoLogistica({ r, telas }: { readonly r: SaidaResumoLogistica; readon
           titulo="Prazos de postagem"
           subtitulo="30 dias da confirmação da faixa (regulamento 9.2), contados da liberação, dos pedidos ainda com a equipe."
         >
-          <PrazosDePostagem prazos={r.prazos} />
+          <PrazosDePostagem prazos={r.prazos} porDia={r.prazos_por_dia} />
         </Cartao>
       </div>
 
-      <Cartao id="resumo-resgates-por-dia" titulo="Resgates por dia" subtitulo="Últimos 30 dias e hoje (parcial).">
+      <Cartao id="resumo-resgates-por-dia" titulo="Resgates por dia" subtitulo={PERIODO_DA_SERIE}>
         <GraficoDeLinhas
           titulo="Resgates por dia"
           dias={r.serie.map((d) => d.dia)}

@@ -176,6 +176,54 @@ describe('tela Resumo', () => {
     }
   })
 
+  // S-18 (26/11, P-342): dias únicos no lugar das faixas e a série da campanha inteira.
+  test('S-18: a fila em dias úteis e os prazos em dias, um por barra; a série desde o início da campanha', async () => {
+    comTelas('dashboard', 'resumo', 'moderacao')
+    const pagina = await html({
+      ...COMPLETO,
+      fila: {
+        ...COMPLETO.fila,
+        por_dia: [0, 1, 2, 11].map((dias_uteis) => ({ dias_uteis, total: dias_uteis === 2 ? 0 : 3 })),
+      },
+      prazos_por_dia: [-2, 0, 1, 30].map((dias) => ({ dias, total: 1 })),
+    })
+    for (const rotulo of ['0 dias úteis', '1 dia útil', '2 dias úteis', '11 dias úteis']) {
+      expect(pagina).toContain(`>${rotulo}<`)
+    }
+    expect(pagina).toContain('Dias úteis: de segunda a sexta, sem contar feriados.')
+    expect(pagina).not.toContain('2 a 3 dias úteis')
+    for (const rotulo of ['Atrasados há 2 dias', 'Vencem agora', 'Vencem em 1 dia', 'Vencem em 30 dias']) {
+      expect(pagina).toContain(`>${rotulo}<`)
+    }
+    expect(pagina).toContain('Dias corridos, como os 30 dias da postagem.')
+    expect(pagina).not.toContain('Vencem em até 3 dias')
+    expect(pagina).toContain('Dia a dia desde o início da campanha, e hoje (parcial).')
+    expect(pagina).not.toContain('Últimos 30 dias')
+  })
+
+  test('S-18: banco sem a migração (sem os dias): as faixas de antes', async () => {
+    comTelas('dashboard', 'resumo', 'moderacao')
+    const pagina = await html(COMPLETO)
+    expect(pagina).toContain('2 a 3 dias úteis')
+    expect(pagina).toContain('Vencem em até 3 dias')
+    expect(pagina).not.toContain('Dias corridos, como os 30 dias da postagem.')
+  })
+
+  test('S-18: a logística vê os prazos por dia', async () => {
+    comTelas('resumo')
+    const pagina = await html({
+      ...LOGISTICA,
+      prazos: { em_dia: 1, ate_7_dias: 0, ate_3_dias: 0, atrasados: 1 },
+      prazos_por_dia: [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((dias) => ({
+        dias,
+        total: dias === 10 || dias < 0 ? 1 : 0,
+      })),
+    })
+    expect(pagina).toContain('>Atrasados há 1 dia<')
+    expect(pagina).toContain('>Vencem em 10 dias<')
+    expect(pagina).toContain('Dia a dia desde o início da campanha, e hoje (parcial).')
+  })
+
   test('S-12 (regulamento vs3): os 10 dias úteis são referência interna, sem citar o regulamento; sem "confirmar"', async () => {
     comTelas('dashboard', 'resumo', 'moderacao')
     const pagina = await html(COMPLETO)

@@ -4,7 +4,8 @@ import { z } from 'zod'
  * Contrato da tela "Resumo" (12/11/2026, pedido do colega, decisões do responsável): indicadores e séries agregados,
  * sem dado pessoal. Duas visões, decididas no banco pelo papel de quem pede:
  *
- * - `completa` (auditor, gestão e leitura veem a mesma coisa): hoje, totais, série de 30 dias, fila e a referência
+ * - `completa` (auditor, gestão e leitura veem a mesma coisa): hoje, totais, série da campanha (S-18; antes, 30 dias),
+ *   fila e a referência
  *   interna de análise (10 dias úteis: o regulamento vs3 não tem mais prazo de validação, 4.3), análise da equipe,
  *   participantes por UF, pontos por faixa, funil,
  *   produtos mais citados, horários de envio, lojas por UF, NFC-e × NF-e, brindes por faixa e prazos de postagem;
@@ -62,6 +63,31 @@ const prazos = z.strictObject({
   atrasados: contagem,
 })
 
+/**
+ * S-18 (26/11, dias únicos no lugar das faixas): os mesmos pedidos de `prazos`, um item por dia, do mais atrasado ao
+ * prazo mais longe, com os dias sem pedido. `dias` são corridos, como o prazo do regulamento (9.2) e a barra da tela de
+ * Entregas: os que faltam (o de hoje conta, `ceil`), negativo depois do prazo. Nulo no banco sem a migração
+ * `resumo_dia_a_dia` (o site sobe antes do `aplicar`): a tela usa as faixas.
+ */
+const prazosPorDia = z
+  .array(z.strictObject({ dias: z.int(), total: contagem }))
+  .max(400)
+  .nullable()
+  .default(null)
+
+/**
+ * S-18: a fila por idade em **dias úteis** (de segunda a sexta, sem feriados), um item por dia, de 0 até o cupom mais
+ * antigo, com os dias sem cupom. Nulo no banco sem a migração: a tela usa as faixas (`por_idade`).
+ */
+const filaPorDia = z
+  .array(z.strictObject({ dias_uteis: z.int().min(0), total: contagem }))
+  .max(400)
+  .nullable()
+  .default(null)
+
+/** S-18: a série cobre a campanha inteira (até 200 dias fechados) e hoje; antes, 30 dias. */
+export const DIAS_DA_SERIE = 201
+
 const hojeCompleto = z.strictObject({
   cadastros: contagem,
   cupons_enviados: contagem,
@@ -95,14 +121,18 @@ export const saidaResumoCompleto = z.strictObject({
     brindes_concedidos: contagem,
     brindes_entregues: contagem,
   }),
-  /** Os últimos 30 dias fechados e hoje (parcial), do mais antigo para o mais novo. */
-  serie: z.array(diaCompleto).max(31),
+  /**
+   * Os dias fechados desde o primeiro com dado (no mínimo 30; S-18) e hoje (parcial), do mais antigo para o mais novo.
+   */
+  serie: z.array(diaCompleto).max(DIAS_DA_SERIE),
   fila: z.strictObject({
     total: contagem,
     mais_antigo_em: ts.nullable(),
     por_idade: z
       .array(z.strictObject({ faixa: z.enum(IDADES_DA_FILA), total: contagem }))
       .length(IDADES_DA_FILA.length),
+    /** S-18: um item por dia útil, de 0 até o cupom mais antigo. */
+    por_dia: filaPorDia,
     /** Em análise há mais de 10 dias úteis (acima da referência interna; o regulamento vs3 não tem prazo). */
     fora_do_prazo: contagem,
   }),
@@ -159,6 +189,7 @@ export const saidaResumoCompleto = z.strictObject({
   documentos: z.strictObject({ nfce: contagem, nfe: contagem }),
   brindes_por_faixa: z.array(brindePorFaixa).max(50),
   prazos,
+  prazos_por_dia: prazosPorDia,
 })
 
 export const saidaResumoLogistica = z.strictObject({
@@ -175,7 +206,7 @@ export const saidaResumoLogistica = z.strictObject({
         resgates_entregues: contagem,
       }),
     )
-    .max(31),
+    .max(DIAS_DA_SERIE),
   /** Pedidos por situação, agora. */
   pedidos: z.strictObject({
     em_conferencia: contagem,
@@ -186,6 +217,7 @@ export const saidaResumoLogistica = z.strictObject({
   }),
   brindes_por_faixa: z.array(brindePorFaixa).max(50),
   prazos,
+  prazos_por_dia: prazosPorDia,
 })
 
 export const saidaResumo = z.discriminatedUnion('visao', [saidaResumoCompleto, saidaResumoLogistica])

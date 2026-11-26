@@ -1,5 +1,6 @@
 import type { IDADES_DA_FILA } from '@baly/core/painel/esquemas'
 import { numero } from './datas.ts'
+import { DIAS_CRITICOS, DIAS_DE_ALERTA } from './prazo.ts'
 
 /**
  * A conta dos gráficos da tela "Resumo" (12/11): escala com máximo "redondo", marcas do eixo, pontos da linha,
@@ -221,6 +222,30 @@ export const ROTULOS_DA_IDADE: Readonly<Record<IdadeDaFila, string>> = {
   '4-5': '4 a 5 dias úteis',
   '6-10': '6 a 10 dias úteis',
   mais_de_10: 'Mais de 10 (fora do prazo)',
+}
+
+/** S-18 (26/11): a idade da fila em dias úteis, um por barra ("0 dias úteis", "1 dia útil", "12 dias úteis"). */
+export function textoDeDiasUteis(n: number): string {
+  return n === 1 ? '1 dia útil' : `${numero(n)} dias úteis`
+}
+
+/**
+ * S-18: um dia de prazo de postagem (dias corridos, como a barra da tela de Entregas: os que faltam, o de hoje conta;
+ * negativo depois do prazo): "Atrasados há 2 dias", "Vencem agora", "Vencem em 1 dia", "Vencem em 30 dias".
+ */
+export function rotuloDoDiaDePrazo(dias: number): string {
+  if (dias < 0) return `Atrasados há ${numero(-dias)} ${dias === -1 ? 'dia' : 'dias'}`
+  if (dias === 0) return 'Vencem agora'
+  return `Vencem em ${numero(dias)} ${dias === 1 ? 'dia' : 'dias'}`
+}
+
+export type NivelDoDiaDePrazo = 'atrasado' | 'critico' | 'alerta' | 'ok'
+
+/** S-18: o nível do dia de prazo, com os limites da tela de Entregas (até 3 dias crítico, até 7 alerta). */
+export function nivelDoDiaDePrazo(dias: number): NivelDoDiaDePrazo {
+  if (dias < 0) return 'atrasado'
+  if (dias <= DIAS_CRITICOS) return 'critico'
+  return dias <= DIAS_DE_ALERTA ? 'alerta' : 'ok'
 }
 
 export interface Fatia {
