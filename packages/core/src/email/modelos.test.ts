@@ -260,4 +260,37 @@ describe('e-mail do brinde enviado (S-16): o código e o link de rastreio que a 
     expect(conteudoDoEmail('brinde_enviado', { ...DADOS, protocolo: 'LGPD-000001' })).toBeNull()
     expect(conteudoDoEmail('brinde_enviado', { ...DADOS, corrigido: 'sim' })).toBeNull()
   })
+
+  test('S-22: o envio com vários brindes lista todos, com o assunto no plural e o código uma vez', () => {
+    const e = conteudoDoEmail('brinde_enviado', {
+      ...DADOS,
+      junto: [
+        { protocolo: 'BALY-2026-000124', nome: '01 ioiô BALY' },
+        { protocolo: 'BALY-2026-000125', nome: 'Kit <b>novo</b>' },
+      ],
+    })
+    expect(e?.assunto).toBe('Seus brindes foram enviados · Baly Energia Boa Sempre Volta')
+    for (const pedaco of [
+      'BALY-2026-000123',
+      'BALY-2026-000124',
+      'BALY-2026-000125',
+      '01 ioiô BALY',
+      '1 FD Baly Limão',
+    ]) {
+      expect(e?.texto).toContain(pedaco)
+    }
+    expect(e?.texto).toContain('Seus 3 brindes foram enviados juntos')
+    expect(e?.texto.match(/BR123456789BR/g)?.length).toBe(2)
+    expect(e?.html).toContain('Kit &lt;b&gt;novo&lt;/b&gt;')
+    expect(e?.html).not.toContain('<b>novo')
+  })
+
+  test('S-22: a lista junto no formato do CHECK do banco (protocolo, nome, até 19)', () => {
+    const um = { protocolo: 'BALY-2026-000124', nome: 'Ioiô' }
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, junto: [] })).toBeNull()
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, junto: Array.from({ length: 20 }, () => um) })).toBeNull()
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, junto: [{ ...um, protocolo: 'X' }] })).toBeNull()
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, junto: [{ ...um, extra: 1 }] })).toBeNull()
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, junto: [um] })).not.toBeNull()
+  })
 })
