@@ -176,6 +176,44 @@ describe('logística', () => {
     expect(d.revalidatePath.mock.calls).toEqual([['/admin/resgates'], ['/admin/resgates'], ['/admin/resgates']])
   })
 
+  test('S-22: avançar o envio: os ids, a situação, o modelo de cada ioiô (campo modelo-<id>) e o rastreio', async () => {
+    await logisticaAcoes.avancarEnvio(
+      [41, '57'],
+      'separado',
+      formulario({ 'modelo-41': '3', 'modelo-99': '4', status: 'entregue' }),
+    )
+    await logisticaAcoes.avancarEnvio(
+      [41, 57],
+      'enviado',
+      formulario({ rastreio: 'BR123', rastreio_url: 'https://rastreamento.correios.com.br/app/index.php' }),
+    )
+    expect(d.chamadas).toEqual([
+      {
+        area: 'equipe',
+        servico: logistica.avancarEnvio,
+        entrada: { ids: [41, 57], para: 'separado', modelos: { '41': 3 } },
+      },
+      {
+        area: 'equipe',
+        servico: logistica.avancarEnvio,
+        entrada: {
+          ids: [41, 57],
+          para: 'enviado',
+          rastreio: 'BR123',
+          rastreio_url: 'https://rastreamento.correios.com.br/app/index.php',
+        },
+      },
+    ])
+    expect(d.revalidatePath.mock.calls).toEqual([['/admin/resgates'], ['/admin/resgates']])
+  })
+
+  test('S-22: ids que não são lista e situação que não é texto vão como vieram, para o Zod recusar', async () => {
+    await logisticaAcoes.avancarEnvio({ ids: [41] }, 7, formulario({}))
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: logistica.avancarEnvio, entrada: { ids: { ids: [41] }, para: '' } },
+    ])
+  })
+
   test('falha: não relê', async () => {
     d.estado.resposta = { ok: false, erro: 'resgate_final', mensagem: 'Concluído' }
     await logisticaAcoes.avancar(5, formulario({}))

@@ -479,6 +479,10 @@ const FUNCOES = [
   'redemption_review_person',
   'release_redemptions',
   'return_redemptions',
+  // S-22 (envio_por_pessoa): só service_role
+  'redemptions_for_logistics_by_shipment',
+  'shipment_for_logistics',
+  'advance_redemptions',
   'register_receipt_photo',
   'restock',
   'cancel_redemption',

@@ -28,7 +28,9 @@ import type { Comando } from '../comando.ts'
 import { ambienteDaEquipe, sessaoDaPersona } from './adminCli.ts'
 import { imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
 import { enderecoMascarado } from './logistica.ts'
-import { numeroOuTexto } from './resgate.ts'
+import { idsDaOpcao, numeroOuTexto } from './resgate.ts'
+
+export { idsDaOpcao } from './resgate.ts'
 
 /** O pedido sem o endereço, o celular e o e-mail completos, com a marca de que as cifras abriram. */
 export function pedidoParaImprimir(d: SaidaConferenciaVer) {
@@ -172,12 +174,6 @@ const cancelar: Comando = {
 }
 
 // ── S-21: a conferência por pessoa ─────────────────────────────────────────────────────────────────────────────
-
-/** `--ids 41,57` → `[41, 57]` (o que não for número vai como texto, e o serviço recusa). */
-export function idsDaOpcao(valor: string | undefined): unknown[] {
-  if (valor === undefined || valor.trim() === '') return []
-  return valor.split(',').map((x) => numeroOuTexto(x.trim()))
-}
 
 /** O grupo sem o endereço, o celular e o e-mail completos, com a marca de que as cifras abriram. */
 export function grupoParaImprimir(d: SaidaConferenciaVerPessoa) {

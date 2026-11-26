@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { diaMes, diaMesAno } from '@/components/app/datas'
 import { Icone } from '@/components/app/Icone'
+import { AcoesDoEnvio } from '@/components/painel/AcoesDoEnvio'
 import { AcoesDoResgate } from '@/components/painel/AcoesDoResgate'
 import { Aviso } from '@/components/painel/Aviso'
 import { PrazoDaPostagem } from '@/components/painel/PrazoDaPostagem'
 import { px } from '@/components/painel/colega'
 import { seloDoResgate } from '@/components/painel/statusDoResgate'
 import { etapasDaEntrega, imagemDaFaixa } from '@/lib/cartela/recompensas'
-import { lerResgate } from '@/lib/dados/equipe'
+import { lerEnvio, lerResgate } from '@/lib/dados/equipe'
 import { preencher, rotulosDaLogistica } from '@/lib/mensagens'
 
 export const metadata: Metadata = { title: 'Entrega' }
@@ -25,7 +26,9 @@ const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
  * **Única tela com endereço**: cada carga vai para a auditoria (`endereco_visto`) e conta no teto de 120 por hora, por
  * isso nada de recarregar sozinha. Os cupons validados do participante ajudam a conferir; "Carregar mais" segue o
  * cursor deles. 10/11 (pedido da logística): o celular, o ponto de referência, a barra do prazo e os outros brindes
- * da mesma pessoa (para juntar num envio só).
+ * da mesma pessoa (para juntar num envio só). S-22 (P-346): com mais de um brinde no envio (os da pessoa para o mesmo
+ * endereço; enviados, o mesmo rastreio), o quadro "Neste envio" com o passo para todos; o passo de um brinde só sai
+ * das Ações. O envio não tem endereço (leitura sem auditoria).
  */
 export default async function DetalheDaEntrega({
   params,
@@ -37,7 +40,7 @@ export default async function DetalheDaEntrega({
   const [{ id }, busca] = await Promise.all([params, searchParams])
   if (!ID.test(id)) notFound()
   const cursor = typeof busca.cursor === 'string' && CURSOR.test(busca.cursor) ? busca.cursor : undefined
-  const r = await lerResgate(Number(id), cursor)
+  const [r, envio] = await Promise.all([lerResgate(Number(id), cursor), lerEnvio(Number(id))])
 
   if (!r.ok) {
     return (
@@ -68,6 +71,10 @@ export default async function DetalheDaEntrega({
   const etapas = etapasDaEntrega(d.status, desbloqueio ?? '', d.eventos)
   // S-12: concedido, aguardando o endereço e o celular no perfil (`aguardando_endereco` é o nome antigo).
   const aguardando = d.status === 'disponivel' || d.status === 'aguardando_endereco'
+  // S-22: o envio do brinde, quando junta mais de um.
+  const doEnvio = envio.ok && envio.dados.brindes.length > 1 ? envio.dados : null
+  const noEnvio = new Set(doEnvio?.brindes.map((b) => b.id) ?? [])
+  const outros = d.outros_brindes.filter((o) => !noEnvio.has(o.id))
 
   return (
     <>
@@ -172,12 +179,14 @@ export default async function DetalheDaEntrega({
             </dl>
             <p className={px('mini suave')}>Cada leitura do endereço fica registrada na auditoria.</p>
           </section>
-          {d.outros_brindes.length === 0 ? null : (
+          {outros.length === 0 ? null : (
             <section className={px('cartao pilha')} style={g('12px')}>
               <h2>Outros brindes desta pessoa</h2>
-              <p className={px('peq suave')}>Dá para juntar no mesmo envio, respeitando o prazo que vence primeiro.</p>
+              <p className={px('peq suave')}>
+                Em outra situação ou para outro endereço: seguem em outro envio, cada um no seu prazo.
+              </p>
               <div className={px('lista')}>
-                {d.outros_brindes.map((o) => {
+                {outros.map((o) => {
                   const seloDoOutro = seloDoResgate(o.status)
                   return (
                     <div key={o.id} className={px('item')}>
@@ -210,6 +219,19 @@ export default async function DetalheDaEntrega({
           </section>
         </div>
         <div className={px('pilha')} style={g('20px')}>
+          {doEnvio === null ? null : (
+            <AcoesDoEnvio
+              brindes={doEnvio.brindes.map((b) => ({
+                id: b.id,
+                protocolo: b.protocolo,
+                status: b.status,
+                por_modelo: b.por_modelo,
+                entrega: b.entrega,
+                rotulo: `${b.premio.modelo} · faixa de ${String(b.pontos)}`,
+              }))}
+              modelos={doEnvio.modelos_disponiveis}
+            />
+          )}
           <section className={px('cartao pilha')} style={g('10px')}>
             <h2>Cupons validados do participante</h2>
             <p className={px('peq suave')}>Pontos que levaram à faixa de {d.pontos}.</p>
@@ -250,6 +272,7 @@ export default async function DetalheDaEntrega({
             )}
           </section>
           <AcoesDoResgate
+            noEnvio={doEnvio !== null}
             id={d.id}
             protocolo={d.protocolo}
             status={d.status}

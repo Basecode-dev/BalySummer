@@ -19,6 +19,12 @@ export function numeroOuTexto(valor: string | undefined): number | string | unde
   return valor !== undefined && /^\d{1,15}$/.test(valor) ? Number(valor) : valor
 }
 
+/** S-21: `--ids 41,57` → `[41, 57]` (o que não for número vai como texto, e o serviço recusa). */
+export function idsDaOpcao(valor: string | undefined): unknown[] {
+  if (valor === undefined || valor.trim() === '') return []
+  return valor.split(',').map((x) => numeroOuTexto(x.trim()))
+}
+
 const pedir: Comando = {
   uso: 'resgate pedir --premio <id>',
   resumo: 'Desligado (S-09): os brindes vêm das faixas; o endereço de entrega é o do perfil (conta endereco)',

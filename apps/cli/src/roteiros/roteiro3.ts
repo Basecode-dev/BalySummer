@@ -75,6 +75,8 @@ export const CONTRATO_DA_CLI_3 = {
     verPedido: ['conferencia', 'ver-pessoa'],
     conferir: ['conferencia', 'confirmar-todos'],
     avancar: ['logistica', 'avancar'],
+    envio: ['logistica', 'envio'],
+    avancarEnvio: ['logistica', 'avancar-envio'],
     reenviar: ['logistica', 'reenviar'],
     planilha: ['logistica', 'planilha'],
     historicoResgates: ['historico', 'resgates'],
@@ -367,6 +369,54 @@ function passoAvancar(l: Ator, para: 'separado' | 'enviado', rastreio: string | 
   }
 }
 
+/** S-22: o envio do brinde conferido (a persona tem um brinde só: o envio é ele, aprovado). */
+function passoEnvio(l: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'logistica envio',
+    chamada: (m) => ({ args: json(CONTRATO_DA_CLI_3.comandos.envio, '--id', lido(m, 'resgate')), env: l.env }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const brindes = Array.isArray(d.brindes) ? d.brindes.map(objeto) : []
+        const [brinde] = brindes
+        return brindes.length === 1 && brinde?.id === m.resgate && brinde?.status === 'aprovado'
+          ? certo(`o envio de ${lido(m, 'protocolo_resgate')} é ele, com o endereço conferido`)
+          : falhou(`o envio não é só o ${lido(m, 'protocolo_resgate')} aprovado`)
+      }),
+  }
+}
+
+/** S-22: separar e enviar pelo envio (um código e um link para todos; aqui, um brinde). */
+function passoAvancarEnvio(l: Ator, para: 'separado' | 'enviado', rastreio: string | null): DefinicaoDoPasso {
+  return {
+    comando: 'logistica avancar-envio',
+    chamada: (m) => ({
+      args: json(
+        CONTRATO_DA_CLI_3.comandos.avancarEnvio,
+        '--ids',
+        lido(m, 'resgate'),
+        '--para',
+        para,
+        ...(rastreio === null ? [] : ['--rastreio', rastreio, '--link', linkDoRoteiro3(rastreio)]),
+      ),
+      env: l.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const ids = Array.isArray(d.ids) ? d.ids : []
+        if (ids.length !== 1 || ids[0] !== m.resgate || d.status !== para) {
+          return falhou(`status ${JSON.stringify(d.status ?? null)}, esperado ${para}`)
+        }
+        if (rastreio !== null && d.rastreio !== rastreio) return falhou('o rastreio não voltou como enviado')
+        if (rastreio !== null && d.rastreio_url !== linkDoRoteiro3(rastreio)) {
+          return falhou('o link de rastreio não voltou como enviado')
+        }
+        return certo(
+          `envio de ${lido(m, 'protocolo_resgate')} → ${para}${rastreio === null ? '' : ' (com código e link)'}`,
+        )
+      }),
+  }
+}
+
 /** S-12 (regulamento 9.9): extraviado ou avariado → `separado`, sem rastreio, para ser enviado de novo. */
 function passoReenviar(l: Ator): DefinicaoDoPasso {
   return {
@@ -432,8 +482,10 @@ export function passosDoRoteiro3(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoConferir(a),
     ...passosDeEntrada(l, e.turnstile),
     passoPlanilha(l),
-    passoAvancar(l, 'separado', null),
-    passoAvancar(l, 'enviado', rastreio),
+    // S-22: o envio (separar e enviar de uma vez); o reenvio, de um brinde só.
+    passoEnvio(l),
+    passoAvancarEnvio(l, 'separado', null),
+    passoAvancarEnvio(l, 'enviado', rastreio),
     passoHistoricoResgates(p, rastreio),
     passoReenviar(l),
     passoAvancar(l, 'enviado', reenvio),

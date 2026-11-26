@@ -31,7 +31,7 @@ import type { Comando } from '../comando.ts'
 import { ErroDeUso } from '../saida.ts'
 import { ambienteDaEquipe, sessaoDaPersona } from './adminCli.ts'
 import { imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
-import { numeroOuTexto } from './resgate.ts'
+import { idsDaOpcao, numeroOuTexto } from './resgate.ts'
 
 const OPCOES_DA_LISTA = { cursor: { type: 'string' }, limite: { type: 'string' } } as const
 
@@ -333,5 +333,133 @@ const planilha: Comando = {
   },
 }
 
-export const comandosDaLogistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar, rastreio, planilha }
+// ── S-22: um envio só por pessoa ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * `--modelos 41:3,57:4` → `{ '41': 3, '57': 4 }` (id do pedido → id do modelo). O que não for par de números vai como
+ * veio, e o serviço recusa.
+ */
+export function modelosDaOpcao(valor: string | undefined): unknown {
+  if (valor === undefined || valor.trim() === '') return undefined
+  const pares = valor.split(',').map((par) => par.trim().split(':'))
+  if (pares.some((par) => par.length !== 2)) return valor
+  return Object.fromEntries(pares.map(([pedido = '', modelo = '']) => [pedido.trim(), numeroOuTexto(modelo.trim())]))
+}
+
+const envios: Comando = {
+  uso: 'logistica envios [--status <s>|todos] [--protocolo BALY-2026-n] [--cursor <c>] [--limite <n>]',
+  resumo: 'Entregas por envio (S-22; logística e gestão): uma linha por grupo, com os brindes e o prazo mais curto',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: {
+        ...OPCOES_COMUNS,
+        status: { type: 'string' },
+        protocolo: { type: 'string' },
+        cursor: { type: 'string' },
+        limite: { type: 'string' },
+      },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const entrada = semIndefinidos({
+      status: values.status === 'todos' ? undefined : values.status,
+      protocolo: values.protocolo,
+      cursor: values.cursor,
+      limite: values.limite === undefined ? undefined : numeroOuTexto(values.limite),
+    })
+    const r = await logistica.envios(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(r, values.json, (d) =>
+      [
+        ...(d.itens.length === 0 ? ['Nenhuma entrega nesta situação.'] : []),
+        ...d.itens.map(
+          (i) =>
+            `${String(i.id).padStart(6)} ${i.participante} · ${i.status} · ${String(i.brindes.length)} ` +
+            `${i.brindes.length === 1 ? 'brinde' : 'brindes'} (${i.brindes.map((b) => b.protocolo).join(', ')})` +
+            (i.rastreio === null ? '' : ` · rastreio ${i.rastreio}`) +
+            ` · postar até ${i.prazo_postagem_ate ?? '—'}${i.atrasado ? ' (ATRASADO)' : ''}`,
+        ),
+        ...(d.proximo_cursor === null ? [] : [`Mais: --cursor ${d.proximo_cursor}`]),
+      ].join('\n'),
+    )
+  },
+}
+
+const envio: Comando = {
+  uso: 'logistica envio --id <n>',
+  resumo: 'O envio do brinde (S-22; só logística): os brindes que vão juntos e os modelos com saldo (sem endereço)',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, id: { type: 'string' } } })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await logistica.envio(amb.deps, { entrada: { id: numeroOuTexto(values.id) }, token, ctx })
+    return imprimirResultado(r, values.json, (d) =>
+      [
+        `${String(d.brindes.length)} ${d.brindes.length === 1 ? 'brinde' : 'brindes'} no envio:`,
+        ...d.brindes.map(
+          (b) =>
+            `  ${String(b.id).padStart(6)} ${b.protocolo} · ${b.premio.modelo} (${String(b.pontos)} pts) · ${b.status}` +
+            (b.por_modelo ? ` · ioiô${b.modelo_escolhido === null ? '' : ` ${b.modelo_escolhido.nome}`}` : '') +
+            (b.rastreio === null ? '' : ` · rastreio ${b.rastreio}`),
+        ),
+        ...(d.modelos_disponiveis.length === 0
+          ? []
+          : [
+              `Modelos com saldo: ${d.modelos_disponiveis.map((m) => `${String(m.id)} ${m.nome} (${String(m.disponivel)})`).join(', ')}`,
+            ]),
+      ].join('\n'),
+    )
+  },
+}
+
+const avancarEnvio: Comando = {
+  uso: 'logistica avancar-envio --ids <n,n> --para separado|enviado|entregue [--rastreio <código> --link <https://…>] [--modelos <pedido:modelo,…>]',
+  resumo:
+    'Avança o envio inteiro (S-22; só logística): separar (o modelo de cada ioiô), enviar (um código e um link) ou entregue',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: {
+        ...OPCOES_COMUNS,
+        ids: { type: 'string' },
+        para: { type: 'string' },
+        rastreio: { type: 'string' },
+        link: { type: 'string' },
+        modelos: { type: 'string' },
+      },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const entrada = semIndefinidos({
+      ids: idsDaOpcao(values.ids),
+      para: values.para,
+      rastreio: values.rastreio,
+      rastreio_url: values.link,
+      modelos: modelosDaOpcao(values.modelos),
+    })
+    const r = await logistica.avancarEnvio(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(
+      r,
+      values.json,
+      (d) =>
+        `${String(d.ids.length)} ${d.ids.length === 1 ? 'brinde' : 'brindes'} (${d.ids.join(', ')}): ${d.status}` +
+        (d.rastreio === null ? '' : ` · rastreio ${d.rastreio}`) +
+        (d.rastreio_url === null ? '' : ` · ${d.rastreio_url}`),
+    )
+  },
+}
+
+export const comandosDaLogistica = {
+  listar,
+  ver,
+  avancar,
+  cancelar,
+  naoEntregue,
+  reenviar,
+  rastreio,
+  planilha,
+  envios,
+  envio,
+  avancarEnvio,
+}
 export const comandosDoParticipante = { sinalizar }

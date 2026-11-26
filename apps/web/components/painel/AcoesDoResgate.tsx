@@ -49,6 +49,11 @@ export interface PropsAcoesDoResgate {
   readonly porModelo?: boolean
   /** S-13: os modelos com unidade em estoque, para a separação de um ioiô. */
   readonly modelos?: readonly { readonly id: number; readonly nome: string; readonly disponivel: number }[]
+  /**
+   * S-22: o brinde está num envio com outros; o próximo passo (separar, enviar, entregue) é do quadro "Neste envio".
+   * Cancelar, os desfechos e corrigir o rastreio continuam aqui.
+   */
+  readonly noEnvio?: boolean
 }
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
@@ -118,6 +123,7 @@ export function AcoesDoResgate({
   rastreioUrl = null,
   porModelo = false,
   modelos = [],
+  noEnvio = false,
 }: PropsAcoesDoResgate) {
   const avisar = useAvisos()
   const executar = useAcao()
@@ -130,7 +136,7 @@ export function AcoesDoResgate({
   const [feito, setFeito] = useState<string | null>(null)
   const feitoRef = useRef<HTMLDivElement>(null)
   const focarFeito = useRef(false)
-  const passo = proximoPasso(status)
+  const passo = noEnvio ? null : proximoPasso(status)
   const soCancelar = falha?.erro === 'conta_sinalizada' || falha?.erro === 'conta_restrita'
 
   async function avancarCom(form: FormData) {
@@ -312,7 +318,7 @@ export function AcoesDoResgate({
             {botaoCancelar}
           </div>
         </form>
-      ) : passo === null && !cancelavel(status) ? null : (
+      ) : passo === null && !cancelavel(status) && !temDesfecho(status) ? null : (
         <div className={px('linha')} style={g('8px')}>
           {passo === 'separado' && !soCancelar && porModelo ? (
             modelos.length === 0 ? (
@@ -388,6 +394,9 @@ export function AcoesDoResgate({
           {botaoCancelar}
         </div>
       )}
+      {noEnvio ? (
+        <p className={px('peq')}>Este brinde vai junto com os outros do envio: use os botões de "Neste envio".</p>
+      ) : null}
       <p className={px('mini suave')}>
         Desbloqueada → Em conferência → Separada → Enviada (com rastreio) → Entregue, ou Não entregue depois das 3
         tentativas (item 9.5). Em falta de estoque, a recompensa pode ser substituída por produtos Baly ou outra
