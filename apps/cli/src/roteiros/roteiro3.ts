@@ -25,6 +25,7 @@
  * têm 9 pontos (dado sintético; a faixa sai na limpeza). O participante do roteiro recebe o dele pela aprovação.
  * Os comandos ficam num ponto único de ajuste (`CONTRATO_DA_CLI_3`).
  */
+import { COLUNAS_DA_PLANILHA } from '@baly/core/resgate'
 import type { AlvoDaApi } from '../ataques/alvo.ts'
 import type { FonteDeEquipeComPapel } from './equipe.ts'
 import type { ExecutorDaCli } from './executor.ts'
@@ -74,6 +75,7 @@ export const CONTRATO_DA_CLI_3 = {
     conferir: ['conferencia', 'confirmar'],
     avancar: ['logistica', 'avancar'],
     reenviar: ['logistica', 'reenviar'],
+    planilha: ['logistica', 'planilha'],
     historicoResgates: ['historico', 'resgates'],
   },
   /** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml = 9 pontos; a faixa de teste é exatamente isso. */
@@ -307,6 +309,30 @@ function passoConferir(a: Ator): DefinicaoDoPasso {
   }
 }
 
+/**
+ * S-19: a planilha da logística traz o brinde conferido (pelo menos uma linha) e as colunas do contrato, sem CPF. A
+ * CLI só mostra quantas linhas e as colunas; a varredura de saída do roteiro confere que o endereço e o celular
+ * sintéticos não aparecem.
+ */
+function passoPlanilha(l: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'logistica planilha',
+    chamada: () => ({ args: json(CONTRATO_DA_CLI_3.comandos.planilha), env: l.env }),
+    verificar: (r) =>
+      exigirSucesso(r, (d) => {
+        const colunas = Array.isArray(d.colunas) ? d.colunas : []
+        if (JSON.stringify(colunas) !== JSON.stringify(COLUNAS_DA_PLANILHA)) {
+          return falhou('a planilha não veio com as colunas do contrato')
+        }
+        if (colunas.some((c) => typeof c === 'string' && /cpf/i.test(c))) return falhou('a planilha trouxe o CPF')
+        const linhas = typeof d.linhas === 'number' ? d.linhas : 0
+        return linhas >= 1
+          ? certo(`planilha com ${String(linhas)} brinde(s) a enviar, ${String(colunas.length)} colunas, sem CPF`)
+          : falhou('a planilha não trouxe o brinde conferido')
+      }),
+  }
+}
+
 function passoAvancar(l: Ator, para: 'separado' | 'enviado', rastreio: string | null): DefinicaoDoPasso {
   return {
     comando: 'logistica avancar',
@@ -397,6 +423,7 @@ export function passosDoRoteiro3(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoVerPedido(a),
     passoConferir(a),
     ...passosDeEntrada(l, e.turnstile),
+    passoPlanilha(l),
     passoAvancar(l, 'separado', null),
     passoAvancar(l, 'enviado', rastreio),
     passoHistoricoResgates(p, rastreio),

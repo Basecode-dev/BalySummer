@@ -37,6 +37,9 @@ import {
 } from './conferencia.ts'
 import { avancar, cancelar, corrigirRastreio, listar, naoEntregue, reenviar, sinalizar, ver } from './logistica.ts'
 import { pedir } from './pedir.ts'
+import { planilha } from './planilha.ts'
+
+export { COLUNAS_DA_PLANILHA } from './planilha.ts'
 
 /**
  * `pedir` desligado na S-09 (sempre `resgate_desativado`): os brindes vêm das faixas. S-12 (regulamento vs3): saiu o
@@ -49,7 +52,17 @@ export const resgate = { pedir } as const
  * do brinde enviado, `naoEntregue` (9.11) e `reenviar` (9.9).
  */
 /** S-16: `corrigirRastreio`, o código e o link do brinde enviado. */
-export const logistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar, corrigirRastreio } as const
+export const logistica = {
+  listar,
+  ver,
+  avancar,
+  cancelar,
+  naoEntregue,
+  reenviar,
+  corrigirRastreio,
+  // S-19: a planilha dos brindes a enviar (CSV)
+  planilha,
+} as const
 
 export const conferencia = {
   listar: conferenciaListar,

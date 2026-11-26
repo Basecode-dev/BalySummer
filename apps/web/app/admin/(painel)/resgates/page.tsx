@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Aviso } from '@/components/painel/Aviso'
+import { BaixarPlanilha } from '@/components/painel/BaixarPlanilha'
 import { px } from '@/components/painel/colega'
 import { FiltrosDaLogistica } from '@/components/painel/FiltrosDaLogistica'
 import { PrazoDaPostagem } from '@/components/painel/PrazoDaPostagem'
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: 'Entregas' }
  * logística abre o detalhe (leitura auditada, `prefetch={false}`) pelo botão do próximo passo; para a gestão a lista é
  * só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal). 10/11 (pedido da logística):
  * o selo "N brindes" quando a mesma pessoa tem mais de um brinde aberto (para juntar num envio só) e a barra do
- * prazo de 30 dias.
+ * prazo de 30 dias. S-19 (26/11): "Baixar planilha (CSV)" dos brindes a enviar, só para a logística.
  */
 export default async function Entregas({
   searchParams,
@@ -41,7 +42,8 @@ export default async function Entregas({
           <span className={px('rotulo')}>Logística</span>
           <h1>Entregas das recompensas</h1>
         </div>
-        <div className={px('linha')} />
+        {/* S-19: a planilha dos brindes a enviar, só para a logística (o serviço confere o papel). */}
+        <div className={px('linha')}>{logistica ? <BaixarPlanilha /> : null}</div>
       </div>
       <FiltrosDaLogistica status={filtro.status} protocolo={filtro.protocolo} />
       {!lista.ok ? (
