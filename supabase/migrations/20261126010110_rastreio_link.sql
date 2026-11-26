@@ -23,11 +23,11 @@ immutable
 set search_path = ''
 as $$
   select coalesce(char_length(p_link) <= 300
-                  and p_link ~ '^https://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?([/?#][^[:space:][:cntrl:]"<>\\]*)?$',
+                  and p_link ~ '^https://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+([/?#][^[:space:][:cntrl:]"<>\\]*)?$',
                   false);
 $$;
 comment on function private.link_de_rastreio_valido(text) is
-  'Link de rastreio (S-16): https://, domínio, porta opcional e caminho sem espaço, controle, aspas, < > nem \\; até 300.';
+  'Link de rastreio (S-16): https://, domínio (sem porta nem usuário) e caminho sem espaço, controle, aspas, < > nem \\; até 300.';
 
 alter table public.redemptions add column rastreio_url text
   constraint redemptions_rastreio_url_valido check (rastreio_url is null or private.link_de_rastreio_valido(rastreio_url));

@@ -362,6 +362,8 @@ describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor de
 
   test.each([
     'http://correios.com.br',
+    'https://correios.com.br:99999/x',
+    'https://u@correios.com.br',
     'https://a b.com',
     'javascript:alert(1)',
     'https://x.com/"><b>',

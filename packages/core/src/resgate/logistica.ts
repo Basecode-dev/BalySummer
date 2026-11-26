@@ -3,6 +3,7 @@ import { cursorDoId } from '../conta/avisos.ts'
 import { decifrarCelular } from '../cripto/celular.ts'
 import { nomeAbreviado } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
+import { ehLinkDeRastreio } from '../nucleo/link.ts'
 import type { CodigoErro } from '../nucleo/erros.ts'
 import type { SobrescritaSql } from '../nucleo/mapaSql.ts'
 import { servico } from '../nucleo/servico.ts'
@@ -124,7 +125,10 @@ const DETALHE = z.object({
     .default([]),
   eventos: z.array(z.object({ status, em: z.string(), por: z.string().nullable() })),
   // S-16: com padrão, para o detalhe não cair entre o deploy e o `aplicar` da rastreio_link.
-  rastreio_url: z.string().nullable().default(null),
+  rastreio_url: z
+    .unknown()
+    .optional()
+    .transform((link) => (ehLinkDeRastreio(link) ? link : null)),
   // S-13: com padrão, para o detalhe não cair entre o deploy e o `aplicar` da estoque_por_modelo.
   por_modelo: z.boolean().default(false),
   modelo_escolhido: z.object({ id: z.int().positive(), nome: z.string() }).nullable().default(null),

@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(42);
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Montagem
@@ -111,6 +111,8 @@ select throws_ok($$ select pg_temp.avancar('p1', null, 'https://rastreamento.cor
   'tracking_required', 'sem o código, também não');
 select throws_ok($$ select pg_temp.avancar('p1', 'BR123456789BR', 'http://rastreamento.correios.com.br/') $$, '22023',
   'tracking_link_invalid', 'link sem https é recusado');
+select throws_ok($$ select pg_temp.avancar('p1', 'BR123456789BR', 'https://exemplo.com:99999/x') $$, '22023',
+  'tracking_link_invalid', 'link com porta é recusado (uma porta inválida quebraria a leitura do domínio)');
 select throws_ok($$ select pg_temp.avancar('p1', 'BR123456789BR', 'https://exemplo.com/a b') $$, '22023',
   'tracking_link_invalid', 'link com espaço é recusado');
 select throws_ok($$ select pg_temp.avancar('p1', 'BR123456789BR', 'https://exemplo.com/"><script>') $$, '22023',
