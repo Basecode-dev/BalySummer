@@ -225,11 +225,17 @@ export async function mudarPontosDoProduto(sku: unknown, form: FormData) {
 }
 
 /**
- * Mudar o nome do produto (09/11; só o SKU e o nome, a embalagem fica). O `/app/cupom` lê o catálogo a cada visita;
- * a lista da página inicial é a do colega, fixa.
+ * Editar o produto (S-17, 26/11; antes, 09/11, só o nome): o SKU, o nome e a embalagem. O `/app/cupom` lê o catálogo
+ * a cada visita; a lista da página inicial é a do colega, fixa.
  */
-export async function mudarNomeDoProduto(sku: unknown, form: FormData) {
-  const r = await (await equipe()).chamar(produtosEquipe.nome, { sku: comoTexto(sku), nome: texto(form, 'nome') })
+export async function editarProduto(sku: unknown, form: FormData) {
+  const r = await (
+    await equipe()
+  ).chamar(produtosEquipe.editar, {
+    sku: comoTexto(sku),
+    nome: texto(form, 'nome'),
+    embalagem: texto(form, 'embalagem'),
+  })
   if (r.ok) revalidatePath('/admin/catalogo')
   return limpar(r)
 }

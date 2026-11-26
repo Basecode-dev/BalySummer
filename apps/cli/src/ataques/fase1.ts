@@ -470,6 +470,8 @@ const FUNCOES = [
   'set_setting',
   'set_product_points',
   'set_product_name',
+  // S-17 (embalagem_produto): só service_role
+  'edit_product',
   'register_receipt_photo',
   'restock',
   'cancel_redemption',

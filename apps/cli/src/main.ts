@@ -132,6 +132,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'produtos ativar': produtos.ativar,
   'produtos desativar': produtos.desativar,
   'produtos historico': produtos.historico,
+  // S-17: o nome e a embalagem do produto
+  'produtos editar': produtos.editar,
   'produtos nome': produtos.nome,
   'premios criar': comandosDosPremios.criar,
   'premios editar': comandosDosPremios.editar,

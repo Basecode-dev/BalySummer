@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import type { SaidaProdutosEquipe } from '@baly/core/resgate/esquemas'
-import { ativarProduto, historicoDoProduto, mudarNomeDoProduto, mudarPontosDoProduto } from '@/lib/acoes/gestao'
+import { ativarProduto, editarProduto, historicoDoProduto, mudarPontosDoProduto } from '@/lib/acoes/gestao'
 import { diaMes, diaMesHora } from '@/components/app/datas'
 import { Aviso } from './Aviso.tsx'
 import { useAvisos } from './Avisos'
@@ -18,8 +18,8 @@ import type { FalhaDaAcao } from './useAcao'
  * A aba "Produtos participantes" do `admin-catalogo.html` do colega (G1 a G3): SKU, produto, pontos, a última
  * mudança de pontos, o interruptor "Ativo" e "Mudar pontos" (a janela dele, com o histórico do SKU). Os pontos valem
  * só para cupons enviados depois da mudança (o banco congela os pontos no envio). Quem barra é o serviço (auditor e
- * gestão); a tela só monta a entrada com o SKU e o valor. "Mudar nome" (09/11, pedido do responsável): só o nome, a
- * embalagem fica; vale na hora no cadastro de cupom e nos históricos, e gera alerta à gestão.
+ * gestão); a tela só monta a entrada com o SKU e o valor. "Editar" (S-17, 26/11; antes, 09/11, "Mudar nome"): o nome
+ * e a embalagem; vale na hora no cadastro de cupom e nos históricos, e cada campo que muda gera alerta à gestão.
  */
 type Produto = SaidaProdutosEquipe[number]
 interface Historico {
@@ -40,28 +40,28 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
   const [ativos, setAtivos] = useState<Readonly<Record<string, boolean>>>({})
-  const [renomeando, setRenomeando] = useState<Produto | null>(null)
+  const [editando, setEditando] = useState<Produto | null>(null)
 
-  function abrirNome(produto: Produto) {
+  function abrirEdicao(produto: Produto) {
     setFalha(null)
-    setRenomeando(produto)
+    setEditando(produto)
   }
 
-  async function salvarNome(evento: SubmitEvent<HTMLFormElement>) {
+  async function salvarEdicao(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
-    if (renomeando === null) return
+    if (editando === null) return
     const form = new FormData(evento.currentTarget)
     setEnviando(true)
     setFalha(null)
-    const sku = renomeando.sku
-    const r = await executar(() => mudarNomeDoProduto(sku, form))
+    const sku = editando.sku
+    const r = await executar(() => editarProduto(sku, form))
     setEnviando(false)
     if (!r.ok) {
       setFalha(r)
       return
     }
-    avisar(r.dados.nome_antes === r.dados.nome_depois ? 'O nome já era esse.' : 'Nome alterado.')
-    setRenomeando(null)
+    avisar(avisoDaEdicao(r.dados))
+    setEditando(null)
     router.refresh()
   }
 
@@ -150,10 +150,10 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
                           className={px('botao botao--contorno botao--peq')}
                           type="button"
                           onClick={() => {
-                            abrirNome(p)
+                            abrirEdicao(p)
                           }}
                         >
-                          Mudar nome
+                          Editar
                         </button>
                         <button
                           className={px('botao botao--contorno botao--peq')}
@@ -243,21 +243,21 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
       </Folha>
 
       <Folha
-        aberta={renomeando !== null}
-        titulo="Mudar nome"
+        aberta={editando !== null}
+        titulo="Editar produto"
         aoFechar={() => {
-          setRenomeando(null)
+          setEditando(null)
         }}
       >
-        {renomeando === null ? null : (
+        {editando === null ? null : (
           <>
             <p>
               <b>
-                {renomeando.nome} {renomeando.embalagem}
+                {editando.nome} {editando.embalagem}
               </b>{' '}
-              · <span className={px('mono mini')}>{renomeando.sku}</span>
+              · <span className={px('mono mini')}>{editando.sku}</span>
             </p>
-            <form className={px('pilha')} style={g('14px')} onSubmit={(e) => void salvarNome(e)} noValidate>
+            <form className={px('pilha')} style={g('14px')} onSubmit={(e) => void salvarEdicao(e)} noValidate>
               {falha === null || falha.campos !== undefined ? null : <Aviso tipo="erro">{falha.mensagem}</Aviso>}
               <Campo
                 id="pn"
@@ -269,9 +269,22 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
                 maxLength={80}
                 autoComplete="off"
                 required
-                defaultValue={renomeando.nome}
-                dica={`Só o nome: a embalagem (${renomeando.embalagem}) não muda. Vale na hora no cadastro de cupom e nos históricos; a lista da página inicial é fixa.`}
+                defaultValue={editando.nome}
                 erro={erroDoCampo(falha, 'nome')}
+              />
+              <Campo
+                id="pe"
+                rotulo="Embalagem"
+                name="embalagem"
+                type="text"
+                placeholder="Ex.: 473 ml, 2 L"
+                minLength={1}
+                maxLength={40}
+                autoComplete="off"
+                required
+                defaultValue={editando.embalagem}
+                dica="Vale na hora no cadastro de cupom, na moderação e nos históricos. Os pontos e o SKU não mudam, e a lista da página inicial é fixa."
+                erro={erroDoCampo(falha, 'embalagem')}
               />
               <button className={px('botao botao--bloco')} type="submit" disabled={enviando}>
                 Salvar
@@ -282,4 +295,19 @@ export function Produtos({ itens }: { readonly itens: SaidaProdutosEquipe }) {
       </Folha>
     </>
   )
+}
+
+/** O aviso depois de salvar: o que mudou (o nome, a embalagem ou os dois) ou que já estava assim. */
+export function avisoDaEdicao(d: {
+  readonly nome_antes: string
+  readonly nome_depois: string
+  readonly embalagem_antes: string
+  readonly embalagem_depois: string
+}): string {
+  const nome = d.nome_antes !== d.nome_depois
+  const embalagem = d.embalagem_antes !== d.embalagem_depois
+  if (nome && embalagem) return 'Nome e embalagem alterados.'
+  if (nome) return 'Nome alterado.'
+  if (embalagem) return 'Embalagem alterada.'
+  return 'O produto já estava assim.'
 }

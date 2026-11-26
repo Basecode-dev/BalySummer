@@ -19,6 +19,8 @@ const ACOES: Readonly<Record<string, string>> = {
   estoque_reposto: 'Estoque reposto',
   estoque_baixo: 'Estoque baixo',
   pontos_do_produto_alterados: 'Pontos do produto alterados',
+  // S-17: a embalagem do produto (o nome é `produto_renomeado`).
+  produto_embalagem_alterada: 'Embalagem do produto alterada',
   resgate_cancelado: 'Entrega cancelada',
   resgate_conferido: 'Entrega conferida',
   resgate_avancado: 'Entrega avançou',

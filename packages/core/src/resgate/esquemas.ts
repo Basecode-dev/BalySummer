@@ -611,25 +611,55 @@ export const saidaHistoricoDePontos = z.array(
 export const saidaProdutoAtivo = z.object({ sku: z.string(), ativo: z.boolean() })
 
 /**
- * Mudar o nome do produto (09/11): só o nome, a embalagem fica. Espaços nas pontas e repetidos saem (o banco faz o
- * mesmo); de 2 a 80 caracteres, como a tabela, e sem caractere de controle.
+ * Um texto do produto com espaços nas pontas e repetidos tirados (o banco faz o mesmo), entre `min` e `max` caracteres
+ * e sem caractere de controle; qualquer falha vira o mesmo `codigo`.
  */
-export const entradaNomeDoProduto = z.strictObject({
-  sku: esquemaSku,
-  nome: z
-    .string({ error: 'nome_do_produto_invalido' })
-    .max(200, { error: 'nome_do_produto_invalido' })
-    .transform((nome) => nome.trim().replace(/\s+/g, ' '))
+function textoDoProduto(
+  codigo: 'nome_do_produto_invalido' | 'embalagem_do_produto_invalida',
+  min: number,
+  max: number,
+) {
+  return z
+    .string({ error: codigo })
+    .max(200, { error: codigo })
+    .transform((texto) => texto.replace(/\s+/g, ' ').trim())
     .pipe(
       z
         .string()
-        .min(2, { error: 'nome_do_produto_invalido' })
-        .max(80, { error: 'nome_do_produto_invalido' })
-        .regex(/^\P{Cc}*$/u, { error: 'nome_do_produto_invalido' }),
-    ),
-})
+        .min(min, { error: codigo })
+        .max(max, { error: codigo })
+        .regex(/^\P{Cc}*$/u, { error: codigo }),
+    )
+}
+
+/** O nome do produto: de 2 a 80 caracteres, como a tabela. */
+const nomeDoProduto = textoDoProduto('nome_do_produto_invalido', 2, 80)
+
+/**
+ * Mudar o nome do produto (09/11): só o nome, a embalagem fica. Espaços nas pontas e repetidos saem (o banco faz o
+ * mesmo); de 2 a 80 caracteres, como a tabela, e sem caractere de controle.
+ */
+export const entradaNomeDoProduto = z.strictObject({ sku: esquemaSku, nome: nomeDoProduto })
 
 export const saidaNomeDoProduto = z.object({ sku: z.string(), nome_antes: z.string(), nome_depois: z.string() })
+
+/**
+ * S-17 (26/11): editar o nome e a embalagem do produto de uma vez. A embalagem (473 ml, 2 L…) tem de 1 a 40
+ * caracteres, como a tabela; as mesmas regras de espaço e de caractere de controle do nome.
+ */
+export const entradaEditarProduto = z.strictObject({
+  sku: esquemaSku,
+  nome: nomeDoProduto,
+  embalagem: textoDoProduto('embalagem_do_produto_invalida', 1, 40),
+})
+
+export const saidaEditarProduto = z.object({
+  sku: z.string(),
+  nome_antes: z.string(),
+  nome_depois: z.string(),
+  embalagem_antes: z.string(),
+  embalagem_depois: z.string(),
+})
 
 // ── Prêmios (G5 a G7 e apagar) ──────────────────────────────────────────────────────────────────────────────────
 

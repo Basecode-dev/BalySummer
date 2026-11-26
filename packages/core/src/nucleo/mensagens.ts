@@ -88,6 +88,7 @@ export const mensagens = {
   sku_inexistente: 'Produto não encontrado.',
   pontos_invalidos: 'Pontos devem ficar entre 1 e 1.000.',
   nome_do_produto_invalido: 'O nome do produto deve ter de 2 a 80 caracteres.',
+  embalagem_do_produto_invalida: 'A embalagem deve ter de 1 a 40 caracteres (ex.: 473 ml, 2 L).',
   premio_com_resgate: 'Prêmio com resgate: só é possível desativar.',
   /** P-130: `estoque repor` e `premios criar` com o mesmo `idem` e outros dados */
   idem_reutilizado: 'Este pedido já foi feito com outros dados. Atualize a tela e tente de novo.',

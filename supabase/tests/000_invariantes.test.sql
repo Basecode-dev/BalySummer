@@ -159,6 +159,7 @@ select results_eq(
             ('create_reward',                'service_role'),
             ('create_reward_model',          'service_role'),
             ('delete_reward',                'service_role'),
+            ('edit_product',                 'service_role'),
             ('email_saida_marcar',           'service_role'),
             ('email_saida_reservar',         'service_role'),
             ('email_saida_resumo',           'service_role'),

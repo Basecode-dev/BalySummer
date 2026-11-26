@@ -12,6 +12,7 @@ import {
   entradaCriarModelo,
   entradaCriarPremio,
   entradaEditarPremio,
+  entradaEditarProduto,
   entradaId,
   entradaNomeDoProduto,
   entradaPontosDoProduto,
@@ -19,6 +20,7 @@ import {
   entradaReporModelo,
   entradaReporPeca,
   entradaSku,
+  saidaEditarProduto,
   saidaEstoque,
   saidaEstoqueDaPeca,
   saidaEstoqueDoModelo,
@@ -390,6 +392,37 @@ export const produtosNome = servico({
     if (!lido.success) return falha('erro_interno')
     const { sku, nome_antes, nome_depois } = lido.data
     return ok({ sku, nome_antes, nome_depois })
+  },
+})
+
+const EDICAO = z.object({
+  ok: z.literal(true),
+  sku: z.string(),
+  nome_antes: z.string(),
+  nome_depois: z.string(),
+  embalagem_antes: z.string(),
+  embalagem_depois: z.string(),
+})
+
+/**
+ * S-17 (26/11, auditor e gestão): editar o nome e a embalagem do produto de uma vez. O banco trava a linha e alerta a
+ * gestão uma vez por campo que muda (`produto_renomeado`, `produto_embalagem_alterada`); nada muda, nada alerta. Os
+ * cupons guardam o SKU: as telas mostram o nome e a embalagem novos.
+ */
+export const produtosEditar = servico({
+  nome: 'produtos.editar',
+  entrada: entradaEditarProduto,
+  saida: saidaEditarProduto,
+  erros: ['sku_inexistente', 'nome_do_produto_invalido', 'embalagem_do_produto_invalida'],
+  papeis: EDITORES,
+  registrarAcesso: 'produtos.editar',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar('edit_product', { p_sku: dados.sku, p_nome: dados.nome, p_embalagem: dados.embalagem })
+    if (!r.ok) return r
+    const lido = EDICAO.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const { sku, nome_antes, nome_depois, embalagem_antes, embalagem_depois } = lido.data
+    return ok({ sku, nome_antes, nome_depois, embalagem_antes, embalagem_depois })
   },
 })
 
