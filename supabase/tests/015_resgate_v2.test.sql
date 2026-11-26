@@ -165,8 +165,8 @@ $$;
 create function pg_temp.cancelar(p text, p_id text, p_motivo text default 'endereço fora da área de entrega') returns jsonb language sql as $$
   select public.cancel_redemption(pg_temp.uid(p), pg_temp.sid(p), p_id::bigint, p_motivo);
 $$;
-select throws_ok($$ select pg_temp.conferir('l', current_setting('t.id1')) $$, '42501', 'forbidden',
-  'a logística não confere mais o resgate (auditoria_resgates: é o auditor)');
+select throws_ok($$ select pg_temp.conferir('l', current_setting('t.id1')) $$, 'P0001', 'redemption_changed',
+  'S-20: a logística também confere, e abre o pedido antes de confirmar (D30)');
 select throws_ok($$ select pg_temp.conferir('r', current_setting('t.id1')) $$, '42501', 'forbidden', 'a leitura não confere resgate (o auditor e a gestão conferem)');
 select throws_ok($$ select pg_temp.conferir('l1', current_setting('t.id1')) $$, '42501', 'forbidden', 'logística sem MFA não confere');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, 'P0001', 'not_released',
@@ -202,8 +202,8 @@ select is((select texto from public.notifications where user_id = pg_temp.u(1) a
 select throws_ok($$ select pg_temp.cancelar('l', current_setting('t.id2'), '123456789') $$, '22023', 'reason_required', 'motivo com 9 caracteres');
 select throws_ok(format($$ select pg_temp.cancelar('l', current_setting('t.id2'), %L) $$, repeat('m', 201)), '22023', 'reason_required',
   'motivo com 201 caracteres');
-select throws_ok($$ select pg_temp.cancelar('l', current_setting('t.id2')) $$, 'P0001', 'redemption_not_cancellable',
-  'a logística não cancela o pedido em conferência (auditoria_resgates: é o auditor)');
+select throws_ok($$ select pg_temp.cancelar('l1', current_setting('t.id2')) $$, '42501', 'forbidden',
+  'logística sem MFA não cancela (S-20: com MFA, ela cancela em conferência, pgTAP 052)');
 select throws_ok($$ select pg_temp.cancelar('r', current_setting('t.id2')) $$, '42501', 'forbidden', 'a leitura não cancela resgate');
 select is(pg_temp.cancelar('a', current_setting('t.id2')),
   jsonb_build_object('ok', true, 'id', current_setting('t.id2')::bigint, 'status', 'cancelado', 'pontos_devolvidos', 0),

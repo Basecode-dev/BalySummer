@@ -2,7 +2,8 @@
 -- logística. O auditor lista e abre o pedido (endereço e celular cifrados, e-mail, pontos, outros brindes), confirma
 -- (vai para a logística), devolve com um texto para o participante corrigir (volta a `disponivel`, sem endereço,
 -- celular nem prazo; o texto aparece no cartão do brinde e no aviso, nunca na auditoria) ou cancela com motivo. Conta
--- própria ou ligada recusa. A logística não confere, não devolve e não vê o que está em conferência.
+-- própria ou ligada recusa. Em Entregas, a logística não vê o que está em conferência. Desde a S-20 (26/11), ela
+-- também confere (pgTAP 052): os testes que a deixavam fora passaram a conferir que ela entra com as mesmas regras.
 -- regulamento_vs3 (S-12, 17/11): sem confirmação; o brinde vai para a conferência quando o perfil tem endereço e
 -- celular, e o devolvido volta quando o participante corrige o Perfil.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
@@ -74,10 +75,10 @@ select ok(not has_function_privilege('authenticated', 'public.return_redemption(
           and not has_function_privilege('authenticated', 'public.redemption_review_detail(uuid, uuid, bigint)', 'execute')
           and not has_function_privilege('authenticated', 'public.redemptions_for_review(uuid, uuid, bigint, integer)', 'execute'),
   'o participante não chama as funções da conferência');
-select ok('conferencia' = any (private.telas_do_papel('auditor')) and not 'conferencia' = any (private.telas_do_papel('logistica')),
-  'a tela nova é do auditor');
-select throws_ok($$ select public.redemptions_for_review(pg_temp.u(9), pg_temp.sid(9), null, 20) $$, '42501', 'forbidden',
-  'a logística não lista a conferência');
+select ok('conferencia' = any (private.telas_do_papel('auditor')) and 'conferencia' = any (private.telas_do_papel('logistica')),
+  'a tela é do auditor e, desde a S-20, também da logística');
+select ok(public.redemptions_for_review(pg_temp.u(9), pg_temp.sid(9), null, 20) ? 'itens',
+  'S-20: a logística lista a conferência');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- A fila e o pedido
@@ -97,8 +98,8 @@ select results_eq(
   'o pedido: endereço e celular cifrados (o serviço decifra), o e-mail e os outros brindes da pessoa');
 select is((select count(*)::integer from public.audit_log where acao = 'endereco_visto' and entidade_id = pg_temp.id('p1a')::text
             and actor = pg_temp.u(8) and at = now()), 1, 'cada abertura do pedido vai para a auditoria');
-select throws_ok($$ select public.redemption_review_detail(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p1a')) $$, '42501', 'forbidden',
-  'a logística não abre o pedido em conferência');
+select is(public.redemption_review_detail(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p1a')) ->> 'endereco_enc', pg_temp.cifra('end-1'),
+  'S-20: a logística abre o pedido em conferência');
 select is(public.redemption_review_detail(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('pma')),
   '{"ok": false, "motivo": "conflict_of_interest"}'::jsonb, 'conta no mesmo aparelho do auditor: conflito de interesse');
 select is((select count(*)::integer from public.audit_log where acao = 'conflito_interesse_barrado'
@@ -113,8 +114,8 @@ select is(public.return_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('pma
 -- ---------------------------------------------------------------------------------------------------------------------
 select throws_ok($$ select public.return_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1b'), 'curto') $$, '22023',
   'reason_required', 'devolver exige um texto (10 a 400 caracteres)');
-select throws_ok($$ select public.return_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p1b'), 'Corrija o CEP do endereço.') $$,
-  '42501', 'forbidden', 'a logística não devolve');
+select throws_ok($$ select public.return_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p1b'), 'curto') $$, '22023',
+  'reason_required', 'S-20: a logística devolve com as mesmas regras (o texto de 10 a 400 caracteres)');
 select is(public.return_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1b'), '  O CEP não   bate com a cidade.  ') ->> 'status',
   'disponivel', 'o auditor devolve: o brinde volta a disponível');
 select results_eq(
@@ -144,8 +145,8 @@ select results_eq(
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Confirmar e cancelar
 -- ---------------------------------------------------------------------------------------------------------------------
-select throws_ok($$ select public.release_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p1a')) $$, '42501', 'forbidden',
-  'a logística não confere mais');
+select throws_ok($$ select public.release_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p1a')) $$, 'P0001', 'redemption_changed',
+  'S-20: a logística confere, e a D30 vale para ela (o endereço mudou depois da abertura dela)');
 select is(public.redemptions_for_logistics(pg_temp.u(9), pg_temp.sid(9), null,
                                            (select protocolo from public.redemptions where id = pg_temp.id('p1a')), null, 20) -> 'itens',
   '[]'::jsonb, 'em conferência, a logística não vê o pedido');
@@ -156,9 +157,9 @@ select is(public.release_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1
 select is(jsonb_array_length(public.redemptions_for_logistics(pg_temp.u(9), pg_temp.sid(9), null,
                                (select protocolo from public.redemptions where id = pg_temp.id('p1a')), null, 20) -> 'itens'),
   1, 'aprovado pelo auditor, a logística vê');
-select throws_ok($$ select public.cancel_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p2a'), 'endereço inexistente no CEP') $$,
-  'P0001', 'redemption_not_cancellable', 'a logística não cancela o pedido em conferência');
-select is(public.cancel_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p2a'), 'suspeita de fraude no cadastro') ->> 'status',
+select is(public.cancel_redemption(pg_temp.u(9), pg_temp.sid(9), pg_temp.id('p2a'), 'endereço inexistente no CEP') ->> 'status',
+  'cancelado', 'S-20: a logística cancela o pedido em conferência');
+select is(public.cancel_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1b'), 'suspeita de fraude no cadastro') ->> 'status',
   'cancelado', 'o auditor cancela com motivo');
 select throws_ok($$ select public.cancel_redemption(pg_temp.u(8), pg_temp.sid(8), pg_temp.id('p1a'), 'mudou de ideia sobre o pedido') $$,
   'P0001', 'redemption_not_cancellable', 'o auditor não cancela o que já está com a logística');
