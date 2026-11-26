@@ -248,6 +248,7 @@ select results_eq(
             ('storage_cleanup_candidates',   'service_role'),
             ('storage_cleanup_done',         'service_role'),
             ('submit_receipt',               'service_role'),
+            ('update_redemption_tracking',   'service_role'),
             ('update_reward',                'service_role') $$,
   'funções de public: só as previstas são executáveis pela API');
 

@@ -86,6 +86,8 @@ interface AvisoFalso {
   texto: string
   lida: boolean
   em: string
+  /** S-16: o link do aviso; ausente = o banco antes da rastreio_link (não manda a chave). */
+  link?: string | null
 }
 
 interface ErroFalso {
@@ -152,8 +154,17 @@ export function montarAmbiente() {
   const porId = (id: string) => [...usuarios.values()].find((u) => u.id === id)
   const sessaoValida = (uid: unknown, sid: unknown) =>
     [...sessoes.values()].some((s) => s.ativa && s.uid === uid && s.sid === sid)
-  const avisar = (uid: string, tipo: string, titulo = tipo, texto = tipo) => {
-    avisos.push({ id: avisos.length + 1, uid, tipo, titulo, texto, lida: false, em: new Date().toISOString() })
+  const avisar = (uid: string, tipo: string, titulo = tipo, texto = tipo, link?: string | null) => {
+    avisos.push({
+      id: avisos.length + 1,
+      uid,
+      tipo,
+      titulo,
+      texto,
+      lida: false,
+      em: new Date().toISOString(),
+      ...(link === undefined ? {} : { link }),
+    })
   }
   const novaSessao = (uid: string) => {
     const access_token = `acesso-${randomUUID()}`
@@ -403,7 +414,15 @@ export function montarAmbiente() {
         .sort((x, y) => y.id - x.id)
         .slice(0, limite)
       return resp({
-        itens: itens.map(({ id, tipo, titulo, texto, lida, em }) => ({ id, tipo, titulo, texto, lida, em })),
+        itens: itens.map(({ id, tipo, titulo, texto, lida, em, link }) => ({
+          id,
+          tipo,
+          titulo,
+          texto,
+          lida,
+          em,
+          ...(link === undefined ? {} : { link }),
+        })),
         proximo_antes_de: itens.length === limite ? (itens.at(-1)?.id ?? null) : null,
         nao_lidas: meus.filter((x) => !x.lida).length,
       })

@@ -14,10 +14,10 @@
  *    sozinho, sem confirmação: liberado para a entrega com o prazo de 30 dias) → `historico resgates` (solicitado);
  * 4. auditor: `conferencia ver` (abre o pedido: endereço e celular copiados do perfil; D30, o banco guarda a versão
  *    vista) → `conferencia confirmar` (`solicitado` → `aprovado`; auditoria_resgates); logística de teste: `admin
- *    entrar` (TOTP) → `logistica avancar` (→ `separado`) → `logistica avancar --rastreio` (→ `enviado`);
+ *    entrar` (TOTP) → `logistica avancar` (→ `separado`) → `logistica avancar --rastreio --link` (→ `enviado`);
  * 5. participante: `historico resgates` (enviado, com o rastreio);
  * 6. logística: `logistica reenviar --confirmar` (extraviado ou avariado, regulamento 9.9: → `separado`, sem rastreio)
- *    → `logistica avancar --rastreio` (o rastreio novo: → `enviado` de novo); participante: `historico resgates`
+ *    → `logistica avancar --rastreio --link` (o rastreio novo: → `enviado` de novo); participante: `historico resgates`
  *    (enviado com o rastreio novo) → `conta sair`;
  * 7. limpeza: `premios desativar` do prêmio de teste (com brinde, ele nunca é apagado), e o resto do motor comum.
  *
@@ -94,6 +94,9 @@ export const logradouroDoRoteiro3 = (execucao: string) => `Rua Sintética do Rot
 export const rastreioDoRoteiro3 = (execucao: string) => `RT${execucao.toUpperCase()}BR`
 /** S-12: o rastreio do reenvio (extraviado ou avariado, regulamento 9.9). */
 export const rastreioDoReenvioDoRoteiro3 = (execucao: string) => `RT${execucao.toUpperCase()}2BR`
+/** S-16: o link de rastreio que vai com o código (o domínio dos Correios, com o código na consulta). */
+export const linkDoRoteiro3 = (rastreio: string) =>
+  `https://rastreamento.correios.com.br/app/index.php?objeto=${rastreio}`
 export const nomeDoPremioDoRoteiro3 = (execucao: string) => `[teste] Prêmio do roteiro 3 · ${execucao}`
 
 function doAuditor(e: EntradasDoRoteiro): Proibido[] {
@@ -312,7 +315,7 @@ function passoAvancar(l: Ator, para: 'separado' | 'enviado', rastreio: string | 
         CONTRATO_DA_CLI_3.comandos.avancar,
         '--id',
         lido(m, 'resgate'),
-        ...(rastreio === null ? [] : ['--rastreio', rastreio]),
+        ...(rastreio === null ? [] : ['--rastreio', rastreio, '--link', linkDoRoteiro3(rastreio)]),
       ),
       env: l.env,
     }),
@@ -322,7 +325,10 @@ function passoAvancar(l: Ator, para: 'separado' | 'enviado', rastreio: string | 
           return falhou(`status ${JSON.stringify(d.status ?? null)}, esperado ${para}`)
         }
         if (rastreio !== null && d.rastreio !== rastreio) return falhou('o rastreio não voltou como enviado')
-        return certo(`${lido(m, 'protocolo_resgate')} → ${para}${rastreio === null ? '' : ' (com rastreio)'}`)
+        if (rastreio !== null && d.rastreio_url !== linkDoRoteiro3(rastreio)) {
+          return falhou('o link de rastreio não voltou como enviado')
+        }
+        return certo(`${lido(m, 'protocolo_resgate')} → ${para}${rastreio === null ? '' : ' (com código e link)'}`)
       }),
   }
 }

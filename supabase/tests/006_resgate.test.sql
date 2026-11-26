@@ -159,7 +159,8 @@ select results_eq(
 -- Logística
 -- =====================================================================================================================
 create function pg_temp.avancar(p text, p_rastreio text default null) returns jsonb language sql as $$
-  select public.advance_redemption(pg_temp.uid(p), pg_temp.sid(p), current_setting('t.red1')::bigint, p_rastreio);
+  select public.advance_redemption(pg_temp.uid(p), pg_temp.sid(p), current_setting('t.red1')::bigint, p_rastreio,
+                                   null, case when p_rastreio is not null then 'https://rastreamento.correios.com.br/app/index.php' end);
 $$;
 select throws_ok($$ select pg_temp.avancar('aud') $$, '42501', 'forbidden', 'auditor não avança resgate (não é logística)');
 select throws_ok($$ select pg_temp.avancar('log_aal1') $$, '42501', 'forbidden', 'logística sem MFA não avança resgate');

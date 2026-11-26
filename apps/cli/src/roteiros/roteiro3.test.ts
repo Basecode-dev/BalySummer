@@ -21,6 +21,7 @@ import {
   nomeDoPremioDoRoteiro3,
   NOME_DO_PARTICIPANTE_3,
   rastreioDoReenvioDoRoteiro3,
+  linkDoRoteiro3,
   rastreioDoRoteiro3,
   rodarRoteiro3,
 } from './roteiro3.ts'
@@ -40,6 +41,7 @@ function padrao(): Record<string, Resposta> {
   let chave = ''
   let cpf = '***.***.***-**'
   let rastreio: string | null = null
+  let link: string | null = null
   let status = 'solicitado'
   const etapas = ['solicitado']
   const mudar = (novo: string) => {
@@ -125,11 +127,13 @@ function padrao(): Record<string, Resposta> {
     'logistica avancar': (c) => {
       mudar(status === 'aprovado' ? 'separado' : 'enviado')
       rastreio = valorDe(c, '--rastreio') ?? rastreio
-      return okJson({ id: 9, status, rastreio })
+      link = valorDe(c, '--link') ?? link
+      return okJson({ id: 9, status, rastreio, rastreio_url: link })
     },
     'logistica reenviar': () => {
       mudar('separado')
       rastreio = null
+      link = null
       return okJson({ id: 9, protocolo: PROTOCOLO, status })
     },
     'historico resgates': () =>
@@ -226,6 +230,8 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     expect(valorDe(por('conferencia confirmar'), '--id')).toBe('9')
     expect(valorDe(por('logistica avancar', 1), '--rastreio')).toBeUndefined()
     expect(valorDe(por('logistica avancar', 2), '--rastreio')).toBe(rastreioDoRoteiro3(resultado.execucao))
+    expect(valorDe(por('logistica avancar', 2), '--link')).toBe(linkDoRoteiro3(rastreioDoRoteiro3(resultado.execucao)))
+    expect(valorDe(por('logistica avancar', 1), '--link')).toBeUndefined()
     expect(valorDe(por('logistica reenviar'), '--id')).toBe('9')
     expect(por('logistica reenviar')?.args).toContain('--confirmar')
     expect(valorDe(por('logistica avancar', 3), '--rastreio')).toBe(rastreioDoReenvioDoRoteiro3(resultado.execucao))

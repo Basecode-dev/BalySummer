@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import { Icone } from '@/components/app/Icone'
 import type { StatusDoResgate } from '@baly/core/resgate/esquemas'
-import { avancar, cancelar, naoEntregue, reenviar } from '@/lib/acoes/logistica'
+import { avancar, cancelar, corrigirRastreio, naoEntregue, reenviar } from '@/lib/acoes/logistica'
 import { cancelavel, mensagemDoDesfecho, proximoPasso, temDesfecho } from '@/lib/equipe/logistica'
 import { preencher, rotulosDaLogistica } from '@/lib/mensagens'
 import { Aviso } from './Aviso.tsx'
@@ -30,6 +30,10 @@ import type { FalhaDaAcao } from './useAcao'
  * **Sem `router.refresh()`:** cada render do detalhe chama `logistica ver`, que grava `endereco_visto` e conta no teto
  * de 120 leituras por hora. A Server Action (que revalida a lista) já volta com a página relida na mesma resposta, e é
  * dela que vêm o status novo, o rastreio e o andamento: um passo = um render do detalhe (o lint barra o `refresh()`).
+ *
+ * S-16 (P-340): "Marcar como enviada" pede o código **e o link** da página de rastreio (qualquer transportadora,
+ * `https://`); com o brinde enviado, "Corrigir rastreio" troca os dois, e o participante é avisado de novo (sino e
+ * e-mail). Também completa o link dos enviados antes da S-16.
  */
 export interface PropsAcoesDoResgate {
   readonly id: number
@@ -38,6 +42,9 @@ export interface PropsAcoesDoResgate {
   /** S-09: brinde da faixa (sem débito: cancelar não devolve pontos) ou resgate antigo (devolve). */
   readonly origem: 'faixa' | 'pedido'
   readonly temRastreio: boolean
+  /** S-16: o código e o link gravados (para "Corrigir rastreio" começar com eles). */
+  readonly rastreio?: string | null
+  readonly rastreioUrl?: string | null
   /** S-13: faixa com estoque por modelo (os ioiôs): a separação pede o modelo. */
   readonly porModelo?: boolean
   /** S-13: os modelos com unidade em estoque, para a separação de um ioiô. */
@@ -107,12 +114,15 @@ export function AcoesDoResgate({
   status,
   origem,
   temRastreio,
+  rastreio = null,
+  rastreioUrl = null,
   porModelo = false,
   modelos = [],
 }: PropsAcoesDoResgate) {
   const avisar = useAvisos()
   const executar = useAcao()
   const [cancelando, setCancelando] = useState(false)
+  const [corrigindo, setCorrigindo] = useState(false)
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
@@ -134,6 +144,25 @@ export function AcoesDoResgate({
       return
     }
     avisar(`${protocolo} ${FEITO[r.dados.status] ?? rotulosDaLogistica.estados[r.dados.status]}.`)
+  }
+
+  async function confirmarCorrecao(evento: SubmitEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    const form = new FormData(evento.currentTarget)
+    setEnviando(true)
+    setFalha(null)
+    const r = await executar(() => corrigirRastreio(id, form))
+    setEnviando(false)
+    if (!r.ok) {
+      setFalha(r)
+      return
+    }
+    setCorrigindo(false)
+    avisar(
+      r.dados.alterado
+        ? `${protocolo}: rastreio corrigido. O participante foi avisado.`
+        : `${protocolo}: o código e o link já eram estes; nada mudou.`,
+    )
   }
 
   async function confirmarCancelamento(evento: SubmitEvent<HTMLFormElement>) {
@@ -167,6 +196,44 @@ export function AcoesDoResgate({
 
   const erroMotivo = erroDoCampo(falha, 'motivo')
   const erroRastreio = erroDoCampo(falha, 'rastreio')
+  const erroLink = erroDoCampo(falha, 'rastreio_url')
+  const campoDoLink = (idDoCampo: string, valor: string | null) => (
+    <div className={px('campo', erroLink !== null && 'campo--erro')}>
+      <label htmlFor={idDoCampo}>Link de rastreio</label>
+      <input
+        className={px('entrada')}
+        id={idDoCampo}
+        name="rastreio_url"
+        type="url"
+        inputMode="url"
+        placeholder="https://rastreamento.correios.com.br/…"
+        autoComplete="off"
+        maxLength={300}
+        required
+        defaultValue={valor ?? undefined}
+        aria-invalid={erroLink === null ? undefined : true}
+      />
+      <small>
+        A página de rastreio da transportadora, começando com https://. Vai para o participante no site e por e-mail.
+      </small>
+      {erroLink === null ? null : <p className={px('campo__erro')}>{erroLink}</p>}
+    </div>
+  )
+  const botaoCorrigir =
+    status === 'enviado' && !soCancelar ? (
+      <button
+        className={px('botao botao--contorno')}
+        type="button"
+        disabled={enviando}
+        onClick={() => {
+          setFalha(null)
+          setFeito(null)
+          setCorrigindo(true)
+        }}
+      >
+        {rastreioUrl === null ? 'Completar o link de rastreio' : 'Corrigir rastreio'}
+      </button>
+    ) : null
   const botaoCancelar = cancelavel(status) ? (
     <button
       className={px('botao botao--contorno')}
@@ -207,10 +274,10 @@ export function AcoesDoResgate({
           <div>{feito}</div>
         </div>
       )}
-      {falha === null || cancelando || desfecho !== null || falha.campos !== undefined ? null : (
+      {falha === null || cancelando || corrigindo || desfecho !== null || falha.campos !== undefined ? null : (
         <Aviso tipo="erro">{falha.mensagem}</Aviso>
       )}
-      {passo === 'enviado' && !soCancelar && !temRastreio ? (
+      {passo === 'enviado' && !soCancelar && !(temRastreio && rastreioUrl !== null) ? (
         <form
           className={px('pilha')}
           style={g('12px')}
@@ -237,6 +304,7 @@ export function AcoesDoResgate({
             <small>Obrigatório para marcar como enviada.</small>
             {erroRastreio === null ? null : <p className={px('campo__erro')}>{erroRastreio}</p>}
           </div>
+          {campoDoLink('rastreio-url', rastreioUrl)}
           <div className={px('linha')} style={g('8px')}>
             <button className={px('botao')} type="submit" disabled={enviando}>
               Marcar como enviada
@@ -315,6 +383,7 @@ export function AcoesDoResgate({
               Marcar como entregue
             </button>
           ) : null}
+          {botaoCorrigir}
           {botoesDoDesfecho}
           {botaoCancelar}
         </div>
@@ -324,6 +393,46 @@ export function AcoesDoResgate({
         tentativas (item 9.5). Em falta de estoque, a recompensa pode ser substituída por produtos Baly ou outra
         recompensa de valor equivalente, com aviso prévio ao participante (item 9.5).
       </p>
+
+      <Folha
+        aberta={corrigindo}
+        titulo="Corrigir rastreio"
+        aoFechar={() => {
+          setCorrigindo(false)
+          setFalha(null)
+        }}
+      >
+        <form className={px('pilha')} style={g('14px')} onSubmit={(e) => void confirmarCorrecao(e)} noValidate>
+          <p className={px('peq')}>
+            O participante recebe outro aviso no site e outro e-mail com o código e o link novos.
+          </p>
+          {falha === null || falha.campos !== undefined ? null : (
+            <Aviso tipo="erro" role="alert">
+              {falha.mensagem}
+            </Aviso>
+          )}
+          <div className={px('campo', erroRastreio !== null && 'campo--erro')}>
+            <label htmlFor="rastreio-correcao">Código de rastreio</label>
+            <input
+              className={px('entrada')}
+              id="rastreio-correcao"
+              name="rastreio"
+              type="text"
+              autoComplete="off"
+              minLength={3}
+              maxLength={60}
+              required
+              defaultValue={rastreio ?? undefined}
+              aria-invalid={erroRastreio === null ? undefined : true}
+            />
+            {erroRastreio === null ? null : <p className={px('campo__erro')}>{erroRastreio}</p>}
+          </div>
+          {campoDoLink('rastreio-url-correcao', rastreioUrl)}
+          <button className={px('botao botao--bloco')} type="submit" disabled={enviando}>
+            Salvar e avisar o participante
+          </button>
+        </form>
+      </Folha>
 
       <Folha
         aberta={cancelando}

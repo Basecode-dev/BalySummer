@@ -113,6 +113,10 @@ const DO_CONTRATO = [
   'conta_sinalizada',
   'resgate_final',
   'rastreio_obrigatorio',
+  // S-16 (25/11): o link de rastreio
+  'link_de_rastreio_obrigatorio',
+  'link_de_rastreio_invalido',
+  'rastreio_nao_editavel',
   'nao_cancelavel',
   'quantidade_invalida',
   'estoque_abaixo_reservado',
@@ -188,9 +192,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 141 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(141)
-    expect(new Set(DO_CONTRATO).size).toBe(141)
+  test('são exatamente os 144 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(144)
+    expect(new Set(DO_CONTRATO).size).toBe(144)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

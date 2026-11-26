@@ -117,6 +117,10 @@ export const MAPA_SQL = {
   redemption_not_found: 'resgate_nao_encontrado',
   redemption_final: 'resgate_final',
   tracking_required: 'rastreio_obrigatorio',
+  // S-16 (rastreio_link): o link de rastreio e a correção do brinde enviado.
+  tracking_link_required: 'link_de_rastreio_obrigatorio',
+  tracking_link_invalid: 'link_de_rastreio_invalido',
+  tracking_not_editable: 'rastreio_nao_editavel',
   redemption_not_cancellable: 'nao_cancelavel',
   invalid_quantity: 'quantidade_invalida',
   // P-048 (contrato §1.4 v1.4): `set_product_points` e `set_setting`. No `admin config` (S-08), o serviço põe o

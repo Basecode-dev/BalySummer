@@ -34,7 +34,7 @@ import {
   listar as conferenciaListar,
   ver as conferenciaVer,
 } from './conferencia.ts'
-import { avancar, cancelar, listar, naoEntregue, reenviar, sinalizar, ver } from './logistica.ts'
+import { avancar, cancelar, corrigirRastreio, listar, naoEntregue, reenviar, sinalizar, ver } from './logistica.ts'
 import { pedir } from './pedir.ts'
 
 /**
@@ -47,7 +47,8 @@ export const resgate = { pedir } as const
  * auditoria_resgates (10/11): a conferência saiu da logística e é do auditor (`conferencia`). S-12: os dois desfechos
  * do brinde enviado, `naoEntregue` (9.11) e `reenviar` (9.9).
  */
-export const logistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar } as const
+/** S-16: `corrigirRastreio`, o código e o link do brinde enviado. */
+export const logistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar, corrigirRastreio } as const
 
 export const conferencia = {
   listar: conferenciaListar,

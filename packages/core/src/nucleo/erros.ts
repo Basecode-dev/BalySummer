@@ -129,6 +129,12 @@ export type CodigoLogisticaCatalogo =
   | 'conta_sinalizada'
   | 'resgate_final'
   | 'rastreio_obrigatorio'
+  /** S-16: o link da página de rastreio, obrigatório para marcar como enviado */
+  | 'link_de_rastreio_obrigatorio'
+  /** S-16: o link de rastreio começa com https:// e não tem espaço, aspas nem < > */
+  | 'link_de_rastreio_invalido'
+  /** S-16: só o brinde enviado tem o rastreio corrigido */
+  | 'rastreio_nao_editavel'
   | 'nao_cancelavel'
   | 'quantidade_invalida'
   | 'estoque_abaixo_reservado'

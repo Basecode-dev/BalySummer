@@ -159,7 +159,8 @@ create function pg_temp.conferir(p text, p_id text) returns jsonb language sql a
   select public.release_redemption(pg_temp.uid(p), pg_temp.sid(p), p_id::bigint);
 $$;
 create function pg_temp.avancar(p text, p_id text, p_rastreio text default null) returns jsonb language sql as $$
-  select public.advance_redemption(pg_temp.uid(p), pg_temp.sid(p), p_id::bigint, p_rastreio);
+  select public.advance_redemption(pg_temp.uid(p), pg_temp.sid(p), p_id::bigint, p_rastreio, null,
+                                   case when p_rastreio is not null then 'https://rastreamento.correios.com.br/app/index.php' end);
 $$;
 create function pg_temp.cancelar(p text, p_id text, p_motivo text default 'endereço fora da área de entrega') returns jsonb language sql as $$
   select public.cancel_redemption(pg_temp.uid(p), pg_temp.sid(p), p_id::bigint, p_motivo);
@@ -184,7 +185,9 @@ select is(pg_temp.avancar('l', current_setting('t.id1')) ->> 'status', 'separado
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, '22023', 'tracking_required', '"enviado" exige o rastreio');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1'), 'AB') $$, '22023', 'invalid_input', 'rastreio curto demais');
 select is(pg_temp.avancar('l', current_setting('t.id1'), 'AB123456789BR') - 'id',
-  '{"ok": true, "status": "enviado", "rastreio": "AB123456789BR"}'::jsonb, 'separado → enviado, com rastreio');
+  '{"ok": true, "status": "enviado", "rastreio": "AB123456789BR",
+    "rastreio_url": "https://rastreamento.correios.com.br/app/index.php"}'::jsonb,
+  'separado → enviado, com rastreio (e, desde a S-16, o link)');
 select throws_ok($$ select pg_temp.cancelar('l', current_setting('t.id1')) $$, 'P0001', 'redemption_not_cancellable', 'resgate enviado não é cancelado');
 select is(pg_temp.avancar('l', current_setting('t.id1')) ->> 'status', 'entregue', 'enviado → entregue');
 select throws_ok($$ select pg_temp.avancar('l', current_setting('t.id1')) $$, 'P0001', 'redemption_final', 'entregue não avança mais');

@@ -8,7 +8,8 @@ import { rotulosDoParticipante as r } from '@/lib/mensagens'
 
 /**
  * A aba "Recompensas" do `app-historico.html` do colega (S-09; regulamento 9.2, 9.3 e 9.9): cada brinde com a faixa,
- * o protocolo, o rastreio como texto (nunca um link montado com ele), o prazo ("entrega até", a data de postagem do
+ * o protocolo, o rastreio como texto (nunca um link montado com ele; S-16: o link vem pronto da logística, só
+ * `https://`, conferido no banco e no núcleo, e abre em outra aba com o domínio ao lado), o prazo ("entrega até", a data de postagem do
  * sistema) e a linha do tempo de 5 etapas. S-12 (regulamento vs3): aguardando o endereço e o celular, o atalho
  * "Completar o perfil" (sem confirmação); não entregue depois das 3 tentativas (9.11), o desfecho na última etapa e o
  * aviso de que não há reenvio. O devolvido pelo auditor: "Correção pedida", o texto do que corrigir e "Corrigir no
@@ -25,6 +26,8 @@ export interface BrindeNaLista {
   readonly status: string
   readonly eventos: readonly { readonly status: string; readonly em: string }[]
   readonly rastreio: string | null
+  /** S-16: o link da página de rastreio da transportadora (nulo sem link). */
+  readonly rastreio_url?: string | null
   readonly prazo_postagem_ate: string | null
   /** O que o auditor pediu para corrigir (só no brinde devolvido; o histórico não traz, vem da cartela). */
   readonly correcao?: string | null
@@ -90,6 +93,16 @@ function Brinde({ brinde }: { readonly brinde: BrindeNaLista }) {
           <>
             {' '}
             · rastreio <span className={cx('mono')}>{brinde.rastreio}</span>
+          </>
+        )}
+        {brinde.rastreio_url === undefined || brinde.rastreio_url === null ? null : (
+          <>
+            {' '}
+            ·{' '}
+            <a href={brinde.rastreio_url} target="_blank" rel="noopener noreferrer">
+              Acompanhar entrega
+            </a>{' '}
+            ({new URL(brinde.rastreio_url).hostname})
           </>
         )}
         {brinde.prazo_postagem_ate !== null && ANTES_DA_POSTAGEM.has(brinde.status) ? (

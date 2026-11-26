@@ -145,6 +145,8 @@ export const respostaResgate = z.object({
   status: z.enum(STATUS_DO_RESGATE),
   eventos: z.array(z.object({ status: z.enum(STATUS_DO_RESGATE), em: tsDoBanco })).max(20),
   rastreio: z.string().max(60).nullable(),
+  /** S-16: o link de rastreio; ausente no banco ainda sem a rastreio_link (tratado como nulo). */
+  rastreio_url: z.string().max(300).nullish(),
   /** resgate_confirmado: ausente no banco ainda sem a migração (tratado como nulo). */
   confirmado_em: tsDoBanco.nullish(),
   prazo_postagem_ate: tsDoBanco.nullable(),

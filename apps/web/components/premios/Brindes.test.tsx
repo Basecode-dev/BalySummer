@@ -129,6 +129,22 @@ describe('Histórico: aba Recompensas', () => {
     expect(html).not.toContain('entrega até')
   })
 
+  test('S-16: o link de rastreio abre em outra aba, com o domínio ao lado; sem link, só o código', () => {
+    const link = 'https://rastreamento.correios.com.br/app/index.php?objeto=BR123456789'
+    const html = renderToStaticMarkup(
+      <ListaDeBrindes brindes={[brinde({ status: 'enviado', rastreio: 'BR123456789', rastreio_url: link })]} />,
+    )
+    expect(html).toContain(
+      `<a href="${link.replace('&', '&amp;')}" target="_blank" rel="noopener noreferrer">Acompanhar entrega</a>`,
+    )
+    expect(html).toContain('(rastreamento.correios.com.br)')
+    const semLink = renderToStaticMarkup(
+      <ListaDeBrindes brindes={[brinde({ status: 'enviado', rastreio: 'BR123456789' })]} />,
+    )
+    expect(semLink).toContain('BR123456789')
+    expect(semLink).not.toContain('Acompanhar entrega')
+  })
+
   test('não entregue: o desfecho na última etapa e o aviso de que não há reenvio (9.11)', () => {
     const html = renderToStaticMarkup(
       <ListaDeBrindes

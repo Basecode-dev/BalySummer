@@ -74,7 +74,8 @@ begin
   return public.release_redemption(pg_temp.uid('a'), pg_temp.sid('a'), p_id);
 end $$;
 create function pg_temp.avancar(p_id bigint, p_rastreio text default null) returns jsonb language sql as $$
-  select public.advance_redemption(pg_temp.uid('l'), pg_temp.sid('l'), p_id, p_rastreio, null);
+  select public.advance_redemption(pg_temp.uid('l'), pg_temp.sid('l'), p_id, p_rastreio, null,
+                                   case when p_rastreio is not null then 'https://rastreamento.correios.com.br/app/index.php' end);
 $$;
 -- A peça: reservado, entregue e disponível.
 create function pg_temp.conta() returns table (reservado integer, entregue integer, disponivel integer)

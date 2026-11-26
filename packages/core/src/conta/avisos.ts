@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ok } from '../nucleo/erros.ts'
+import { ehLinkDeRastreio } from '../nucleo/link.ts'
 import { servico } from '../nucleo/servico.ts'
 
 /**
@@ -41,6 +42,8 @@ export const saidaAvisos = z.object({
       texto: z.string(),
       lida: z.boolean(),
       em: z.string(),
+      /** S-16: o link do aviso (a página de rastreio do brinde enviado), só `https://`; sem link, nulo. */
+      link: z.string().nullable(),
     }),
   ),
   proximo_cursor: z.string().nullable(),
@@ -48,7 +51,15 @@ export const saidaAvisos = z.object({
 })
 
 const LISTA_DO_BANCO = z.object({
-  itens: saidaAvisos.shape.itens,
+  itens: z.array(
+    saidaAvisos.shape.itens.element.extend({
+      // Sem a chave (banco antes da rastreio_link) ou fora do formato: nulo (o site nunca mostra um link ruim).
+      link: z
+        .unknown()
+        .optional()
+        .transform((link) => (ehLinkDeRastreio(link) ? link : null)),
+    }),
+  ),
   proximo_antes_de: z.number().int().nullable(),
   nao_lidas: z.number().int(),
 })

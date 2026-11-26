@@ -3,6 +3,7 @@ import { paraTs } from '../cupom/sql.ts'
 import { formatarCnpj } from '../nfce/chave.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import { ehLinkDeRastreio } from '../nucleo/link.ts'
 import { servico } from '../nucleo/servico.ts'
 import type { ChamadorSql, ResultadoSql } from '../nucleo/servico.ts'
 import { codificarCursor } from './cursor.ts'
@@ -260,6 +261,8 @@ function itemDoResgate(r: z.output<typeof respostaResgate>, urlDaImagem: UrlDaIm
     status: r.status,
     eventos,
     rastreio: r.rastreio === '' ? null : r.rastreio,
+    // S-16: o site nunca mostra um link fora do formato (o banco já confere).
+    rastreio_url: ehLinkDeRastreio(r.rastreio_url) ? r.rastreio_url : null,
     cancelado: r.status === 'cancelado',
     confirmado_em,
     prazo_postagem_ate: prazo,

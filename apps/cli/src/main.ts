@@ -161,6 +161,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   // S-12 (frente A): os dois desfechos do brinde enviado, só da logística (regulamento vs3, 9.9 e 9.11)
   'logistica nao-entregue': comandosDaLogistica.naoEntregue,
   'logistica reenviar': comandosDaLogistica.reenviar,
+  // S-16: o código e o link de rastreio do brinde enviado
+  'logistica rastreio': comandosDaLogistica.rastreio,
 }
 
 function ajuda(): string {

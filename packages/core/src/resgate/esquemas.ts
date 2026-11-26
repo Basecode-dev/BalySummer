@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ehLinkDeRastreio } from '../nucleo/link.ts'
 import { esquemaCursor } from '../conta/avisos.ts'
 import { UFS } from '../endereco/esquemas.ts'
 
@@ -213,6 +214,8 @@ export const saidaLogisticaVer = z.object({
   ),
   eventos: z.array(z.object({ status: z.enum(STATUS_DO_RESGATE), em: ts, por: z.string().nullable() })),
   rastreio: z.string().nullable(),
+  /** S-16: o link da página de rastreio (nulo antes do envio ou nos enviados antes da rastreio_link). */
+  rastreio_url: z.string().nullable(),
   origem: z.enum(ORIGENS_DO_RESGATE),
   prazo_postagem_ate: ts.nullable(),
   atrasado: z.boolean(),
@@ -241,15 +244,28 @@ export const entradaId = z.strictObject({ id })
 
 export const saidaConferir = z.object({ id, status: z.literal('aprovado') })
 
+const codigoDeRastreio = z
+  .string({ error: 'rastreio_obrigatorio' })
+  .trim()
+  .min(3, { error: 'rastreio_obrigatorio' })
+  .max(60, { error: 'rastreio_obrigatorio' })
+  .refine((rastreio) => !/\p{Cc}/u.test(rastreio), { error: 'rastreio_obrigatorio' })
+
+/**
+ * S-16: o link da página de rastreio (qualquer transportadora), só `https://` e no formato que o banco confere
+ * (`nucleo/link.ts`). O banco exige o link ao marcar como enviado; aqui, o formato.
+ */
+const linkDeRastreio = z
+  .string({ error: 'link_de_rastreio_obrigatorio' })
+  .trim()
+  .min(1, { error: 'link_de_rastreio_obrigatorio' })
+  .refine((link) => ehLinkDeRastreio(link), { error: 'link_de_rastreio_invalido' })
+
 export const entradaAvancar = z.strictObject({
   id,
-  rastreio: z
-    .string({ error: 'rastreio_obrigatorio' })
-    .trim()
-    .min(3, { error: 'rastreio_obrigatorio' })
-    .max(60, { error: 'rastreio_obrigatorio' })
-    .refine((rastreio) => !/\p{Cc}/u.test(rastreio), { error: 'rastreio_obrigatorio' })
-    .optional(),
+  rastreio: codigoDeRastreio.optional(),
+  /** S-16: com o código, o link da página de rastreio (obrigatório no banco para enviar à casa do participante). */
+  rastreio_url: linkDeRastreio.optional(),
   /** S-13: na separação de um ioiô, o modelo escolhido (o banco confere se está ativo e tem saldo). */
   modelo_id: id.optional(),
 })
@@ -258,9 +274,23 @@ export const saidaAvancar = z.object({
   id,
   status: z.enum(['separado', 'enviado', 'entregue']),
   rastreio: z.string().nullable(),
+  /** S-16: o link de rastreio gravado (nulo antes do envio). */
+  rastreio_url: z.string().nullable(),
   /** S-13: o modelo gravado na separação de um ioiô; nulo nos outros avanços. */
   modelo: z.object({ id, nome: z.string() }).nullable(),
 })
+
+/** S-16: corrigir o código e o link do brinde enviado (os dois obrigatórios); o participante é avisado de novo. */
+export const entradaCorrigirRastreio = z.strictObject({ id, rastreio: codigoDeRastreio, rastreio_url: linkDeRastreio })
+export const saidaCorrigirRastreio = z.object({
+  id,
+  protocolo: z.string(),
+  rastreio: z.string(),
+  rastreio_url: z.string(),
+  /** Falso quando o código e o link eram os mesmos: nada mudou e ninguém foi avisado de novo. */
+  alterado: z.boolean(),
+})
+export type SaidaCorrigirRastreio = z.output<typeof saidaCorrigirRastreio>
 
 /**
  * S-12, desfechos do brinde enviado (só logística): `logistica.naoEntregue` encerra depois das 3 tentativas de entrega,

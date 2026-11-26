@@ -27,6 +27,9 @@ import type { CenarioNoPalco, FaseComPalco, Limpeza, Participante } from './palc
 import { ipSintetico, SKU_DE_TESTE } from './personas.ts'
 import type { ResultadoDoCenario } from './tipos.ts'
 
+/** S-16: o link de rastreio que vai com o código (o domínio dos Correios, com o código na consulta). */
+const linkDe = (codigo: string) => `https://rastreamento.correios.com.br/app/index.php?objeto=${codigo}`
+
 const FAIXA = 30
 /** O formato que a `log_access_srv` exige no `ip_enc` (cifra versionada, nunca o IP). */
 const CIFRA = /^v[1-9][0-9]*:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/
@@ -198,7 +201,11 @@ export class PalcoDosAcessos extends PalcoDaModeracao {
       ['conferencia ver', () => this.chamar(conferencia.ver)(aud, { id })],
       ['conferencia confirmar', () => this.chamar(conferencia.confirmar)(aud, { id })],
       ['logistica avancar (separado)', () => this.chamar(logistica.avancar)(log, { id })],
-      ['logistica avancar (enviado)', () => this.chamar(logistica.avancar)(log, { id, rastreio })],
+      // S-16: enviar à casa pede o código e o link da transportadora.
+      [
+        'logistica avancar (enviado)',
+        () => this.chamar(logistica.avancar)(log, { id, rastreio, rastreio_url: linkDe(rastreio) }),
+      ],
     ]
     for (const [nome, passo] of passos) {
       const r = await passo()
@@ -290,7 +297,11 @@ const desfechos: CenarioNoPalco<PalcoDosAcessos> = {
       await palco.chamar(logistica.reenviar)(noReenvio, { id: brinde }),
     ])
     // Enviado de novo com o IP da persona: a linha de cada desfecho é só dele.
-    const deNovo = await palco.chamar(logistica.avancar)(log, { id: brinde, rastreio: rastreio(2) })
+    const deNovo = await palco.chamar(logistica.avancar)(log, {
+      id: brinde,
+      rastreio: rastreio(2),
+      rastreio_url: linkDe(rastreio(2)),
+    })
     if (!deNovo.ok) {
       return resultado(false, `reenviar: ${reenvio.evidencia}; enviar de novo → ${deNovo.erro}: o fim não foi tentado`)
     }

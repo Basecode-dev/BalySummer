@@ -177,12 +177,13 @@ describe('e-mails do atendimento LGPD (S-10): só o protocolo, sem link e sem da
     expect(conteudoDoEmail('lgpd_respondido', null)).toBeNull()
   })
 
-  test('os modelos da fila: os quatro que o CHECK do banco aceita (S-12: brinde_nao_entregue)', () => {
+  test('os modelos da fila: os cinco que o CHECK do banco aceita (S-12: brinde_nao_entregue; S-16: brinde_enviado)', () => {
     expect([...MODELOS_DE_EMAIL]).toEqual([
       'resgate_confirmado',
       'lgpd_liberado',
       'lgpd_respondido',
       'brinde_nao_entregue',
+      'brinde_enviado',
     ])
   })
 })
@@ -213,5 +214,50 @@ describe('e-mail do brinde não entregue (S-12, regulamento 9.11): só o protoco
     expect(conteudoDoEmail('brinde_nao_entregue', { protocolo: '<b>BALY-2026-000123</b>' })).toBeNull()
     expect(conteudoDoEmail('brinde_nao_entregue', { brindes: [brinde()] })).toBeNull()
     expect(conteudoDoEmail('brinde_nao_entregue', null)).toBeNull()
+  })
+})
+
+describe('e-mail do brinde enviado (S-16): o código e o link de rastreio que a logística informou', () => {
+  const DADOS = {
+    protocolo: 'BALY-2026-000123',
+    nome: '1 FD Baly Limão + Energito',
+    rastreio: 'BR123456789BR',
+    link: 'https://rastreamento.correios.com.br/app/index.php?objeto=BR123456789BR&x=1',
+    corrigido: false,
+  }
+
+  test('o envio: assunto fixo, o brinde, o protocolo, o código e o link (texto puro e HTML escapado)', () => {
+    const e = conteudoDoEmail('brinde_enviado', DADOS)
+    expect(e?.assunto).toBe('Seu brinde foi enviado · Baly Energia Boa Sempre Volta')
+    expect(e?.texto).toContain('1 FD Baly Limão + Energito')
+    expect(e?.texto).toContain('BALY-2026-000123')
+    expect(e?.texto).toContain('BR123456789BR')
+    expect(e?.texto).toContain(DADOS.link)
+    expect(e?.html).toContain(
+      '<a href="https://rastreamento.correios.com.br/app/index.php?objeto=BR123456789BR&amp;x=1">',
+    )
+    expect(e?.html).toContain('rastreamento.correios.com.br')
+    expect(e?.texto).toContain('não responda')
+  })
+
+  test('a correção: outro assunto, o mesmo conteúdo', () => {
+    const e = conteudoDoEmail('brinde_enviado', { ...DADOS, corrigido: true })
+    expect(e?.assunto).toBe('Rastreio do seu brinde atualizado · Baly Energia Boa Sempre Volta')
+    expect(e?.texto).toContain('BR123456789BR')
+  })
+
+  test('o nome do brinde com HTML sai escapado', () => {
+    const e = conteudoDoEmail('brinde_enviado', { ...DADOS, nome: 'Kit <b>novo</b>' })
+    expect(e?.html).toContain('Kit &lt;b&gt;novo&lt;/b&gt;')
+    expect(e?.html).not.toContain('<b>novo')
+  })
+
+  test('Zod estrito igual ao CHECK do banco: link fora do formato, campo a mais ou protocolo ruim → null', () => {
+    for (const link of ['http://x.com', 'javascript:alert(1)', 'https://x.com/"onmouseover=1', 'https://a b.com']) {
+      expect(conteudoDoEmail('brinde_enviado', { ...DADOS, link })).toBeNull()
+    }
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, extra: 1 })).toBeNull()
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, protocolo: 'LGPD-000001' })).toBeNull()
+    expect(conteudoDoEmail('brinde_enviado', { ...DADOS, corrigido: 'sim' })).toBeNull()
   })
 })

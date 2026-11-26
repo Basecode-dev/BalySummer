@@ -78,6 +78,10 @@ export const mensagens = {
   conta_sinalizada: 'Conta sinalizada: o resgate não pode ser aprovado. Cancele com motivo.',
   resgate_final: 'Concluído',
   rastreio_obrigatorio: 'Informe o código de rastreio para marcar como Enviado.',
+  // S-16: o link de rastreio (qualquer transportadora).
+  link_de_rastreio_obrigatorio: 'Informe o link de rastreio da transportadora (começa com https://).',
+  link_de_rastreio_invalido: 'O link de rastreio deve começar com https:// e não pode ter espaços, aspas nem < >.',
+  rastreio_nao_editavel: 'Só dá para corrigir o rastreio de um brinde enviado. Atualize a tela.',
   nao_cancelavel: 'Este resgate não pode mais ser cancelado.',
   quantidade_invalida: 'Quantidade inválida.',
   estoque_abaixo_reservado: 'O estoque não pode ficar abaixo do que já foi reservado.',

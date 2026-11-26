@@ -138,7 +138,8 @@ begin
 end $$;
 -- Logística: avança o brinde (com rastreio quando vai para `enviado`).
 create function pg_temp.avancar(p_id bigint, p_rastreio text default null) returns jsonb language sql as $$
-  select public.advance_redemption(pg_temp.uid('l'), pg_temp.sid('l'), p_id, p_rastreio);
+  select public.advance_redemption(pg_temp.uid('l'), pg_temp.sid('l'), p_id, p_rastreio, null,
+                                   case when p_rastreio is not null then 'https://rastreamento.correios.com.br/app/index.php' end);
 $$;
 -- A auditora abre o pedido (D30: a confirmação vale para o que ela viu) e confere.
 create function pg_temp.abrir(p_id bigint) returns jsonb language sql as $$
@@ -468,7 +469,7 @@ select results_eq(
   'o sino avisa: 3 tentativas dos Correios e, pelo regulamento (9.11), sem reenvio');
 select results_eq(
   $$ select e.modelo, e.dados, e.enviado_em is null and e.desistido_em is null
-       from private.email_saida e where e.user_id = pg_temp.u(7) $$,
+       from private.email_saida e where e.user_id = pg_temp.u(7) and e.modelo = 'brinde_nao_entregue' $$,
   $$ values ('brinde_nao_entregue', jsonb_build_object('protocolo', (pg_temp.brinde('p7', 'FY')).protocolo), true) $$,
   'um e-mail na fila, só com o protocolo');
 select results_eq(
@@ -541,7 +542,7 @@ select results_eq(
              (pg_temp.brinde('p8', 'FY')).protocolo || ' · o envio anterior teve extravio, avaria ou falha na entrega da '
              || 'operação logística. Vamos enviar de novo, com um novo código de rastreio.') $$,
   'o sino avisa o reenvio repetindo o 9.9, sem dado pessoal');
-select is(pg_temp.fila('p8'), 0::bigint, 'o reenvio não manda e-mail');
+select is(pg_temp.fila('p8'), 1::bigint, 'o reenvio não manda e-mail (o da fila é o do envio, desde a S-16)');
 select throws_ok($$ select pg_temp.avancar(current_setting('t.n8')::bigint) $$, '22023', 'tracking_required',
   'o envio novo exige o rastreio novo');
 select is(pg_temp.avancar(current_setting('t.n8')::bigint, 'BR000000003BR') ->> 'rastreio', 'BR000000003BR',
