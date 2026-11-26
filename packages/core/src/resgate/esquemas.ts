@@ -500,6 +500,41 @@ export const entradaAjustarModelo = z.strictObject({
 export const saidaEstoqueDoModelo = z.object({ id, estoque_total: z.int(), disponivel: z.int() })
 export const saidaReposicaoDoModelo = saidaEstoqueDoModelo.extend({ repetido: z.boolean() })
 
+// ── Peças comuns às faixas (S-15: o fardo de Baly Limão das faixas de 45, 75 e 200) ─────────────────────────────
+
+/**
+ * A peça e as faixas que a levam (1 por concessão). `reservado` conta as concessões não canceladas dessas faixas,
+ * inclusive as entregues; `disponivel = estoque_total − reservado` pode ficar negativo (o direito não depende de
+ * estoque, 2.5).
+ */
+export const saidaPecas = z.array(
+  z.object({
+    id,
+    nome: z.string(),
+    estoque_total: z.int(),
+    reservado: z.int(),
+    entregue: z.int(),
+    disponivel: z.int(),
+    pct_restante: z.number(),
+    estado: z.enum(ESTADOS_DO_ESTOQUE),
+    faixas: z.array(z.object({ premio_id: id, nome: z.string(), faixa_pontos: z.int(), ativo: z.boolean() })),
+  }),
+)
+export type SaidaPecas = z.output<typeof saidaPecas>
+
+export const entradaReporPeca = z.strictObject({
+  peca_id: id,
+  quantidade: entradaRepor.shape.quantidade,
+  idem,
+})
+export const entradaAjustarPeca = z.strictObject({
+  peca_id: id,
+  estoque_total: entradaAjustar.shape.estoque_total,
+  motivo: z.enum(MOTIVOS_DO_AJUSTE).optional(),
+})
+export const saidaEstoqueDaPeca = saidaEstoque.extend({ id })
+export const saidaReposicaoDaPeca = saidaEstoqueDaPeca.extend({ repetido: z.boolean() })
+
 // ── Produtos da equipe (G1 a G3) ────────────────────────────────────────────────────────────────────────────────
 
 export const esquemaSku = z.string({ error: 'sku_inexistente' }).regex(/^[a-z][a-z0-9_]{1,30}$/, {

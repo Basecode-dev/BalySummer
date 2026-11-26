@@ -52,6 +52,8 @@ export const lerRegras = cache(async () => {
 export const lerEstoque = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.listar, {}), 'equipe'))
 /** S-13: os modelos de ioiô e o estoque comum das faixas de ioiô. */
 export const lerModelos = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.modelos, {}), 'equipe'))
+/** S-15: as peças comuns às faixas (o fardo das faixas de 45, 75 e 200). */
+export const lerPecas = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.pecas, {}), 'equipe'))
 
 export interface FiltroDaLogistica {
   readonly status?: StatusDoResgate

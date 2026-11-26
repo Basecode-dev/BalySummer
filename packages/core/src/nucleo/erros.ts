@@ -163,6 +163,8 @@ export type CodigoLogisticaCatalogo =
   | 'modelo_com_saldo'
   /** S-13: o nome do modelo, de 2 a 60 caracteres */
   | 'nome_do_modelo_invalido'
+  /** S-15: peça comum (o fardo) que não existe */
+  | 'peca_nao_encontrada'
 
 export type CodigoGestao =
   | 'alerta_nao_encontrado'

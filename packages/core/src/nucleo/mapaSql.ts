@@ -142,6 +142,8 @@ export const MAPA_SQL = {
   model_not_found: 'modelo_nao_encontrado',
   model_exists: 'modelo_existente',
   model_has_stock: 'modelo_com_saldo',
+  // S-15 (fardo_comum): a peça comum às faixas.
+  part_not_found: 'peca_nao_encontrada',
   // P-130 (frente B, Dia 6): `restock` e `create_reward` com `p_idem`; o mesmo idem com outros parâmetros.
   idem_reutilizado: 'idem_reutilizado',
   // perfil_editavel (S-11, revisão de 13/11): `release_redemption` com troca do titular depois da última abertura.

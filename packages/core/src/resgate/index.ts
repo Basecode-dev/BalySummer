@@ -11,6 +11,9 @@ import {
   estoqueModeloRemover,
   estoqueModeloRepor,
   estoqueModelos,
+  estoquePecaAjustar,
+  estoquePecaRepor,
+  estoquePecas,
   estoqueRepor,
   premiosApagar,
   premiosAtivar,
@@ -67,6 +70,10 @@ export const estoque = {
   modeloRemover: estoqueModeloRemover,
   modeloRepor: estoqueModeloRepor,
   modeloAjustar: estoqueModeloAjustar,
+  /** S-15: o fardo, peça comum às faixas de 45, 75 e 200. */
+  pecas: estoquePecas,
+  pecaRepor: estoquePecaRepor,
+  pecaAjustar: estoquePecaAjustar,
 } as const
 
 /** G1 a G3: o `produtos listar` público continua em `@baly/core/catalogo`. */

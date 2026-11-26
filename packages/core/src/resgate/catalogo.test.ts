@@ -157,6 +157,113 @@ describe('estoque por modelo de ioiô (S-13)', () => {
   })
 })
 
+// ── S-15: o fardo, peça comum às faixas de 45, 75 e 200 ─────────────────────────────────────────────────────────
+
+const FARDO = {
+  id: 1,
+  nome: 'Fardo Baly Limão',
+  estoque_total: 360,
+  reservado: 164,
+  entregue: 0,
+  disponivel: 196,
+  pct_restante: 54.4,
+  estado: 'disponivel',
+  faixas: [
+    { premio_id: 3, nome: '1 FD Baly Limão + Energito', faixa_pontos: 45, ativo: true },
+    { premio_id: 5, nome: '1 FD Baly + Cooler', faixa_pontos: 75, ativo: true },
+  ],
+}
+
+describe('peças comuns às faixas (S-15)', () => {
+  test('pecas: logística, auditor e gestão; leitura não', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_parts', () => ({ data: [FARDO], error: null }))
+    for (const conta of [amb.logistica, amb.auditor, amb.gestao]) {
+      expect(await chamar(estoque.pecas, amb, conta.token, {})).toEqual({ ok: true, dados: [FARDO] })
+    }
+    expect(await chamar(estoque.pecas, amb, amb.leitura.token, {})).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('pecas: resposta fora do formato → erro_interno', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_parts', () => ({ data: [{ ...FARDO, estado: 'outro' }], error: null }))
+    expect(await chamar(estoque.pecas, amb, amb.logistica.token, {})).toEqual({ ok: false, erro: 'erro_interno' })
+  })
+
+  test('repor: logística e gestão, com idem (gerado se não vier); auditor não repõe; peça que não existe', async () => {
+    const amb = montarResgate()
+    amb.responder('restock_part', () => ({
+      data: { ok: true, id: 1, estoque_total: 400, disponivel: 236, estado: 'disponivel', repetido: true },
+      error: null,
+    }))
+    expect(
+      await chamar(estoque.pecaRepor, amb, amb.logistica.token, { peca_id: 1, quantidade: 40, idem: IDEM }),
+    ).toEqual({ ok: true, dados: { id: 1, estoque_total: 400, disponivel: 236, estado: 'disponivel', repetido: true } })
+    expect(amb.chamadasDe('restock_part')[0]?.args).toMatchObject({ p_id: 1, p_quantidade: 40, p_idem: IDEM })
+    await chamar(estoque.pecaRepor, amb, amb.gestao.token, { peca_id: 1, quantidade: 1 })
+    expect(amb.chamadasDe('restock_part')[1]?.args.p_idem).toMatch(UUID)
+    expect(await chamar(estoque.pecaRepor, amb, amb.auditor.token, { peca_id: 1, quantidade: 1 })).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+    amb.lancar('restock_part', 'part_not_found', 'P0002')
+    expect(await chamar(estoque.pecaRepor, amb, amb.logistica.token, { peca_id: 9, quantidade: 1 })).toEqual({
+      ok: false,
+      erro: 'peca_nao_encontrada',
+    })
+  })
+
+  test('repor: a resposta de outra peça → erro_interno', async () => {
+    const amb = montarResgate()
+    amb.responder('restock_part', () => ({
+      data: { ok: true, id: 2, estoque_total: 1, disponivel: 1, estado: 'disponivel' },
+      error: null,
+    }))
+    expect(await chamar(estoque.pecaRepor, amb, amb.logistica.token, { peca_id: 1, quantidade: 1 })).toEqual({
+      ok: false,
+      erro: 'erro_interno',
+    })
+  })
+
+  test('ajustar: auditor e gestão; abaixo do reservado → estoque_abaixo_reservado; logística não ajusta', async () => {
+    const amb = montarResgate()
+    amb.responder('adjust_part_stock', () => ({
+      data: { ok: true, id: 1, estoque_total: 300, disponivel: 136, estado: 'disponivel' },
+      error: null,
+    }))
+    const entrada = { peca_id: 1, estoque_total: 300, motivo: 'contagem' }
+    expect(await chamar(estoque.pecaAjustar, amb, amb.gestao.token, entrada)).toEqual({
+      ok: true,
+      dados: { id: 1, estoque_total: 300, disponivel: 136, estado: 'disponivel' },
+    })
+    expect(amb.chamadasDe('adjust_part_stock')[0]?.args).toMatchObject({ p_id: 1, p_total: 300, p_motivo: 'contagem' })
+    expect(await chamar(estoque.pecaAjustar, amb, amb.logistica.token, entrada)).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+    amb.lancar('adjust_part_stock', 'stock_below_reserved')
+    expect(await chamar(estoque.pecaAjustar, amb, amb.auditor.token, { peca_id: 1, estoque_total: 1 })).toEqual({
+      ok: false,
+      erro: 'estoque_abaixo_reservado',
+    })
+    expect(amb.chamadasDe('adjust_part_stock')[1]?.args).toMatchObject({ p_motivo: null })
+  })
+
+  test('entrada: peça, quantidade e total validados no campo', async () => {
+    const amb = montarResgate()
+    expect(await chamar(estoque.pecaRepor, amb, amb.logistica.token, { peca_id: 0, quantidade: 1 })).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
+    })
+    expect(await chamar(estoque.pecaAjustar, amb, amb.gestao.token, { peca_id: 1, estoque_total: -1 })).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
+    })
+    expect(amb.chamadasDe('restock_part')).toHaveLength(0)
+    expect(amb.chamadasDe('adjust_part_stock')).toHaveLength(0)
+  })
+})
+
 describe('estoque (T1, T2, G8)', () => {
   test('listar: logística, auditor e gestão; leitura não', async () => {
     const amb = montarResgate()
