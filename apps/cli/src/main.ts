@@ -112,6 +112,11 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'conferencia confirmar': comandosDaConferencia.confirmar,
   'conferencia devolver': comandosDaConferencia.devolver,
   'conferencia cancelar': comandosDaConferencia.cancelar,
+  // S-21: a conferência por pessoa
+  'conferencia pessoas': comandosDaConferencia.pessoas,
+  'conferencia ver-pessoa': comandosDaConferencia.verPessoa,
+  'conferencia confirmar-todos': comandosDaConferencia.confirmarTodos,
+  'conferencia devolver-todos': comandosDaConferencia.devolverTodos,
   'logistica avancar': comandosDaLogistica.avancar,
   'logistica cancelar': comandosDaLogistica.cancelar,
   'participante sinalizar': comandosDoParticipante.sinalizar,

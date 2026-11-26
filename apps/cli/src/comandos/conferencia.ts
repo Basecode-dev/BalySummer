@@ -11,11 +11,19 @@
  *   `conferencia ver`, senão `resgate_alterado`);
  * - `conferencia devolver --id n --texto "10 a 400"` → `{id, status:'disponivel'}` (o participante corrige);
  * - `conferencia cancelar --id n --motivo "10 a 200"` → `{id, status:'cancelado', pontos_devolvidos}`.
+ *
+ * S-21 (P-346, 26/11): a conferência por pessoa, o que a tela usa.
+ * - `conferencia pessoas [--cursor c] [--limite n]` → `{itens[{id, participante, situacao, brindes[], confirmado_em,
+ *   prazo_postagem_ate, atrasado, abertos_da_pessoa}], proximo_cursor}`: uma linha por pessoa;
+ * - `conferencia ver-pessoa --id n` → o grupo do brinde `n` (os da pessoa em conferência no mesmo endereço), com o
+ *   endereço, o celular e o e-mail mascarados; abre (e audita) todos os do grupo;
+ * - `conferencia confirmar-todos --ids 41,57` → `{ids, status:'aprovado'}` (D30: abrir antes com o `ver-pessoa`);
+ * - `conferencia devolver-todos --ids 41,57 --texto "10 a 400"` → `{ids, status:'disponivel'}`.
  */
 import { parseArgs } from 'node:util'
 import { mascararCelular, mascararEmail } from '@baly/core/cripto'
 import { conferencia } from '@baly/core/resgate'
-import type { SaidaConferenciaVer } from '@baly/core/resgate'
+import type { SaidaConferenciaVer, SaidaConferenciaVerPessoa } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
 import { ambienteDaEquipe, sessaoDaPersona } from './adminCli.ts'
 import { imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
@@ -163,4 +171,150 @@ const cancelar: Comando = {
   },
 }
 
-export const comandosDaConferencia = { listar, ver, confirmar, devolver, cancelar }
+// ── S-21: a conferência por pessoa ─────────────────────────────────────────────────────────────────────────────
+
+/** `--ids 41,57` → `[41, 57]` (o que não for número vai como texto, e o serviço recusa). */
+export function idsDaOpcao(valor: string | undefined): unknown[] {
+  if (valor === undefined || valor.trim() === '') return []
+  return valor.split(',').map((x) => numeroOuTexto(x.trim()))
+}
+
+/** O grupo sem o endereço, o celular e o e-mail completos, com a marca de que as cifras abriram. */
+export function grupoParaImprimir(d: SaidaConferenciaVerPessoa) {
+  const p = d.participante
+  return {
+    ...d,
+    participante: {
+      ...p,
+      email: p.email === null ? null : mascararEmail(p.email),
+      celular: p.celular === null ? null : mascararCelular(p.celular),
+    },
+    endereco:
+      d.endereco === null
+        ? null
+        : { ...enderecoMascarado(d.endereco), referencia: d.endereco.referencia === null ? null : '***' },
+    endereco_decifrado: d.endereco !== null,
+  }
+}
+
+/** O grupo legível (já mascarado por {@link grupoParaImprimir}). */
+export function textoDoGrupo(d: ReturnType<typeof grupoParaImprimir>): string {
+  const p = d.participante
+  const e = d.endereco
+  return [
+    `Participante: ${p.nome} · CPF ${p.cpf} · ${p.situacao} · ${String(p.acumulado)} pontos · ` +
+      `${String(p.cupons_aprovados)} cupons aprovados · conta há ${String(p.conta_dias)} dias`,
+    `Contato: ${p.email ?? 'sem e-mail'} · ${p.celular ?? 'celular não cadastrado'}`,
+    e === null
+      ? 'Endereço: não foi possível decifrar'
+      : `Endereço: ${e.logradouro}, ${e.numero} · ${e.bairro} · ${e.cidade}/${e.uf} · CEP ${e.cep}`,
+    `Mesmo endereço em outras contas: ${String(d.enderecos_outras_contas)}`,
+    `${String(d.brindes.length)} ${d.brindes.length === 1 ? 'brinde' : 'brindes'} no mesmo envio:`,
+    ...d.brindes.map(
+      (b) =>
+        `  ${String(b.id).padStart(6)} ${b.protocolo} · ${b.premio.modelo} (${String(b.pontos)} pts)` +
+        ` · postar até ${b.prazo_postagem_ate ?? '—'}${b.atrasado ? ' (ATRASADO)' : ''}` +
+        (b.dados_atualizados_em === null ? '' : ` · ATENÇÃO: dados alterados em ${b.dados_atualizados_em}`),
+    ),
+    ...(d.outros_brindes.length === 0
+      ? []
+      : [`Outros brindes: ${d.outros_brindes.map((o) => `${o.protocolo} (${o.status})`).join(', ')}`]),
+    `Confirmar: conferencia confirmar-todos --ids ${d.brindes.map((b) => String(b.id)).join(',')}`,
+  ].join('\n')
+}
+
+const pessoas: Comando = {
+  uso: 'conferencia pessoas [--cursor <c>] [--limite <n>]',
+  resumo: 'Fila da conferência por pessoa (S-21): uma linha por pessoa, com os brindes dela e o prazo mais curto',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, cursor: { type: 'string' }, limite: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const entrada = {
+      ...(values.cursor === undefined ? {} : { cursor: values.cursor }),
+      ...(values.limite === undefined ? {} : { limite: numeroOuTexto(values.limite) }),
+    }
+    const r = await conferencia.pessoas(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(r, values.json, (d) =>
+      [
+        ...(d.itens.length === 0 ? ['Nenhum pedido em conferência.'] : []),
+        ...d.itens.map(
+          (i) =>
+            `${String(i.id).padStart(6)} ${i.participante} · ${String(i.brindes.length)} ` +
+            `${i.brindes.length === 1 ? 'brinde' : 'brindes'} (${i.brindes.map((b) => String(b.pontos)).join(', ')} pts)` +
+            ` · postar até ${i.prazo_postagem_ate ?? '—'}${i.atrasado ? ' (ATRASADO)' : ''}`,
+        ),
+        ...(d.proximo_cursor === null ? [] : [`Mais: --cursor ${d.proximo_cursor}`]),
+      ].join('\n'),
+    )
+  },
+}
+
+const verPessoa: Comando = {
+  uso: 'conferencia ver-pessoa --id <n>',
+  resumo: 'O grupo do pedido (S-21): os brindes da pessoa em conferência no mesmo endereço; cada um é auditado',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, id: { type: 'string' } } })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await conferencia.verPessoa(amb.deps, { entrada: { id: numeroOuTexto(values.id) }, token, ctx })
+    const imprimivel = r.ok ? { ok: true as const, dados: grupoParaImprimir(r.dados) } : r
+    return imprimirResultado(imprimivel, values.json, textoDoGrupo)
+  },
+}
+
+const confirmarTodos: Comando = {
+  uso: 'conferencia confirmar-todos --ids <n,n>',
+  resumo: 'Confirma o grupo de uma vez (S-21): todos vão para a logística, ou nenhum',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, ids: { type: 'string' } } })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await conferencia.confirmarTodos(amb.deps, { entrada: { ids: idsDaOpcao(values.ids) }, token, ctx })
+    return imprimirResultado(
+      r,
+      values.json,
+      (d) =>
+        `${String(d.ids.length)} ${d.ids.length === 1 ? 'pedido confirmado' : 'pedidos confirmados'}: ${d.ids.join(', ')}.`,
+    )
+  },
+}
+
+const devolverTodos: Comando = {
+  uso: 'conferencia devolver-todos --ids <n,n> --texto "o que corrigir (10 a 400)"',
+  resumo: 'Devolve o grupo ao participante (S-21), com um texto só; todos voltam a disponível',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, ids: { type: 'string' }, texto: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await conferencia.devolverTodos(amb.deps, {
+      entrada: { ids: idsDaOpcao(values.ids), texto: values.texto ?? '' },
+      token,
+      ctx,
+    })
+    return imprimirResultado(
+      r,
+      values.json,
+      (d) =>
+        `${String(d.ids.length)} ${d.ids.length === 1 ? 'pedido devolvido' : 'pedidos devolvidos'}: ${d.ids.join(', ')}.`,
+    )
+  },
+}
+
+export const comandosDaConferencia = {
+  listar,
+  ver,
+  confirmar,
+  devolver,
+  cancelar,
+  pessoas,
+  verPessoa,
+  confirmarTodos,
+  devolverTodos,
+}

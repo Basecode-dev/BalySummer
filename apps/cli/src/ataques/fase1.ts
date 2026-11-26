@@ -474,6 +474,11 @@ const FUNCOES = [
   'edit_product',
   // S-19 (planilha_logistica): só service_role
   'logistics_sheet',
+  // S-21 (conferencia_por_pessoa): só service_role
+  'redemptions_for_review_by_person',
+  'redemption_review_person',
+  'release_redemptions',
+  'return_redemptions',
   'register_receipt_photo',
   'restock',
   'cancel_redemption',

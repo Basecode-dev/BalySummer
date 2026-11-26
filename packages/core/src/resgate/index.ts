@@ -35,6 +35,7 @@ import {
   listar as conferenciaListar,
   ver as conferenciaVer,
 } from './conferencia.ts'
+import { confirmarTodos, devolverTodos, pessoas, verPessoa } from './conferenciaPorPessoa.ts'
 import { avancar, cancelar, corrigirRastreio, listar, naoEntregue, reenviar, sinalizar, ver } from './logistica.ts'
 import { pedir } from './pedir.ts'
 import { planilha } from './planilha.ts'
@@ -70,6 +71,11 @@ export const conferencia = {
   confirmar: conferenciaConfirmar,
   devolver: conferenciaDevolver,
   cancelar: conferenciaCancelar,
+  // S-21: a conferência por pessoa (o grupo de brindes no mesmo endereço)
+  pessoas,
+  verPessoa,
+  confirmarTodos,
+  devolverTodos,
 } as const
 
 /** U4 (gestão). */
