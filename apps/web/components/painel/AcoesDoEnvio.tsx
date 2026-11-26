@@ -17,8 +17,10 @@ import type { FalhaDaAcao } from './useAcao'
  * S-22 (P-346, 26/11): "Neste envio", no detalhe da entrega, quando a pessoa tem mais de um brinde no mesmo envio (em
  * preparo: aprovados e separados para o mesmo endereço; enviado: o mesmo rastreio). O próximo passo vale para todos:
  * **separar** (o modelo de cada ioiô), **enviar** (um código e um link) e **marcar como entregue**. Os que já estão
- * separados esperam os outros: o envio só sai quando todos estão separados. Como nas Ações, sem `router.refresh()`: a
- * Server Action revalida a lista e a resposta já traz o detalhe relido (uma leitura auditada por passo).
+ * separados esperam os outros: o envio só sai quando todos estão separados. Revisão de 26/11: o ioiô sem estoque não
+ * trava o envio. Sem nenhum modelo com saldo, os outros brindes separam e saem, e o ioiô fica para outro envio; com
+ * menos unidades que ioiôs, cada ioiô pode ficar "para outro envio". Como nas Ações, sem `router.refresh()`: a Server
+ * Action revalida a lista e a resposta já traz o detalhe relido (uma leitura auditada por passo).
  */
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
@@ -40,16 +42,32 @@ export interface ModeloComSaldo {
 
 type Para = 'separado' | 'enviado' | 'entregue'
 
-/** O passo do envio: separar os aprovados; com todos separados, enviar; com todos enviados, entregue. */
-export function passoDoEnvio(
-  brindes: readonly BrindeDoEnvio[],
-): { readonly para: Para; readonly ids: number[] } | null {
+export interface PassoDoEnvio {
+  readonly para: Para
+  readonly ids: number[]
+  /** Ioiôs aprovados que ficam para outro envio (sem nenhum modelo com saldo). */
+  readonly ficam: number
+}
+
+/**
+ * O passo do envio: separar os aprovados (sem estoque de ioiô, só os outros); com os outros separados, enviar (os
+ * ioiôs travados ficam para outro envio); com todos enviados, entregue.
+ */
+export function passoDoEnvio(brindes: readonly BrindeDoEnvio[], temEstoque: boolean): PassoDoEnvio | null {
   const aprovados = brindes.filter((b) => b.status === 'aprovado')
-  if (aprovados.length > 0) return { para: 'separado', ids: aprovados.map((b) => b.id) }
-  if (brindes.every((b) => b.status === 'separado')) return { para: 'enviado', ids: brindes.map((b) => b.id) }
-  if (brindes.every((b) => b.status === 'enviado')) return { para: 'entregue', ids: brindes.map((b) => b.id) }
+  const travados = aprovados.filter((b) => b.por_modelo && !temEstoque)
+  const separaveis = aprovados.filter((b) => !travados.includes(b))
+  if (separaveis.length > 0) return { para: 'separado', ids: separaveis.map((b) => b.id), ficam: travados.length }
+  const separados = brindes.filter((b) => b.status === 'separado')
+  if (separados.length > 0 && separados.length + travados.length === brindes.length) {
+    return { para: 'enviado', ids: separados.map((b) => b.id), ficam: travados.length }
+  }
+  if (brindes.every((b) => b.status === 'enviado')) return { para: 'entregue', ids: brindes.map((b) => b.id), ficam: 0 }
   return null
 }
+
+/** O valor do modelo que deixa o ioiô para outro envio (com menos unidades que ioiôs). */
+export const DEPOIS = 'depois'
 
 const FEITO: Readonly<Record<Para, string>> = { separado: 'separados', enviado: 'enviados', entregue: 'entregues' }
 
@@ -64,18 +82,23 @@ export function AcoesDoEnvio({
   const executar = useAcao()
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
-  const passo = passoDoEnvio(brindes)
+  const passo = passoDoEnvio(brindes, modelos.length > 0)
   const n = passo === null ? 0 : passo.ids.length
   const ioios = passo?.para === 'separado' ? brindes.filter((b) => passo.ids.includes(b.id) && b.por_modelo) : []
+  // Menos unidades que ioiôs: cada um pode ficar para outro envio.
+  const faltaUnidade = ioios.length > modelos.reduce((soma, m) => soma + m.disponivel, 0)
   const emCasa = brindes.every((b) => b.entrega === 'casa')
   const erroRastreio = erroDoCampo(falha, 'rastreio')
   const erroLink = erroDoCampo(falha, 'rastreio_url')
 
   async function avancar(form: FormData) {
     if (passo === null) return
+    // O ioiô deixado "para outro envio" sai desta separação.
+    const ids = passo.ids.filter((id) => form.get(`modelo-${String(id)}`) !== DEPOIS)
+    if (ids.length === 0) return
     setEnviando(true)
     setFalha(null)
-    const r = await executar(() => avancarEnvio(passo.ids, passo.para, form))
+    const r = await executar(() => avancarEnvio(ids, passo.para, form))
     setEnviando(false)
     if (!r.ok) {
       setFalha(r)
@@ -121,17 +144,18 @@ export function AcoesDoEnvio({
             void avancar(new FormData(e.currentTarget))
           }}
         >
-          {passo.para === 'separado' && ioios.length > 0 ? (
-            modelos.length === 0 ? (
-              <p className={px('peq')}>
-                Nenhum modelo de ioiô com unidade em estoque. Reponha em{' '}
-                <Link href="/admin/estoque" prefetch={false}>
-                  Estoque
-                </Link>{' '}
-                para separar.
-              </p>
-            ) : (
-              ioios.map((b) => (
+          {passo.ficam > 0 ? (
+            <p className={px('peq')}>
+              Nenhum modelo de ioiô com unidade em estoque: {passo.ficam === 1 ? 'o ioiô fica' : 'os ioiôs ficam'} para
+              outro envio, e os outros brindes seguem. Reponha em{' '}
+              <Link href="/admin/estoque" prefetch={false}>
+                Estoque
+              </Link>
+              .
+            </p>
+          ) : null}
+          {passo.para === 'separado' && ioios.length > 0
+            ? ioios.map((b) => (
                 <div key={b.id} className={px('campo')}>
                   <label htmlFor={`modelo-${String(b.id)}`}>Modelo do ioiô · {b.protocolo}</label>
                   <select
@@ -149,11 +173,11 @@ export function AcoesDoEnvio({
                         {m.nome} · {m.disponivel} em estoque
                       </option>
                     ))}
+                    {faltaUnidade ? <option value={DEPOIS}>Deixar para outro envio (sem unidade)</option> : null}
                   </select>
                 </div>
               ))
-            )
-          ) : null}
+            : null}
           {passo.para === 'enviado' && emCasa ? (
             <>
               <div className={px('campo', erroRastreio !== null && 'campo--erro')}>
@@ -193,11 +217,7 @@ export function AcoesDoEnvio({
             <p className={px('mini suave')}>Os já separados esperam: o envio sai quando todos estiverem separados.</p>
           ) : null}
           <div>
-            <button
-              className={px('botao')}
-              type="submit"
-              disabled={enviando || (passo.para === 'separado' && ioios.length > 0 && modelos.length === 0)}
-            >
+            <button className={px('botao')} type="submit" disabled={enviando}>
               <Icone nome="check" />
               {passo.para === 'separado'
                 ? `Marcar ${n === 1 ? 'o que falta' : `os ${String(n)}`} como ${n === 1 ? 'separado' : 'separados'}`

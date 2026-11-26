@@ -6,7 +6,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(46);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('54000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -20,8 +20,8 @@ $$;
 
 update public.settings set valor = 'false' where chave = 'modo_instabilidade';
 
--- P1 (a e b ioiôs, c kit com o fardo), P2 (e, kit), P3 (f e g, kits; g fica com outro endereço). L logística; G gestão;
--- R leitura.
+-- P1 (a e b ioiôs, c kit com o fardo), P2 (e, kit; h fica em conferência), P3 (f e g, kits; g fica com outro
+-- endereço). L logística; G gestão; R leitura.
 insert into auth.users (id, email, email_confirmed_at)
 select pg_temp.u(n), 'envio-pessoa-' || n || '@teste.local', now() from unnest(array[1, 2, 3, 20, 21, 22]) as n;
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem)
@@ -41,7 +41,8 @@ create function pg_temp.uid(p text) returns uuid language sql as $$ select s.uid
 create function pg_temp.sid(p text) returns uuid language sql as $$ select s.sid from s where s.nome = p $$;
 
 -- Os modelos de ioiô (Azul com 5, Verde com 1) e o fardo.
-insert into private.reward_models (nome, estoque_total) values ('S22 Azul', 5), ('S22 Verde', 1);
+insert into private.reward_models (nome, estoque_total, ativo) values ('S22 Azul', 5, true), ('S22 Verde', 1, true),
+  ('S22 Cinza', 3, false);
 create function pg_temp.m(p text) returns bigint language sql as $$
   select m.id from private.reward_models m where m.nome = 'S22 ' || p order by m.id desc limit 1
 $$;
@@ -53,12 +54,12 @@ $$;
 -- Uma faixa por brinde: a e b de ioiô (por modelo); as outras, kits; c com o fardo.
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, ativo, por_modelo)
 select 'Faixa Envio ' || x.nome, 98900 + x.n, 'Modelo ' || x.nome, 10, 10, false, x.nome in ('a', 'b')
-  from unnest(array['a', 'b', 'c', 'e', 'f', 'g']) with ordinality as x (nome, n);
+  from unnest(array['a', 'b', 'c', 'e', 'f', 'g', 'h']) with ordinality as x (nome, n);
 update public.reward_products set peca_id = pg_temp.peca() where nome = 'Faixa Envio c' and created_at = now();
 create temp table b (nome text primary key, id bigint not null) on commit drop;
 insert into b
 select x.nome, private.conceder_brinde(pg_temp.u(x.dono), w.id, w.nome, w.faixa_pontos, pg_temp.u(x.dono))
-  from (values ('a', 1), ('b', 1), ('c', 1), ('e', 2), ('f', 3), ('g', 3)) as x (nome, dono)
+  from (values ('a', 1), ('b', 1), ('c', 1), ('e', 2), ('h', 2), ('f', 3), ('g', 3)) as x (nome, dono)
   join public.reward_products w on w.nome = 'Faixa Envio ' || x.nome and w.created_at = now()
  order by x.nome;
 update public.reward_products set reservado = 1 where nome like 'Faixa Envio %' and created_at = now();
@@ -130,6 +131,14 @@ select results_eq(
 select ok(not exists (select 1 from jsonb_array_elements(pg_temp.fila('aprovado', null, pg_temp.b('a'))) as i
                        where (i ->> 'id')::bigint = pg_temp.b('a')),
   'o cursor é a cabeça do grupo: a página seguinte começa depois de P1');
+select results_eq(
+  $$ select (i ->> 'id')::bigint from jsonb_array_elements(pg_temp.fila('aprovado', null, pg_temp.b('a'))) as i order by 1 $$,
+  $$ select x from unnest(pg_temp.ids('e', 'f', 'g')) as x order by 1 $$,
+  'a página seguinte traz só as cabeças (b e c, de P1, não voltam)');
+select results_eq(
+  $$ select (i ->> 'id')::bigint from jsonb_array_elements(pg_temp.fila(null, null, pg_temp.b('g'))) as i order by 1 desc $$,
+  $$ select x from unnest(pg_temp.ids('a', 'e', 'f')) as x order by 1 desc $$,
+  'em "todos" (do mais novo), o cursor traz as cabeças menores que ele');
 select ok(public.redemptions_for_logistics_by_shipment(pg_temp.uid('g'), pg_temp.sid('g'), null, null, null, 20) ? 'itens',
   'a gestão lista');
 select throws_ok($$ select public.redemptions_for_logistics_by_shipment(pg_temp.uid('r'), pg_temp.sid('r'), null, null, null, 20) $$,
@@ -173,6 +182,21 @@ select throws_ok($$ select pg_temp.avancar(pg_temp.ids('f', 'g'), 'separado') $$
   '22023', 'redemptions_not_grouped', 'endereços diferentes');
 select throws_ok($$ select pg_temp.avancar(pg_temp.ids('e'), 'separado', 'AB123456789BR') $$,
   '22023', 'invalid_input', 'rastreio só no envio');
+select throws_ok($$ select pg_temp.avancar(pg_temp.ids('e', 'h'), 'separado') $$,
+  'not_released', 'um ainda em conferência');
+select throws_ok($$ select pg_temp.avancar(array[pg_temp.b('c'), pg_temp.b('c')], 'separado') $$,
+  '22023', 'invalid_input', 'pedido repetido');
+select throws_ok($$ select pg_temp.avancar(array[pg_temp.b('c'), -1], 'separado') $$,
+  'P0002', 'redemption_not_found', 'pedido que não existe');
+select throws_ok(format($$ select pg_temp.avancar(pg_temp.ids('c'), 'separado', p_modelos => %L) $$,
+                        jsonb_build_object(pg_temp.b('a')::text, pg_temp.m('Azul'))),
+  '22023', 'invalid_input', 'modelo para um pedido de fora do envio');
+select throws_ok(format($$ select pg_temp.avancar(pg_temp.ids('a', 'b', 'c'), 'separado', p_modelos => %L) $$,
+                        jsonb_build_object(pg_temp.b('a')::text, pg_temp.m('Cinza'), pg_temp.b('b')::text, pg_temp.m('Azul'))),
+  'P0002', 'model_not_found', 'modelo inativo');
+select throws_ok($$ select pg_temp.avancar(pg_temp.ids('a', 'b', 'c'), 'enviado', 'AB123456789BR',
+                                          'https://rastreamento.correios.com.br/app/index.php') $$,
+  'shipment_changed', 'enviar o que ainda não foi separado: a situação não é a do passo');
 select results_eq(
   $$ select pg_temp.status('a', 'b', 'c'), (select separado from private.reward_models where id = pg_temp.m('Verde')) $$,
   $$ values ('aprovado,aprovado,aprovado'::text, 0) $$,
@@ -192,6 +216,8 @@ select is((select count(*)::integer from public.audit_log a
               and a.entidade_id in (select x::text from unnest(pg_temp.ids('a', 'b', 'c')) as x)
               and a.dados ->> 'para' = 'separado'),
   3, 'um registro de auditoria por brinde');
+select throws_ok($$ select pg_temp.avancar(pg_temp.ids('a', 'b', 'c'), 'entregue') $$,
+  'shipment_changed', 'marcar como entregue o que nem foi enviado: recusado (o contador não anda duas vezes)');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Enviar: um código, um aviso e um e-mail com a lista
@@ -241,6 +267,22 @@ select results_eq(
   'os contadores de entregue: o fardo de c e um por prêmio');
 select throws_ok($$ select public.advance_redemptions(pg_temp.uid('g'), pg_temp.sid('g'), pg_temp.ids('f'), 'separado', null, null, null) $$,
   '42501', 'forbidden', 'a gestão não avança');
+
+-- Enviados para endereços diferentes com o mesmo código (como antes da S-22, sem conferir o endereço): não são o mesmo
+-- envio, nem no detalhe nem na entrega.
+select pg_temp.avancar(pg_temp.ids(x), 'separado') from unnest(array['f', 'g']) as x;
+select pg_temp.avancar(pg_temp.ids(x), 'enviado', 'FF111111111BR', 'https://rastreamento.correios.com.br/app/index.php')
+  from unnest(array['f', 'g']) as x;
+select results_eq(
+  $$ select (x ->> 'id')::bigint
+       from jsonb_array_elements(public.shipment_for_logistics(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('f')) -> 'brindes') as x $$,
+  $$ values (pg_temp.b('f')) $$,
+  'o envio de f (enviado) não leva g, do mesmo código e outro endereço');
+select throws_ok($$ select pg_temp.avancar(pg_temp.ids('f', 'g'), 'entregue') $$,
+  '22023', 'redemptions_not_grouped', 'nem a entrega junta os dois');
+update public.profiles set status = 'sinalizado' where id = pg_temp.u(2);
+select throws_ok($$ select pg_temp.avancar(pg_temp.ids('e'), 'entregue') $$,
+  '42501', 'account_flagged', 'conta sinalizada: o envio não avança');
 
 select * from finish();
 rollback;

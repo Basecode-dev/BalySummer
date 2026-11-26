@@ -135,6 +135,7 @@ export const avancarEnvio = servico({
     'conta_sinalizada',
     'conta_restrita',
     'pedidos_nao_agrupados',
+    'envio_alterado',
     'resgate_em_conferencia',
     'rastreio_obrigatorio',
     'link_de_rastreio_obrigatorio',

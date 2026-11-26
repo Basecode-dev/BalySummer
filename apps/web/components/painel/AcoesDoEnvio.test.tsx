@@ -80,16 +80,17 @@ const RESGATE = {
   cupons_aprovados: { itens: [], proximo_cursor: null },
 }
 
-async function detalhe(brindes: ReturnType<typeof brinde>[]): Promise<string> {
+async function detalhe(
+  brindes: ReturnType<typeof brinde>[],
+  modelos = [{ id: 3, nome: 'Azul', disponivel: 4 }],
+  falhaDoEnvio = false,
+): Promise<string> {
   leituras.resgate.mockResolvedValueOnce({ ok: true, dados: saidaLogisticaVer.parse(RESGATE) })
-  leituras.envio.mockResolvedValueOnce({
-    ok: true,
-    dados: saidaLogisticaEnvio.parse({
-      id: 41,
-      brindes,
-      modelos_disponiveis: [{ id: 3, nome: 'Azul', disponivel: 4 }],
-    }),
-  })
+  leituras.envio.mockResolvedValueOnce(
+    falhaDoEnvio
+      ? { ok: false, erro: 'tente_novamente', mensagem: 'Tente novamente em instantes.' }
+      : { ok: true, dados: saidaLogisticaEnvio.parse({ id: 41, brindes, modelos_disponiveis: modelos }) },
+  )
   return renderToStaticMarkup(
     (await DetalheDaEntrega({
       params: Promise.resolve({ id: '41' }),
@@ -103,19 +104,40 @@ beforeEach(() => {
 })
 
 describe('o passo do envio', () => {
-  const b = (id: number, status: string) => ({
+  const b = (id: number, status: string, porModelo = false) => ({
     id,
     protocolo: 'x',
     status: status as 'aprovado',
-    por_modelo: false,
+    por_modelo: porModelo,
     entrega: 'casa' as const,
     rotulo: 'x',
   })
   test('separa os aprovados; com todos separados, envia; com todos enviados, entregue; misturado, nada', () => {
-    expect(passoDoEnvio([b(1, 'aprovado'), b(2, 'separado')])).toEqual({ para: 'separado', ids: [1] })
-    expect(passoDoEnvio([b(1, 'separado'), b(2, 'separado')])).toEqual({ para: 'enviado', ids: [1, 2] })
-    expect(passoDoEnvio([b(1, 'enviado'), b(2, 'enviado')])).toEqual({ para: 'entregue', ids: [1, 2] })
-    expect(passoDoEnvio([b(1, 'enviado'), b(2, 'entregue')])).toBeNull()
+    expect(passoDoEnvio([b(1, 'aprovado'), b(2, 'separado')], true)).toEqual({ para: 'separado', ids: [1], ficam: 0 })
+    expect(passoDoEnvio([b(1, 'separado'), b(2, 'separado')], true)).toEqual({ para: 'enviado', ids: [1, 2], ficam: 0 })
+    expect(passoDoEnvio([b(1, 'enviado'), b(2, 'enviado')], true)).toEqual({ para: 'entregue', ids: [1, 2], ficam: 0 })
+    expect(passoDoEnvio([b(1, 'enviado'), b(2, 'entregue')], true)).toBeNull()
+  })
+
+  test('revisão de 26/11: sem estoque de ioiô, os outros separam e saem; o ioiô fica para outro envio', () => {
+    expect(passoDoEnvio([b(1, 'aprovado', true), b(2, 'aprovado')], false)).toEqual({
+      para: 'separado',
+      ids: [2],
+      ficam: 1,
+    })
+    expect(passoDoEnvio([b(1, 'aprovado', true), b(2, 'separado')], false)).toEqual({
+      para: 'enviado',
+      ids: [2],
+      ficam: 1,
+    })
+    // Com estoque, o ioiô entra na separação (o envio espera por ele).
+    expect(passoDoEnvio([b(1, 'aprovado', true), b(2, 'separado')], true)).toEqual({
+      para: 'separado',
+      ids: [1],
+      ficam: 0,
+    })
+    // Só ioiôs, sem estoque: nada a fazer pelo envio.
+    expect(passoDoEnvio([b(1, 'aprovado', true), b(2, 'aprovado', true)], false)).toBeNull()
   })
 })
 
@@ -193,6 +215,28 @@ describe('S-22: Entregas por envio', () => {
     ])
     expect(html).toContain('Marcar os 2 como separados')
     expect(html).toContain('o envio sai quando todos estiverem separados')
+  })
+
+  test('revisão de 26/11: sem estoque de ioiô, os outros separam e o ioiô fica para outro envio', async () => {
+    const html = await detalhe([brinde(41, 'aprovado', true, 30), brinde(63, 'aprovado', false, 75)], [])
+    expect(html).toContain('o ioiô fica para')
+    expect(html).not.toContain('name="modelo-41"')
+    expect(html).toContain('Marcar o que falta como separado')
+  })
+
+  test('revisão de 26/11: menos unidades que ioiôs, cada ioiô pode ficar para outro envio', async () => {
+    const html = await detalhe(
+      [brinde(41, 'aprovado', true, 30), brinde(57, 'aprovado', true, 60)],
+      [{ id: 3, nome: 'Azul', disponivel: 1 }],
+    )
+    expect(html).toContain('Deixar para outro envio (sem unidade)')
+  })
+
+  test('revisão de 26/11: o envio não abre: o aviso, e nenhum passo de um brinde só', async () => {
+    const html = await detalhe([], undefined, true)
+    expect(html).toContain('Tente novamente em instantes.')
+    expect(html).not.toContain('Marcar como separada')
+    expect(html).toContain('Cancelar entrega')
   })
 
   test('um brinde só no envio: as Ações de sempre, sem o quadro', async () => {

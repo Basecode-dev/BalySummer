@@ -71,8 +71,10 @@ export default async function DetalheDaEntrega({
   const etapas = etapasDaEntrega(d.status, desbloqueio ?? '', d.eventos)
   // S-12: concedido, aguardando o endereço e o celular no perfil (`aguardando_endereco` é o nome antigo).
   const aguardando = d.status === 'disponivel' || d.status === 'aguardando_endereco'
-  // S-22: o envio do brinde, quando junta mais de um.
+  // S-22: o envio do brinde, quando junta mais de um. Se o envio não abre, o passo de um brinde só também não aparece
+  // (a logística tenta de novo), para não separar e enviar um a um sem querer.
   const doEnvio = envio.ok && envio.dados.brindes.length > 1 ? envio.dados : null
+  const envioFalhou = !envio.ok
   const noEnvio = new Set(doEnvio?.brindes.map((b) => b.id) ?? [])
   const outros = d.outros_brindes.filter((o) => !noEnvio.has(o.id))
 
@@ -219,6 +221,7 @@ export default async function DetalheDaEntrega({
           </section>
         </div>
         <div className={px('pilha')} style={g('20px')}>
+          {envioFalhou ? <Aviso tipo="erro">{envio.mensagem} Recarregue a página para ver o envio.</Aviso> : null}
           {doEnvio === null ? null : (
             <AcoesDoEnvio
               brindes={doEnvio.brindes.map((b) => ({
@@ -272,7 +275,7 @@ export default async function DetalheDaEntrega({
             )}
           </section>
           <AcoesDoResgate
-            noEnvio={doEnvio !== null}
+            noEnvio={doEnvio !== null || envioFalhou}
             id={d.id}
             protocolo={d.protocolo}
             status={d.status}

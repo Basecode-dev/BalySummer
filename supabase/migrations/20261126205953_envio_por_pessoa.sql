@@ -104,15 +104,18 @@ begin
   if not found then
     raise exception 'redemption_not_found' using errcode = 'P0002';
   end if;
-  -- Em preparo: os aprovados e separados do mesmo dono, entrega e endereço; enviado: os do mesmo rastreio.
+  -- Em preparo: os aprovados e separados do mesmo dono, entrega e endereço; enviado: os do mesmo dono, entrega,
+  -- endereço e rastreio (o mesmo grupo da lista e da entrega no avanço).
   select array_agg(m.id order by m.id) into v_ids
     from public.redemptions m
    where m.user_id = v_red.user_id and private.na_logistica(m.origem, m.confirmado_em)
      and case when v_red.status in ('aprovado', 'separado')
               then m.status in ('aprovado', 'separado') and m.entrega = v_red.entrega
                    and m.endereco_hash is not distinct from v_red.endereco_hash
-              when v_red.status = 'enviado' and v_red.rastreio is not null
-              then m.status = 'enviado' and m.rastreio = v_red.rastreio
+              when v_red.status = 'enviado'
+              then m.status = 'enviado' and m.entrega = v_red.entrega
+                   and m.endereco_hash is not distinct from v_red.endereco_hash
+                   and m.rastreio is not distinct from v_red.rastreio
               else m.id = v_red.id end;
   return jsonb_build_object(
     'ok', true,
@@ -267,11 +270,14 @@ begin
   if exists (select 1 from public.redemptions d where d.id = any (v_ids) and d.status = 'solicitado') then
     raise exception 'not_released';
   end if;
+  -- A situação mudou desde que a tela abriu (outra aba, outra pessoa, um cancelamento): abrir de novo.
   if exists (select 1 from public.redemptions d
-              where d.id = any (v_ids) and (d.status <> v_antes or not private.na_logistica(d.origem, d.confirmado_em)))
-     or (select count(*) from (select distinct d.entrega, d.endereco_hash,
-                                               case when p_para = 'entregue' then d.rastreio end
-                                 from public.redemptions d where d.id = any (v_ids)) x) <> 1 then
+              where d.id = any (v_ids) and (d.status <> v_antes or not private.na_logistica(d.origem, d.confirmado_em))) then
+    raise exception 'shipment_changed';
+  end if;
+  if (select count(*) from (select distinct d.entrega, d.endereco_hash,
+                                            case when p_para = 'entregue' then d.rastreio end
+                              from public.redemptions d where d.id = any (v_ids)) x) <> 1 then
     raise exception 'redemptions_not_grouped' using errcode = '22023';
   end if;
   select d.entrega into v_entrega from public.redemptions d where d.id = v_ids[1];
@@ -323,6 +329,15 @@ begin
          updated_at = now()
    where d.id = any (v_ids);
   if p_para = 'entregue' then
+    perform 1 from public.reward_products w
+     where w.id in (select d.reward_product_id from public.redemptions d where d.id = any (v_ids))
+     order by w.id
+       for update;
+    perform 1 from private.reward_parts p
+     where p.id in (select w.peca_id from public.redemptions d
+                      join public.reward_products w on w.id = d.reward_product_id where d.id = any (v_ids))
+     order by p.id
+       for update;
     update public.reward_products w set entregue = w.entregue + x.n
       from (select d.reward_product_id, count(*)::integer as n from public.redemptions d
              where d.id = any (v_ids) group by 1) x

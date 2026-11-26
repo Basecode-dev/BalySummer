@@ -167,6 +167,7 @@ describe('logistica avancarEnvio: o envio inteiro de uma vez', () => {
 
   test.each([
     ['redemptions_not_grouped', '22023', 'pedidos_nao_agrupados'],
+    ['shipment_changed', 'P0001', 'envio_alterado'],
     ['model_required', '22023', 'modelo_obrigatorio'],
     ['model_out_of_stock', 'P0001', 'modelo_sem_saldo'],
     ['tracking_link_required', '22023', 'link_de_rastreio_obrigatorio'],
