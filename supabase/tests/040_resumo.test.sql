@@ -704,7 +704,8 @@ select results_eq(
   $$ select p.papel, private.telas_do_papel(p.papel)
        from unnest(array['auditor', 'logistica', 'gestao', 'leitura']) with ordinality as p (papel, o) order by p.o $$,
   $$ values ('auditor', array['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo']),
-            ('logistica', array['resgates', 'resumo', 'estoque']),
+            -- S-20: a logística também confere ("Auditar resgates" antes de Entregas).
+            ('logistica', array['conferencia', 'resgates', 'resumo', 'estoque']),
             ('gestao', array['dashboard', 'resumo', 'moderacao', 'conferencia', 'resgates', 'estoque', 'catalogo',
                              'auditoria', 'usuarios', 'lgpd']),
             ('leitura', array['dashboard', 'resumo', 'auditoria']) $$,

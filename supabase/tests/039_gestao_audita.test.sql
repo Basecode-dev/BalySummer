@@ -1,7 +1,8 @@
 -- gestao_audita (12/11/2026, pedido do responsável): a gestão tem os poderes do auditor. Modera cupons (fila, abrir,
 -- ver, foto, ficha, motivos, decidir e liberar) e confere os pedidos de resgate (fila, pedido, confirmar, devolver e
--- cancelar o que está em conferência), com as mesmas regras (conflito de interesse, foto vista, auditoria). A leitura e
--- a logística continuam fora; `private.papel` continua sem hierarquia; as faixas continuam só do administrador.
+-- cancelar o que está em conferência), com as mesmas regras (conflito de interesse, foto vista, auditoria). A leitura
+-- continua fora; a logística, fora da moderação (desde a S-20, ela também confere os resgates: pgTAP 052);
+-- `private.papel` continua sem hierarquia; as faixas continuam só do administrador.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -79,14 +80,20 @@ select is((select count(*)::integer from pg_proc p
               and p.proname = any (array['moderation_queue_stats', 'claim_next_receipt', 'claim_receipt',
                                          'receipt_for_review', 'receipt_photo_path', 'receipt_photo_view',
                                          'participant_sheet_for_review', 'rejection_reasons_staff', 'review_receipt',
-                                         'release_receipt', 'redemptions_for_review', 'redemption_review_detail',
-                                         'release_redemption', 'return_redemption', 'cancel_redemption'])
-              and pg_get_functiondef(p.oid) like '%private.papel(p_user_id, p_session_id, ''auditor'', ''gestao'')%'),
-  15, 'as 15 funções da moderação e da conferência aceitam auditor e gestão');
+                                         'release_receipt'])
+              and pg_get_functiondef(p.oid) like '%private.papel(p_user_id, p_session_id, ''auditor'', ''gestao'')%')
+          -- S-20: as 5 da conferência aceitam também a logística (o texto exato dos três papéis está no pgTAP 052).
+          + (select count(*)::integer from pg_proc p
+              where p.pronamespace = 'public'::regnamespace
+                and p.proname = any (array['redemptions_for_review', 'redemption_review_detail', 'release_redemption',
+                                           'return_redemption', 'cancel_redemption'])
+                and pg_get_functiondef(p.oid)
+                    like '%private.papel(p_user_id, p_session_id, ''auditor'', ''gestao'', ''logistica'')%'),
+  15, 'as 10 funções da moderação aceitam só auditor e gestão; as 5 da conferência, também a logística (S-20)');
 select ok(private.telas_do_papel('gestao') @> array['moderacao', 'conferencia']
           and not private.telas_do_papel('leitura') && array['moderacao', 'conferencia']
-          and not private.telas_do_papel('logistica') && array['moderacao', 'conferencia'],
-  'a gestão ganha Moderação e Auditar resgates; leitura e logística, não');
+          and not private.telas_do_papel('logistica') && array['moderacao'],
+  'a gestão ganha Moderação e Auditar resgates; a leitura, nenhuma das duas; a logística, sem Moderação (S-20)');
 select ok(not private.papel(pg_temp.uid('g'), pg_temp.sid('g'), 'auditor'),
   'private.papel continua sem hierarquia: a gestão não "é" auditor');
 select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')), 'a gestão administra as faixas (gestao_administra_e_teto_300, 24/11)');
@@ -149,8 +156,8 @@ select is(public.release_redemption(pg_temp.uid('g'), pg_temp.sid('g'), pg_temp.
   'a gestão confirma o pedido (vai para a logística)');
 select is(public.cancel_redemption(pg_temp.uid('g'), pg_temp.sid('g'), pg_temp.b('b'), 'suspeita de fraude no cadastro') ->> 'status',
   'cancelado', 'a gestão cancela o pedido em conferência');
-select throws_ok($$ select public.release_redemption(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('a')) $$, '42501', 'forbidden',
-  'a logística continua sem conferir');
+select throws_ok($$ select public.moderation_queue_stats(pg_temp.uid('l'), pg_temp.sid('l')) $$, '42501', 'forbidden',
+  'a logística continua sem moderar (a conferência dela é a S-20, pgTAP 052)');
 
 select * from finish();
 rollback;

@@ -31,8 +31,11 @@ import type { SaidaConferenciaListar, SaidaConferenciaVer } from './esquemas.ts'
  * **cancela** com motivo. As regras ficam no banco (papel, estado, conflito de interesse, travas).
  */
 
-/** gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. */
-const PAPEIS = ['auditor', 'gestao'] as const
+/**
+ * gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. S-20 (26/11, pedido da
+ * Baly): a logística também confere (o banco decide o resto, inclusive o que cada um cancela).
+ */
+const PAPEIS = ['auditor', 'gestao', 'logistica'] as const
 /** Conta sinalizada depois do pedido: o auditor vê o motivo real (código da equipe, §4.5). */
 const SINALIZADA: SobrescritaSql = { account_flagged: 'conta_sinalizada' }
 const CPF_OCULTO = '***.***.***-**'
@@ -67,7 +70,7 @@ const LISTA = z.object({
   proximo: z.int().positive().nullable(),
 })
 
-/** A fila (auditor ou gestão): os pedidos em conferência, do mais antigo; o nome sai abreviado; sem endereço nem celular. */
+/** A fila (quem confere): os pedidos em conferência, do mais antigo; o nome sai abreviado; sem endereço nem celular. */
 export const listar = servico({
   nome: 'conferencia.listar',
   entrada: entradaConferenciaListar,
@@ -127,7 +130,7 @@ function cpfMascarado(ajuda: { cripto(): Cripto; registrar(detalhe: string): voi
 }
 
 /**
- * O pedido (auditor ou gestão, só em conferência): o nome completo e o que o participante informou (endereço com a
+ * O pedido (quem confere, só em conferência): o nome completo e o que o participante informou (endereço com a
  * referência, celular), decifrados só aqui; o CPF mascarado; o e-mail, para falar com ele. Cifra que não abre → nulo,
  * registrado. Conta própria ou ligada → `conflito_interesse` (o banco avisa a gestão).
  */
@@ -183,7 +186,7 @@ export const ver = servico({
 const ERROS_DA_DECISAO = ['resgate_nao_encontrado', 'resgate_fora_de_conferencia', 'conflito_interesse'] as const
 
 /**
- * Confirmar (auditor ou gestão): `solicitado` → `aprovado`; o pedido entra na fila da logística. D30 (a decisão vale
+ * Confirmar (quem confere): `solicitado` → `aprovado`; o pedido entra na fila da logística. D30 (a decisão vale
  * para o dado que quem confirma viu; S-11 e regulamento_vs3, seção 6): o banco recusa (`resgate_alterado`) quando o
  * pedido mudou depois da última abertura (`conferencia ver`) de quem confirma: o titular trocou o endereço ou o
  * celular, ou o brinde foi liberado de novo (por exemplo, depois de Devolver e de o titular corrigir o Perfil). Como
@@ -204,7 +207,7 @@ export const confirmar = servico({
 })
 
 /**
- * Devolver (auditor ou gestão): o pedido volta a `disponivel`, com o texto para o participante corrigir (10 a 400
+ * Devolver (quem confere): o pedido volta a `disponivel`, com o texto para o participante corrigir (10 a 400
  * caracteres; vai só para ele, nunca para a auditoria). S-12: o titular corrige no Perfil e, ao salvar, o brinde é
  * liberado de novo (`solicitado`) e os 30 dias recomeçam.
  */
@@ -228,7 +231,7 @@ const CANCELADO = z.object({
   pontos_devolvidos: z.int(),
 })
 
-/** Cancelar (auditor ou gestão, só o pedido em conferência): definitivo, com motivo (10 a 200) e alerta à gestão. */
+/** Cancelar (quem confere, só o pedido em conferência): definitivo, com motivo (10 a 200) e alerta à gestão. */
 export const cancelar = servico({
   nome: 'conferencia.cancelar',
   entrada: entradaCancelar,

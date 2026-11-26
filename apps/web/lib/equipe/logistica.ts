@@ -67,7 +67,7 @@ export function proximoPasso(status: StatusDoResgate): 'separado' | 'enviado' | 
   }
 }
 
-/** L5: cancelável de `aguardando_endereco` (S-09), `aprovado` ou `separado` (o `solicitado` é do auditor). */
+/** L5: cancelável em Entregas de `aguardando_endereco` (S-09), `aprovado` ou `separado` (o `solicitado`, na conferência). */
 export function cancelavel(status: StatusDoResgate): boolean {
   return status === 'aguardando_endereco' || status === 'aprovado' || status === 'separado'
 }
