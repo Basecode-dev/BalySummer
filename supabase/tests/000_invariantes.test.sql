@@ -140,6 +140,8 @@ select results_eq(
             ('admin_dashboard',              'service_role'),
             ('admin_resumo',                 'service_role'),
             ('advance_redemption',           'service_role'),
+            -- S-22 (envio_por_pessoa): só service_role
+            ('advance_redemptions',          'service_role'),
             ('audit_alert_seen',             'service_role'),
             ('audit_list',                   'service_role'),
             ('aviso_senha_alterada',         'service_role'),
@@ -204,6 +206,7 @@ select results_eq(
             -- S-21 (conferencia_por_pessoa): só service_role
             ('redemption_review_person',     'service_role'),
             ('redemptions_for_logistics',    'service_role'),
+            ('redemptions_for_logistics_by_shipment', 'service_role'),
             ('redemptions_for_review',       'service_role'),
             ('redemptions_for_review_by_person', 'service_role'),
             ('register_receipt_photo',       'service_role'),
@@ -238,6 +241,8 @@ select results_eq(
             ('set_staff_role',               'service_role'),
             ('set_support_url',              'service_role'),
             ('settings_list_staff',          'service_role'),
+            -- S-22 (envio_por_pessoa): só service_role
+            ('shipment_for_logistics',       'service_role'),
             ('signup_pending_expired',       'service_role'),
             ('signup_pending_get',           'service_role'),
             ('signup_pending_save',          'service_role'),
