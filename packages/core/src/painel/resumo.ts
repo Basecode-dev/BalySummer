@@ -17,6 +17,11 @@ const QUEM_VE_O_RESUMO = ['auditor', 'gestao', 'leitura', 'logistica'] as const
 
 const ordemDaIdade = (faixa: (typeof IDADES_DA_FILA)[number]) => IDADES_DA_FILA.indexOf(faixa)
 const porDia = <T extends { dia: string }>(a: T, b: T) => (a.dia < b.dia ? -1 : 1)
+/** S-18: os prazos do mais atrasado ao mais longe; a fila de 0 dia útil até o mais antigo. */
+const prazosEmOrdem = <T extends { dias: number }>(l: readonly T[] | null) =>
+  l === null ? null : [...l].sort((a, b) => a.dias - b.dias)
+const filaEmOrdem = <T extends { dias_uteis: number }>(l: readonly T[] | null) =>
+  l === null ? null : [...l].sort((a, b) => a.dias_uteis - b.dias_uteis)
 
 /**
  * A saída do contrato, campo a campo (o `ok` do banco fica de fora). As listas que a tela lê por posição saem na ordem
@@ -34,6 +39,7 @@ function saidaDoResumo(d: RespostaResumo): SaidaResumo {
       pedidos: d.pedidos,
       brindes_por_faixa: d.brindes_por_faixa,
       prazos: d.prazos,
+      prazos_por_dia: prazosEmOrdem(d.prazos_por_dia),
     }
     return logistica
   }
@@ -48,6 +54,7 @@ function saidaDoResumo(d: RespostaResumo): SaidaResumo {
       total: d.fila.total,
       mais_antigo_em: d.fila.mais_antigo_em,
       por_idade: [...d.fila.por_idade].sort((a, b) => ordemDaIdade(a.faixa) - ordemDaIdade(b.faixa)),
+      por_dia: filaEmOrdem(d.fila.por_dia),
       fora_do_prazo: d.fila.fora_do_prazo,
     },
     analise: d.analise,
@@ -61,6 +68,7 @@ function saidaDoResumo(d: RespostaResumo): SaidaResumo {
     documentos: d.documentos,
     brindes_por_faixa: d.brindes_por_faixa,
     prazos: d.prazos,
+    prazos_por_dia: prazosEmOrdem(d.prazos_por_dia),
   }
   return completa
 }

@@ -92,6 +92,8 @@ const semRepetir = (valores: readonly (string | number)[]) => new Set(valores).s
 
 const comOk = { ok: z.literal(true), atualizado_em: tsDoBanco, noturno_em: tsDoBanco.nullable() }
 const serieSemRepetir = (serie: readonly { dia: string }[]) => semRepetir(serie.map((d) => d.dia))
+/** S-18: um item por dia de prazo (nulo: o banco sem a migração). */
+const prazosSemRepetir = (l: readonly { dias: number }[] | null) => l === null || semRepetir(l.map((d) => d.dias))
 
 /**
  * `admin_resumo` (12/11): `{ok: true}` + a visão do papel, já na forma do contrato. Ao contrário das outras, esta
@@ -106,9 +108,17 @@ export const respostaResumo = z.discriminatedUnion('visao', [
     fila: saidaResumoCompleto.shape.fila.extend({
       mais_antigo_em: tsDoBanco.nullable(),
       por_idade: saidaResumoCompleto.shape.fila.shape.por_idade.refine((l) => semRepetir(l.map((f) => f.faixa))),
+      por_dia: saidaResumoCompleto.shape.fila.shape.por_dia.refine(
+        (l) => l === null || semRepetir(l.map((d) => d.dias_uteis)),
+      ),
     }),
     horarios: saidaResumoCompleto.shape.horarios.refine((l) => semRepetir(l.map((h) => h.hora))),
+    prazos_por_dia: saidaResumoCompleto.shape.prazos_por_dia.refine(prazosSemRepetir),
   }),
-  saidaResumoLogistica.extend({ ...comOk, serie: saidaResumoLogistica.shape.serie.refine(serieSemRepetir) }),
+  saidaResumoLogistica.extend({
+    ...comOk,
+    serie: saidaResumoLogistica.shape.serie.refine(serieSemRepetir),
+    prazos_por_dia: saidaResumoLogistica.shape.prazos_por_dia.refine(prazosSemRepetir),
+  }),
 ])
 export type RespostaResumo = z.output<typeof respostaResumo>

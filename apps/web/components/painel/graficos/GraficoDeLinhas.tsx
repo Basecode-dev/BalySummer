@@ -32,7 +32,7 @@ function estiloDoRotuloX(i: number, total: number): CSSProperties {
 }
 
 /**
- * Linhas por dia (série de até 31 dias, do mais antigo para hoje), em SVG sem biblioteca: um eixo só, máximo
+ * Linhas por dia (S-18: a série da campanha, de até 201 dias, do mais antigo para hoje), em SVG sem biblioteca: um eixo só, máximo
  * "redondo", grade fina, linhas de 2 px com o ponto do último dia, legenda com duas séries ou mais (uma série só:
  * o título diz o que é, e a área sob a linha ganha um véu da cor). Passar o mouse num dia mostra todas as séries
  * daquele dia; o leitor de tela recebe o resumo (período, total e pico) e a tabela com todos os dias.

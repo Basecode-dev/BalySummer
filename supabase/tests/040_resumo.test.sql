@@ -23,6 +23,11 @@ $$;
 create function pg_temp.hoje() returns date language sql stable as $$
   select (now() at time zone 'America/Sao_Paulo')::date;
 $$;
+-- S-18 (resumo_dia_a_dia): a série cobre os dias fechados desde o primeiro do diário (no mínimo 30, no máximo 200) e
+-- hoje; o último item (-1) é hoje e o penúltimo (-2), ontem.
+create function pg_temp.n_fechados() returns integer language sql stable as $$
+  select greatest(30, least(200, pg_temp.hoje() - coalesce((select min(x.dia) from private.resumo_diario x), pg_temp.hoje())));
+$$;
 create function pg_temp.sp(p_dia date, p_hora text) returns timestamptz language sql stable as $$
   select (p_dia + p_hora::time) at time zone 'America/Sao_Paulo';
 $$;
@@ -191,7 +196,7 @@ select is((current_setting('t.c1')::jsonb ->> 'atualizado_em')::timestamptz, now
 select is(pg_temp.chaves(current_setting('t.c1')::jsonb),
   pg_temp.lista(array['ok', 'visao', 'atualizado_em', 'noturno_em', 'hoje', 'totais', 'serie', 'fila', 'analise',
                       'equipe_7d', 'participantes_por_uf', 'pontos_por_faixa', 'funil', 'produtos', 'horarios',
-                      'lojas_por_uf', 'documentos', 'brindes_por_faixa', 'prazos']),
+                      'lojas_por_uf', 'documentos', 'brindes_por_faixa', 'prazos', 'prazos_por_dia']),
   'visão completa: as chaves do contrato e ok');
 select results_eq(
   $$ select x.parte, pg_temp.chaves(current_setting('t.c1')::jsonb -> x.parte)
@@ -203,7 +208,7 @@ select results_eq(
                                     'resgates_entregues'])),
        ('totais', pg_temp.lista(array['participantes', 'participantes_com_cupom', 'cupons_enviados', 'cupons_aprovados',
                                       'cupons_recusados', 'pontos_creditados', 'brindes_concedidos', 'brindes_entregues'])),
-       ('fila', pg_temp.lista(array['total', 'mais_antigo_em', 'por_idade', 'fora_do_prazo'])),
+       ('fila', pg_temp.lista(array['total', 'mais_antigo_em', 'por_idade', 'por_dia', 'fora_do_prazo'])),
        ('analise', pg_temp.lista(array['decisoes_7d', 'taxa_aprovacao_7d', 'mediana_horas_7d', 'p90_horas_7d'])),
        ('funil', pg_temp.lista(array['cadastros', 'com_cupom', 'com_aprovado', 'atingiram_faixa', 'confirmaram_resgate',
                                      'receberam_brinde'])),
@@ -212,7 +217,7 @@ select results_eq(
   'visão completa: hoje, totais, fila, análise, funil, documentos e prazos com as chaves do contrato');
 select is(
   array[pg_temp.chaves(current_setting('t.c1')::jsonb -> 'serie' -> 0),
-        pg_temp.chaves(current_setting('t.c1')::jsonb -> 'serie' -> 30),
+        pg_temp.chaves(current_setting('t.c1')::jsonb -> 'serie' -> -1),
         pg_temp.chaves(current_setting('t.c1')::jsonb -> 'brindes_por_faixa' -> 0),
         pg_temp.chaves(current_setting('t.c1')::jsonb -> 'fila' -> 'por_idade' -> 0)],
   array[pg_temp.lista(array['dia', 'cadastros', 'cupons_enviados', 'cupons_aprovados', 'cupons_recusados',
@@ -228,22 +233,22 @@ select is(
   'visão completa: itens da série, dos brindes por faixa e da fila com as chaves do contrato');
 select is(pg_temp.chaves(current_setting('t.l1')::jsonb),
   pg_temp.lista(array['ok', 'visao', 'atualizado_em', 'noturno_em', 'hoje', 'serie', 'pedidos', 'brindes_por_faixa',
-                      'prazos']),
+                      'prazos', 'prazos_por_dia']),
   'visão da logística: as chaves do contrato e ok (nada de cupons, participantes nem equipe)');
 select is(
   array[pg_temp.chaves(current_setting('t.l1')::jsonb -> 'hoje'),
         pg_temp.chaves(current_setting('t.l1')::jsonb -> 'pedidos'),
         pg_temp.chaves(current_setting('t.l1')::jsonb -> 'prazos'),
         pg_temp.chaves(current_setting('t.l1')::jsonb -> 'serie' -> 0),
-        pg_temp.chaves(current_setting('t.l1')::jsonb -> 'serie' -> 30),
+        pg_temp.chaves(current_setting('t.l1')::jsonb -> 'serie' -> -1),
         jsonb_array_length(current_setting('t.l1')::jsonb -> 'serie')::text],
   array[pg_temp.lista(array['resgates_confirmados', 'resgates_enviados', 'resgates_entregues']),
         pg_temp.lista(array['em_conferencia', 'aprovado', 'separado', 'enviado', 'entregue']),
         pg_temp.lista(array['em_dia', 'ate_7_dias', 'ate_3_dias', 'atrasados']),
         pg_temp.lista(array['dia', 'resgates_confirmados', 'resgates_enviados', 'resgates_entregues']),
         pg_temp.lista(array['dia', 'resgates_confirmados', 'resgates_enviados', 'resgates_entregues']),
-        '31'],
-  'visão da logística: hoje, pedidos, prazos e os 31 dias da série com as chaves do contrato');
+        (pg_temp.n_fechados() + 1)::text],
+  'visão da logística: hoje, pedidos, prazos e os dias da série (os fechados e hoje) com as chaves do contrato');
 
 -- Os números do que este arquivo criou.
 select is(pg_temp.difs('t.c0', 't.c1', 'hoje',
@@ -257,14 +262,14 @@ select is(pg_temp.difs('t.c0', 't.c1', 'totais',
                              'cupons_recusados', 'pontos_creditados', 'brindes_concedidos', 'brindes_entregues']),
   array[1, 1, 5, 2, 1, 8, 2, 1]::numeric[],
   'totais = madrugada + hoje: +1 participante com o primeiro cupom hoje (quem já tinha cupom não conta de novo)');
-select is(current_setting('t.c1')::jsonb -> 'serie' -> 30,
+select is(current_setting('t.c1')::jsonb -> 'serie' -> -1,
   jsonb_build_object('dia', to_char(pg_temp.hoje(), 'YYYY-MM-DD')) || (current_setting('t.c1')::jsonb -> 'hoje'),
   'série: o último dia é hoje, com os números de hoje');
 select is(
   array(select t.e ->> 'dia' from jsonb_array_elements(current_setting('t.c1')::jsonb -> 'serie') with ordinality as t (e, o)
          order by t.o),
-  array(select to_char(pg_temp.hoje() - i, 'YYYY-MM-DD') from generate_series(30, 0, -1) as i),
-  'série: 31 dias em AAAA-MM-DD, do mais antigo (hoje − 30) a hoje, sem buraco');
+  array(select to_char(pg_temp.hoje() - i, 'YYYY-MM-DD') from generate_series(pg_temp.n_fechados(), 0, -1) as i),
+  'série: os dias em AAAA-MM-DD, do mais antigo (o primeiro do diário, no mínimo hoje − 30) a hoje, sem buraco');
 
 create function pg_temp.idades(p text) returns numeric[] language sql stable as $$
   select array_agg((t.e ->> 'total')::numeric order by t.o)
@@ -321,7 +326,7 @@ select is(pg_temp.difs('t.l0', 't.l1', 'pedidos', array['em_conferencia', 'aprov
   array[2, 1, 1, 1, 1]::numeric[], 'logística, pedidos agora: +2 em conferência, +1 aprovado, +1 separado, +1 enviado, +1 entregue');
 select is(pg_temp.difs('t.l0', 't.l1', 'hoje', array['resgates_confirmados', 'resgates_enviados', 'resgates_entregues']),
   array[1, 1, 1]::numeric[], 'logística, hoje: +1 confirmação, +1 envio e +1 entrega');
-select is((current_setting('t.l1')::jsonb -> 'serie' -> 30) - 'dia', current_setting('t.l1')::jsonb -> 'hoje',
+select is((current_setting('t.l1')::jsonb -> 'serie' -> -1) - 'dia', current_setting('t.l1')::jsonb -> 'hoje',
   'logística, série: o último dia é hoje');
 
 -- =====================================================================================================================
@@ -596,25 +601,27 @@ create function pg_temp.dia_serie_log(p_dia date) returns jsonb language sql sta
                             'resgates_enviados', j -> 'resgates_enviados', 'resgates_entregues', j -> 'resgates_entregues')
     from (select pg_temp.dia_serie(p_dia) as j) x;
 $$;
-select is(current_setting('t.c2')::jsonb -> 'serie' -> 29,
+select is(current_setting('t.c2')::jsonb -> 'serie' -> -2,
   (select jsonb_build_object('dia', to_char(x.dia, 'YYYY-MM-DD'), 'cadastros', x.cadastros,
                              'cupons_enviados', x.cupons_enviados, 'cupons_aprovados', x.cupons_aprovados,
                              'cupons_recusados', x.cupons_recusados, 'pontos_creditados', x.pontos_creditados,
                              'brindes_concedidos', x.brindes_concedidos, 'resgates_confirmados', x.resgates_confirmados,
                              'resgates_enviados', x.resgates_enviados, 'resgates_entregues', x.resgates_entregues)
      from private.resumo_diario x where x.dia = pg_temp.hoje() - 1),
-  'série da visão completa: ontem (serie[29]) é a linha do diário de ontem, nos 9 campos');
-select is(current_setting('t.l2')::jsonb -> 'serie' -> 29,
+  'série da visão completa: ontem (o penúltimo da série) é a linha do diário de ontem, nos 9 campos');
+select is(current_setting('t.l2')::jsonb -> 'serie' -> -2,
   (select jsonb_build_object('dia', to_char(x.dia, 'YYYY-MM-DD'), 'resgates_confirmados', x.resgates_confirmados,
                              'resgates_enviados', x.resgates_enviados, 'resgates_entregues', x.resgates_entregues)
      from private.resumo_diario x where x.dia = pg_temp.hoje() - 1),
-  'série da logística: ontem (serie[29]) é a linha do diário de ontem, nos 3 campos');
+  'série da logística: ontem (o penúltimo da série) é a linha do diário de ontem, nos 3 campos');
 select is(
-  jsonb_build_array((current_setting('t.c2')::jsonb -> 'serie') - 30, (current_setting('t.l2')::jsonb -> 'serie') - 30),
+  jsonb_build_array((current_setting('t.c2')::jsonb -> 'serie') - (-1), (current_setting('t.l2')::jsonb -> 'serie') - (-1)),
   jsonb_build_array(
-    (select jsonb_agg(pg_temp.dia_serie(pg_temp.hoje() - i) order by i desc) from generate_series(1, 30) as i),
-    (select jsonb_agg(pg_temp.dia_serie_log(pg_temp.hoje() - i) order by i desc) from generate_series(1, 30) as i)),
-  'série das duas visões: os 30 dias fechados, campo a campo, são as linhas do diário (zeros onde não há linha)');
+    (select jsonb_agg(pg_temp.dia_serie(pg_temp.hoje() - i) order by i desc)
+       from generate_series(1, pg_temp.n_fechados()) as i),
+    (select jsonb_agg(pg_temp.dia_serie_log(pg_temp.hoje() - i) order by i desc)
+       from generate_series(1, pg_temp.n_fechados()) as i)),
+  'série das duas visões: os dias fechados, campo a campo, são as linhas do diário (zeros onde não há linha)');
 
 select is(
   array[extract(epoch from (current_setting('t.c2')::jsonb ->> 'noturno_em')::timestamptz - now())::integer,
@@ -653,14 +660,14 @@ select set_config('t.l4', pg_temp.resumo(4, 'l')::text, true);
 select set_config('t.ml4', (select m.dados ->> 'dia' from private.resumo_minuto m), true);
 select is(
   jsonb_build_array(current_setting('t.m4'), current_setting('t.c4')::jsonb -> 'hoje',
-                    current_setting('t.c4')::jsonb -> 'serie' -> 30),
+                    current_setting('t.c4')::jsonb -> 'serie' -> -1),
   jsonb_build_array(to_char(pg_temp.hoje(), 'YYYY-MM-DD'), current_setting('t.c3')::jsonb -> 'hoje',
                     jsonb_build_object('dia', to_char(pg_temp.hoje(), 'YYYY-MM-DD'))
                       || (current_setting('t.c3')::jsonb -> 'hoje')),
   'virada do dia (visão completa): o instantâneo de ontem é refeito; o hoje e o último ponto da série são de hoje');
 select is(
   jsonb_build_array(current_setting('t.ml4'), current_setting('t.l4')::jsonb -> 'hoje',
-                    current_setting('t.l4')::jsonb -> 'serie' -> 30),
+                    current_setting('t.l4')::jsonb -> 'serie' -> -1),
   jsonb_build_array(to_char(pg_temp.hoje(), 'YYYY-MM-DD'), current_setting('t.l3')::jsonb -> 'hoje',
                     jsonb_build_object('dia', to_char(pg_temp.hoje(), 'YYYY-MM-DD'))
                       || (current_setting('t.l3')::jsonb -> 'hoje')),

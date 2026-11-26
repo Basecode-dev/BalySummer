@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { IDADES_DA_FILA } from '@baly/core/painel/esquemas'
 import {
+  nivelDoDiaDePrazo,
+  rotuloDoDiaDePrazo,
+  textoDeDiasUteis,
   barraDoBrinde,
   descreverBarras,
   descreverSeries,
@@ -215,6 +218,33 @@ describe('textos em pt-BR', () => {
     expect(rotuloDaFaixaDePontos(200, null)).toBe('200 pontos ou mais')
     for (const faixa of IDADES_DA_FILA) expect(ROTULOS_DA_IDADE[faixa]).not.toBe('')
     expect(ROTULOS_DA_IDADE.mais_de_10).toContain('fora do prazo')
+  })
+
+  // S-18 (26/11): dias únicos no lugar das faixas.
+  test('fila por dia útil: "0 dias úteis", "1 dia útil", "12 dias úteis"', () => {
+    expect(textoDeDiasUteis(0)).toBe('0 dias úteis')
+    expect(textoDeDiasUteis(1)).toBe('1 dia útil')
+    expect(textoDeDiasUteis(12)).toBe('12 dias úteis')
+    expect(textoDeDiasUteis(1500)).toBe('1.500 dias úteis')
+  })
+
+  test('prazo por dia: o rótulo e o nível, com os limites da tela de Entregas (3 e 7 dias)', () => {
+    expect(rotuloDoDiaDePrazo(-2)).toBe('Atrasados há 2 dias')
+    expect(rotuloDoDiaDePrazo(-1)).toBe('Atrasados há 1 dia')
+    expect(rotuloDoDiaDePrazo(0)).toBe('Vencem agora')
+    expect(rotuloDoDiaDePrazo(1)).toBe('Vencem em 1 dia')
+    expect(rotuloDoDiaDePrazo(30)).toBe('Vencem em 30 dias')
+    expect([-3, -1, 0, 1, 3, 4, 7, 8, 30].map(nivelDoDiaDePrazo)).toEqual([
+      'atrasado',
+      'atrasado',
+      'critico',
+      'critico',
+      'critico',
+      'alerta',
+      'alerta',
+      'ok',
+      'ok',
+    ])
   })
 
   test('faixa de pontos de um valor só: "Sem pontos" no 0 (nunca "0 a 0 pontos"), senão "N pontos"', () => {

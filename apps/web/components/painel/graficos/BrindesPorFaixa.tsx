@@ -2,14 +2,15 @@ import type { CSSProperties } from 'react'
 import type { SaidaResumo } from '@baly/core/painel/esquemas'
 import { px } from '@/components/painel/colega'
 import { numero } from '@/lib/equipe/datas'
-import { barraDoBrinde, ESTADOS_DO_BRINDE } from '@/lib/equipe/graficos'
-import type { EstadoDoBrinde } from '@/lib/equipe/graficos'
+import { barraDoBrinde, ESTADOS_DO_BRINDE, nivelDoDiaDePrazo, rotuloDoDiaDePrazo } from '@/lib/equipe/graficos'
+import type { EstadoDoBrinde, NivelDoDiaDePrazo } from '@/lib/equipe/graficos'
 import { BarrasHorizontais } from './BarrasHorizontais.tsx'
 import { Legenda, SemDados } from './Apoio.tsx'
 import { COR, gx } from './classes.ts'
 
 type Brinde = SaidaResumo['brindes_por_faixa'][number]
 type Prazos = SaidaResumo['prazos']
+type PrazosPorDia = SaidaResumo['prazos_por_dia']
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
@@ -124,12 +125,45 @@ export function BrindesPorFaixa({ brindes }: { readonly brindes: readonly Brinde
   )
 }
 
+const COR_DO_PRAZO: Readonly<Record<NivelDoDiaDePrazo, string>> = {
+  atrasado: COR.erro,
+  critico: COR.erro,
+  alerta: COR.amarelo,
+  ok: COR.verde,
+}
+
 /**
  * O prazo de postagem (30 dias da confirmação, regulamento 9.2) dos pedidos que ainda dependem da equipe: atrasados e
- * até 3 dias em vermelho, até 7 em amarelo, em dia em verde (as mesmas cores da barra da tela de Entregas).
+ * até 3 dias em vermelho, até 7 em amarelo, em dia em verde (as mesmas cores da barra da tela de Entregas). S-18
+ * (26/11): um dia por barra, em dias corridos, do mais atrasado ao mais longe; sem os dias (o banco antes do
+ * `aplicar`), as faixas de antes.
  */
-export function PrazosDePostagem({ prazos }: { readonly prazos: Prazos }) {
+export function PrazosDePostagem({
+  prazos,
+  porDia = null,
+}: {
+  readonly prazos: Prazos
+  readonly porDia?: PrazosPorDia
+}) {
   const total = prazos.atrasados + prazos.ate_3_dias + prazos.ate_7_dias + prazos.em_dia
+  if (porDia !== null) {
+    return (
+      <>
+        <BarrasHorizontais
+          titulo="Prazos de postagem, um dia por barra"
+          base={total}
+          vazio="Nenhum pedido esperando postagem."
+          itens={porDia.map((d) => ({
+            chave: String(d.dias),
+            rotulo: rotuloDoDiaDePrazo(d.dias),
+            valor: d.total,
+            cor: COR_DO_PRAZO[nivelDoDiaDePrazo(d.dias)],
+          }))}
+        />
+        {total === 0 ? null : <p className={px('mini suave')}>Dias corridos, como os 30 dias da postagem.</p>}
+      </>
+    )
+  }
   return (
     <BarrasHorizontais
       titulo="Prazos de postagem"

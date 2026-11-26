@@ -116,15 +116,22 @@ const COMPLETA_SAIDA = {
   ...semOk(COMPLETA),
   atualizado_em: '2026-11-12T13:00:00.123Z',
   noturno_em: '2026-11-12T06:10:00.000Z',
-  fila: { ...COMPLETA.fila, mais_antigo_em: '2026-11-03T15:00:00.500Z' },
+  // S-18: sem a fila por dia útil no banco (antes do `aplicar`), nula; a tela usa as faixas.
+  fila: { ...COMPLETA.fila, mais_antigo_em: '2026-11-03T15:00:00.500Z', por_dia: null },
   // S-13: sem a chave no banco, a faixa sai como comum.
   brindes_por_faixa: [{ ...BRINDE, por_modelo: false }],
+  prazos_por_dia: null,
 }
 const LOGISTICA_SAIDA = {
   ...semOk(LOGISTICA),
   atualizado_em: '2026-11-12T13:00:00.000Z',
   brindes_por_faixa: [{ ...BRINDE, por_modelo: false }],
+  prazos_por_dia: null,
 }
+
+/** S-18: a fila por dia útil (de 0 até o mais antigo) e os prazos por dia (negativo: atrasado). */
+const POR_DIA = [0, 1, 2, 3].map((dias_uteis) => ({ dias_uteis, total: 4 - dias_uteis }))
+const PRAZOS_POR_DIA = [-2, -1, 0, 1, 30].map((dias) => ({ dias, total: dias === 0 ? 0 : 2 }))
 
 describe('admin resumo: as duas visões passam inteiras, sem o ok e com os horários em ISO', () => {
   test('visão completa (auditor, gestão, leitura): a forma inteira do contrato', async () => {
@@ -162,8 +169,52 @@ describe('admin resumo: as duas visões passam inteiras, sem o ok e com os horá
     expect(r).toEqual({ ok: true, dados: LOGISTICA_SAIDA })
     if (!r.ok) throw new Error(r.erro)
     expect(Object.keys(r.dados).sort()).toEqual(
-      ['atualizado_em', 'brindes_por_faixa', 'hoje', 'noturno_em', 'pedidos', 'prazos', 'serie', 'visao'].sort(),
+      [
+        'atualizado_em',
+        'brindes_por_faixa',
+        'hoje',
+        'noturno_em',
+        'pedidos',
+        'prazos',
+        'prazos_por_dia',
+        'serie',
+        'visao',
+      ].sort(),
     )
+  })
+
+  // S-18 (26/11): dias únicos no lugar das faixas. As chaves novas chegam junto com as antigas (o site sobe antes do
+  // `aplicar`): sem elas, nulas; com elas, em ordem.
+  test('S-18: a fila por dia útil e os prazos por dia passam nas duas visões, em ordem', async () => {
+    const novo = {
+      ...COMPLETA,
+      fila: { ...COMPLETA.fila, por_dia: [...POR_DIA].reverse() },
+      prazos_por_dia: [...PRAZOS_POR_DIA].reverse(),
+    }
+    const completa = await rodar({}, { [F.resumo]: okSql(novo) })
+    if (!completa.r.ok || completa.r.dados.visao !== 'completa') throw new Error('esperava a visão completa')
+    expect(completa.r.dados.fila.por_dia).toEqual(POR_DIA)
+    expect(completa.r.dados.prazos_por_dia).toEqual(PRAZOS_POR_DIA)
+    // As faixas antigas continuam (o banco manda as duas formas).
+    expect(completa.r.dados.fila.por_idade).toEqual(IDADES)
+
+    const logistica = await rodar({}, { [F.resumo]: okSql({ ...LOGISTICA, prazos_por_dia: PRAZOS_POR_DIA }) })
+    if (!logistica.r.ok) throw new Error(logistica.r.erro)
+    expect(logistica.r.dados.prazos_por_dia).toEqual(PRAZOS_POR_DIA)
+
+    const vazia = await rodar({}, { [F.resumo]: okSql({ ...COMPLETA, fila: { ...COMPLETA.fila, por_dia: [] } }) })
+    if (!vazia.r.ok || vazia.r.dados.visao !== 'completa') throw new Error('esperava a visão completa')
+    expect(vazia.r.dados.fila.por_dia).toEqual([])
+  })
+
+  test('S-18: a série da campanha inteira (120 dias fechados e hoje) passa, do mais antigo ao mais novo', async () => {
+    const dias = Array.from({ length: 121 }, (_, i) => ({
+      ...HOJE,
+      dia: new Date(Date.UTC(2026, 10, 5 + i)).toISOString().slice(0, 10),
+    }))
+    const { r } = await rodar({}, { [F.resumo]: okSql({ ...COMPLETA, serie: [...dias].reverse() }) })
+    if (!r.ok) throw new Error(r.erro)
+    expect(r.dados.serie.map((d) => d.dia)).toEqual(dias.map((d) => d.dia))
   })
 
   test('antes do 1º cálculo da madrugada (noturno_em nulo), fila vazia e sem base para as taxas: passa', async () => {
@@ -226,8 +277,8 @@ describe('admin resumo: o contrato é estrito; resposta fora da forma → erro_i
 
   const horasSemA23 = HORAS.slice(0, 23)
   const horaRepetida = [...HORAS.slice(0, 23), { hora: 0, cupons: 1 }]
-  // 32 dias diferentes (o contrato aceita no máximo 31: 30 fechados e hoje).
-  const dias32 = Array.from({ length: 32 }, (_, i) => ({
+  // S-18: 202 dias diferentes (o contrato aceita no máximo 201: 200 fechados e hoje).
+  const dias202 = Array.from({ length: 202 }, (_, i) => ({
     ...HOJE,
     dia: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
   }))
@@ -244,7 +295,18 @@ describe('admin resumo: o contrato é estrito; resposta fora da forma → erro_i
     ['23 horas', { ...COMPLETA, horarios: horasSemA23 }],
     ['hora repetida', { ...COMPLETA, horarios: horaRepetida }],
     ['dia repetido na série', { ...COMPLETA, serie: [...COMPLETA.serie, COMPLETA.serie[0]] }],
-    ['série com 32 dias', { ...COMPLETA, serie: dias32 }],
+    ['série com 202 dias', { ...COMPLETA, serie: dias202 }],
+    [
+      'dia útil repetido na fila',
+      { ...COMPLETA, fila: { ...COMPLETA.fila, por_dia: [...POR_DIA, { dias_uteis: 0, total: 1 }] } },
+    ],
+    ['dia útil negativo na fila', { ...COMPLETA, fila: { ...COMPLETA.fila, por_dia: [{ dias_uteis: -1, total: 1 }] } }],
+    ['dia de prazo repetido', { ...COMPLETA, prazos_por_dia: [...PRAZOS_POR_DIA, { dias: 1, total: 1 }] }],
+    ['dia de prazo fracionado', { ...LOGISTICA, prazos_por_dia: [{ dias: 1.5, total: 1 }] }],
+    [
+      'campo a mais num dia da fila',
+      { ...COMPLETA, fila: { ...COMPLETA.fila, por_dia: [{ dias_uteis: 0, total: 1, x: 1 }] } },
+    ],
     [
       'faixa de idade repetida',
       { ...COMPLETA, fila: { ...COMPLETA.fila, por_idade: [...IDADES.slice(0, 4), IDADES[0]] } },

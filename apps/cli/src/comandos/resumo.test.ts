@@ -52,6 +52,8 @@ const COMPLETA: SaidaResumoCompleto = {
     total: 40,
     mais_antigo_em: '2026-11-03T15:00:00.000Z',
     por_idade: IDADES_DA_FILA.map((faixa, i) => ({ faixa, total: 10 - i })),
+    // S-18: o texto curto da CLI fica nas faixas; os dias vão no --json.
+    por_dia: null,
     fora_do_prazo: 6,
   },
   analise: { decisoes_7d: 700, taxa_aprovacao_7d: 88.5, mediana_horas_7d: 20.5, p90_horas_7d: 70 },
@@ -72,6 +74,7 @@ const COMPLETA: SaidaResumoCompleto = {
   documentos: { nfce: 2400, nfe: 100 },
   brindes_por_faixa: [BRINDE],
   prazos: PRAZOS,
+  prazos_por_dia: null,
 }
 
 const LOGISTICA: SaidaResumoLogistica = {
@@ -83,6 +86,7 @@ const LOGISTICA: SaidaResumoLogistica = {
   pedidos: { em_conferencia: 2, aprovado: 3, separado: 1, enviado: 5, entregue: 9 },
   brindes_por_faixa: [BRINDE, { ...BRINDE, premio_id: 8, modelo: 'Ioiô verde', faixa_pontos: 100, ativo: false }],
   prazos: PRAZOS,
+  prazos_por_dia: null,
 }
 
 describe('saída legível do resumo (12/11)', () => {
