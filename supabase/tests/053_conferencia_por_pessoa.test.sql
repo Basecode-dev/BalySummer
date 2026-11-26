@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(51);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('53000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -19,13 +19,16 @@ $$;
 
 update public.settings set valor = 'false' where chave = 'modo_instabilidade';
 
--- P1 (quatro brindes: a, b e c ficam em conferência; d é confirmado antes), P2 (e), P3 (f, no mesmo aparelho de M:
--- conflito) e P4 (g e h, para devolver). L logística; A auditor; G gestão; M auditor no aparelho de P3; R leitura.
+-- P1 (cinco brindes: a, b e c ficam em conferência; d é confirmado antes; k em conferência com outro endereço), P2
+-- (e), P3 (f, no mesmo aparelho de M: conflito), P4 (g e h, para devolver), P5 (i e j, nomes longos, para devolver)
+-- e P6 (m e n: abre, muda o celular, e a confirmação é recusada; depois a conta é sinalizada). L logística; A auditor;
+-- G gestão; M auditor no aparelho de P3; R leitura.
 insert into auth.users (id, email, email_confirmed_at)
-select pg_temp.u(n), 'conferencia-pessoa-' || n || '@teste.local', now() from unnest(array[1, 2, 3, 4, 20, 21, 22, 23, 24]) as n;
+select pg_temp.u(n), 'conferencia-pessoa-' || n || '@teste.local', now()
+  from unnest(array[1, 2, 3, 4, 5, 6, 20, 21, 22, 23, 24]) as n;
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem)
 select pg_temp.u(n), 'Pessoa ' || n || ' Confere', pg_temp.h('cpf-p' || n), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste'
-  from unnest(array[1, 2, 3, 4]) as n;
+  from unnest(array[1, 2, 3, 4, 5, 6]) as n;
 insert into public.admin_roles (user_id, papel, nome, cpf_hash, origem, ativado_em) values
   (pg_temp.u(20), 'logistica', 'Lia Logística', pg_temp.h('cpf-l'), 'teste', now()),
   (pg_temp.u(21), 'auditor',   'Ana Auditora',  pg_temp.h('cpf-a'), 'teste', now()),
@@ -36,7 +39,7 @@ insert into private.staff_devices (device_hash, user_id) values (pg_temp.h('apar
 insert into private.devices (device_hash, user_id) values (pg_temp.h('aparelho-m'), pg_temp.u(3));
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
 insert into s
-select 'p' || n, pg_temp.u(n), tests.sessao(pg_temp.u(n)) from unnest(array[1, 2, 3, 4]) as n;
+select 'p' || n, pg_temp.u(n), tests.sessao(pg_temp.u(n)) from unnest(array[1, 2, 3, 4, 5, 6]) as n;
 insert into s values
   ('l', pg_temp.u(20), tests.sessao(pg_temp.u(20), 'aal2', interval '0', true)),
   ('a', pg_temp.u(21), tests.sessao(pg_temp.u(21), 'aal2', interval '0', true)),
@@ -49,19 +52,26 @@ create function pg_temp.sid(p text) returns uuid language sql as $$ select s.sid
 -- Os brindes: uma faixa por brinde (os pontos dão a ordem dentro do grupo).
 insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, ativo)
 select 'Faixa Pessoa ' || x.nome, 98800 + x.n, 'Modelo ' || x.nome, 10, 10, false
-  from unnest(array['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) with ordinality as x (nome, n);
+  from unnest(array['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'k', 'm', 'n']) with ordinality as x (nome, n);
+-- Nomes longos (80 caracteres) para i e j.
+insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, ativo)
+select rpad('Faixa Pessoa ' || x.nome || ' ', 80, 'x'), 98880 + x.n, 'Modelo ' || x.nome, 10, 10, false
+  from unnest(array['i', 'j']) with ordinality as x (nome, n);
 create temp table b (nome text primary key, id bigint not null) on commit drop;
 insert into b
 select x.nome, private.conceder_brinde(pg_temp.u(x.dono), w.id, w.nome, w.faixa_pontos, pg_temp.u(x.dono))
-  from (values ('a', 1), ('b', 1), ('c', 1), ('d', 1), ('e', 2), ('f', 3), ('g', 4), ('h', 4)) as x (nome, dono)
-  join public.reward_products w on w.nome = 'Faixa Pessoa ' || x.nome and w.created_at = now()
+  from (values ('a', 1), ('b', 1), ('c', 1), ('d', 1), ('k', 1), ('e', 2), ('f', 3), ('g', 4), ('h', 4), ('i', 5), ('j', 5),
+               ('m', 6), ('n', 6)) as x (nome, dono)
+  join public.reward_products w on w.nome like 'Faixa Pessoa ' || x.nome || '%' and w.created_at = now()
  order by x.nome;
 update public.reward_products set reservado = 1 where nome like 'Faixa Pessoa %' and created_at = now();
 select public.set_profile_address(pg_temp.uid('p' || n), pg_temp.sid('p' || n), pg_temp.cifra('end-' || n), pg_temp.h('end-' || n))
-  from unnest(array[1, 2, 3, 4]) as n;
+  from unnest(array[1, 2, 3, 4, 5, 6]) as n;
 select public.set_profile_data(pg_temp.uid('p' || n), pg_temp.sid('p' || n), 'Pessoa ' || n || ' Confere', '1990-01-15',
                                pg_temp.cifra('cel-' || n), 'SP')
-  from unnest(array[1, 2, 3, 4]) as n;
+  from unnest(array[1, 2, 3, 4, 5, 6]) as n;
+-- k: em conferência, mas com outro endereço (o grupo de b não o leva; vai para outros brindes).
+update public.redemptions set endereco_hash = pg_temp.h('outro-endereco-k') where id = (select id from b where nome = 'k');
 create function pg_temp.b(p text) returns bigint language sql as $$ select b.id from b where b.nome = p $$;
 create function pg_temp.ids(variadic p text[]) returns bigint[] language sql as $$
   select array_agg(pg_temp.b(x) order by pg_temp.b(x)) from unnest(p) as x
@@ -91,17 +101,17 @@ create temp table fila on commit drop as
 select i from jsonb_array_elements(
   public.redemptions_for_review_by_person(pg_temp.uid('l'), pg_temp.sid('l'), (select min(id) from b) - 1, 200) -> 'itens') as i
  where (i ->> 'id')::bigint in (select id from b);
-select is((select count(*)::integer from fila), 4, 'uma linha por pessoa: P1, P2, P3 e P4');
+select is((select count(*)::integer from fila), 6, 'uma linha por pessoa: P1 a P6');
 select results_eq(
   $$ select (i ->> 'id')::bigint, jsonb_array_length(i -> 'brindes'), (i ->> 'abertos_da_pessoa')::integer, i ->> 'situacao'
        from fila where i ->> 'participante' = 'Pessoa 1 Confere' $$,
-  $$ values (pg_temp.b('a'), 3, 4, 'ativo') $$,
-  'P1: o id do brinde mais antigo, os três em conferência (d já saiu) e os quatro abertos da pessoa');
+  $$ values (pg_temp.b('a'), 4, 5, 'ativo') $$,
+  'P1: o id do brinde mais antigo, os quatro em conferência (d já saiu) e os cinco abertos da pessoa');
 select results_eq(
   $$ select (b ->> 'id')::bigint from fila, jsonb_array_elements(i -> 'brindes') as b
       where i ->> 'participante' = 'Pessoa 1 Confere' $$,
-  $$ values (pg_temp.b('a')), (pg_temp.b('b')), (pg_temp.b('c')) $$,
-  'os brindes da linha, pela faixa');
+  $$ values (pg_temp.b('a')), (pg_temp.b('b')), (pg_temp.b('c')), (pg_temp.b('k')) $$,
+  'os brindes da linha, pela faixa (na fila, a pessoa inteira; o grupo separa por endereço)');
 select is((select (i ->> 'prazo_postagem_ate')::timestamptz from fila where i ->> 'participante' = 'Pessoa 1 Confere'),
   (select min(prazo_postagem_ate) from public.redemptions where id = any (pg_temp.ids('a', 'b', 'c'))),
   'o prazo que vence primeiro');
@@ -122,9 +132,10 @@ select results_eq(
   $$ values (pg_temp.b('a')), (pg_temp.b('b')), (pg_temp.b('c')) $$,
   'o grupo: os três em conferência, pela faixa');
 select results_eq(
-  $$ select (o ->> 'id')::bigint, o ->> 'status' from jsonb_array_elements(current_setting('t.g')::jsonb -> 'outros_brindes') as o $$,
-  $$ values (pg_temp.b('d'), 'aprovado'::text) $$,
-  'o brinde já confirmado fica em outros brindes');
+  $$ select (o ->> 'id')::bigint, o ->> 'status' from jsonb_array_elements(current_setting('t.g')::jsonb -> 'outros_brindes') as o
+      order by 1 $$,
+  $$ values (pg_temp.b('d'), 'aprovado'::text), (pg_temp.b('k'), 'solicitado') $$,
+  'o brinde já confirmado e o de outro endereço ficam em outros brindes');
 select results_eq(
   $$ select x ->> 'endereco_enc', x ->> 'telefone_enc', x -> 'participante' ->> 'email', (x -> 'participante' ->> 'id')::uuid
        from (select current_setting('t.g')::jsonb as x) y $$,
@@ -168,8 +179,14 @@ select is(pg_temp.status('a') || pg_temp.status('b') || pg_temp.status('c'), 'so
   'nada mudou com as recusas');
 select is(public.release_redemptions(pg_temp.uid('m'), pg_temp.sid('m'), array[pg_temp.b('f')]),
   '{"ok": false, "motivo": "conflict_of_interest"}'::jsonb, 'conflito de interesse: não confirma');
-select is(public.release_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('c', 'a', 'b')) ->> 'status', 'aprovado',
-  'quem abriu o grupo confirma os três de uma vez');
+select is(public.release_redemptions(pg_temp.uid('m'), pg_temp.sid('m'), array[pg_temp.b('e'), pg_temp.b('f')]),
+  '{"ok": false, "motivo": "conflict_of_interest"}'::jsonb, 'donos misturados com um ligado: o conflito vem antes da recusa');
+select is((select count(*)::integer from public.audit_log a
+            where a.acao = 'conflito_interesse_barrado' and a.actor = pg_temp.u(23) and a.at = now()
+              and a.entidade_id = pg_temp.b('f')::text and a.dados ->> 'etapa' = 'confirmar'),
+  2, 'e vira alerta à gestão, como as outras tentativas');
+select is(public.release_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), array[pg_temp.b('c'), pg_temp.b('a'), pg_temp.b('b')]) ->> 'status',
+  'aprovado', 'quem abriu o grupo confirma os três de uma vez (em qualquer ordem)');
 select results_eq(
   $$ select d.id, d.status, (select e.por from public.redemption_events e where e.redemption_id = d.id and e.status = 'aprovado')
        from public.redemptions d where d.id = any (pg_temp.ids('a', 'b', 'c')) order by d.id $$,
@@ -187,9 +204,30 @@ select results_eq(
              (select string_agg(protocolo, ', ' order by id) from public.redemptions where id = any (pg_temp.ids('a', 'b', 'c')))) $$,
   'um aviso só para o grupo, com os protocolos (o de d veio antes, sozinho)');
 
+-- D30 depois da abertura: P6 muda o celular; a confirmação é recusada sem mudar nada. Depois, a conta sinalizada.
+select public.redemption_review_person(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('m'));
+select public.set_profile_data(pg_temp.uid('p6'), pg_temp.sid('p6'), 'Pessoa 6 Confere', '1990-01-15', pg_temp.cifra('cel-6-novo'), 'SP');
+select throws_ok($$ select public.release_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('m', 'n')) $$,
+  'redemption_changed', 'o celular mudou depois da abertura: a confirmação do grupo é recusada (D30)');
+select is(pg_temp.status('m') || pg_temp.status('n'), 'solicitadosolicitado', 'e nada mudou');
+select is(public.redemption_review_person(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('m')) ->> 'telefone_enc',
+  pg_temp.cifra('cel-6-novo'), 'aberto de novo, o grupo mostra o celular novo');
+update public.profiles set status = 'sinalizado' where id = pg_temp.u(6);
+select throws_ok($$ select public.release_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('m', 'n')) $$,
+  '42501', 'account_flagged', 'conta sinalizada: o grupo não vai para a logística');
+select is(pg_temp.status('m') || pg_temp.status('n'), 'solicitadosolicitado', 'e nada mudou');
+
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Devolver o grupo
 -- ---------------------------------------------------------------------------------------------------------------------
+select throws_ok($$ select public.return_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('e', 'g'), 'O CEP não bate com a cidade.') $$,
+  '22023', 'redemptions_not_grouped', 'devolver: donos diferentes');
+select throws_ok($$ select public.return_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('a', 'k'), 'O CEP não bate com a cidade.') $$,
+  'not_in_review', 'devolver: um fora da conferência');
+select throws_ok($$ select public.return_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('k', 'b'), 'O CEP não bate com a cidade.') $$,
+  'not_in_review', 'devolver: o confirmado não volta');
+select is(public.return_redemptions(pg_temp.uid('m'), pg_temp.sid('m'), pg_temp.ids('f'), 'O CEP não bate com a cidade.'),
+  '{"ok": false, "motivo": "conflict_of_interest"}'::jsonb, 'devolver: conflito de interesse');
 select throws_ok($$ select public.return_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('g', 'h'), 'curto') $$,
   '22023', 'reason_required', 'devolver exige o texto (10 a 400 caracteres)');
 select is(public.return_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('g', 'h'), '  O CEP não   bate com a cidade.  ') ->> 'status',
@@ -209,6 +247,20 @@ select is((select count(*)::integer from public.audit_log a
             where a.acao = 'resgate_devolvido' and a.actor = pg_temp.u(20) and a.at = now()
               and a.entidade_id in (select x::text from unnest(pg_temp.ids('g', 'h')) as x)),
   2, 'um registro de auditoria por brinde, sem o texto');
+select public.return_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('i', 'j'), 'O número da casa está faltando no endereço.');
+select is((select texto from public.notifications where user_id = pg_temp.u(5) and tipo = 'resgate_status' and created_at = now()),
+  '2 brindes · O número da casa está faltando no endereço. Corrija no Perfil: os brindes voltam para a conferência quando o perfil for salvo.',
+  'nomes longos: "2 brindes", e o texto de quem confere vai inteiro');
+
+-- O teto de endereços: estourado, o grupo não abre e não grava leitura.
+update public.settings set valor = '1' where chave = 'logistica_enderecos_hora';
+select is(public.redemption_review_person(pg_temp.uid('m'), pg_temp.sid('m'), pg_temp.b('e')) ->> 'ok', 'true',
+  'a primeira abertura da hora passa');
+select is(public.redemption_review_person(pg_temp.uid('m'), pg_temp.sid('m'), pg_temp.b('e')) ->> 'motivo', 'address_cap',
+  'a segunda bate no teto');
+select is((select count(*)::integer from public.audit_log a
+            where a.acao = 'endereco_visto' and a.actor = pg_temp.u(23) and a.at = now() and a.entidade_id = pg_temp.b('e')::text),
+  1, 'e não grava leitura');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Quem continua fora

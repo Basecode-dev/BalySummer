@@ -225,7 +225,10 @@ describe('conferencia confirmarTodos e devolverTodos: o grupo de uma vez', () =>
     ['id inválido', [0]],
   ])('ids %s → entrada_invalida, sem chamar o banco', async (_caso, ids) => {
     const amb = montarResgate()
-    expect(await chamar(conferencia.confirmarTodos, amb, amb.auditor.token, { ids })).toMatchObject({ ok: false })
+    expect(await chamar(conferencia.confirmarTodos, amb, amb.auditor.token, { ids })).toMatchObject({
+      ok: false,
+      erro: 'entrada_invalida',
+    })
     expect(
       await chamar(conferencia.devolverTodos, amb, amb.auditor.token, { ids, texto: 'O CEP não bate.' }),
     ).toMatchObject({ ok: false })
@@ -268,6 +271,15 @@ describe('conferencia confirmarTodos e devolverTodos: o grupo de uma vez', () =>
         texto: 'O CEP não bate com a cidade.',
       }),
     ).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('conta sinalizada depois do pedido (account_flagged) → conta_sinalizada para a equipe', async () => {
+    const amb = montarResgate()
+    amb.lancar('release_redemptions', 'account_flagged', '42501')
+    expect(await chamar(conferencia.confirmarTodos, amb, amb.auditor.token, { ids: [41, 57] })).toEqual({
+      ok: false,
+      erro: 'conta_sinalizada',
+    })
   })
 
   test('conflito de interesse devolvido pelo banco → conflito_interesse', async () => {

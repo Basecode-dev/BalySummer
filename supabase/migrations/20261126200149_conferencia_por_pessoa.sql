@@ -100,6 +100,9 @@ begin
   if v_grupo is null or not p_id = any (v_grupo) then
     raise exception 'not_in_review';
   end if;
+  -- Relido depois da trava: o endereço e o celular devolvidos são os da versão que a D30 guarda abaixo (uma troca
+  -- entre a primeira leitura e a trava não passa sem ser vista).
+  select * into v_red from public.redemptions d where d.id = p_id;
   -- D30: um `endereco_visto` por brinde do grupo, com a versão vista (o último `dados_atualizados` ou `solicitado`),
   -- que a confirmação confere.
   perform private.audit(p_user_id, 'endereco_visto', 'redemptions', g.id::text, jsonb_build_object('versao', g.versao))
@@ -181,6 +184,27 @@ begin
 end
 $$;
 
+-- O conflito de interesse de cada dono dos ids (antes da recusa por dono diferente): toda tentativa com conta ligada
+-- vira alerta à gestão, como na conferência de um brinde. Devolve a primeira recusa, ou nulo.
+create function private.conflito_do_grupo(p_staff uuid, p_ids bigint[], p_etapa text)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_dono record;
+  v_conf jsonb;
+  v_primeira jsonb;
+begin
+  for v_dono in select d.user_id, min(d.id) as id from public.redemptions d where d.id = any (p_ids)
+                 group by d.user_id order by min(d.id) loop
+    v_conf := private.barrar_conflito_resgate(p_staff, v_dono.id, v_dono.user_id, p_etapa);
+    v_primeira := coalesce(v_primeira, v_conf);
+  end loop;
+  return v_primeira;
+end
+$$;
+
 -- Depois das travas: todos em conferência (`not_in_review`) e no mesmo envio (mesmo tipo de entrega e mesmo endereço).
 create function private.grupo_conferivel(p_ids bigint[])
 returns void
@@ -214,12 +238,12 @@ begin
   if not private.papel(p_user_id, p_session_id, 'auditor', 'gestao', 'logistica') then
     raise exception 'forbidden' using errcode = '42501';
   end if;
-  v_dono := private.dono_do_grupo(p_ids);
-  v_ids := (select array_agg(x order by x) from unnest(p_ids) as x);
-  v_conf := private.barrar_conflito_resgate(p_user_id, v_ids[1], v_dono, 'confirmar');
+  v_conf := private.conflito_do_grupo(p_user_id, p_ids, 'confirmar');
   if v_conf is not null then
     return v_conf;
   end if;
+  v_dono := private.dono_do_grupo(p_ids);
+  v_ids := (select array_agg(x order by x) from unnest(p_ids) as x);
   perform private.dono_liberado(v_dono);
   perform 1 from public.redemptions d where d.id = any (v_ids) order by d.id for update;
   perform private.grupo_conferivel(v_ids);
@@ -272,12 +296,12 @@ begin
   if char_length(v_texto) not between 10 and 400 or v_texto ~ '[[:cntrl:]]' then
     raise exception 'reason_required' using errcode = '22023';
   end if;
-  v_dono := private.dono_do_grupo(p_ids);
-  v_ids := (select array_agg(x order by x) from unnest(p_ids) as x);
-  v_conf := private.barrar_conflito_resgate(p_user_id, v_ids[1], v_dono, 'devolver');
+  v_conf := private.conflito_do_grupo(p_user_id, p_ids, 'devolver');
   if v_conf is not null then
     return v_conf;
   end if;
+  v_dono := private.dono_do_grupo(p_ids);
+  v_ids := (select array_agg(x order by x) from unnest(p_ids) as x);
   perform 1 from public.redemptions d where d.id = any (v_ids) order by d.id for update;
   perform private.grupo_conferivel(v_ids);
   if exists (select 1 from public.redemptions d where d.id = any (v_ids) and d.origem <> 'faixa') then
@@ -294,10 +318,14 @@ begin
                         jsonb_build_object('de', 'solicitado', 'para', 'disponivel'))
      from unnest(v_ids) as x
     order by x;
-  -- Um aviso só: os brindes (pelo nome), o texto e o que fazer (no limite de 500 caracteres do aviso).
+  -- Um aviso só: os brindes (pelo nome), o texto e o que fazer (no limite de 500 caracteres do aviso). Com nomes que
+  -- não cabem ao lado do texto (até 400), "N brindes": o corte fica só no texto, como no aviso de um brinde.
   select string_agg(distinct w.nome, ', ' order by w.nome) into v_nomes
     from public.redemptions d join public.reward_products w on w.id = d.reward_product_id
    where d.id = any (v_ids);
+  if cardinality(v_ids) > 1 and char_length(v_nomes) > 80 then
+    v_nomes := cardinality(v_ids) || ' brindes';
+  end if;
   v_sufixo := case when cardinality(v_ids) = 1
                    then ' Corrija no Perfil: o brinde volta para a conferência quando o perfil for salvo.'
                    else ' Corrija no Perfil: os brindes voltam para a conferência quando o perfil for salvo.' end;
@@ -316,6 +344,7 @@ revoke all on function public.release_redemptions(uuid, uuid, bigint[]) from pub
 revoke all on function public.return_redemptions(uuid, uuid, bigint[], text) from public, anon, authenticated;
 revoke all on function private.dono_do_grupo(bigint[]) from public, anon, authenticated;
 revoke all on function private.grupo_conferivel(bigint[]) from public, anon, authenticated;
+revoke all on function private.conflito_do_grupo(uuid, bigint[], text) from public, anon, authenticated;
 grant execute on function public.redemptions_for_review_by_person(uuid, uuid, bigint, integer) to service_role;
 grant execute on function public.redemption_review_person(uuid, uuid, bigint) to service_role;
 grant execute on function public.release_redemptions(uuid, uuid, bigint[]) to service_role;
