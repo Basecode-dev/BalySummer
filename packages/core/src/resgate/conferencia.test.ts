@@ -55,7 +55,7 @@ function pedido(amb: Amb, extra: Record<string, unknown> = {}) {
   }
 }
 
-describe('conferencia listar: só auditor; do mais antigo; nome abreviado', () => {
+describe('conferencia listar: auditor, gestão e logística; do mais antigo; nome abreviado', () => {
   test('a fila com o nome abreviado, o prazo, os brindes da pessoa e o cursor opaco', async () => {
     const amb = montarResgate()
     const item = {
@@ -88,9 +88,18 @@ describe('conferencia listar: só auditor; do mais antigo; nome abreviado', () =
     })
   })
 
-  test('logística, leitura e participante não listam', async () => {
+  test('S-20 (26/11): a logística lista como o auditor', async () => {
     const amb = montarResgate()
-    for (const conta of [amb.logistica, amb.leitura, amb.participante]) {
+    amb.responder('redemptions_for_review', () => ({ data: { itens: [], proximo: null }, error: null }))
+    expect(await chamar(conferencia.listar, amb, amb.logistica.token, {})).toEqual({
+      ok: true,
+      dados: { itens: [], proximo_cursor: null },
+    })
+  })
+
+  test('leitura e participante não listam', async () => {
+    const amb = montarResgate()
+    for (const conta of [amb.leitura, amb.participante]) {
       expect(await chamar(conferencia.listar, amb, conta.token, {})).toMatchObject({ ok: false })
     }
     expect(amb.chamadasDe('redemptions_for_review')).toHaveLength(0)
@@ -172,7 +181,7 @@ describe('conferencia ver: o pedido, decifrado só aqui', () => {
   })
 })
 
-describe('conferencia confirmar, devolver e cancelar: só auditor', () => {
+describe('conferencia confirmar, devolver e cancelar: auditor, gestão e logística', () => {
   test('confirmar: solicitado → aprovado (vai para a logística)', async () => {
     const amb = montarResgate()
     amb.responder('release_redemption', () => ({ data: { ok: true, id: 41, status: 'aprovado' }, error: null }))
@@ -246,9 +255,34 @@ describe('conferencia confirmar, devolver e cancelar: só auditor', () => {
     })
   })
 
-  test('logística e leitura não confirmam, não devolvem e não cancelam pela conferência', async () => {
+  test('S-20 (26/11): a logística confirma, devolve e cancela como o auditor', async () => {
     const amb = montarResgate()
-    for (const conta of [amb.logistica, amb.leitura]) {
+    amb.responder('release_redemption', () => ({ data: { ok: true, id: 41, status: 'aprovado' }, error: null }))
+    amb.responder('return_redemption', () => ({ data: { ok: true, id: 41, status: 'disponivel' }, error: null }))
+    amb.responder('cancel_redemption', () => ({
+      data: { ok: true, id: 41, status: 'cancelado', pontos_devolvidos: 0 },
+      error: null,
+    }))
+    const token = amb.logistica.token
+    expect(await chamar(conferencia.confirmar, amb, token, { id: 41 })).toEqual({
+      ok: true,
+      dados: { id: 41, status: 'aprovado' },
+    })
+    expect(
+      await chamar(conferencia.devolver, amb, token, { id: 41, texto: 'O CEP não bate com a cidade.' }),
+    ).toMatchObject({
+      ok: true,
+    })
+    expect(
+      await chamar(conferencia.cancelar, amb, token, { id: 41, motivo: 'suspeita de fraude no cadastro' }),
+    ).toMatchObject({
+      ok: true,
+    })
+  })
+
+  test('a leitura não confirma, não devolve e não cancela pela conferência', async () => {
+    const amb = montarResgate()
+    for (const conta of [amb.leitura]) {
       expect(await chamar(conferencia.confirmar, amb, conta.token, { id: 41 })).toEqual({
         ok: false,
         erro: 'sem_permissao',

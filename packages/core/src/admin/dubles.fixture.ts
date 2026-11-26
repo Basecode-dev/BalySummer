@@ -41,7 +41,7 @@ const OITO_HORAS = 8 * 3600_000
  */
 const TELAS_DO_PAPEL: Readonly<Record<Papel, readonly string[]>> = {
   auditor: ['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo'],
-  logistica: ['resgates', 'resumo', 'estoque'],
+  logistica: ['conferencia', 'resgates', 'resumo', 'estoque'],
   gestao: [
     'dashboard',
     'resumo',

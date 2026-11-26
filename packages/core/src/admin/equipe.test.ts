@@ -744,7 +744,7 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
     // A logística também tem o Resumo (a visão dela é decidida no banco).
     const log = eq.membro('logistica@teste.local', 'logistica', { cpf: CPF_NOVO })
     const deLog = await chamar(equipe.eu)(eq.sessao(log, 'aal2'))
-    expect(deLog.ok && deLog.dados.telas).toEqual(['resgates', 'resumo', 'estoque'])
+    expect(deLog.ok && deLog.dados.telas).toEqual(['conferencia', 'resgates', 'resumo', 'estoque'])
   })
 
   test('com aal1: telas vazias e MFA pendente; participante → sem_permissao', async () => {
