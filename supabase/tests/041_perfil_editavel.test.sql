@@ -331,7 +331,10 @@ select results_eq(
       order by x.nome collate "C" $$,
   $$ values ('private.lgpd_dados_titular'), ('private.resgate_resposta'), ('private.resumo_recalcular_minuto'),
             ('private.resumo_recalcular_noite'), ('public.historico_resgates'), ('public.redemption_detail_logistics'),
-            ('public.redemption_review_detail'), ('public.release_redemption') $$,
+            ('public.redemption_review_detail'),
+            -- S-21: o grupo lê a versão de cada brinde (`dados_atualizados` e `solicitado`, como o pedido de um brinde só)
+            -- e a confirmação do grupo confere a D30 de cada um (como a `release_redemption`).
+            ('public.redemption_review_person'), ('public.release_redemption'), ('public.release_redemptions') $$,
   'os leitores da linha do tempo são os conhecidos (um leitor novo decide o que faz com o dados_atualizados)');
 select results_eq(
   $$ select h ->> 'status', (select array_agg(e ->> 'status' order by j) from jsonb_array_elements(h -> 'eventos') with ordinality as y (e, j))

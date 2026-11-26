@@ -12,8 +12,9 @@
  *    da faixa, sem débito);
  * 3. participante: `cartela` (acumulado 9) → `premios listar --logado` (faixa atingida e o brinde já `solicitado`
  *    sozinho, sem confirmação: liberado para a entrega com o prazo de 30 dias) → `historico resgates` (solicitado);
- * 4. auditor: `conferencia ver` (abre o pedido: endereço e celular copiados do perfil; D30, o banco guarda a versão
- *    vista) → `conferencia confirmar` (`solicitado` → `aprovado`; auditoria_resgates); logística de teste: `admin
+ * 4. auditor: `conferencia ver-pessoa` (S-21: abre o grupo do pedido, aqui só ele: endereço e celular copiados do
+ *    perfil; D30, o banco guarda a versão vista de cada brinde) → `conferencia confirmar-todos` (`solicitado` →
+ *    `aprovado`; auditoria_resgates); logística de teste: `admin
  *    entrar` (TOTP) → `logistica avancar` (→ `separado`) → `logistica avancar --rastreio --link` (→ `enviado`);
  * 5. participante: `historico resgates` (enviado, com o rastreio);
  * 6. logística: `logistica reenviar --confirmar` (extraviado ou avariado, regulamento 9.9: → `separado`, sem rastreio)
@@ -71,8 +72,8 @@ export const CONTRATO_DA_CLI_3 = {
     premiosLogado: ['premios', 'listar'],
     enderecoDefinir: ['conta', 'endereco', 'definir'],
     dados: ['conta', 'dados'],
-    verPedido: ['conferencia', 'ver'],
-    conferir: ['conferencia', 'confirmar'],
+    verPedido: ['conferencia', 'ver-pessoa'],
+    conferir: ['conferencia', 'confirmar-todos'],
     avancar: ['logistica', 'avancar'],
     reenviar: ['logistica', 'reenviar'],
     planilha: ['logistica', 'planilha'],
@@ -274,18 +275,25 @@ function passoBrindeSolicitado(p: Ator): DefinicaoDoPasso {
 /**
  * D30 (regulamento_vs3, seção 6): o auditor abre o pedido antes de confirmar (o banco guarda a versão vista; confirmar
  * sem ter aberto é recusado com `resgate_alterado`). O brinde liberado sozinho traz o endereço e o celular do perfil;
- * a CLI os imprime mascarados.
+ * a CLI os imprime mascarados. S-21: abre o grupo do pedido (os brindes da pessoa em conferência no mesmo endereço);
+ * a persona do roteiro tem um brinde só, e o grupo é ele.
  */
 function passoVerPedido(a: Ator): DefinicaoDoPasso {
   return {
-    comando: 'conferencia ver',
+    comando: 'conferencia ver-pessoa',
     chamada: (m) => ({ args: json(CONTRATO_DA_CLI_3.comandos.verPedido, '--id', lido(m, 'resgate')), env: a.env }),
     verificar: (r, m) =>
       exigirSucesso(r, (d) => {
-        if (d.id !== m.resgate || d.protocolo !== m.protocolo_resgate || d.status !== 'solicitado') {
-          return falhou(
-            `status ${JSON.stringify(d.status ?? null)}, esperado solicitado do ${lido(m, 'protocolo_resgate')}`,
-          )
+        const brindes = Array.isArray(d.brindes) ? d.brindes.map(objeto) : []
+        const [brinde] = brindes
+        if (
+          d.id !== m.resgate ||
+          brindes.length !== 1 ||
+          brinde?.id !== m.resgate ||
+          brinde?.protocolo !== m.protocolo_resgate ||
+          brinde?.status !== 'solicitado'
+        ) {
+          return falhou(`o grupo não é só o ${lido(m, 'protocolo_resgate')} em conferência`)
         }
         if (d.endereco_decifrado !== true || texto(objeto(d.participante)?.celular) === null) {
           return falhou('o pedido não traz o endereço e o celular copiados do perfil')
@@ -295,14 +303,14 @@ function passoVerPedido(a: Ator): DefinicaoDoPasso {
   }
 }
 
-/** auditoria_resgates (10/11): o auditor confere o pedido; só então ele entra na fila da logística. */
+/** auditoria_resgates (10/11): o auditor confere o grupo; só então ele entra na fila da logística (S-21). */
 function passoConferir(a: Ator): DefinicaoDoPasso {
   return {
-    comando: 'conferencia confirmar',
-    chamada: (m) => ({ args: json(CONTRATO_DA_CLI_3.comandos.conferir, '--id', lido(m, 'resgate')), env: a.env }),
+    comando: 'conferencia confirmar-todos',
+    chamada: (m) => ({ args: json(CONTRATO_DA_CLI_3.comandos.conferir, '--ids', lido(m, 'resgate')), env: a.env }),
     verificar: (r, m) =>
       exigirSucesso(r, (d) =>
-        d.id === m.resgate && d.status === 'aprovado'
+        Array.isArray(d.ids) && d.ids.length === 1 && d.ids[0] === m.resgate && d.status === 'aprovado'
           ? certo(`${lido(m, 'protocolo_resgate')} conferido: solicitado → aprovado`)
           : falhou(`status ${JSON.stringify(d.status ?? null)}, esperado aprovado`),
       ),

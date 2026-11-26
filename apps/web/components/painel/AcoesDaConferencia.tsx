@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
-import { cancelarPedido, confirmarPedido, devolverPedido } from '@/lib/acoes/conferencia'
+import { cancelarPedido, confirmarGrupo, devolverGrupo } from '@/lib/acoes/conferencia'
 import { Aviso } from './Aviso.tsx'
 import { useAvisos } from './Avisos'
 import { px } from './colega.ts'
@@ -12,17 +12,25 @@ import { erroDoCampo, useAcao } from './useAcao'
 import type { FalhaDaAcao } from './useAcao'
 
 /**
- * As decisões do auditor sobre um pedido de resgate (auditoria_resgates, 10/11): **Confirmar** (vai para a fila da
- * logística), **Devolver** (com o texto do que o participante precisa corrigir; o brinde volta a aguardar o endereço e
- * o celular, e S-12, regulamento vs3: ele corrige no Perfil e o brinde volta sozinho para a conferência, sem confirmar
- * nada) e **Cancelar** (definitivo, com motivo). Depois de decidir, volta para a fila: o pedido deixa de estar em
- * conferência.
+ * As decisões sobre os pedidos de resgate em conferência (auditoria_resgates, 10/11): **Confirmar** (vai para a fila
+ * da logística), **Devolver** (com o texto do que o participante precisa corrigir; o brinde volta a aguardar o endereço
+ * e o celular, e S-12, regulamento vs3: ele corrige no Perfil e o brinde volta sozinho para a conferência, sem
+ * confirmar nada) e **Cancelar** (definitivo, com motivo). S-21 (P-346): confirmar e devolver valem para o grupo (os
+ * brindes da pessoa em conferência no mesmo endereço), de uma vez; cancelar é de um brinde, escolhido na janela.
+ * Depois de decidir, volta para a fila: o que sobrar da pessoa continua lá.
  */
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 type Janela = 'devolver' | 'cancelar' | null
 
-export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; readonly protocolo: string }) {
+export interface BrindeDaDecisao {
+  readonly id: number
+  readonly protocolo: string
+  /** "01 ioiô BALY · faixa de 30" */
+  readonly rotulo: string
+}
+
+export function AcoesDaConferencia({ brindes }: { readonly brindes: readonly BrindeDaDecisao[] }) {
   const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
@@ -31,6 +39,10 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
   const erroTexto = erroDoCampo(falha, 'texto')
   const erroMotivo = erroDoCampo(falha, 'motivo')
+  const ids = brindes.map((b) => b.id)
+  const varios = brindes.length > 1
+  const n = String(brindes.length)
+  const nomeDoGrupo = varios ? `${n} pedidos` : (brindes[0]?.protocolo ?? 'Pedido')
 
   function concluir(texto: string) {
     avisar(texto)
@@ -40,43 +52,54 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
   async function confirmar() {
     setEnviando(true)
     setFalha(null)
-    const r = await executar(() => confirmarPedido(id))
+    const r = await executar(() => confirmarGrupo(ids))
     setEnviando(false)
     if (!r.ok) {
       setFalha(r)
       return
     }
-    concluir(`${protocolo} confirmado: foi para a logística.`)
+    concluir(
+      varios
+        ? `${nomeDoGrupo} confirmados: foram para a logística.`
+        : `${nomeDoGrupo} confirmado: foi para a logística.`,
+    )
   }
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>, qual: 'devolver' | 'cancelar') {
     evento.preventDefault()
     const form = new FormData(evento.currentTarget)
+    const alvo = varios ? Number(form.get('brinde')) : (brindes[0]?.id ?? 0)
     setEnviando(true)
     setFalha(null)
     const r =
       qual === 'devolver'
-        ? await executar(() => devolverPedido(id, form))
-        : await executar(() => cancelarPedido(id, form))
+        ? await executar(() => devolverGrupo(ids, form))
+        : await executar(() => cancelarPedido(alvo, form))
     setEnviando(false)
     if (!r.ok) {
       setFalha(r)
       return
     }
     setJanela(null)
-    concluir(qual === 'devolver' ? `${protocolo} devolvido ao participante.` : `${protocolo} cancelado.`)
+    if (qual === 'devolver') {
+      concluir(varios ? `${nomeDoGrupo} devolvidos ao participante.` : `${nomeDoGrupo} devolvido ao participante.`)
+    } else {
+      concluir(`${brindes.find((b) => b.id === alvo)?.protocolo ?? 'Pedido'} cancelado.`)
+    }
   }
 
   return (
     <section className={px('cartao pilha')} style={g('12px')}>
       <h2>Decisão</h2>
       <p className={px('peq suave')}>
-        Confira o nome, o endereço, o celular e os pontos. Está tudo certo? Confirme e o pedido vai para a logística.
+        {varios
+          ? `Confira o nome, o endereço, o celular e os pontos. Está tudo certo? Confirme e os ${n} pedidos vão juntos para a logística.`
+          : 'Confira o nome, o endereço, o celular e os pontos. Está tudo certo? Confirme e o pedido vai para a logística.'}
       </p>
       {falha === null || janela !== null ? null : <Aviso tipo="erro">{falha.mensagem}</Aviso>}
       <div className={px('linha')} style={g('8px')}>
         <button className={px('botao')} type="button" disabled={enviando} onClick={() => void confirmar()}>
-          Confirmar e enviar à logística
+          {varios ? `Confirmar os ${n} e enviar à logística` : 'Confirmar e enviar à logística'}
         </button>
         <button
           className={px('botao botao--contorno')}
@@ -87,7 +110,7 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
             setJanela('devolver')
           }}
         >
-          Devolver para correção
+          {varios ? `Devolver os ${n} para correção` : 'Devolver para correção'}
         </button>
         <button
           className={px('botao botao--contorno')}
@@ -98,7 +121,7 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
             setJanela('cancelar')
           }}
         >
-          Cancelar pedido
+          {varios ? 'Cancelar um pedido' : 'Cancelar pedido'}
         </button>
       </div>
 
@@ -110,10 +133,19 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
         }}
       >
         <form className={px('pilha')} style={g('12px')} noValidate onSubmit={(e) => void enviar(e, 'devolver')}>
-          <p className={px('peq')}>
-            O brinde volta para o participante, que corrige o endereço ou o celular no Perfil; ao salvar, o brinde volta
-            sozinho para a conferência, e o prazo de 30 dias recomeça. Ele vê este texto no aviso e no cartão do brinde.
-          </p>
+          {varios ? (
+            <p className={px('peq')}>
+              Os {n} brindes voltam para o participante, que corrige o endereço ou o celular no Perfil; ao salvar, eles
+              voltam sozinhos para a conferência, e o prazo de 30 dias recomeça. Ele vê este texto no aviso e no cartão
+              de cada brinde.
+            </p>
+          ) : (
+            <p className={px('peq')}>
+              O brinde volta para o participante, que corrige o endereço ou o celular no Perfil; ao salvar, o brinde
+              volta sozinho para a conferência, e o prazo de 30 dias recomeça. Ele vê este texto no aviso e no cartão do
+              brinde.
+            </p>
+          )}
           <div className={px('campo', erroTexto !== null && 'campo--erro')}>
             <label htmlFor="conf-texto">O que o participante precisa corrigir</label>
             <textarea
@@ -137,13 +169,26 @@ export function AcoesDaConferencia({ id, protocolo }: { readonly id: number; rea
 
       <Folha
         aberta={janela === 'cancelar'}
-        titulo="Cancelar pedido"
+        titulo={varios ? 'Cancelar um pedido' : 'Cancelar pedido'}
         aoFechar={() => {
           setJanela(null)
         }}
       >
         <form className={px('pilha')} style={g('12px')} noValidate onSubmit={(e) => void enviar(e, 'cancelar')}>
           <p className={px('peq')}>O cancelamento é definitivo e a gestão recebe um alerta.</p>
+          {varios ? (
+            <div className={px('campo')}>
+              <label htmlFor="conf-brinde">Qual pedido</label>
+              <select className={px('entrada')} id="conf-brinde" name="brinde" required defaultValue={String(ids[0])}>
+                {brindes.map((b) => (
+                  <option key={b.id} value={String(b.id)}>
+                    {b.protocolo} · {b.rotulo}
+                  </option>
+                ))}
+              </select>
+              <p className={px('mini suave')}>Os outros continuam em conferência.</p>
+            </div>
+          ) : null}
           <div className={px('campo', erroMotivo !== null && 'campo--erro')}>
             <label htmlFor="conf-motivo">Motivo</label>
             <textarea className={px('entrada')} id="conf-motivo" name="motivo" rows={3} maxLength={200} required />
