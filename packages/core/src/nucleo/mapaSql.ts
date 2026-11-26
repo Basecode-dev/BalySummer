@@ -154,6 +154,9 @@ export const MAPA_SQL = {
   idem_reutilizado: 'idem_reutilizado',
   // perfil_editavel (S-11, revisão de 13/11): `release_redemption` com troca do titular depois da última abertura.
   redemption_changed: 'resgate_alterado',
+  // S-21 (conferencia_por_pessoa): `release_redemptions` e `return_redemptions` com pedidos de donos, endereços ou
+  // entregas diferentes.
+  redemptions_not_grouped: 'pedidos_nao_agrupados',
 
   // ── R1 (S-09; migração regulamento_oficial): recusas devolvidas por check_receipt_key, issue_upload e
   // submit_receipt depois de cadastro_fim (12.6) e com 200 pontos aprovados (6.6).

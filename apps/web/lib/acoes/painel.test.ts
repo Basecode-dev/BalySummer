@@ -206,14 +206,21 @@ describe('logística', () => {
   })
 })
 
-describe('conferência dos pedidos (auditoria_resgates)', () => {
-  test('confirmar, devolver e cancelar: campo a campo (nada além do id e do texto), e a fila é relida', async () => {
-    await conferenciaAcoes.confirmarPedido('7')
-    await conferenciaAcoes.devolverPedido(7, formulario({ texto: 'O CEP não bate com a cidade.', status: 'aprovado' }))
+describe('conferência dos pedidos (auditoria_resgates; S-21: o grupo)', () => {
+  test('confirmar e devolver o grupo, cancelar um: campo a campo (nada além dos ids e do texto), e a fila é relida', async () => {
+    await conferenciaAcoes.confirmarGrupo(['7', 9])
+    await conferenciaAcoes.devolverGrupo(
+      [7, 9],
+      formulario({ texto: 'O CEP não bate com a cidade.', status: 'aprovado' }),
+    )
     await conferenciaAcoes.cancelarPedido(7, formulario({ motivo: 'suspeita de fraude', pontos: '10' }))
     expect(d.chamadas).toEqual([
-      { area: 'equipe', servico: conferencia.confirmar, entrada: { id: 7 } },
-      { area: 'equipe', servico: conferencia.devolver, entrada: { id: 7, texto: 'O CEP não bate com a cidade.' } },
+      { area: 'equipe', servico: conferencia.confirmarTodos, entrada: { ids: [7, 9] } },
+      {
+        area: 'equipe',
+        servico: conferencia.devolverTodos,
+        entrada: { ids: [7, 9], texto: 'O CEP não bate com a cidade.' },
+      },
       { area: 'equipe', servico: conferencia.cancelar, entrada: { id: 7, motivo: 'suspeita de fraude' } },
     ])
     expect(d.revalidatePath.mock.calls).toEqual([
@@ -223,9 +230,16 @@ describe('conferência dos pedidos (auditoria_resgates)', () => {
     ])
   })
 
+  test('ids que não são lista vão como vieram, para o Zod do serviço recusar', async () => {
+    await conferenciaAcoes.confirmarGrupo({ ids: [7], p_user_id: 'x' })
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: conferencia.confirmarTodos, entrada: { ids: { ids: [7], p_user_id: 'x' } } },
+    ])
+  })
+
   test('falha: não relê', async () => {
     d.estado.resposta = { ok: false, erro: 'conflito_interesse', mensagem: 'Conflito' }
-    await conferenciaAcoes.confirmarPedido(7)
+    await conferenciaAcoes.confirmarGrupo([7])
     expect(d.revalidatePath).not.toHaveBeenCalled()
   })
 })

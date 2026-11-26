@@ -389,20 +389,87 @@ export const saidaConferenciaVer = z.object({
 export type SaidaConferenciaVer = z.output<typeof saidaConferenciaVer>
 
 /** Devolver: o texto para o participante corrigir (10 a 400 caracteres; vai só para ele). */
-export const entradaDevolver = z.strictObject({
-  id,
-  texto: z
-    .string({ error: 'motivo_obrigatorio' })
-    .transform((texto) => texto.replace(/\s+/g, ' ').trim())
-    .pipe(
-      z
-        .string()
-        .min(10, { error: 'motivo_obrigatorio' })
-        .max(400, { error: 'motivo_obrigatorio' })
-        .refine((texto) => !/\p{Cc}/u.test(texto), { error: 'motivo_obrigatorio' }),
-    ),
-})
+const textoDaDevolucao = z
+  .string({ error: 'motivo_obrigatorio' })
+  .transform((texto) => texto.replace(/\s+/g, ' ').trim())
+  .pipe(
+    z
+      .string()
+      .min(10, { error: 'motivo_obrigatorio' })
+      .max(400, { error: 'motivo_obrigatorio' })
+      .refine((texto) => !/\p{Cc}/u.test(texto), { error: 'motivo_obrigatorio' }),
+  )
+export const entradaDevolver = z.strictObject({ id, texto: textoDaDevolucao })
 export const saidaDevolver = z.object({ id, status: z.literal('disponivel') })
+
+// ── S-21 (P-346, 26/11): a conferência por pessoa ─────────────────────────────────────────────────────────────────
+
+/** A fila com uma linha por pessoa: os brindes dela em conferência. */
+export const saidaConferenciaPessoas = z.object({
+  itens: z.array(
+    z.object({
+      /** O brinde mais antigo da pessoa em conferência: o link para o grupo. */
+      id,
+      /** Nome abreviado ("Juliana P."): o completo só no `conferencia ver-pessoa`. */
+      participante: z.string(),
+      situacao: z.enum(SITUACOES_DO_PERFIL),
+      brindes: z
+        .array(
+          z.object({
+            id,
+            protocolo: z.string(),
+            pontos: z.int(),
+            premio: z.object({ nome: z.string(), modelo: z.string() }),
+          }),
+        )
+        .min(1),
+      /** A liberação mais antiga e o prazo que vence primeiro. */
+      confirmado_em: ts.nullable(),
+      prazo_postagem_ate: ts.nullable(),
+      atrasado: z.boolean(),
+      abertos_da_pessoa: z.int().min(0),
+    }),
+  ),
+  proximo_cursor: z.string().nullable(),
+})
+export type SaidaConferenciaPessoas = z.output<typeof saidaConferenciaPessoas>
+
+/** Um brinde do grupo (em conferência, no mesmo endereço). */
+const brindeDoGrupo = z.object({
+  id,
+  protocolo: z.string(),
+  status: z.enum(STATUS_DO_RESGATE),
+  pontos: z.int(),
+  premio: z.object({ nome: z.string(), modelo: z.string() }),
+  confirmado_em: ts.nullable(),
+  prazo_postagem_ate: ts.nullable(),
+  atrasado: z.boolean(),
+  /** S-11: a última troca do endereço ou do celular pelo titular depois da liberação deste brinde. */
+  dados_atualizados_em: ts.nullable(),
+})
+
+export const saidaConferenciaVerPessoa = z.object({
+  /** O brinde aberto. */
+  id,
+  participante: saidaConferenciaVer.shape.participante,
+  endereco: enderecoDecifrado.nullable(),
+  enderecos_outras_contas: z.int().min(0),
+  brindes: z.array(brindeDoGrupo).min(1),
+  outros_brindes: z.array(brindeDaPessoa),
+})
+export type SaidaConferenciaVerPessoa = z.output<typeof saidaConferenciaVerPessoa>
+
+/** De 1 a 20 pedidos, sem repetição (o banco confere o dono, a situação, a entrega e o endereço). */
+const idsDoGrupo = z
+  .array(id)
+  .min(1)
+  .max(20)
+  .refine((ids) => new Set(ids).size === ids.length)
+
+export const entradaGrupo = z.strictObject({ ids: idsDoGrupo })
+export const saidaConferirGrupo = z.object({ ids: z.array(id).min(1), status: z.literal('aprovado') })
+export const entradaDevolverGrupo = z.strictObject({ ids: idsDoGrupo, texto: textoDaDevolucao })
+export const saidaDevolverGrupo = z.object({ ids: z.array(id).min(1), status: z.literal('disponivel') })
 
 /** U4: protocolo de um cupom (`C-123`) ou de um resgate (`BALY-2026-000123`) do participante. */
 export const entradaSinalizar = z.strictObject({

@@ -11,11 +11,12 @@ export const metadata: Metadata = { title: 'Auditar resgates' }
 const CURSOR = /^[A-Za-z0-9_-]{1,64}$/
 
 /**
- * A conferência dos pedidos de resgate pelo auditor (auditoria_resgates, 10/11): a fila dos brindes liberados para a
- * entrega (S-12, regulamento vs3: sem confirmação do participante; o brinde é liberado sozinho quando o perfil tem
- * endereço e celular), do mais antigo (o prazo de 30 dias corre desde a liberação, `confirmado_em`), com o nome
- * abreviado, o brinde, a barra do prazo e o selo "N brindes". **Sem endereço nem celular** (só no pedido, leitura
- * auditada). O auditor abre cada um (`prefetch={false}`) para confirmar, devolver ou cancelar.
+ * A conferência dos pedidos de resgate (auditoria_resgates, 10/11; S-20: também a logística): a fila dos brindes
+ * liberados para a entrega (S-12, regulamento vs3: sem confirmação do participante; o brinde é liberado sozinho quando
+ * o perfil tem endereço e celular), do mais antigo (o prazo de 30 dias corre desde a liberação, `confirmado_em`), com o
+ * nome abreviado, os brindes e a barra do prazo. S-21 (P-346): **uma linha por pessoa**, com os brindes dela em
+ * conferência, a liberação mais antiga e o prazo que vence primeiro. **Sem endereço nem celular** (só no pedido,
+ * leitura auditada). Quem confere abre a pessoa (`prefetch={false}`) para confirmar, devolver ou cancelar.
  */
 export default async function Conferencia({
   searchParams,
@@ -35,8 +36,8 @@ export default async function Conferencia({
         </div>
       </div>
       <p className={px('peq suave')}>
-        Brindes liberados para a entrega (faixa atingida, com endereço e celular no perfil). Confira cada um antes de
-        ele ir para a logística: confirme, devolva para correção ou cancele.
+        Brindes liberados para a entrega (faixa atingida, com endereço e celular no perfil), uma linha por pessoa.
+        Confira antes de irem para a logística: confirme, devolva para correção ou cancele.
       </p>
       {!lista.ok ? (
         <Aviso tipo="erro">{lista.mensagem}</Aviso>
@@ -64,7 +65,14 @@ export default async function Conferencia({
                   ) : (
                     lista.dados.itens.map((r) => (
                       <tr key={r.id}>
-                        <td className={px('mono')}>{r.protocolo}</td>
+                        <td className={px('mono')}>
+                          {r.brindes.map((b, n) => (
+                            <span key={b.id}>
+                              {n === 0 ? null : <br />}
+                              {b.protocolo}
+                            </span>
+                          ))}
+                        </td>
                         <td>
                           {r.participante}
                           {r.situacao === 'ativo' ? null : (
@@ -75,15 +83,20 @@ export default async function Conferencia({
                               </span>
                             </>
                           )}
-                          {r.abertos_da_pessoa > 1 ? (
+                          {r.brindes.length > 1 ? (
                             <>
                               <br />
-                              <span className={px('status status--info')}>{r.abertos_da_pessoa} brindes</span>
+                              <span className={px('status status--info')}>{r.brindes.length} brindes</span>
                             </>
                           ) : null}
                         </td>
                         <td>
-                          {r.premio.modelo} ({r.pontos})
+                          {r.brindes.map((b, n) => (
+                            <span key={b.id}>
+                              {n === 0 ? null : <br />}
+                              {b.premio.modelo} ({b.pontos})
+                            </span>
+                          ))}
                         </td>
                         <td className={px('num')}>
                           {r.confirmado_em === null ? '—' : diaMesHora(r.confirmado_em)}

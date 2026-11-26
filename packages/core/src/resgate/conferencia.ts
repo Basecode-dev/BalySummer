@@ -35,9 +35,10 @@ import type { SaidaConferenciaListar, SaidaConferenciaVer } from './esquemas.ts'
  * gestao_audita (12/11): a gestão modera e confere resgates com as mesmas regras do auditor. S-20 (26/11, pedido da
  * Baly): a logística também confere (o banco decide o resto, inclusive o que cada um cancela).
  */
-const PAPEIS = ['auditor', 'gestao', 'logistica'] as const
+export const PAPEIS_DA_CONFERENCIA = ['auditor', 'gestao', 'logistica'] as const
+const PAPEIS = PAPEIS_DA_CONFERENCIA
 /** Conta sinalizada depois do pedido: o auditor vê o motivo real (código da equipe, §4.5). */
-const SINALIZADA: SobrescritaSql = { account_flagged: 'conta_sinalizada' }
+export const SINALIZADA: SobrescritaSql = { account_flagged: 'conta_sinalizada' }
 const CPF_OCULTO = '***.***.***-**'
 
 const status = z.enum(STATUS_DO_RESGATE)
@@ -119,7 +120,11 @@ const DETALHE = z.object({
   outros_brindes: outrosBrindes,
 })
 
-function cpfMascarado(ajuda: { cripto(): Cripto; registrar(detalhe: string): void }, id: string, cifra: string | null) {
+export function cpfMascarado(
+  ajuda: { cripto(): Cripto; registrar(detalhe: string): void },
+  id: string,
+  cifra: string | null,
+) {
   if (cifra === null) return CPF_OCULTO
   try {
     return mascararCpf(ajuda.cripto().decifrar(cifra, `profiles.cpf_enc:${id}`))

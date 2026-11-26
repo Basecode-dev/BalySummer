@@ -107,11 +107,10 @@ function padrao(): Record<string, Resposta> {
       }),
     'conta dados': () =>
       okJson({ alterados: ['celular'], brindes_liberados: 0, brindes_atualizados: 0, brindes_com_a_logistica: 0 }),
-    'conferencia ver': () =>
+    'conferencia ver-pessoa': () =>
       okJson({
         id: 9,
-        protocolo: PROTOCOLO,
-        status,
+        brindes: [{ id: 9, protocolo: PROTOCOLO, status, pontos: 9 }],
         participante: {
           nome: 'Persona R.',
           cpf: '***.***.***-**',
@@ -121,9 +120,9 @@ function padrao(): Record<string, Resposta> {
         endereco: { cep: '01001-***', logradouro: 'Rua ***', numero: '***', bairro: 'Centro', cidade: 'São Paulo' },
         endereco_decifrado: true,
       }),
-    'conferencia confirmar': () => {
+    'conferencia confirmar-todos': () => {
       mudar('aprovado')
-      return okJson({ id: 9, status })
+      return okJson({ ids: [9], status })
     },
     'logistica avancar': (c) => {
       mudar(status === 'aprovado' ? 'separado' : 'enviado')
@@ -195,8 +194,8 @@ const SEQUENCIA = [
   'cartela',
   'premios listar',
   'historico resgates',
-  'conferencia ver',
-  'conferencia confirmar',
+  'conferencia ver-pessoa',
+  'conferencia confirmar-todos',
   'admin entrar',
   'admin mfa',
   'admin entrar',
@@ -235,8 +234,8 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     expect(valorDe(criar, '--nome')).toBe(nomeDoPremioDoRoteiro3(resultado.execucao))
     expect(valorDe(por('premios ativar'), '--id')).toBe('77')
     expect(por('premios listar')?.args).toContain('--logado')
-    expect(valorDe(por('conferencia ver'), '--id')).toBe('9')
-    expect(valorDe(por('conferencia confirmar'), '--id')).toBe('9')
+    expect(valorDe(por('conferencia ver-pessoa'), '--id')).toBe('9')
+    expect(valorDe(por('conferencia confirmar-todos'), '--ids')).toBe('9')
     expect(valorDe(por('logistica avancar', 1), '--rastreio')).toBeUndefined()
     expect(valorDe(por('logistica avancar', 2), '--rastreio')).toBe(rastreioDoRoteiro3(resultado.execucao))
     expect(valorDe(por('logistica avancar', 2), '--link')).toBe(linkDoRoteiro3(rastreioDoRoteiro3(resultado.execucao)))
@@ -338,7 +337,7 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
       'brinde "disponivel", esperado solicitado (liberado sozinho)',
     )
     // Nem a conferência roda com o brinde preso esperando o perfil.
-    expect(aguardando.chamadas.some((c) => nomeDoComando(c) === 'conferencia confirmar')).toBe(false)
+    expect(aguardando.chamadas.some((c) => nomeDoComando(c) === 'conferencia confirmar-todos')).toBe(false)
     const prazoErrado = await rodar({
       'premios listar': () =>
         okJson([
@@ -418,44 +417,62 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
   test('D30: o auditor abre o pedido antes de confirmar; recusado ou sem os dados do perfil, nada é confirmado', async () => {
     const { chamadas } = await rodar()
     const posicao = (nome: string) => chamadas.findIndex((c) => nomeDoComando(c) === nome)
-    expect(posicao('conferencia ver')).toBeGreaterThan(-1)
-    expect(posicao('conferencia ver')).toBeLessThan(posicao('conferencia confirmar'))
-    const recusado = await rodar({ 'conferencia ver': () => erroJson('resgate_fora_de_conferencia') })
-    expect(recusado.resultado.passos[indice('conferencia ver')]).toMatchObject({
+    expect(posicao('conferencia ver-pessoa')).toBeGreaterThan(-1)
+    expect(posicao('conferencia ver-pessoa')).toBeLessThan(posicao('conferencia confirmar-todos'))
+    const recusado = await rodar({ 'conferencia ver-pessoa': () => erroJson('resgate_fora_de_conferencia') })
+    expect(recusado.resultado.passos[indice('conferencia ver-pessoa')]).toMatchObject({
       estado: 'falhou',
       codigo_erro: 'resgate_fora_de_conferencia',
     })
-    expect(recusado.chamadas.some((c) => nomeDoComando(c) === 'conferencia confirmar')).toBe(false)
+    expect(recusado.chamadas.some((c) => nomeDoComando(c) === 'conferencia confirmar-todos')).toBe(false)
     const semCelular = await rodar({
-      'conferencia ver': () =>
+      'conferencia ver-pessoa': () =>
         okJson({
           id: 9,
-          protocolo: PROTOCOLO,
-          status: 'solicitado',
+          brindes: [{ id: 9, protocolo: PROTOCOLO, status: 'solicitado' }],
           participante: { celular: null },
           endereco_decifrado: true,
         }),
     })
-    expect(semCelular.resultado.passos[indice('conferencia ver')]?.evidencia).toBe(
+    expect(semCelular.resultado.passos[indice('conferencia ver-pessoa')]?.evidencia).toBe(
       'o pedido não traz o endereço e o celular copiados do perfil',
     )
     const outroStatus = await rodar({
-      'conferencia ver': () => okJson({ id: 9, protocolo: PROTOCOLO, status: 'disponivel', endereco_decifrado: false }),
+      'conferencia ver-pessoa': () =>
+        okJson({
+          id: 9,
+          brindes: [{ id: 9, protocolo: PROTOCOLO, status: 'disponivel' }],
+          endereco_decifrado: false,
+        }),
     })
-    expect(outroStatus.resultado.passos[indice('conferencia ver')]?.evidencia).toBe(
-      `status "disponivel", esperado solicitado do ${PROTOCOLO}`,
+    expect(outroStatus.resultado.passos[indice('conferencia ver-pessoa')]?.evidencia).toBe(
+      `o grupo não é só o ${PROTOCOLO} em conferência`,
     )
+    // S-21: o grupo com outro brinde além do pedido do roteiro também reprova (a persona tem um brinde só).
+    const grupoMaior = await rodar({
+      'conferencia ver-pessoa': () =>
+        okJson({
+          id: 9,
+          brindes: [
+            { id: 9, protocolo: PROTOCOLO, status: 'solicitado' },
+            { id: 10, protocolo: 'BALY-2026-000010', status: 'solicitado' },
+          ],
+          participante: { celular: '(11) 9****-0000' },
+          endereco_decifrado: true,
+        }),
+    })
+    expect(grupoMaior.resultado.passos[indice('conferencia ver-pessoa')]?.estado).toBe('falhou')
   })
 
   test('confirmar depois de uma mudança (resgate_alterado) reprova o passo e a logística não roda', async () => {
-    const { resultado, chamadas } = await rodar({ 'conferencia confirmar': () => erroJson('resgate_alterado') })
-    expect(resultado.passos[indice('conferencia confirmar')]?.codigo_erro).toBe('resgate_alterado')
+    const { resultado, chamadas } = await rodar({ 'conferencia confirmar-todos': () => erroJson('resgate_alterado') })
+    expect(resultado.passos[indice('conferencia confirmar-todos')]?.codigo_erro).toBe('resgate_alterado')
     expect(chamadas.some((c) => nomeDoComando(c) === 'logistica avancar')).toBe(false)
   })
 
   test('conferência recusada (conta sinalizada) ou avanço sem rastreio reprova o passo', async () => {
-    const sinalizada = await rodar({ 'conferencia confirmar': () => erroJson('conta_sinalizada') })
-    expect(sinalizada.resultado.passos[indice('conferencia confirmar')]?.codigo_erro).toBe('conta_sinalizada')
+    const sinalizada = await rodar({ 'conferencia confirmar-todos': () => erroJson('conta_sinalizada') })
+    expect(sinalizada.resultado.passos[indice('conferencia confirmar-todos')]?.codigo_erro).toBe('conta_sinalizada')
     const semRastreio = await rodar({
       'logistica avancar': (_c, vez) =>
         vez === 1 ? okJson({ id: 9, status: 'separado' }) : okJson({ id: 9, status: 'enviado', rastreio: null }),
@@ -533,24 +550,23 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
       logradouro = valorDe(c, '--logradouro') ?? logradouro
       return definir === undefined ? erroJson('sem_resposta') : definir(c, vez)
     }
-    respostas['conferencia confirmar'] = () => okJson({ id: 9, status: 'aprovado', endereco: { logradouro } })
+    respostas['conferencia confirmar-todos'] = () => okJson({ ids: [9], status: 'aprovado', endereco: { logradouro } })
     const cli = cliFalsa(respostas)
     const resultado = await rodarRoteiro3({ alvo: ALVO_DEV, executor: cli.executor, ...dublesDoMotor(cli.chamadas) })
-    expect(resultado.passos[indice('conferencia confirmar')]?.evidencia).toBe('a saída trouxe o endereço')
+    expect(resultado.passos[indice('conferencia confirmar-todos')]?.evidencia).toBe('a saída trouxe o endereço')
   })
 
   test('S-12: a saída de qualquer passo não pode trazer o celular sintético completo (só mascarado)', async () => {
     const { resultado } = await rodar({
-      'conferencia ver': () =>
+      'conferencia ver-pessoa': () =>
         okJson({
           id: 9,
-          protocolo: PROTOCOLO,
-          status: 'solicitado',
+          brindes: [{ id: 9, protocolo: PROTOCOLO, status: 'solicitado' }],
           participante: { celular: CONTRATO_DA_CLI_3.celular },
           endereco_decifrado: true,
         }),
     })
-    expect(resultado.passos[indice('conferencia ver')]?.evidencia).toBe('a saída trouxe o celular')
+    expect(resultado.passos[indice('conferencia ver-pessoa')]?.evidencia).toBe('a saída trouxe o celular')
     expect(resultado.ok).toBe(false)
   })
 

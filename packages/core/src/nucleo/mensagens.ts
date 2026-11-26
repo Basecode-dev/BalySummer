@@ -74,6 +74,8 @@ export const mensagens = {
   // S-11 (revisão de 13/11) e regulamento_vs3 (D30): só a equipe (conferência). Geral: vale para a troca do endereço
   // ou do celular, para a nova liberação do brinde e para o pedido nunca aberto. Texto para aprovação no PR.
   resgate_alterado: 'O pedido mudou desde a sua última abertura. Abra de novo e confira.',
+  // S-21: texto para aprovação no PR.
+  pedidos_nao_agrupados: 'Estes pedidos não vão juntos (outra pessoa ou outro endereço). Abra de novo e confira.',
   /** só equipe (`logistica conferir`); o participante recebe `conta_restrita` */
   conta_sinalizada: 'Conta sinalizada: o resgate não pode ser aprovado. Cancele com motivo.',
   resgate_final: 'Concluído',
