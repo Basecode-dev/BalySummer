@@ -129,6 +129,8 @@ export const MAPA_SQL = {
   invalid_points: 'pontos_invalidos',
   // produto_nome (09/11): `set_product_name`.
   invalid_product_name: 'nome_do_produto_invalido',
+  // S-17 (embalagem_produto): `edit_product`.
+  invalid_product_packaging: 'embalagem_do_produto_invalida',
   setting_invalid_type: 'entrada_invalida',
   setting_out_of_range: 'entrada_invalida',
   // P-088 (S-07; migrações resgate_v2 e catalogo_v2): conferência pela logística, teto de endereços por hora

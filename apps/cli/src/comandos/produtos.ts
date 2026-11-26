@@ -16,7 +16,8 @@ import { numeroOuTexto } from './resgate.ts'
  * usam a sessão da equipe. Contrato (`--sessao <rótulo> --json`): `produtos pontos --sku s --pontos p` →
  * `{sku, pontos_antes, pontos_depois, vale_desde}`; `produtos ativar|desativar --sku s` → `{sku, ativo}`;
  * `produtos historico --sku s` → `[{pontos_antes, pontos_depois, por, em}]`; `produtos nome --sku s --nome n` (09/11)
- * → `{sku, nome_antes, nome_depois}`.
+ * → `{sku, nome_antes, nome_depois}`; `produtos editar --sku s --nome n --embalagem e` (S-17) → `{sku, nome_antes,
+ * nome_depois, embalagem_antes, embalagem_depois}`.
  */
 
 export function formatarProdutos(produtos: readonly Produto[]): string {
@@ -132,4 +133,32 @@ const nome: Comando = {
   },
 }
 
-export const produtos = { listar, pontos, ativar: ativacao(true), desativar: ativacao(false), historico, nome }
+const editar: Comando = {
+  uso: 'produtos editar --sku <sku> --nome <2-80 caracteres> --embalagem <1-40 caracteres>',
+  resumo: 'Edita o nome e a embalagem do produto (S-17; auditor e gestão): um alerta à gestão por campo que muda',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, sku: { type: 'string' }, nome: { type: 'string' }, embalagem: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const entrada = { sku: values.sku, nome: values.nome, embalagem: values.embalagem }
+    const r = await produtosEquipe.editar(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(
+      r,
+      values.json,
+      (d) => `${d.sku}: "${d.nome_antes} ${d.embalagem_antes}" → "${d.nome_depois} ${d.embalagem_depois}".`,
+    )
+  },
+}
+
+export const produtos = {
+  listar,
+  pontos,
+  ativar: ativacao(true),
+  desativar: ativacao(false),
+  historico,
+  nome,
+  editar,
+}

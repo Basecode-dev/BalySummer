@@ -502,6 +502,118 @@ describe('produtos da equipe (G1 a G3)', () => {
     })
   })
 
+  // S-17 (26/11): editar o nome e a embalagem do produto de uma vez.
+  test('editar: auditor e gestão; o nome e a embalagem chegam ao banco sem espaços sobrando', async () => {
+    const amb = montarResgate()
+    const recebidos: unknown[] = []
+    amb.responder('edit_product', (args) => {
+      recebidos.push([args.p_sku, args.p_nome, args.p_embalagem])
+      return {
+        data: {
+          ok: true,
+          sku: 'kids_limao_200',
+          nome_antes: 'Baly Kids Limão',
+          nome_depois: args.p_nome,
+          embalagem_antes: '200 ml',
+          embalagem_depois: args.p_embalagem,
+        },
+        error: null,
+      }
+    })
+    const r = await chamar(produtosEquipe.editar, amb, amb.auditor.token, {
+      sku: 'kids_limao_200',
+      nome: ' Baly  Kids Limão ',
+      embalagem: ' 220 	 ml ',
+    })
+    expect(r).toEqual({
+      ok: true,
+      dados: {
+        sku: 'kids_limao_200',
+        nome_antes: 'Baly Kids Limão',
+        nome_depois: 'Baly Kids Limão',
+        embalagem_antes: '200 ml',
+        embalagem_depois: '220 ml',
+      },
+    })
+    expect(recebidos).toEqual([['kids_limao_200', 'Baly Kids Limão', '220 ml']])
+    const entrada = { sku: 'kids_limao_200', nome: 'Baly Kids Limão', embalagem: '220 ml' }
+    expect((await chamar(produtosEquipe.editar, amb, amb.gestao.token, entrada)).ok).toBe(true)
+    expect(await chamar(produtosEquipe.editar, amb, amb.logistica.token, entrada)).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+    expect(await chamar(produtosEquipe.editar, amb, amb.participante.token, entrada)).toEqual({
+      ok: false,
+      erro: 'mfa_obrigatorio',
+    })
+  })
+
+  test.each([[''], ['   '], ['a'.repeat(41)], [`2${String.fromCharCode(7)}L`], [42], [undefined]])(
+    'editar: embalagem inválida (%j) → embalagem_do_produto_invalida no campo, sem chamar o banco',
+    async (embalagem) => {
+      const amb = montarResgate()
+      let chamou = false
+      amb.responder('edit_product', () => {
+        chamou = true
+        return { data: null, error: null }
+      })
+      expect(
+        await chamar(produtosEquipe.editar, amb, amb.gestao.token, { sku: 'limao', nome: 'Baly Limão', embalagem }),
+      ).toEqual({
+        ok: false,
+        erro: 'entrada_invalida',
+        campos: { embalagem: 'embalagem_do_produto_invalida' },
+      })
+      expect(chamou).toBe(false)
+    },
+  )
+
+  test('editar: nome inválido → nome_do_produto_invalido no campo; a embalagem de 40 caracteres passa', async () => {
+    const amb = montarResgate()
+    expect(
+      await chamar(produtosEquipe.editar, amb, amb.gestao.token, { sku: 'limao', nome: 'B', embalagem: '2 L' }),
+    ).toEqual({ ok: false, erro: 'entrada_invalida', campos: { nome: 'nome_do_produto_invalido' } })
+    amb.responder('edit_product', (args) => ({
+      data: {
+        ok: true,
+        sku: 'limao',
+        nome_antes: 'Baly Limão',
+        nome_depois: 'Baly Limão',
+        embalagem_antes: '2 L',
+        embalagem_depois: args.p_embalagem,
+      },
+      error: null,
+    }))
+    const longa = 'a'.repeat(40)
+    expect(
+      await chamar(produtosEquipe.editar, amb, amb.gestao.token, {
+        sku: 'limao',
+        nome: 'Baly Limão',
+        embalagem: longa,
+      }),
+    ).toMatchObject({ ok: true, dados: { embalagem_depois: longa } })
+  })
+
+  test('editar: recusa do banco vira o erro do contrato', async () => {
+    const amb = montarResgate()
+    const entrada = { sku: 'limao', nome: 'Baly Limão', embalagem: '2 L' }
+    amb.lancar('edit_product', 'invalid_product_packaging', '22023')
+    expect(await chamar(produtosEquipe.editar, amb, amb.gestao.token, entrada)).toEqual({
+      ok: false,
+      erro: 'embalagem_do_produto_invalida',
+    })
+    amb.lancar('edit_product', 'invalid_product_name', '22023')
+    expect(await chamar(produtosEquipe.editar, amb, amb.gestao.token, entrada)).toEqual({
+      ok: false,
+      erro: 'nome_do_produto_invalido',
+    })
+    amb.lancar('edit_product', 'product_not_found', 'P0002')
+    expect(await chamar(produtosEquipe.editar, amb, amb.gestao.token, { ...entrada, sku: 'nada' })).toEqual({
+      ok: false,
+      erro: 'sku_inexistente',
+    })
+  })
+
   test('ativar e desativar mandam o booleano certo', async () => {
     const amb = montarResgate()
     amb.responder('set_product_active', (args) => ({

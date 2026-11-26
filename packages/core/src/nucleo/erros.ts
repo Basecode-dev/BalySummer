@@ -142,6 +142,8 @@ export type CodigoLogisticaCatalogo =
   | 'pontos_invalidos'
   /** Mudar o nome do produto (09/11): de 2 a 80 caracteres, sem caractere de controle */
   | 'nome_do_produto_invalido'
+  /** S-17: a embalagem do produto, de 1 a 40 caracteres, sem caractere de controle */
+  | 'embalagem_do_produto_invalida'
   | 'premio_com_resgate'
   /**
    * S-11 (revisão de 13/11) e regulamento_vs3: o pedido em conferência mudou depois da última abertura de quem

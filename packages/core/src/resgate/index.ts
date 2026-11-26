@@ -22,6 +22,7 @@ import {
   premiosEditar,
   produtosAtivar,
   produtosDesativar,
+  produtosEditar,
   produtosHistorico,
   produtosListar,
   produtosNome,
@@ -82,6 +83,8 @@ export const produtosEquipe = {
   listar: produtosListar,
   pontos: produtosPontos,
   nome: produtosNome,
+  // S-17: o nome e a embalagem de uma vez
+  editar: produtosEditar,
   ativar: produtosAtivar,
   desativar: produtosDesativar,
   historico: produtosHistorico,

@@ -38,6 +38,7 @@ select throws_ok($$ update public.settings set valor = '200.5' where chave = 'ma
 -- =====================================================================================================================
 -- O Anexo I como está no PDF (produto → apresentações), mais a resposta da Promotora em 04/11/2026: Limão com açúcar
 -- só em 2 L (3 pontos) e o Kids em duas entradas (demais sabores 2, Limão 3), na embalagem do Kids provisório.
+-- S-17 (embalagem_produto, 26/11): o Kids passou a 220 ml, como vem no cupom (decisão do responsável).
 create temp table anexo_i (produto text, apresentacoes text[]) on commit drop;
 insert into anexo_i values
   ('Baly Tradicional', '{250 ml,473 ml,2 L}'), ('Baly Tropical', '{250 ml,473 ml,2 L}'),
@@ -56,7 +57,7 @@ insert into anexo_i values
   ('Baly Bergamota Sem Açúcar', '{250 ml,473 ml,1 L}'), ('Baly Cereja Sem Açúcar', '{250 ml,473 ml,1 L,2 L}'),
   ('Baly Pro Tropical', '{250 ml}'), ('Baly Pro Morango e Pêssego', '{250 ml}'), ('Baly Pro Banana', '{250 ml}'),
   ('Baly Free Tradicional', '{473 ml}'), ('Baly Free Maçã Verde', '{473 ml}'),
-  ('Baly Limão', '{2 L}'), ('Baly Kids (demais sabores)', '{200 ml}'), ('Baly Kids Limão', '{200 ml}');
+  ('Baly Limão', '{2 L}'), ('Baly Kids (demais sabores)', '{220 ml}'), ('Baly Kids Limão', '{220 ml}');
 
 select is((select count(*) from anexo_i a cross join unnest(a.apresentacoes)), 84::bigint,
   'as 81 apresentações do Anexo I e as 3 da resposta da Promotora');
