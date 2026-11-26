@@ -184,6 +184,7 @@ select results_eq(
             ('login_alerta_srv',             'service_role'),
             ('login_check_srv',              'service_role'),
             ('login_fail_srv',               'service_role'),
+            ('logistics_sheet',              'service_role'),
             ('mark_notifications_read',      'service_role'),
             ('moderation_queue_stats',       'service_role'),
             ('notifications_list',           'service_role'),

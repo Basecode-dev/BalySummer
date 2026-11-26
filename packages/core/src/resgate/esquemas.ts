@@ -766,3 +766,12 @@ export type SaidaProcessarImagem = z.output<typeof saidaProcessarImagem>
 /** `premios imagem remover`: a faixa fica sem foto (`removida` falso: já estava sem). */
 export const saidaRemoverImagem = z.object({ id, removida: z.boolean() })
 export type SaidaRemoverImagem = z.output<typeof saidaRemoverImagem>
+
+/** S-19 (P-341): a planilha da logística, pronta para baixar (o CSV, quantas linhas, se cortou e o nome do arquivo). */
+export const saidaPlanilha = z.object({
+  csv: z.string(),
+  linhas: z.int().min(0),
+  cortado: z.boolean(),
+  arquivo: z.string(),
+})
+export type SaidaPlanilha = z.output<typeof saidaPlanilha>

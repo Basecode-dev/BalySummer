@@ -72,3 +72,11 @@ export async function corrigirRastreio(id: unknown, form: FormData) {
   if (r.ok) releitura()
   return limpar(r)
 }
+
+/**
+ * S-19: a planilha dos brindes a enviar (CSV, só a logística). Nada vem da tela: o banco escolhe as linhas, conta o
+ * limite (5 por hora) e alerta a gestão; o arquivo vai direto para o navegador, sem link nem cópia no servidor.
+ */
+export async function baixarPlanilha() {
+  return limpar(await (await equipe()).chamar(logistica.planilha, {}))
+}

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { COLUNAS_DA_PLANILHA } from '@baly/core/resgate'
 import { TOKEN_DE_TESTE_TURNSTILE } from '../ataques/alvo.ts'
 import type { AlvoDaApi } from '../ataques/alvo.ts'
 import { ErroDeUso } from '../saida.ts'
@@ -130,6 +131,13 @@ function padrao(): Record<string, Resposta> {
       link = valorDe(c, '--link') ?? link
       return okJson({ id: 9, status, rastreio, rastreio_url: link })
     },
+    'logistica planilha': () =>
+      okJson({
+        linhas: 1,
+        cortado: false,
+        arquivo: 'brindes-a-enviar-2026-10-25-1020.csv',
+        colunas: [...COLUNAS_DA_PLANILHA],
+      }),
     'logistica reenviar': () => {
       mudar('separado')
       rastreio = null
@@ -192,6 +200,7 @@ const SEQUENCIA = [
   'admin entrar',
   'admin mfa',
   'admin entrar',
+  'logistica planilha',
   'logistica avancar',
   'logistica avancar',
   'historico resgates',
@@ -503,6 +512,17 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
       ...dublesDoMotor(cli.chamadas),
     })
     expect(semRastreioNovo.passos[indice('historico resgates', 3)]?.evidencia).toBe('o histórico não traz o rastreio')
+  })
+
+  test('S-19: a planilha sem o brinde conferido, sem as colunas do contrato ou com CPF reprova o passo', async () => {
+    for (const planilha of [
+      okJson({ linhas: 0, cortado: false, arquivo: 'x.csv', colunas: [...COLUNAS_DA_PLANILHA] }),
+      okJson({ linhas: 1, cortado: false, arquivo: 'x.csv', colunas: [...COLUNAS_DA_PLANILHA, 'CPF'] }),
+      okJson({ linhas: 1, cortado: false, arquivo: 'x.csv', colunas: COLUNAS_DA_PLANILHA.slice(1) }),
+    ]) {
+      const { resultado } = await rodar({ 'logistica planilha': () => planilha })
+      expect(resultado.ok).toBe(false)
+    }
   })
 
   test('a saída de qualquer passo não pode trazer o endereço sintético', async () => {

@@ -18,12 +18,15 @@
  *   confirmação da tela): `logistica nao-entregue --id n --confirmar` → `{id, protocolo, status:'nao_entregue'}` (3
  *   tentativas, sem reenvio, 9.11) e `logistica reenviar --id n --confirmar` → `{id, protocolo, status:'separado'}`
  *   (extraviado ou avariado, 9.9: volta para a separação sem rastreio; o `avancar --rastreio` envia de novo);
- * - `participante sinalizar --protocolo C-n|BALY-2026-n --motivo "10 a 200"` → `{situacao}`.
+ * - `participante sinalizar --protocolo C-n|BALY-2026-n --motivo "10 a 200"` → `{situacao}`;
+ * - S-19: `logistica planilha` → `{linhas, cortado, arquivo, colunas}`. A planilha tem nome, e-mail, celular e
+ *   endereço completos: a CLI **nunca** mostra as linhas (nem no `--json`), só quantas são e as colunas.
  */
 import { parseArgs } from 'node:util'
 import { mascararCelular } from '@baly/core/cripto'
 import { logistica, participante } from '@baly/core/resgate'
 import type { SaidaLogisticaVer, SaidaNaoEntregue, SaidaReenviar } from '@baly/core/resgate'
+import type { CodigoErro, Resultado } from '@baly/core/nucleo'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso } from '../saida.ts'
 import { ambienteDaEquipe, sessaoDaPersona } from './adminCli.ts'
@@ -291,5 +294,44 @@ const sinalizar: Comando = {
   },
 }
 
-export const comandosDaLogistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar, rastreio }
+interface ResumoDaPlanilha {
+  readonly linhas: number
+  readonly cortado: boolean
+  readonly arquivo: string
+  readonly colunas: readonly string[]
+}
+
+const planilha: Comando = {
+  uso: 'logistica planilha',
+  resumo: 'Planilha dos brindes a enviar (S-19; só logística, 5 por hora): quantas linhas e as colunas, nunca os dados',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS } })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const r = await logistica.planilha(amb.deps, { entrada: {}, token, ctx })
+    // Só o cabeçalho do CSV sai daqui (as linhas têm dado pessoal).
+    const resumo: Resultado<ResumoDaPlanilha, CodigoErro> = r.ok
+      ? {
+          ok: true,
+          dados: {
+            linhas: r.dados.linhas,
+            cortado: r.dados.cortado,
+            arquivo: r.dados.arquivo,
+            colunas: (r.dados.csv.replace(/^\uFEFF/, '').split('\r\n')[0] ?? '')
+              .split(';')
+              .map((c) => c.replace(/^"|"$/g, '')),
+          },
+        }
+      : r
+    return imprimirResultado(
+      resumo,
+      values.json,
+      (d) =>
+        `Planilha: ${String(d.linhas)} ${d.linhas === 1 ? 'brinde' : 'brindes'} a enviar` +
+        `${d.cortado ? ' (só os 5.000 de prazo mais perto)' : ''} · ${d.arquivo} · ${String(d.colunas.length)} colunas.`,
+    )
+  },
+}
+
+export const comandosDaLogistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar, rastreio, planilha }
 export const comandosDoParticipante = { sinalizar }

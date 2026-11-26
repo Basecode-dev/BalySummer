@@ -472,6 +472,8 @@ const FUNCOES = [
   'set_product_name',
   // S-17 (embalagem_produto): só service_role
   'edit_product',
+  // S-19 (planilha_logistica): só service_role
+  'logistics_sheet',
   'register_receipt_photo',
   'restock',
   'cancel_redemption',

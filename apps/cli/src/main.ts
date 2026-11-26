@@ -165,6 +165,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'logistica reenviar': comandosDaLogistica.reenviar,
   // S-16: o código e o link de rastreio do brinde enviado
   'logistica rastreio': comandosDaLogistica.rastreio,
+  // S-19: a planilha dos brindes a enviar
+  'logistica planilha': comandosDaLogistica.planilha,
 }
 
 function ajuda(): string {
