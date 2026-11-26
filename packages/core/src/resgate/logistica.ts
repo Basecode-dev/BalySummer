@@ -10,12 +10,14 @@ import { decifrarEndereco } from './endereco.ts'
 import {
   entradaAvancar,
   entradaCancelar,
+  entradaCorrigirRastreio,
   entradaId,
   entradaLogisticaListar,
   entradaLogisticaVer,
   entradaSinalizar,
   saidaAvancar,
   saidaCancelar,
+  saidaCorrigirRastreio,
   saidaLogisticaListar,
   saidaLogisticaVer,
   saidaNaoEntregue,
@@ -24,7 +26,13 @@ import {
   ORIGENS_DO_RESGATE,
   STATUS_DO_RESGATE,
 } from './esquemas.ts'
-import type { SaidaLogisticaListar, SaidaLogisticaVer, SaidaNaoEntregue, SaidaReenviar } from './esquemas.ts'
+import type {
+  SaidaCorrigirRastreio,
+  SaidaLogisticaListar,
+  SaidaLogisticaVer,
+  SaidaNaoEntregue,
+  SaidaReenviar,
+} from './esquemas.ts'
 
 /**
  * Logística (S-07; CONTRATO-TELAS L1 a L5) e a sinalização da conta pela gestão (U4). As regras ficam no banco
@@ -115,6 +123,8 @@ const DETALHE = z.object({
     )
     .default([]),
   eventos: z.array(z.object({ status, em: z.string(), por: z.string().nullable() })),
+  // S-16: com padrão, para o detalhe não cair entre o deploy e o `aplicar` da rastreio_link.
+  rastreio_url: z.string().nullable().default(null),
   // S-13: com padrão, para o detalhe não cair entre o deploy e o `aplicar` da estoque_por_modelo.
   por_modelo: z.boolean().default(false),
   modelo_escolhido: z.object({ id: z.int().positive(), nome: z.string() }).nullable().default(null),
@@ -180,6 +190,7 @@ export const ver = servico({
       outros_brindes: d.outros_brindes,
       eventos: d.eventos,
       rastreio: d.rastreio,
+      rastreio_url: d.rastreio_url,
       origem: d.origem,
       prazo_postagem_ate: d.prazo_postagem_ate,
       atrasado: d.atrasado,
@@ -211,6 +222,8 @@ const AVANCO = z.object({
   id: z.int().positive(),
   status: z.enum(['separado', 'enviado', 'entregue']),
   rastreio: z.string().nullable(),
+  // S-16: sem a chave (banco antes da rastreio_link), nulo.
+  rastreio_url: z.string().nullable().default(null),
   modelo: z.object({ id: z.int().positive(), nome: z.string() }).optional(),
 })
 
@@ -226,6 +239,8 @@ export const avancar = servico({
   erros: [
     ...ERROS_DO_ESTADO,
     'rastreio_obrigatorio',
+    'link_de_rastreio_obrigatorio',
+    'link_de_rastreio_invalido',
     'resgate_em_conferencia',
     'resgate_final',
     'modelo_obrigatorio',
@@ -241,14 +256,60 @@ export const avancar = servico({
         p_id: dados.id,
         p_rastreio: dados.rastreio ?? null,
         ...(dados.modelo_id === undefined ? {} : { p_modelo_id: dados.modelo_id }),
+        // S-16: só quando veio (os outros avanços funcionam também antes do `aplicar` da rastreio_link).
+        ...(dados.rastreio_url === undefined ? {} : { p_rastreio_url: dados.rastreio_url }),
       },
       { sobrescrita: SINALIZADA },
     )
     if (!r.ok) return r
     const lido = AVANCO.safeParse(r.dados)
     if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
-    const { id, status: novo, rastreio, modelo } = lido.data
-    return ok({ id, status: novo, rastreio, modelo: modelo ?? null })
+    const { id, status: novo, rastreio, rastreio_url, modelo } = lido.data
+    return ok({ id, status: novo, rastreio, rastreio_url, modelo: modelo ?? null })
+  },
+})
+
+const CORRECAO = z.object({
+  ok: z.literal(true),
+  id: z.int().positive(),
+  protocolo: z.string(),
+  rastreio: z.string(),
+  rastreio_url: z.string(),
+  alterado: z.boolean(),
+})
+
+/**
+ * S-16 (só logística): corrige o código e o link do brinde **enviado**; o banco avisa o participante de novo (sino e
+ * e-mail), a não ser que nada tenha mudado. Tem as barreiras do reenvio: conflito de interesse e conta sinalizada ou
+ * bloqueada.
+ */
+export const corrigirRastreio = servico({
+  nome: 'logistica.corrigirRastreio',
+  entrada: entradaCorrigirRastreio,
+  saida: saidaCorrigirRastreio,
+  erros: [
+    'resgate_nao_encontrado',
+    'rastreio_nao_editavel',
+    'rastreio_obrigatorio',
+    'link_de_rastreio_obrigatorio',
+    'link_de_rastreio_invalido',
+    'conflito_interesse',
+    'conta_sinalizada',
+    'conta_restrita',
+  ],
+  papeis: ['logistica'],
+  registrarAcesso: 'logistica.corrigirRastreio',
+  executar: async (dados, { sql }) => {
+    const r = await sql.chamar(
+      'update_redemption_tracking',
+      { p_id: dados.id, p_rastreio: dados.rastreio, p_rastreio_url: dados.rastreio_url },
+      { sobrescrita: SINALIZADA },
+    )
+    if (!r.ok) return r
+    const lido = CORRECAO.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.id) return falha('erro_interno')
+    const { id, protocolo, rastreio, rastreio_url, alterado } = lido.data
+    return ok<SaidaCorrigirRastreio>({ id, protocolo, rastreio, rastreio_url, alterado })
   },
 })
 

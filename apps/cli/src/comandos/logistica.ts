@@ -10,7 +10,9 @@
  *   atrasado}], proximo_cursor}` (S-09: `--status aguardando_endereco` lista os brindes sem endereço);
  * - `logistica ver --id n [--cursor c] [--limite n]` → L2 com `endereco` mascarado (`endereco_decifrado: bool`);
  * - (a conferência saiu da logística: `conferencia confirmar`, do auditor, auditoria_resgates);
- * - `logistica avancar --id n [--rastreio r]` → `{id, status, rastreio}`;
+ * - `logistica avancar --id n [--rastreio r --link https://…]` → `{id, status, rastreio, rastreio_url}` (S-16: para
+ *   enviar à casa do participante, o código e o link da transportadora); `logistica rastreio --id n --rastreio r
+ *   --link https://…` → `{id, protocolo, rastreio, rastreio_url, alterado}` (S-16: corrige o brinde enviado);
  * - `logistica cancelar --id n --motivo "10 a 200"` → `{id, status:'cancelado', pontos_devolvidos}`;
  * - S-12 (regulamento vs3), os dois desfechos do brinde enviado, com `--confirmar` obrigatório (como a janela de
  *   confirmação da tela): `logistica nao-entregue --id n --confirmar` → `{id, protocolo, status:'nao_entregue'}` (3
@@ -129,6 +131,7 @@ const ver: Comando = {
           : [`Postagem até ${d.prazo_postagem_ate}${d.atrasado ? ' (ATRASADO)' : ''}`]),
         `Eventos: ${d.eventos.map((ev) => `${ev.status} ${ev.em}${ev.por === null ? '' : ` (${ev.por})`}`).join(' → ')}`,
         ...(d.rastreio === null ? [] : [`Rastreio: ${d.rastreio}`]),
+        ...(d.rastreio_url === null ? [] : [`Link de rastreio: ${d.rastreio_url}`]),
         `Cupons aprovados (${String(d.cupons_aprovados.itens.length)} nesta página):`,
         ...d.cupons_aprovados.itens.map(
           (c) =>
@@ -141,18 +144,26 @@ const ver: Comando = {
 }
 
 const avancar: Comando = {
-  uso: 'logistica avancar --id <n> [--rastreio <código>] [--modelo <id>]',
-  resumo: 'Avança o resgate (L4; só logística): aprovado → separado (ioiô: --modelo) → enviado (rastreio) → entregue',
+  uso: 'logistica avancar --id <n> [--rastreio <código> --link <https://…>] [--modelo <id>]',
+  resumo:
+    'Avança o resgate (L4; só logística): aprovado → separado (ioiô: --modelo) → enviado (código e link) → entregue',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
-      options: { ...OPCOES_COMUNS, id: { type: 'string' }, rastreio: { type: 'string' }, modelo: { type: 'string' } },
+      options: {
+        ...OPCOES_COMUNS,
+        id: { type: 'string' },
+        rastreio: { type: 'string' },
+        link: { type: 'string' },
+        modelo: { type: 'string' },
+      },
     })
     const amb = ambienteDaEquipe()
     const { token, ctx } = sessaoDaPersona(amb, values.sessao)
     const entrada = semIndefinidos({
       id: numeroOuTexto(values.id),
       rastreio: values.rastreio,
+      rastreio_url: values.link,
       modelo_id: values.modelo === undefined ? undefined : numeroOuTexto(values.modelo),
     })
     const r = await logistica.avancar(amb.deps, { entrada, token, ctx })
@@ -161,7 +172,32 @@ const avancar: Comando = {
       values.json,
       (d) =>
         `Resgate ${String(d.id)}: ${d.status}${d.rastreio === null ? '' : ` · rastreio ${d.rastreio}`}` +
+        (d.rastreio_url === null ? '' : ` · ${d.rastreio_url}`) +
         (d.modelo === null ? '' : ` · modelo ${d.modelo.nome}`),
+    )
+  },
+}
+
+const rastreio: Comando = {
+  uso: 'logistica rastreio --id <n> --rastreio <código> --link <https://…>',
+  resumo: 'Corrige o código e o link de rastreio do brinde enviado (S-16; só logística): avisa o participante de novo',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: { ...OPCOES_COMUNS, id: { type: 'string' }, rastreio: { type: 'string' }, link: { type: 'string' } },
+    })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const entrada = semIndefinidos({
+      id: numeroOuTexto(values.id),
+      rastreio: values.rastreio,
+      rastreio_url: values.link,
+    })
+    const r = await logistica.corrigirRastreio(amb.deps, { entrada, token, ctx })
+    return imprimirResultado(r, values.json, (d) =>
+      d.alterado
+        ? `${d.protocolo}: rastreio ${d.rastreio} · ${d.rastreio_url}. O participante foi avisado.`
+        : `${d.protocolo}: o código e o link já eram estes; nada mudou.`,
     )
   },
 }
@@ -255,5 +291,5 @@ const sinalizar: Comando = {
   },
 }
 
-export const comandosDaLogistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar }
+export const comandosDaLogistica = { listar, ver, avancar, cancelar, naoEntregue, reenviar, rastreio }
 export const comandosDoParticipante = { sinalizar }

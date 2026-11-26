@@ -265,7 +265,10 @@ describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor de
       error: null,
     }))
     const r = await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123, rastreio: ' BR123456789BR ' })
-    expect(r).toEqual({ ok: true, dados: { id: 123, status: 'enviado', rastreio: 'BR123456789BR', modelo: null } })
+    expect(r).toEqual({
+      ok: true,
+      dados: { id: 123, status: 'enviado', rastreio: 'BR123456789BR', rastreio_url: null, modelo: null },
+    })
     const sem = await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123 })
     expect(sem.ok).toBe(true)
     expect(amb.chamadasDe('advance_redemption')[1]?.args.p_rastreio).toBeNull()
@@ -286,7 +289,7 @@ describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor de
     }))
     expect(await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123, modelo_id: 7 })).toEqual({
       ok: true,
-      dados: { id: 123, status: 'separado', rastreio: null, modelo: { id: 7, nome: 'Melancia' } },
+      dados: { id: 123, status: 'separado', rastreio: null, rastreio_url: null, modelo: { id: 7, nome: 'Melancia' } },
     })
     expect(amb.chamadasDe('advance_redemption')[0]?.args).toMatchObject({ p_id: 123, p_modelo_id: 7 })
     await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123 })
@@ -320,6 +323,127 @@ describe('logistica avancar e cancelar (L4 e L5; a conferência é do auditor de
     const amb = montarResgate()
     amb.lancar('advance_redemption', sql)
     expect(await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123 })).toEqual({
+      ok: false,
+      erro: contrato,
+    })
+  })
+
+  // S-16: o link vai junto com o código (só quando veio); o banco antigo não devolve a chave (vale nulo).
+  test('avancar com o link: p_rastreio_url vai e volta; sem link, o parâmetro não vai; banco antigo → nulo', async () => {
+    const amb = montarResgate()
+    amb.responder('advance_redemption', (args) => ({
+      data: {
+        ok: true,
+        id: 123,
+        status: 'enviado',
+        rastreio: args.p_rastreio,
+        ...(args.p_rastreio_url === undefined ? {} : { rastreio_url: args.p_rastreio_url }),
+      },
+      error: null,
+    }))
+    const link = 'https://rastreamento.correios.com.br/app/index.php?objeto=BR123456789BR'
+    expect(
+      await chamar(logistica.avancar, amb, amb.logistica.token, {
+        id: 123,
+        rastreio: 'BR123456789BR',
+        rastreio_url: ` ${link} `,
+      }),
+    ).toEqual({
+      ok: true,
+      dados: { id: 123, status: 'enviado', rastreio: 'BR123456789BR', rastreio_url: link, modelo: null },
+    })
+    expect(amb.chamadasDe('advance_redemption')[0]?.args).toMatchObject({ p_rastreio_url: link })
+    expect(await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123 })).toMatchObject({
+      ok: true,
+      dados: { rastreio_url: null },
+    })
+    expect(amb.chamadasDe('advance_redemption')[1]?.args).not.toHaveProperty('p_rastreio_url')
+  })
+
+  test.each([
+    'http://correios.com.br',
+    'https://a b.com',
+    'javascript:alert(1)',
+    'https://x.com/"><b>',
+    `https://${'a'.repeat(300)}.com`,
+  ])('avancar: link %s → entrada_invalida no campo, sem ir ao banco', async (rastreio_url) => {
+    const amb = montarResgate()
+    expect(
+      await chamar(logistica.avancar, amb, amb.logistica.token, { id: 1, rastreio: 'BR1234', rastreio_url }),
+    ).toEqual({ ok: false, erro: 'entrada_invalida', campos: { rastreio_url: 'link_de_rastreio_invalido' } })
+    expect(amb.chamadasDe('advance_redemption')).toHaveLength(0)
+  })
+
+  test.each([
+    ['tracking_link_required', 'link_de_rastreio_obrigatorio'],
+    ['tracking_link_invalid', 'link_de_rastreio_invalido'],
+  ])('avancar: %s → %s', async (sql, contrato) => {
+    const amb = montarResgate()
+    amb.lancar('advance_redemption', sql, '22023')
+    expect(await chamar(logistica.avancar, amb, amb.logistica.token, { id: 123, rastreio: 'BR1234' })).toEqual({
+      ok: false,
+      erro: contrato,
+    })
+  })
+
+  test('corrigir o rastreio: logística, com código e link; alterado volta; auditor não corrige', async () => {
+    const amb = montarResgate()
+    amb.responder('update_redemption_tracking', (args) => ({
+      data: {
+        ok: true,
+        id: 123,
+        protocolo: 'BALY-2026-000123',
+        status: 'enviado',
+        rastreio: args.p_rastreio,
+        rastreio_url: args.p_rastreio_url,
+        alterado: true,
+      },
+      error: null,
+    }))
+    const entrada = { id: 123, rastreio: ' AA987654321BR ', rastreio_url: 'https://www.jadlog.com.br/tracking?cte=987' }
+    expect(await chamar(logistica.corrigirRastreio, amb, amb.logistica.token, entrada)).toEqual({
+      ok: true,
+      dados: {
+        id: 123,
+        protocolo: 'BALY-2026-000123',
+        rastreio: 'AA987654321BR',
+        rastreio_url: 'https://www.jadlog.com.br/tracking?cte=987',
+        alterado: true,
+      },
+    })
+    expect(amb.chamadasDe('update_redemption_tracking')[0]?.args).toMatchObject({
+      p_id: 123,
+      p_rastreio: 'AA987654321BR',
+      p_rastreio_url: 'https://www.jadlog.com.br/tracking?cte=987',
+    })
+    expect(await chamar(logistica.corrigirRastreio, amb, amb.auditor.token, entrada)).toEqual({
+      ok: false,
+      erro: 'sem_permissao',
+    })
+  })
+
+  test('corrigir o rastreio: código e link obrigatórios no campo', async () => {
+    const amb = montarResgate()
+    expect(
+      await chamar(logistica.corrigirRastreio, amb, amb.logistica.token, { id: 1, rastreio_url: 'https://x.com.br' }),
+    ).toEqual({ ok: false, erro: 'entrada_invalida', campos: { rastreio: 'rastreio_obrigatorio' } })
+    expect(await chamar(logistica.corrigirRastreio, amb, amb.logistica.token, { id: 1, rastreio: 'BR1234' })).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { rastreio_url: 'link_de_rastreio_obrigatorio' },
+    })
+    expect(amb.chamadasDe('update_redemption_tracking')).toHaveLength(0)
+  })
+
+  test.each([
+    ['tracking_not_editable', 'P0001', 'rastreio_nao_editavel'],
+    ['redemption_not_found', 'P0002', 'resgate_nao_encontrado'],
+    ['account_flagged', 'P0001', 'conta_sinalizada'],
+  ])('corrigir o rastreio: %s → %s', async (sql, estado, contrato) => {
+    const amb = montarResgate()
+    amb.lancar('update_redemption_tracking', sql, estado)
+    const entrada = { id: 123, rastreio: 'BR1234', rastreio_url: 'https://x.com.br' }
+    expect(await chamar(logistica.corrigirRastreio, amb, amb.logistica.token, entrada)).toEqual({
       ok: false,
       erro: contrato,
     })

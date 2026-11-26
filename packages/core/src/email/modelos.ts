@@ -1,12 +1,14 @@
 import { z } from 'zod'
+import { dominioDoLink, ehLinkDeRastreio } from '../nucleo/link.ts'
 
 /**
  * Modelos dos e-mails da fila (`private.email_saida`; migrações resgate_confirmado, lgpd_gestao e regulamento_vs3) e o
  * da exclusão LGPD, que o serviço envia direto. Recebem só os `dados` da fila (protocolo, nome e modelo do brinde, faixa e prazo;
  * na LGPD, o protocolo e a data: nada de dado pessoal) e devolvem o assunto, o texto puro e o HTML. Regras: assunto
  * fixo (nada da fila vai a cabeçalho); todo valor da fila passa por {@link limparTexto} e, no HTML, por
- * {@link escaparHtml}; nenhum link (nem de login: o participante entra pelo site, como sempre); o aviso de
- * que é automático. A campanha com o nome do site (`components/site/conteudo.ts`).
+ * {@link escaparHtml}; nenhum link (nem de login: o participante entra pelo site, como sempre), exceto o da página de
+ * rastreio da transportadora no `brinde_enviado` (S-16), que a logística informa e o banco confere; o aviso de que é
+ * automático. A campanha com o nome do site (`components/site/conteudo.ts`).
  */
 
 export const CAMPANHA = 'Baly Energia Boa Sempre Volta'
@@ -18,6 +20,9 @@ export const ASSUNTO_DO_LGPD_RESPONDIDO = `Resposta ao seu pedido · ${CAMPANHA}
 export const ASSUNTO_DA_EXCLUSAO = `Seus dados foram excluídos · ${CAMPANHA}`
 /** S-12 (regulamento vs3, 9.11): texto novo, para aprovação do responsável no PR. */
 export const ASSUNTO_DO_BRINDE_NAO_ENTREGUE = `Brinde não entregue · ${CAMPANHA}`
+/** S-16 (link de rastreio): textos novos, para aprovação do responsável no PR. */
+export const ASSUNTO_DO_BRINDE_ENVIADO = `Seu brinde foi enviado · ${CAMPANHA}`
+export const ASSUNTO_DO_RASTREIO_ATUALIZADO = `Rastreio do seu brinde atualizado · ${CAMPANHA}`
 
 /**
  * Os modelos da fila (`private.email_saida.modelo`), os mesmos que o CHECK do banco aceita. S-12: o banco não enfileira
@@ -28,6 +33,7 @@ export const MODELOS_DE_EMAIL = [
   'lgpd_liberado',
   'lgpd_respondido',
   'brinde_nao_entregue',
+  'brinde_enviado',
 ] as const
 export type ModeloDeEmail = (typeof MODELOS_DE_EMAIL)[number]
 
@@ -254,11 +260,82 @@ export function emailDoBrindeNaoEntregue(dados: unknown): ConteudoDoEmail | null
   )
 }
 
+// ── Brinde enviado (S-16, migração rastreio_link): o código e o link da página de rastreio ─────────────────────────
+
+/** A mesma forma do CHECK `private.email_saida_dados_validos` para `brinde_enviado`. */
+export const dadosDoBrindeEnviado = z.strictObject({
+  protocolo: z.string().regex(PROTOCOLO),
+  nome: z.string().min(1).max(200),
+  rastreio: z.string().min(3).max(60),
+  link: z.string().refine((link) => ehLinkDeRastreio(link)),
+  corrigido: z.boolean(),
+})
+
+/**
+ * `brinde_enviado`: a logística marcou o brinde como enviado (ou corrigiu o rastreio, `corrigido`), com o código e o
+ * link da transportadora. O link é o único do e-mail: o banco e este Zod conferem que é `https://` e sem caractere que
+ * quebre o HTML; o domínio vai escrito ao lado, para o participante ver aonde vai.
+ */
+export function emailDoBrindeEnviado(dados: unknown): ConteudoDoEmail | null {
+  const lido = dadosDoBrindeEnviado.safeParse(dados)
+  if (!lido.success) return null
+  const { protocolo, nome, rastreio, link, corrigido } = lido.data
+  const assunto = corrigido ? ASSUNTO_DO_RASTREIO_ATUALIZADO : ASSUNTO_DO_BRINDE_ENVIADO
+  const abertura = corrigido
+    ? 'O rastreio do seu brinde foi atualizado. Use o código e o link abaixo.'
+    : 'Seu brinde foi enviado para o endereço de entrega que você confirmou na plataforma.'
+  const dominio = dominioDoLink(link)
+  const site = 'Você também vê o rastreio no site da campanha, em Histórico > Recompensas.'
+
+  const texto = [
+    CAMPANHA,
+    '',
+    'Olá!',
+    '',
+    abertura,
+    '',
+    `Brinde: ${limparTexto(nome)}`,
+    `Protocolo: ${protocolo}`,
+    `Código de rastreio: ${limparTexto(rastreio)}`,
+    `Acompanhe a entrega (${dominio}): ${link}`,
+    '',
+    site,
+    '',
+    AVISO_AUTOMATICO,
+    '',
+    RODAPE,
+    '',
+  ].join('\n')
+
+  const html = [
+    '<!doctype html>',
+    '<html lang="pt-BR"><head><meta charset="utf-8">',
+    `<title>${escaparHtml(assunto)}</title></head>`,
+    '<body style="margin:0;padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f1f1f">',
+    `<p style="margin:0 0 16px;font-size:18px"><strong>${escaparHtml(CAMPANHA)}</strong></p>`,
+    '<p style="margin:0 0 12px">Olá!</p>',
+    `<p style="margin:0 0 12px">${escaparHtml(abertura)}</p>`,
+    '<p style="margin:0 0 12px">',
+    `Brinde: <strong>${escaparHtml(nome)}</strong><br>`,
+    `Protocolo: <strong>${escaparHtml(protocolo)}</strong><br>`,
+    `Código de rastreio: <strong>${escaparHtml(rastreio)}</strong>`,
+    '</p>',
+    `<p style="margin:0 0 12px"><a href="${escaparHtml(link)}">Acompanhar a entrega</a> (${escaparHtml(dominio)})</p>`,
+    `<p style="margin:0 0 12px">${escaparHtml(site)}</p>`,
+    `<p style="margin:0 0 16px;color:#555;font-size:13px">${escaparHtml(AVISO_AUTOMATICO)}</p>`,
+    `<p style="margin:0;color:#777;font-size:12px">${escaparHtml(RODAPE)}</p>`,
+    '</body></html>',
+  ].join('\n')
+
+  return { assunto, texto, html }
+}
+
 const POR_MODELO: Readonly<Record<ModeloDeEmail, (dados: unknown) => ConteudoDoEmail | null>> = {
   resgate_confirmado: emailDoResgateConfirmado,
   lgpd_liberado: emailDoLgpdLiberado,
   lgpd_respondido: emailDoLgpdRespondido,
   brinde_nao_entregue: emailDoBrindeNaoEntregue,
+  brinde_enviado: emailDoBrindeEnviado,
 }
 
 function ehModelo(modelo: string): modelo is ModeloDeEmail {

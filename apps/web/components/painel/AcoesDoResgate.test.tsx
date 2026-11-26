@@ -19,6 +19,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replac
 vi.mock('@/lib/acoes/logistica', () => ({
   avancar: vi.fn(),
   cancelar: vi.fn(),
+  corrigirRastreio: vi.fn(),
   naoEntregue: vi.fn(),
   reenviar: vi.fn(),
 }))
@@ -134,5 +135,52 @@ describe('logística: os desfechos do pedido enviado (S-12)', () => {
     const filtro = renderToStaticMarkup(<FiltrosDaLogistica status={undefined} protocolo={undefined} />)
     expect(filtro).toContain('<option value="nao_entregue">Não entregue</option>')
     expect(filtro).not.toContain('value="disponivel"')
+  })
+})
+
+describe('logística: o código e o link de rastreio (S-16)', () => {
+  const LINK = 'https://rastreamento.correios.com.br/app/index.php?objeto=BR123456789BR'
+  const html = (status: StatusDoResgate, temRastreio: boolean, rastreioUrl: string | null) =>
+    renderToStaticMarkup(
+      <AcoesDoResgate
+        id={7}
+        protocolo="BALY-2026-000007"
+        status={status}
+        origem="faixa"
+        temRastreio={temRastreio}
+        rastreio={temRastreio ? 'BR123456789BR' : null}
+        rastreioUrl={rastreioUrl}
+      />,
+    )
+
+  test('separado: "Marcar como enviada" pede o código e o link (https, obrigatório, até 300)', () => {
+    const h = html('separado', false, null)
+    expect(h).toContain('Código de rastreio')
+    expect(h).toContain('Link de rastreio')
+    const campo = /<input[^>]*id="rastreio-url"[^>]*>/.exec(h)?.[0] ?? ''
+    for (const atributo of ['name="rastreio_url"', 'type="url"', 'maxLength="300"', 'required=""']) {
+      expect(campo).toContain(atributo)
+    }
+    expect(h).toContain('Marcar como enviada')
+  })
+
+  test('separado com o código mas sem o link: o formulário continua, pedindo o link', () => {
+    expect(html('separado', true, null)).toContain('name="rastreio_url"')
+  })
+
+  test('enviado: "Corrigir rastreio"; sem o link (enviado antes da S-16), "Completar o link de rastreio"', () => {
+    expect(html('enviado', true, LINK)).toContain('>Corrigir rastreio</button>')
+    expect(html('enviado', true, null)).toContain('>Completar o link de rastreio</button>')
+    // A janela da correção fica fechada até o clique.
+    expect(html('enviado', true, LINK)).not.toContain('Salvar e avisar o participante')
+  })
+
+  test('fora de enviado, nada de corrigir o rastreio', () => {
+    for (const status of STATUS_DO_RESGATE.filter((s) => s !== 'enviado')) {
+      const h = html(status, true, LINK)
+      // A janela fechada leva só o título; o botão que a abre não aparece.
+      expect(h, status).not.toContain('>Corrigir rastreio</button>')
+      expect(h, status).not.toContain('>Completar o link de rastreio</button>')
+    }
   })
 })

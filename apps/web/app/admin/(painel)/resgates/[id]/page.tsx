@@ -129,6 +129,15 @@ export default async function DetalheDaEntrega({
                     · rastreio <span className={px('mono')}>{d.rastreio}</span>
                   </>
                 )}
+                {d.rastreio_url === null ? null : (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <a href={d.rastreio_url} target="_blank" rel="noopener noreferrer">
+                      link de rastreio ({new URL(d.rastreio_url).hostname})
+                    </a>
+                  </>
+                )}
               </p>
               <PrazoDaPostagem status={d.status} confirmadoEm={d.confirmado_em} prazoAte={d.prazo_postagem_ate} />
             </div>
@@ -246,6 +255,8 @@ export default async function DetalheDaEntrega({
             status={d.status}
             origem={d.origem}
             temRastreio={d.rastreio !== null}
+            rastreio={d.rastreio}
+            rastreioUrl={d.rastreio_url}
             porModelo={d.por_modelo}
             modelos={d.modelos_disponiveis}
           />

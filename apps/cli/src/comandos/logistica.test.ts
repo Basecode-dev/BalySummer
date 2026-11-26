@@ -26,6 +26,7 @@ const DETALHE: SaidaLogisticaVer = {
   outros_brindes: [],
   eventos: [],
   rastreio: null,
+  rastreio_url: null,
   origem: 'faixa',
   prazo_postagem_ate: '2026-12-04T12:00:00.000Z',
   atrasado: false,

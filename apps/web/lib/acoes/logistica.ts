@@ -23,6 +23,8 @@ function releitura(): void {
 /** L4: o próximo passo (Separado → Enviado com rastreio → Entregue). */
 export async function avancar(id: unknown, form: FormData) {
   const rastreio = opcional(form, 'rastreio')
+  // S-16: com o código, o link da página de rastreio (o banco exige os dois para enviar à casa do participante).
+  const link = opcional(form, 'rastreio_url')
   // S-13: na separação de um ioiô, o modelo escolhido.
   const modelo = opcional(form, 'modelo_id')
   const r = await (
@@ -30,6 +32,7 @@ export async function avancar(id: unknown, form: FormData) {
   ).chamar(logistica.avancar, {
     id: comoInteiro(id),
     ...(rastreio === undefined ? {} : { rastreio }),
+    ...(link === undefined ? {} : { rastreio_url: link }),
     ...(modelo === undefined ? {} : { modelo_id: comoInteiro(modelo) }),
   })
   if (r.ok) releitura()
@@ -53,6 +56,19 @@ export async function naoEntregue(id: unknown) {
 /** S-12, regulamento 9.9: enviado (extraviado ou avariado) → separado, sem rastreio, para ser enviado de novo. Só o id. */
 export async function reenviar(id: unknown) {
   const r = await (await equipe()).chamar(logistica.reenviar, { id: comoInteiro(id) })
+  if (r.ok) releitura()
+  return limpar(r)
+}
+
+/** S-16: corrigir o código e o link de rastreio do brinde enviado (o participante é avisado de novo). */
+export async function corrigirRastreio(id: unknown, form: FormData) {
+  const r = await (
+    await equipe()
+  ).chamar(logistica.corrigirRastreio, {
+    id: comoInteiro(id),
+    rastreio: texto(form, 'rastreio'),
+    rastreio_url: texto(form, 'rastreio_url'),
+  })
   if (r.ok) releitura()
   return limpar(r)
 }

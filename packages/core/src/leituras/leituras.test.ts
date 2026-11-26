@@ -835,6 +835,21 @@ describe('S05-04 historico cupons por cursor (keyset (created_at, id) decrescent
 })
 
 describe('S05-05 historico resgates', () => {
+  test('S-16: o link de rastreio passa; sem a chave (banco antigo) ou fora do formato, nulo', async () => {
+    const link = 'https://rastreamento.correios.com.br/app/index.php?objeto=BR123456789'
+    const { deps } = dublesDoCupom({
+      historico_resgates: okSql({
+        itens: [
+          resgateDoBanco(5, { rastreio_url: link }),
+          resgateDoBanco(4),
+          resgateDoBanco(3, { rastreio_url: 'javascript:alert(1)' }),
+        ],
+      }),
+    })
+    const r = await historicoResgates(deps, { entrada: { limite: 5 }, token: TOKEN, ctx: CTX })
+    expect(r.ok && r.dados.itens.map((i) => i.rastreio_url)).toEqual([link, null, null])
+  })
+
   test('S-09: brinde da faixa com o prazo; linha do tempo em ordem, rastreio; cancelado sem o motivo interno', async () => {
     const cancelado = resgateDoBanco(2, {
       status: 'cancelado',
@@ -872,6 +887,7 @@ describe('S05-05 historico resgates', () => {
               { status: 'enviado', em: '2026-10-25T17:00:00.000Z' },
             ],
             rastreio: 'BR123456789',
+            rastreio_url: null,
             cancelado: false,
             confirmado_em: '2026-10-25T14:00:00.123Z',
             prazo_postagem_ate: '2026-11-24T14:00:00.123Z',
@@ -889,6 +905,7 @@ describe('S05-05 historico resgates', () => {
               { status: 'cancelado', em: '2026-10-24T18:00:00.000Z' },
             ],
             rastreio: null,
+            rastreio_url: null,
             cancelado: true,
             confirmado_em: '2026-10-25T14:00:00.123Z',
             prazo_postagem_ate: '2026-11-24T14:00:00.123Z',

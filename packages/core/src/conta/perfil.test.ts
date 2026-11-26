@@ -171,6 +171,20 @@ describe('conta resumo (A1) e avisos (A2, A3)', () => {
     expect(depois.ok && depois.dados.nao_lidas).toBe(1)
   })
 
+  test('S-16: o aviso traz o link (só https://); sem a chave (banco antigo) ou fora do formato, nulo', async () => {
+    amb.avisar(
+      uid,
+      'resgate_enviado',
+      'Seu brinde foi enviado',
+      'BALY-2026-000001 · BR1',
+      'https://rastreio.exemplo.com/?o=BR1',
+    )
+    amb.avisar(uid, 'conta', 'Sem link')
+    amb.avisar(uid, 'resgate_rastreio', 'Rastreio do seu brinde atualizado', 'x', 'javascript:alert(1)')
+    const r = await chamar(avisos.listar, { limite: 3 })
+    expect(r.ok && r.dados.itens.map((a) => a.link)).toEqual([null, null, 'https://rastreio.exemplo.com/?o=BR1'])
+  })
+
   test('cursor adulterado ou limite fora da faixa → entrada_invalida', async () => {
     expect(await chamar(avisos.listar, { cursor: 'nao-e-um-cursor!' })).toMatchObject({
       ok: false,

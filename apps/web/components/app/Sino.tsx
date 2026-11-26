@@ -138,6 +138,14 @@ export function Sino({ naoLidas }: { readonly naoLidas: number }) {
                     <div>
                       <b>{a.titulo}</b>
                       <p className={cx('peq suave')}>{a.texto}</p>
+                      {a.link === null ? null : (
+                        <p className={cx('peq')}>
+                          <a href={a.link} target="_blank" rel="noopener noreferrer">
+                            Acompanhar entrega
+                          </a>{' '}
+                          <span className={cx('mini suave')}>({new URL(a.link).hostname})</span>
+                        </p>
+                      )}
                       <p className={cx('mini suave')}>
                         <time dateTime={a.em}>{tempoRelativo(a.em)}</time>
                       </p>

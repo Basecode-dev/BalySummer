@@ -156,7 +156,7 @@ const PREMIO = z
   .nullish()
   .transform((v) => v ?? null)
 const EVENTO = z.object({ status: folha, em: folha })
-const AVISO = z.object({ tipo: folha, titulo: folha, texto: folha, lida: folha, em: folha })
+const AVISO = z.object({ tipo: folha, titulo: folha, texto: folha, lida: folha, em: folha, link: folha })
 const PEDIDO = z.object({
   protocolo: folha,
   tipo: folha,
@@ -176,6 +176,7 @@ const CAMPOS_DO_RESGATE = {
   status: folha,
   entrega: folha,
   rastreio: folha,
+  rastreio_url: folha,
   confirmado_em: folha,
   prazo_postagem_ate: folha,
   correcao_pedida: folha,

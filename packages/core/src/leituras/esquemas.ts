@@ -261,6 +261,8 @@ export const itemHistoricoResgate = z.object({
   status: statusDoResgate,
   eventos: z.array(z.object({ status: statusDoResgate, em: ts })),
   rastreio: texto(60).nullable(),
+  /** S-16: o link da página de rastreio da transportadora (só `https://`); nulo sem link. */
+  rastreio_url: z.string().max(300).nullable(),
   cancelado: z.boolean(),
   /** S-12: quando o brinde foi liberado para a entrega; nulo enquanto `disponivel` (e no resgate antigo). */
   confirmado_em: ts.nullable(),

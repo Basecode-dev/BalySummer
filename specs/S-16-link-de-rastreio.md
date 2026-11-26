@@ -40,7 +40,7 @@ registrado quem colocou e quando.
   `logistica avancar --link`, `logistica rastreio --id --rastreio --link`.
 - **Painel (detalhe do brinde):** "Link de rastreio" ao lado do código para marcar como enviada; com o brinde enviado,
   "Corrigir rastreio".
-- **Site:** o sino mostra "Acompanhar entrega" quando o aviso tem link; em Prêmios e no Histórico, o código e o link
+- **Site:** o sino mostra "Acompanhar entrega" quando o aviso tem link; em Histórico › Recompensas, o código e o link
   (com o domínio), abrindo em outra aba.
 - O núcleo aceita o banco **sem** a migração (campos novos com padrão nulo); até o `aplicar`, marcar como enviada falha
   (a função ainda não tem o link): rodar o `aplicar` logo depois do deploy.
