@@ -92,6 +92,11 @@ export interface OpcoesDaChamada {
   /** Nome do parâmetro do usuário na função: `p_user_id` (padrão) ou `p_actor` (funções da equipe). */
   readonly ator?: 'p_user_id' | 'p_actor'
   readonly sobrescrita?: SobrescritaSql
+  /**
+   * S-23: o código quando a função ainda não existe no banco (o site sobe antes do `aplicar` da migração: PostgREST
+   * `PGRST202`, Postgres `42883`), no lugar de `erro_interno`. Fica registrado do mesmo jeito.
+   */
+  readonly seAusente?: CodigoErro
 }
 
 /**
@@ -298,15 +303,23 @@ function ehRecusaDevolvida(dados: unknown): dados is { ok: false; motivo: string
 
 type Registrar = (etapa: EtapaDoServico, detalhe: string) => void
 
+/** A função que o banco não tem: o PostgREST sem ela no cache do esquema, ou o Postgres sem ela (`undefined_function`). */
+const FUNCAO_INEXISTENTE: ReadonlySet<string> = new Set(['PGRST202', '42883'])
+
 async function chamarFuncao(
   deps: Dependencias,
   funcao: string,
   args: Readonly<Record<string, unknown>>,
-  sobrescrita: SobrescritaSql | undefined,
+  opcoes: Omit<OpcoesDaChamada, 'ator'>,
   registrar: Registrar,
 ): Promise<ResultadoSql> {
+  const { sobrescrita, seAusente } = opcoes
   const resposta = await deps.sql.rpc(funcao, args)
   if (resposta.error !== null) {
+    if (seAusente !== undefined && FUNCAO_INEXISTENTE.has(resposta.error.code ?? '')) {
+      registrar('execucao', detalheDoBanco(resposta.error))
+      return falha(seAusente)
+    }
     const codigo = codigoDoErroSql(resposta.error, sobrescrita)
     // A falha passageira (P-154) também fica registrada: a recusa é legítima, mas a causa precisa aparecer.
     if (codigo === 'erro_interno' || falhaPassageiraDoBanco(resposta.error) !== null) {
@@ -345,7 +358,7 @@ function chamadorSemSessao<F extends FuncaoSemSessao>(
     chamar: (funcao, args = {}, opcoes = {}) => {
       if (!permitidas.includes(funcao)) throw new Error('funcao_sem_sessao_nao_declarada')
       if (Object.hasOwn(args, 'p_session_id')) throw new Error('parametro_de_sessao_no_servico')
-      return chamarFuncao(deps, funcao, args, opcoes.sobrescrita, registrar)
+      return chamarFuncao(deps, funcao, args, opcoes, registrar)
     },
   }
 }
@@ -366,7 +379,7 @@ function ajudaComSessao(
         semParametrosDeSessao(args, opcoes.ator ?? 'p_user_id')
         const comSessao = { ...args, [opcoes.ator ?? 'p_user_id']: sessao.user_id, p_session_id: sessao.session_id }
         const sobrescrita = { ...PADRAO_COM_SESSAO, ...opcoes.sobrescrita }
-        return chamarFuncao(deps, funcao, comSessao, sobrescrita, registrar)
+        return chamarFuncao(deps, funcao, comSessao, { ...opcoes, sobrescrita }, registrar)
       },
     },
     semSessao: chamadorSemSessao(deps, permitidas, registrar),

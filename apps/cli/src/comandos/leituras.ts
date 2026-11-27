@@ -2,14 +2,13 @@
  * Leituras do participante (frente U; S-05; CONTRATO-TELAS S2 a S4, A4 a A7, P1, H2 a H4):
  *
  * - públicas, pela chave publicável e sem sessão: `catalogo`, `regras`, `premios listar`;
- * - logadas, sobre a sessão da CLI da frente A (`--sessao`): `cartela`, `historico cupons|resgates`,
- *   `premios listar --logado` e `cupom ver`.
+ * - logadas, sobre a sessão da CLI da frente A (`--sessao`): `cartela`, `historico cupons|resgates` e
+ *   `premios listar --logado` (o `cupom ver`, desde a S-23 a tela do cupom, mora em `cupomVer.ts`).
  *
  * `--json` imprime `{ok, dados}` com os campos do contrato; o texto legível usa os rótulos de `@baly/core/leituras`
  * (o `solicitado` do resgate aparece como "Solicitado ✓ · Aprovado em andamento").
  */
 import { parseArgs } from 'node:util'
-import { verCupom } from '@baly/core/cupom'
 import {
   cartela,
   criarLeiturasPublicas,
@@ -25,7 +24,7 @@ import {
 import type { FaixaDoParticipante, ItemHistoricoCupom, PremioPublico } from '@baly/core/leituras'
 import type { Comando } from '../comando.ts'
 import { ErroDeUso } from '../saida.ts'
-import { ambienteDaCli, chamadaComSessao, exigirOpcao, imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
+import { ambienteDaCli, chamadaComSessao, imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
 import { contextoDaSessao, contextoDoServico } from './contaSessao.ts'
 
 const DATA_E_HORA = new Intl.DateTimeFormat('pt-BR', {
@@ -236,19 +235,6 @@ const historicoDeResgates: Comando = {
   },
 }
 
-const cupomVer: Comando = {
-  uso: 'cupom ver --id <C-123>',
-  resumo: 'Um cupom do histórico (H2), pelo protocolo',
-  async executar({ args }) {
-    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, id: { type: 'string' } } })
-    const id = exigirOpcao(values.id, '--id')
-    const amb = ambienteDaCli()
-    const { token, ctx } = chamadaComSessao(amb.pasta, values.sessao)
-    const r = await verCupom(amb.deps, { entrada: { id }, token, ctx })
-    return imprimirResultado(r, values.json, (c) => linhasDoCupom(c).join('\n'))
-  },
-}
-
 export const comandosDasLeituras = {
   catalogo,
   regras,
@@ -256,5 +242,4 @@ export const comandosDasLeituras = {
   cartela: cartelaDoParticipante,
   historicoCupons: historicoDeCupons,
   historicoResgates: historicoDeResgates,
-  cupomVer,
 }

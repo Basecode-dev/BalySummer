@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { REGEX_PROTOCOLO_DO_CUPOM } from '../leituras/esquemas.ts'
 import { ok } from '../nucleo/erros.ts'
 import { ehLinkDeRastreio } from '../nucleo/link.ts'
 import { servico } from '../nucleo/servico.ts'
@@ -44,6 +45,8 @@ export const saidaAvisos = z.object({
       em: z.string(),
       /** S-16: o link do aviso (a página de rastreio do brinde enviado), só `https://`; sem link, nulo. */
       link: z.string().nullable(),
+      /** S-23: o protocolo do cupom do aviso (`C-123`), para o "Ver mais" da tela do cupom; sem cupom, nulo. */
+      cupom: z.string().regex(REGEX_PROTOCOLO_DO_CUPOM).nullable(),
     }),
   ),
   proximo_cursor: z.string().nullable(),
@@ -58,6 +61,11 @@ const LISTA_DO_BANCO = z.object({
         .unknown()
         .optional()
         .transform((link) => (ehLinkDeRastreio(link) ? link : null)),
+      // S-23: sem a chave (banco antes da cupom_do_participante) ou fora do formato: nulo (sem "Ver mais").
+      cupom: z
+        .unknown()
+        .optional()
+        .transform((cupom) => (typeof cupom === 'string' && REGEX_PROTOCOLO_DO_CUPOM.test(cupom) ? cupom : null)),
     }),
   ),
   proximo_antes_de: z.number().int().nullable(),

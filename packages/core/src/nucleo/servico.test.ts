@@ -302,6 +302,54 @@ describe('servico(): erros mapeados e nada vaza', () => {
     })
   })
 
+  describe('S-23: função que o banco ainda não tem (o site sobe antes do `aplicar`)', () => {
+    const tela = servico({
+      nome: 'teste.ausente',
+      entrada: z.strictObject({}),
+      erros: ['cupom_nao_encontrado'],
+      executar: async (_dados, { sql }) => sql.chamar('funcao_nova', {}, { seAusente: 'cupom_nao_encontrado' }),
+    })
+    const semOpcao = servico({
+      nome: 'teste.ausente',
+      entrada: z.strictObject({}),
+      erros: ['cupom_nao_encontrado'],
+      executar: async (_dados, { sql }) => sql.chamar('funcao_nova'),
+    })
+    const ver = (s: typeof tela, deps: Dependencias) => s(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+
+    test.each([
+      ['PostgREST sem a função no cache', 'PGRST202', 'Could not find the function public.funcao_nova'],
+      ['Postgres sem a função', '42883', 'function public.funcao_nova(uuid) does not exist'],
+    ])('%s → o código pedido em seAusente, registrado só com o SQLSTATE', async (_n, code, message) => {
+      const { deps } = dubles('aal1', { data: null, error: { code, message, status: 404 } })
+      expect(await ver(tela, deps)).toEqual({ ok: false, erro: 'cupom_nao_encontrado' })
+      expect(deps.falhou).toHaveBeenCalledWith({
+        servico: 'teste.ausente',
+        etapa: 'execucao',
+        detalhe: `sqlstate ${code}`,
+      })
+    })
+
+    test('sem seAusente, a função que falta continua erro_interno', async () => {
+      const erro = { code: 'PGRST202', message: 'Could not find the function', status: 404 }
+      const { deps } = dubles('aal1', { data: null, error: erro })
+      expect(await ver(semOpcao, deps)).toEqual({ ok: false, erro: 'erro_interno' })
+    })
+
+    test('com seAusente, os outros erros seguem o mapa (inexistente, passageiro, defeito)', async () => {
+      const casos = [
+        [{ code: 'P0002', message: 'receipt_not_found' }, 'cupom_nao_encontrado'],
+        [{ code: '40P01', message: 'deadlock detected' }, 'tente_novamente'],
+        [{ code: '42501', message: 'forbidden' }, 'sem_permissao'],
+        [{ code: '42703', message: 'column x does not exist' }, 'erro_interno'],
+      ] as const
+      for (const [error, esperado] of casos) {
+        const { deps } = dubles('aal1', { data: null, error })
+        expect(await ver(tela, deps)).toEqual({ ok: false, erro: esperado })
+      }
+    })
+  })
+
   test('participante nunca recebe conta_sinalizada: vira conta_restrita, mesmo se o serviço declarar (§4.5)', async () => {
     const { deps } = dubles('aal1', { data: null, error: { code: '42501', message: 'account_flagged' } })
     expect(await chamar(simples(['conta_sinalizada', 'conta_restrita']), deps)).toEqual({

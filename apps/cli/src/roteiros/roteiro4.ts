@@ -6,7 +6,9 @@
  *    `cupom enviar` (2 Tradicional + 1 Limão Sem Açúcar, 473 ml: 9 pontos);
  * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `motivos` → `decidir --reprovar`
  *    com "Foto ilegível" (o único motivo que permite reenvio);
- * 3. participante: `historico cupons` (reprovado, pode reenviar) → `cupom url` (foto 2) → `processar` →
+ * 3. participante: `avisos listar` (S-23: o aviso de recusa com o protocolo no texto e o cupom, o "Ver mais") →
+ *    `cupom ver --protocolo` (a tela do cupom: recusado, pode reenviar, com a foto e sem dado da equipe) →
+ *    `historico cupons` (reprovado, pode reenviar) → `cupom url` (foto 2) → `processar` →
  *    `cupom reenviar --protocolo` (só foto nova; itens e pontos do 1º envio);
  * 4. auditor: `moderacao abrir` do reenvio → `ver` (`reenvio_de`) → `foto` → `decidir --corrigir --itens trad_473:1`
  *    (só para menos: 6 pontos);
@@ -52,6 +54,8 @@ import type { Ator, ChavesDoCupom, DefinicaoDoRoteiro, EntradasDoRoteiro, Result
  */
 export const CONTRATO_DA_CLI_4 = {
   comandos: {
+    avisos: ['avisos', 'listar'],
+    cupomVer: ['cupom', 'ver'],
     historicoCupons: ['historico', 'cupons'],
     reenviar: ['cupom', 'reenviar'],
     motivos: ['moderacao', 'motivos'],
@@ -124,6 +128,67 @@ function passoReprovar(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPass
         return certo(`${lido(m, 'protocolo')} reprovado por foto ilegível; pode reenviar com foto nova`)
       }),
     proibidos,
+  }
+}
+
+/** S-23: o sino traz o aviso de recusa com o cupom (o "Ver mais") e o protocolo no texto. */
+function passoAvisoDaRecusa(p: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'avisos listar',
+    chamada: { args: json(CONTRATO_DA_CLI_4.comandos.avisos), env: p.env },
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const protocolo = lido(m, 'protocolo')
+        const aviso = objeto(
+          lista(d.itens).find((i) => objeto(i)?.tipo === 'cupom_reprovado' && objeto(i)?.cupom === protocolo),
+        )
+        if (aviso === null) return falhou(`nenhum aviso de recusa com o cupom ${protocolo}`)
+        if (!(texto(aviso.texto) ?? '').includes(protocolo)) {
+          return falhou(`o aviso de recusa não cita ${protocolo} no texto`)
+        }
+        return certo(`aviso "Cupom reprovado" de ${protocolo}, com o protocolo e o "Ver mais"`)
+      }),
+  }
+}
+
+/** O que a tela do cupom nunca traz (S-23): dado da equipe, a URL e o caminho da foto. */
+const DA_EQUIPE_NA_TELA = [
+  'risco',
+  'risk_score',
+  'sinais',
+  'signals',
+  'pagina',
+  'participante',
+  'reviewed_by',
+  'claimed_by',
+  'reservado_ate',
+  'justificativa',
+  'motivo_interno',
+  'foto_url',
+  'foto_caminho',
+]
+
+/** S-23: a tela do cupom (`cupom ver`) do recusado, com a foto (sem a URL) e nada da equipe. */
+function passoCupomVer(p: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'cupom ver',
+    chamada: (m) => ({
+      args: json(CONTRATO_DA_CLI_4.comandos.cupomVer, '--protocolo', lido(m, 'protocolo')),
+      env: p.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const protocolo = lido(m, 'protocolo')
+        const daEquipe = DA_EQUIPE_NA_TELA.find((campo) => Object.hasOwn(d, campo))
+        if (daEquipe !== undefined) return falhou(`a tela do cupom trouxe ${daEquipe}`)
+        if (d.protocolo !== protocolo || d.status !== 'reprovado') {
+          return falhou(`protocolo ${JSON.stringify(d.protocolo ?? null)} e status ${JSON.stringify(d.status ?? null)}`)
+        }
+        if (d.pode_reenviar !== true) return falhou('pode_reenviar não veio verdadeiro')
+        if (!CONTRATO_DA_CLI_4.motivoIlegivel.test(texto(d.motivo) ?? '')) return falhou('o motivo não é o da foto')
+        if (d.foto !== true) return falhou('a foto do cupom não veio')
+        return certo(`${protocolo} recusado na tela do cupom, com a foto (link não impresso) e sem dado da equipe`)
+      }),
   }
 }
 
@@ -219,6 +284,8 @@ export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoFotoDaModeracao(a, CUPOM_ENVIADO, proibidos),
     passoMotivos(a, proibidos),
     passoReprovar(a, proibidos),
+    passoAvisoDaRecusa(p),
+    passoCupomVer(p),
     passoHistorico(p),
     passoUrl(p, foto2, e.turnstile, 'foto_2'),
     passoProcessar(p, 'foto_2'),

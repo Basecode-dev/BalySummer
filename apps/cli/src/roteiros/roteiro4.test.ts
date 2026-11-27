@@ -86,6 +86,35 @@ function padrao(): Record<string, Resposta> {
       c.args.includes('--reprovar')
         ? okJson({ id: 123, status: 'reprovado', permite_reenvio: true })
         : okJson({ id: 124, status: 'aprovado', pontos_creditados: 6 }),
+    // S-23: o aviso de recusa com o protocolo e o cupom, e a tela do cupom (sem dado da equipe nem URL da foto).
+    'avisos listar': () =>
+      okJson({
+        itens: [
+          {
+            id: 9,
+            tipo: 'cupom_reprovado',
+            titulo: 'Cupom reprovado',
+            texto: 'Cupom C-123: Foto ilegível: envie uma nova foto com o cupom inteiro.',
+            lida: false,
+            em: '2026-10-25T13:06:00.000Z',
+            link: null,
+            cupom: 'C-123',
+          },
+        ],
+        proximo_cursor: null,
+        nao_lidas: 1,
+      }),
+    'cupom ver': (c) =>
+      okJson({
+        id: 123,
+        protocolo: valorDe(c, '--protocolo'),
+        status: 'reprovado',
+        pontos: 0,
+        pontos_declarados: 9,
+        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
+        pode_reenviar: true,
+        foto: true,
+      }),
     'historico cupons': () =>
       okJson({
         itens: [
@@ -127,6 +156,8 @@ const SEQUENCIA = [
   'moderacao foto',
   'moderacao motivos',
   'moderacao decidir',
+  'avisos listar',
+  'cupom ver',
   'historico cupons',
   'cupom url',
   'cupom processar',
@@ -228,6 +259,53 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
       'historico cupons': () => okJson({ itens: [{ protocolo: 'C-123', status: 'reprovado', pode_reenviar: false }] }),
     })
     expect(historico.resultado.passos[indice('historico cupons')]?.evidencia).toBe('pode_reenviar não veio verdadeiro')
+  })
+
+  test('S-23: o aviso de recusa precisa trazer o cupom e o protocolo; a tela do cupom, o protocolo pedido', async () => {
+    const { por } = await rodar()
+    expect(valorDe(por('cupom ver'), '--protocolo')).toBe('C-123')
+    const aviso = (extra: Record<string, unknown>) => () =>
+      okJson({
+        itens: [{ id: 9, tipo: 'cupom_reprovado', texto: 'O cupom C-123 não foi aprovado na análise.', ...extra }],
+      })
+    const semCupom = await rodar({ 'avisos listar': aviso({ cupom: null }) })
+    expect(semCupom.resultado.passos[indice('avisos listar')]).toMatchObject({
+      estado: 'falhou',
+      evidencia: 'nenhum aviso de recusa com o cupom C-123',
+    })
+    const semProtocolo = await rodar({ 'avisos listar': aviso({ cupom: 'C-123', texto: 'Cupom reprovado.' }) })
+    expect(semProtocolo.resultado.passos[indice('avisos listar')]?.evidencia).toBe(
+      'o aviso de recusa não cita C-123 no texto',
+    )
+  })
+
+  test('S-23: a tela do cupom sem a foto, com dado da equipe ou com a URL da foto reprova o passo', async () => {
+    const ver = (extra: Record<string, unknown>) => () =>
+      okJson({
+        id: 123,
+        protocolo: 'C-123',
+        status: 'reprovado',
+        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
+        pode_reenviar: true,
+        foto: true,
+        ...extra,
+      })
+    const semFoto = await rodar({ 'cupom ver': ver({ foto: false }) })
+    expect(semFoto.resultado.passos[indice('cupom ver')]?.evidencia).toBe('a foto do cupom não veio')
+    for (const campo of ['risco', 'sinais', 'pagina', 'participante', 'reviewed_by', 'foto_url', 'foto_caminho']) {
+      const comEquipe = await rodar({ 'cupom ver': ver({ [campo]: 1 }) })
+      expect(comEquipe.resultado.passos[indice('cupom ver')]?.evidencia).toBe(`a tela do cupom trouxe ${campo}`)
+    }
+    const url = 'https://abcdefghij0123456789.supabase.co/storage/v1/object/sign/cupons/u/f.jpg?token=t'
+    const comUrl = await rodar({ 'cupom ver': ver({ link: url }) })
+    expect(comUrl.resultado.passos[indice('cupom ver')]?.evidencia).toBe('a saída trouxe uma URL assinada')
+    const outro = await rodar({ 'cupom ver': ver({ status: 'em_analise' }) })
+    expect(outro.resultado.passos[indice('cupom ver')]?.estado).toBe('falhou')
+    const antes = await rodar({ 'cupom ver': () => erroJson('cupom_nao_encontrado') })
+    expect(antes.resultado.passos[indice('cupom ver')]).toMatchObject({
+      estado: 'falhou',
+      codigo_erro: 'cupom_nao_encontrado',
+    })
   })
 
   test('reenvio com a mesma foto, com outros pontos ou devolvendo o mesmo cupom reprova o passo', async () => {
