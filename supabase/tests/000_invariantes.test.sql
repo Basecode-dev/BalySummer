@@ -197,6 +197,8 @@ select results_eq(
             ('profile_address',              'service_role'),
             ('profile_read',                 'service_role'),
             ('rate_hit_srv',                 'service_role'),
+            -- S-23 (cupom_do_participante): só service_role
+            ('receipt_for_owner',            'service_role'),
             ('receipt_for_review',           'service_role'),
             ('receipt_photo_path',           'service_role'),
             ('receipt_photo_view',           'service_role'),
