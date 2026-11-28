@@ -13,6 +13,7 @@ import {
   valorDe,
 } from './dubles.fixture.ts'
 import type { Resposta } from './dubles.fixture.ts'
+import { nomeDoMembroDeTeste } from './equipe.ts'
 import type { ChamadaDaCli } from './executor.ts'
 import { CONTRATO_DA_CLI_4, formatarRoteiro4, rodarRoteiro4 } from './roteiro4.ts'
 
@@ -306,6 +307,99 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
       estado: 'falhou',
       codigo_erro: 'cupom_nao_encontrado',
     })
+  })
+
+  test('S-23: o aviso é o da recusa deste cupom: o protocolo inteiro, o título e o texto com o motivo antigo', async () => {
+    const motivo = 'Foto ilegível: envie uma nova foto com o cupom inteiro.'
+    const aviso = (extra: Record<string, unknown>) => () =>
+      okJson({
+        itens: [
+          {
+            id: 9,
+            tipo: 'cupom_reprovado',
+            titulo: 'Cupom reprovado',
+            texto: `Cupom C-123: ${motivo}`,
+            cupom: 'C-123',
+            ...extra,
+          },
+        ],
+      })
+    const evidencia = async (extra: Record<string, unknown>) =>
+      (await rodar({ 'avisos listar': aviso(extra) })).resultado.passos[indice('avisos listar')]?.evidencia
+    // "C-1234" contém "C-123": o protocolo precisa vir inteiro no texto.
+    expect(await evidencia({ texto: `Cupom C-1234: ${motivo}` })).toBe('o aviso de recusa não cita C-123 no texto')
+    expect(await evidencia({ titulo: 'Cupom aprovado' })).toBe('o aviso de C-123 não tem o título "Cupom reprovado"')
+    // O "Foto ilegível" é um motivo antigo: o texto é "Cupom C-<id>: <motivo>" (texto_da_recusa), não o genérico.
+    expect(await evidencia({ texto: 'O cupom C-123 não foi aprovado na análise.' })).toBe(
+      'o texto do aviso de C-123 não é "Cupom C-123: " seguido do motivo da recusa',
+    )
+    expect(await evidencia({ texto: `Cupom C-123: ${motivo} Outro texto.` })).toBe(
+      'o texto do aviso de C-123 não é "Cupom C-123: " seguido do motivo da recusa',
+    )
+    expect(await evidencia({ tipo: 'cupom_recebido' })).toBe('nenhum aviso de recusa com o cupom C-123')
+  })
+
+  test('S-23: a tela do cupom traz o mesmo motivo que o aviso levava e o "Enviar nova foto"', async () => {
+    const ver = (extra: Record<string, unknown>) => () =>
+      okJson({
+        id: 123,
+        protocolo: 'C-123',
+        status: 'reprovado',
+        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
+        pode_reenviar: true,
+        foto: true,
+        ...extra,
+      })
+    const evidencia = async (extra: Record<string, unknown>) =>
+      (await rodar({ 'cupom ver': ver(extra) })).resultado.passos[indice('cupom ver')]?.evidencia
+    // Começa como o da foto, mas não é o texto do motivo escolhido (o que o aviso levou).
+    expect(await evidencia({ motivo: 'Foto ilegível (anotação da equipe).' })).toBe(
+      'o motivo não é o texto que o aviso de recusa levava',
+    )
+    expect(await evidencia({ motivo: null })).toBe('o motivo não é o texto que o aviso de recusa levava')
+    expect(await evidencia({ pode_reenviar: false })).toBe('pode_reenviar não veio verdadeiro')
+    expect(await evidencia({ motivo_interno: 'foto' })).toBe('a tela do cupom trouxe motivo_interno')
+  })
+
+  test('S-23: o sino e a tela do cupom não dizem quem decidiu (o e-mail e o nome do auditor)', async () => {
+    let emailDoAuditor = ''
+    const respostas = padrao()
+    const entrar = respostas['admin entrar']
+    respostas['admin entrar'] = (c, vez) => {
+      emailDoAuditor = valorDe(c, '--email') ?? ''
+      return entrar === undefined ? erroJson('sem_resposta') : entrar(c, vez)
+    }
+    respostas['cupom ver'] = (c) =>
+      okJson({
+        id: 123,
+        protocolo: valorDe(c, '--protocolo'),
+        status: 'reprovado',
+        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
+        pode_reenviar: true,
+        foto: true,
+        decidido: emailDoAuditor,
+      })
+    const cli = cliFalsa(respostas)
+    const motor = dublesDoMotor(cli.chamadas)
+    const comEmail = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...motor })
+    expect(emailDoAuditor).toBe(motor.membros[0]?.email)
+    expect(comEmail.passos[indice('cupom ver')]?.evidencia).toBe('a saída trouxe o e-mail do auditor')
+
+    const comNome = await rodar({
+      'avisos listar': () =>
+        okJson({
+          itens: [
+            {
+              id: 9,
+              tipo: 'cupom_reprovado',
+              titulo: 'Cupom reprovado',
+              texto: `Cupom C-123: recusado por ${nomeDoMembroDeTeste('auditor')}.`,
+              cupom: 'C-123',
+            },
+          ],
+        }),
+    })
+    expect(comNome.resultado.passos[indice('avisos listar')]?.evidencia).toBe('a saída trouxe o nome do auditor')
   })
 
   test('reenvio com a mesma foto, com outros pontos ou devolvendo o mesmo cupom reprova o passo', async () => {
