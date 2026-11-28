@@ -1,0 +1,110 @@
+import { describe, expect, test } from 'vitest'
+import { ERROS_DO_REAVALIAR } from '@baly/core/moderacao'
+import {
+  detalheDoHistorico,
+  paginaExigida,
+  protocoloDaRota,
+  reavaliacaoEnviavel,
+  rotaDoCupom,
+  termoDaBusca,
+  textoDaFalhaDaReavaliacao,
+} from './participantes.ts'
+import type { SituacaoDaReavaliacao } from './participantes.ts'
+
+/**
+ * Regras de tela da planilha de participantes (S-24), puras. **Quem barra é o servidor** (o Zod do serviço e o banco):
+ * aqui só se decide o que a tela oferece e como ela fala, para a gestão não clicar no que vai ser recusado.
+ */
+
+describe('o protocolo do atalho e da rota', () => {
+  test('o atalho: aparado e em maiúsculas vira a rota do cupom; fora do formato, nada', () => {
+    expect(rotaDoCupom(' c-123 ')).toBe('/admin/participantes/cupom/C-123')
+    expect(rotaDoCupom('C-1')).toBe('/admin/participantes/cupom/C-1')
+    for (const ruim of ['', '123', 'C-', 'C-0', 'C-01', 'C-1234567890123', 'C-12/../x', 'BALY-2026-000041'])
+      expect(rotaDoCupom(ruim)).toBeNull()
+  })
+
+  test('a rota: o segmento da URL (com minúsculas ou codificado) vira o protocolo; o resto, nada', () => {
+    expect(protocoloDaRota('C-12')).toBe('C-12')
+    expect(protocoloDaRota('c-12')).toBe('C-12')
+    expect(protocoloDaRota('C%2D12')).toBe('C-12')
+    expect(protocoloDaRota('%E0%A4%A')).toBeNull()
+    expect(protocoloDaRota('X-12')).toBeNull()
+  })
+})
+
+describe('a busca pelo nome', () => {
+  test('vazia (ou só espaços) volta à lista inteira; de 3 a 60 depois de aparar, busca; o resto, recusa na tela', () => {
+    expect(termoDaBusca('')).toEqual({ ok: true, termo: null })
+    expect(termoDaBusca('   ')).toEqual({ ok: true, termo: null })
+    expect(termoDaBusca('  Ana ')).toEqual({ ok: true, termo: 'Ana' })
+    expect(termoDaBusca('ab')).toEqual({ ok: false })
+    expect(termoDaBusca('a'.repeat(60))).toEqual({ ok: true, termo: 'a'.repeat(60) })
+    expect(termoDaBusca('a'.repeat(61))).toEqual({ ok: false })
+  })
+})
+
+describe('o quadro Reavaliar', () => {
+  const pronta: SituacaoDaReavaliacao = {
+    fotoVista: true,
+    decisao: 'aprovar',
+    correcaoEnviavel: false,
+    paginaExigida: false,
+    confere: false,
+    justificativa: 'Foto do SAC confere.',
+    confirmado: true,
+    enviando: false,
+  }
+
+  test('pronta: envia; cada condição que falta desliga o botão', () => {
+    expect(reavaliacaoEnviavel(pronta)).toBe(true)
+    expect(reavaliacaoEnviavel({ ...pronta, fotoVista: false })).toBe(false)
+    expect(reavaliacaoEnviavel({ ...pronta, confirmado: false })).toBe(false)
+    expect(reavaliacaoEnviavel({ ...pronta, enviando: true })).toBe(false)
+    expect(reavaliacaoEnviavel({ ...pronta, justificativa: '  curta   ' })).toBe(false)
+    expect(reavaliacaoEnviavel({ ...pronta, justificativa: 'x'.repeat(201) })).toBe(false)
+    expect(reavaliacaoEnviavel({ ...pronta, justificativa: ` ${'x'.repeat(200)} ` })).toBe(true)
+    expect(reavaliacaoEnviavel({ ...pronta, paginaExigida: true })).toBe(false)
+    expect(reavaliacaoEnviavel({ ...pronta, paginaExigida: true, confere: true })).toBe(true)
+    expect(reavaliacaoEnviavel({ ...pronta, decisao: 'corrigir' })).toBe(false)
+    expect(reavaliacaoEnviavel({ ...pronta, decisao: 'corrigir', correcaoEnviavel: true })).toBe(true)
+  })
+
+  test('a página exigida: obrigatória, ou registrada como "diverge" na recusa (o banco exige o "confere")', () => {
+    expect(paginaExigida({ obrigatoria: false, resultado: null })).toBe(false)
+    expect(paginaExigida({ obrigatoria: false, resultado: 'confere' })).toBe(false)
+    expect(paginaExigida({ obrigatoria: true, resultado: null })).toBe(true)
+    expect(paginaExigida({ obrigatoria: false, resultado: 'diverge' })).toBe(true)
+  })
+
+  test('cada erro do contrato tem texto; os da moderação que mandam recusar ou liberar falam da reavaliação', () => {
+    for (const erro of ERROS_DO_REAVALIAR) expect(textoDaFalhaDaReavaliacao(erro, 'do serviço')).not.toBe('')
+    expect(textoDaFalhaDaReavaliacao('foto_nao_vista', 'x')).toBe('Abra a foto do cupom antes de reavaliar.')
+    expect(textoDaFalhaDaReavaliacao('correcao_zera', 'x')).toBe(
+      'A correção zera os pontos: o cupom continua recusado.',
+    )
+    expect(textoDaFalhaDaReavaliacao('conta_impedida', 'x')).toBe(
+      'Participante impedido pelo regulamento: o cupom continua recusado.',
+    )
+    expect(textoDaFalhaDaReavaliacao('chave_em_uso', 'Texto do serviço.')).toBe('Texto do serviço.')
+  })
+})
+
+describe('o detalhe de cada linha do histórico', () => {
+  test('pontos, crédito, motivo interno e página, pelas chaves que o banco manda; o resto, nada', () => {
+    expect(detalheDoHistorico('cupom_recebido', { pontos: 11 })).toBe('11 pts declarados')
+    expect(detalheDoHistorico('cupom_aprovado', { pontos: 11, creditados: 9, corrigido: false })).toBe(
+      '11 pts aprovados · 9 creditados',
+    )
+    expect(detalheDoHistorico('cupom_aprovado', { pontos: 8, creditados: 8, corrigido: true, pagina: 'confere' })).toBe(
+      '8 pts aprovados · 8 creditados · com correção · página oficial: Confere',
+    )
+    expect(detalheDoHistorico('cupom_motivo_interno', { motivo: 'fraude' })).toBe('Suspeita de fraude')
+    expect(detalheDoHistorico('cupom_motivo_interno', { motivo: 'inventado' })).toBeNull()
+    expect(detalheDoHistorico('cupom_reavaliado', { decisao: 'corrigir', pontos: 8, creditados: 5 })).toBe(
+      'Aprovado com correção na reavaliação · 8 pts aprovados · 5 creditados',
+    )
+    expect(detalheDoHistorico('cupom_reprovado', { motivo: 9, pagina: 'diverge' })).toBe('página oficial: Diverge')
+    expect(detalheDoHistorico('cupom_liberado', {})).toBeNull()
+  })
+})

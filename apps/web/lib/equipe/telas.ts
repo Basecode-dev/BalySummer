@@ -12,7 +12,7 @@ const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
   dashboard: '/admin',
   resumo: '/admin/resumo',
   moderacao: '/admin/moderacao',
-  // S-24: a página é da etapa das telas (até ela, o link do menu leva ao "não encontrado").
+  // S-24: a planilha; a pessoa e o cupom (`/admin/participantes/…`) ficam no mesmo item.
   participantes: '/admin/participantes',
   conferencia: '/admin/conferencia',
   resgates: '/admin/resgates',
@@ -46,7 +46,7 @@ export const ICONES_DAS_TELAS = {
   dashboard: 'dashboard',
   resumo: 'historico',
   moderacao: 'lista',
-  // S-24: provisório (o ícone que já existe para pessoas); a etapa das telas decide.
+  // S-24: a pessoa (a "Equipe" é o de duas pessoas).
   participantes: 'perfil',
   conferencia: 'presente',
   resgates: 'caminhao',

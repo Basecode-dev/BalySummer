@@ -179,6 +179,13 @@ describe('auditoria', () => {
     expect(rotuloDaAcao('estoque_ajustado')).toBe('Estoque ajustado')
   })
 
+  test('S-24: o motivo interno, as consultas pela planilha e a reavaliação, com as palavras do histórico do cupom', () => {
+    expect(rotuloDaAcao('cupom_motivo_interno')).toBe('Motivo interno da recusa')
+    expect(rotuloDaAcao('cupom_consultado')).toBe('Cupom consultado na planilha')
+    expect(rotuloDaAcao('cupom_reavaliado')).toBe('Cupom reavaliado pela gestão')
+    expect(rotuloDaAcao('participante_consultado')).toBe('Participante consultado na planilha')
+  })
+
   test('filtro da URL: só datas AAAA-MM-DD e cursor opaco', () => {
     expect(filtroDaAuditoria({ de: '2026-11-01', ate: '01/11/2026', cursor: 'abc_1', x: 'y' })).toEqual({
       de: '2026-11-01',

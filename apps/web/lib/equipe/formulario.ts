@@ -59,3 +59,21 @@ export function decimal(form: FormData, nome: string): unknown {
 export function se<K extends string, V>(chave: K, valor: V | undefined): Partial<Record<K, V>> {
   return valor === undefined ? {} : ({ [chave]: valor } as Partial<Record<K, V>>)
 }
+
+/** Um campo de um objeto que veio do cliente (chamada direta da ação), sem herdar nada do protótipo. */
+export function campoDe(origem: unknown, nome: string): unknown {
+  if (typeof origem !== 'object' || origem === null || !Object.hasOwn(origem, nome)) return undefined
+  return (origem as Record<string, unknown>)[nome]
+}
+
+/**
+ * Os itens de uma correção só para menos (moderação e reavaliação): só `sku` e `qtd_aprovada` de cada um (até 60; o
+ * serviço aceita até 50). Sem lista, vazio (o Zod do serviço recusa).
+ */
+export function itensCorrigidos(valor: unknown): { sku: string; qtd_aprovada: unknown }[] | string {
+  if (!Array.isArray(valor)) return ''
+  return valor.slice(0, 60).map((item: unknown) => ({
+    sku: comoTexto(campoDe(item, 'sku')),
+    qtd_aprovada: comoInteiro(campoDe(item, 'qtd_aprovada')),
+  }))
+}

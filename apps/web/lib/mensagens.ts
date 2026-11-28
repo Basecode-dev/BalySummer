@@ -761,6 +761,152 @@ export const rotulosDoCupomDoParticipante = {
   prazo_encerrado: 'O prazo para corrigir terminou com o fim do cadastro.',
 } as const
 
+// ── Planilha de participantes (S-24, 28/11) ────────────────────────────────────────────────────────────────────
+/**
+ * A planilha de participantes do painel (auditor e gestão), a pessoa e o cupom em qualquer situação (sem reserva), a
+ * reavaliação do recusado pela gestão e o motivo interno do "Recusar" da moderação. Textos novos, para aprovação do
+ * responsável no PR. Os erros vêm de `@baly/core/mensagens`; o texto de cada motivo interno, do
+ * `TEXTOS_DOS_MOTIVOS_INTERNOS` do núcleo (o mesmo da CLI e do banco). Nenhum dado pessoal além do nome, do CPF
+ * mascarado e da UF.
+ */
+export const rotulosDaPlanilha = {
+  rotulo: 'Participantes',
+  titulo: 'Planilha de participantes',
+  dica: 'Todos os participantes, 50 por vez, em ordem alfabética. Cada abertura de pessoa e de cupom fica registrada na auditoria.',
+  // A busca (Server Action: o termo nunca vai para a URL)
+  busca_rotulo: 'Buscar pelo nome',
+  busca_dica: 'De 3 a 60 caracteres, em qualquer parte do nome. A busca não fica no endereço da página.',
+  buscar: 'Buscar',
+  buscando: 'Buscando…',
+  limpar_busca: 'Limpar busca',
+  busca_curta: 'Digite de 3 a 60 caracteres para buscar.',
+  resultado_da_busca: 'Participantes com “{termo}” no nome.',
+  nenhum: 'Nenhum participante.',
+  nenhum_na_busca: 'Ninguém com esse trecho no nome.',
+  // A tabela
+  legenda: 'Participantes em ordem alfabética',
+  nome: 'Nome',
+  cpf: 'CPF',
+  uf: 'UF',
+  cadastro: 'Cadastro',
+  cupons: 'Cupons',
+  situacao: 'Situação da conta',
+  sem_nome: '(sem nome)',
+  sem_uf: '—',
+  carregando: 'Carregando…',
+  so_mascarado: 'A planilha nunca mostra o CPF completo, o e-mail, o celular nem o endereço.',
+  // O atalho do protocolo
+  atalho_titulo: 'Abrir cupom pelo protocolo',
+  atalho_dica: 'Em qualquer situação e sem reservar: a abertura fica registrada na auditoria.',
+  atalho_campo: 'Protocolo',
+  atalho_abrir: 'Abrir cupom',
+  atalho_invalido: 'Digite o protocolo no formato C-1042.',
+  // A pessoa
+  voltar: 'Voltar à planilha',
+  um_cupom: '1 cupom',
+  n_cupons: '{n} cupons',
+  cupons_titulo: 'Cupons',
+  cupons_dica: 'Do mais novo para o mais antigo. Abra o cupom para ver a foto, os itens e o histórico.',
+  cupons_legenda: 'Cupons do participante, do mais novo para o mais antigo',
+  nenhum_cupom: 'Nenhum cupom enviado.',
+  protocolo: 'Protocolo',
+  situacao_do_cupom: 'Situação',
+  enviado: 'Enviado',
+  decidido: 'Decidido',
+  pts_declarados: 'Pts declarados',
+  pts_aprovados: 'Pts aprovados',
+  motivo_interno: 'Motivo interno',
+  reavaliado: 'Reavaliado',
+  // O cupom
+  cupom_titulo: 'Cupom {protocolo}',
+  sem_reserva: 'Visualização sem reserva: nada aqui decide o cupom na fila da moderação.',
+  reservado_na_moderacao: 'Em análise e reservado na moderação até {data}.',
+  reenvio_de: 'Reenvio de {protocolo}, com foto nova.',
+  reenviado_como: 'O participante reenviou este cupom como {protocolo}: a decisão é no cupom reenviado.',
+  anonimizado: 'Dados do participante excluídos a pedido do titular (LGPD).',
+  sem_foto: 'Este cupom não tem foto em uso.',
+  foto_indisponivel: 'A foto deste cupom não está disponível. Avise a equipe técnica.',
+  aprovado_com_correcao: 'Aprovado com correção',
+  qtd_aprovada: 'Aprovada',
+  pontos: 'Pontos',
+  pontos_resumo: '{declarados} declarados · {aprovados} aprovados · {creditados} na cartela',
+  pontos_resumo_sem_decisao: '{declarados} declarados',
+  pagina_registrada: 'Registrado na decisão: {resultado}.',
+  decisao_titulo: 'Decisão',
+  decidido_por: 'Decidido por',
+  decidido_em: 'Decidido em',
+  sem_decisao: 'Ainda sem decisão.',
+  motivo_do_participante: 'O participante vê',
+  motivo_interno_equipe: 'Motivo interno (só a equipe)',
+  sem_motivo_interno: 'Sem motivo interno (recusa de antes da lista).',
+  devolucao_titulo: 'Devolução para correção',
+  devolvido_por: 'Devolvido por {por} em {data}',
+  devolvido_em: 'Devolvido em {data}',
+  estava: 'estava {situacao}',
+  corrigido_em: 'Corrigido pelo participante em {data}.',
+  aguardando_correcao: 'Aguardando a correção do participante.',
+  justificativa_da_gestao: 'Justificativa da gestão',
+  reavaliacao_titulo: 'Reavaliação pela gestão',
+  reavaliado_por: 'Reavaliado por',
+  reavaliado_em: 'Reavaliado em',
+  recusado_antes: 'Recusado antes por',
+  recusado_antes_em: 'Recusado em',
+  motivo_interno_antes: 'Motivo interno de antes',
+  justificativa: 'Justificativa',
+  historico_titulo: 'Histórico do cupom',
+  historico_dica:
+    'As últimas 100 ações, da mais antiga para a mais nova. As consultas pela planilha ficam só na Auditoria.',
+  historico_legenda: 'Histórico do cupom',
+  historico_vazio: 'Nenhuma ação registrada.',
+  quando: 'Data e hora',
+  acao: 'Ação',
+  quem: 'Quem',
+  detalhe: 'Detalhe',
+  // O detalhe de cada linha do histórico
+  h_declarados: '{n} pts declarados',
+  h_aprovados: '{n} pts aprovados',
+  h_creditados: '{n} creditados',
+  h_com_correcao: 'com correção',
+  h_pagina: 'página oficial: {resultado}',
+  // Reavaliar (só a gestão, num recusado que não foi reenviado)
+  reavaliar_titulo: 'Reavaliar',
+  so_gestao: 'Só a gestão',
+  reavaliar_dica:
+    'O cupom recusado passa a aprovado, com as regras da moderação: teto de 200 pontos por CPF, faixas concedidas na hora e o aviso ao participante.',
+  reavaliar_decisao: 'Decisão da reavaliação',
+  reavaliar_aprovar: 'Aprovar',
+  reavaliar_aprovar_dica: 'Todos os itens como declarados ({n} pts).',
+  reavaliar_corrigir: 'Aprovar com correção',
+  reavaliar_corrigir_dica: 'Só para menos, item por item. Se os pontos zerarem, o cupom continua recusado.',
+  reavaliar_total: 'Total aprovado: {n} pts',
+  menos: 'Menos {item}',
+  mais: 'Mais {item}',
+  qtd_de: 'Quantidade aprovada de {item}',
+  reavaliar_pagina: 'A página oficial da nota confere',
+  reavaliar_pagina_obrigatoria:
+    'Obrigatória neste cupom (risco alto, 40 pontos ou mais, amostra, ou “Diverge” registrado na recusa). Abra a página oficial e confira antes.',
+  reavaliar_justificativa: 'Justificativa',
+  reavaliar_justificativa_dica: 'De 10 a 200 caracteres. Não escreva dados pessoais na justificativa.',
+  reavaliar_justificativa_erro: 'Escreva a justificativa, de 10 a 200 caracteres.',
+  reavaliar_confirmo:
+    'Confirmo a reavaliação. Ela não tem volta: o cupom passa a aprovado e os pontos entram na cartela do participante.',
+  reavaliar_abra_a_foto: 'Abra a foto do cupom antes de reavaliar.',
+  reavaliar_enviar: 'Reavaliar e aprovar',
+  reavaliar_enviando: 'Reavaliando…',
+  ok_reavaliado: '{protocolo} aprovado na reavaliação. {n} pontos creditados.',
+  ok_reavaliado_brindes: '{protocolo} aprovado na reavaliação. {n} pontos creditados e {b} brinde(s) liberado(s).',
+  // Os erros da moderação que mandam recusar ou liberar, ditos para a reavaliação
+  erro_foto_nao_vista: 'Abra a foto do cupom antes de reavaliar.',
+  erro_correcao_zera: 'A correção zera os pontos: o cupom continua recusado.',
+  erro_conta_impedida: 'Participante impedido pelo regulamento: o cupom continua recusado.',
+  erro_pagina_pendente: 'Abra a página oficial da nota e marque “A página oficial da nota confere” antes de aprovar.',
+  // Devolver para correção (S-14) no cupom recusado da planilha
+  devolver_titulo: 'Devolver para correção',
+  // O "Recusar" da moderação
+  recusar_motivo: 'Motivo interno (só a equipe vê)',
+  recusar_fraude: '“Suspeita de fraude” não sinaliza a conta.',
+} as const
+
 // ── LGPD (S-10, 12/11: atendimento pela gestão no painel e cópia dos dados pelo titular no site) ─────────────────
 /**
  * Rótulos do atendimento LGPD (textos novos, para aprovação do responsável no PR). Os erros vêm de

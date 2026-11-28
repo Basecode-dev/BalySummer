@@ -191,9 +191,7 @@ describe('painel: o cupom aberto', () => {
   }
 
   function aberto(cupom: Omit<SaidaVer, 'sinais'>): string {
-    return renderToStaticMarkup(
-      <CupomAberto cupom={cupom} sinais={[]} motivos={[]} periodo={null} sinalDoFiltro="" ordem="risco" />,
-    )
+    return renderToStaticMarkup(<CupomAberto cupom={cupom} sinais={[]} periodo={null} sinalDoFiltro="" ordem="risco" />)
   }
 
   test('"Devolver para correção" fica ao lado das decisões, desligado até a foto ser vista', () => {

@@ -5,7 +5,7 @@ import { cancelavel, filtroDaLogistica, proximoPasso, urlDaLogistica } from './l
 import { ehLogistica, podeAjustar, podeEditarFaixas, podeRepor } from './papeis.ts'
 import { releDepoisDaFalha } from './premios.ts'
 import { srcQrTotp } from './qrTotp.ts'
-import { contadoresDoMenu, itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
+import { contadoresDoMenu, ICONES_DAS_TELAS, itensDoMenu, primeiraRota, telaDoCaminho } from './telas.ts'
 
 describe('telas do menu (Q6: só o que o servidor mandou)', () => {
   it('na ordem do servidor, só as telas que o site conhece', () => {
@@ -48,6 +48,12 @@ describe('telas do menu (Q6: só o que o servidor mandou)', () => {
     expect(telaDoCaminho('/admin/participantes/bbbbbbbb-0000-4000-8000-000000000002', itens)).toBe('participantes')
     expect(telaDoCaminho('/admin/participantes/cupom/C-123', itens)).toBe('participantes')
     expect(primeiraRota(['moderacao', 'participantes'])).toBe('/admin/moderacao')
+  })
+
+  it('S-24: "Participantes" com o ícone da pessoa; cada tela com um ícone só dela ("Equipe" é o de duas pessoas)', () => {
+    expect(ICONES_DAS_TELAS.participantes).toBe('perfil')
+    const icones = Object.values(ICONES_DAS_TELAS)
+    expect(new Set(icones).size).toBe(icones.length)
   })
 
   it('sem telas: nada no menu e nenhuma rota de entrada', () => {
