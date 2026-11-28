@@ -738,7 +738,7 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
     })
   })
 
-  test('S-24: a gestão também tem a planilha de participantes; a leitura e a logística, não', async () => {
+  test('S-24: a gestão também tem a planilha de participantes; S-25: a logística também; a leitura, não', async () => {
     const gestao = eq.membro('gestao@teste.local', 'gestao')
     const r = await chamar(equipe.eu)(eq.sessao(gestao, 'aal2'))
     expect(r.ok && r.dados.telas).toEqual([
@@ -757,6 +757,9 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
     const leitura = eq.membro('leitura@teste.local', 'leitura', { cpf: CPF_NOVO })
     const deLeitura = await chamar(equipe.eu)(eq.sessao(leitura, 'aal2'))
     expect(deLeitura.ok && deLeitura.dados.telas).not.toContain('participantes')
+    const logistica = eq.membro('logistica@teste.local', 'logistica', { cpf: '12345678062' })
+    const deLogistica = await chamar(equipe.eu)(eq.sessao(logistica, 'aal2'))
+    expect(deLogistica.ok && deLogistica.dados.telas).toContain('participantes')
   })
 
   test('as telas vêm do banco (staff_me): a leitura vê painel, resumo e auditoria (contrato §2.15; 12/11)', async () => {
@@ -766,7 +769,7 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
     // A logística também tem o Resumo (a visão dela é decidida no banco).
     const log = eq.membro('logistica@teste.local', 'logistica', { cpf: CPF_NOVO })
     const deLog = await chamar(equipe.eu)(eq.sessao(log, 'aal2'))
-    expect(deLog.ok && deLog.dados.telas).toEqual(['conferencia', 'resgates', 'resumo', 'estoque'])
+    expect(deLog.ok && deLog.dados.telas).toEqual(['conferencia', 'participantes', 'resgates', 'resumo', 'estoque'])
   })
 
   test('tela que o site não conhece (rollback do site com o banco já aplicado): ignorada, e o painel continua', async () => {

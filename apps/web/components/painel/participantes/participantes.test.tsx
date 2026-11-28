@@ -193,7 +193,7 @@ const RECUSADO = {
   pode_devolver: true,
 } as const
 
-function eu(papel: 'auditor' | 'gestao') {
+function eu(papel: 'auditor' | 'logistica' | 'gestao') {
   leituras.eu.mockResolvedValue({ ok: true, dados: { papeis: [papel] } })
 }
 
@@ -420,6 +420,18 @@ describe('o cupom (/admin/participantes/cupom/[protocolo])', () => {
     const html = await pagCupom({})
     expect(html).toContain('<dt>Motivo interno (só a equipe)</dt><dd><b>Foto ilegível ou cortada</b></dd>')
     expect(html).toContain('Motivo interno da recusa')
+    expect(html).not.toContain(REAVALIAR)
+    expect(html).not.toContain(DEVOLVER)
+    expect(html).not.toContain('name="justificativa"')
+  })
+
+  test('S-25: a logística (o SAC) vê como o auditor: o motivo interno, os sinais e o risco; sem Reavaliar nem Devolver', async () => {
+    eu('logistica')
+    const html = await pagCupom({})
+    expect(html).toContain('<dt>Motivo interno (só a equipe)</dt><dd><b>Foto ilegível ou cortada</b></dd>')
+    expect(html).toContain('Motivo interno da recusa')
+    expect(html).toContain('Cupom com 45 pontos.')
+    expect(html).toContain('aria-label="Risco 35 de 100"')
     expect(html).not.toContain(REAVALIAR)
     expect(html).not.toContain(DEVOLVER)
     expect(html).not.toContain('name="justificativa"')

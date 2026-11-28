@@ -14,6 +14,9 @@
  *    com o motivo interno e o "Reavaliar"; sem a chave inteira nem caminho de foto);
  * 5. gestão de teste: `admin entrar` (TOTP) → `participantes foto` (vista) → `participantes reavaliar --decisao aprovar`
  *    com justificativa (9 pontos);
+ * 5b. logística de teste (S-25: a logística é o SAC e consulta como o auditor): `admin entrar` (TOTP) →
+ *    `participantes cupom` (o cupom reavaliado, com o motivo interno de antes, os sinais, o risco e a foto) →
+ *    `participantes foto` (vista);
  * 6. participante: `cupom ver` (aprovado, 9 pontos, sem a justificativa nem quem reavaliou) → `cartela` → `conta sair`.
  *
  * Desde a `recusa_unica` (10/11) nenhuma recusa do painel permite reenvio: o reenvio, que o roteiro cobria, ficou sem
@@ -334,23 +337,65 @@ function passoCupomDaEquipe(a: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
   }
 }
 
-/** A gestão vê a foto antes de reavaliar (a reavaliação exige a foto vista por quem reavalia, em 30 min). */
-function passoFotoDaPlanilha(g: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+/**
+ * A foto pela planilha: a gestão a vê antes de reavaliar (a reavaliação exige a foto vista por quem reavalia, em 30
+ * min); a logística, como SAC (S-25).
+ */
+function passoFotoDaPlanilha(
+  ator: Ator,
+  e: EntradasDoRoteiro,
+  quem: 'pela gestão' | 'pela logística',
+  foto: 'foto_planilha' | 'foto_logistica',
+): DefinicaoDoPasso {
   return {
     comando: 'participantes foto',
     chamada: (m) => ({
       args: json(
         CONTRATO_DA_CLI_4.comandos.fotoDaEquipe,
-        ...['--protocolo', lido(m, 'protocolo'), '--foto', lido(m, 'foto_planilha')],
+        ...['--protocolo', lido(m, 'protocolo'), '--foto', lido(m, foto)],
       ),
-      env: g.env,
+      env: ator.env,
     }),
     verificar: (r) =>
       exigirSucesso(r, (d) =>
         d.vista === true
-          ? certo('foto vista pela gestão (URL de 60 s não impressa)')
+          ? certo(`foto vista ${quem} (URL de 60 s não impressa)`)
           : falhou('a foto não veio como vista'),
       ),
+    proibidos: daPlanilha(e),
+  }
+}
+
+/**
+ * S-25: a logística (o SAC) abre o cupom pela planilha como o auditor: depois da reavaliação, o aprovado com o motivo
+ * interno de antes, os sinais, o risco e a foto; o "Reavaliar" não aparece (o cupom já não está recusado).
+ */
+function passoCupomDaLogistica(l: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+  return {
+    comando: 'participantes cupom',
+    chamada: (m) => ({
+      args: json(CONTRATO_DA_CLI_4.comandos.cupomDaEquipe, '--protocolo', lido(m, 'protocolo')),
+      env: l.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        if (d.id !== m.id || d.status !== 'aprovado') return falhou(`status ${status(d)}, esperado aprovado`)
+        const antes = objeto(objeto(d.reavaliacao)?.motivo_interno_antes)
+        if (antes?.codigo !== CONTRATO_DA_CLI_4.motivoInterno) {
+          return falhou('a logística não vê o motivo interno de antes da reavaliação')
+        }
+        if (!Array.isArray(d.sinais) || typeof d.risco !== 'number') {
+          return falhou('a logística não vê os sinais e o risco (decisão 3 da S-25)')
+        }
+        const fotos = lista(d.fotos).map((f) => texto(objeto(f)?.foto_id))
+        if (!fotos.includes(texto(m.foto_1))) return falhou('a logística não vê a foto enviada')
+        if (d.pode_reavaliar !== false) return falhou('o cupom aprovado ainda oferece "Reavaliar"')
+        return certo(
+          `${lido(m, 'protocolo')} aberto pela logística (SAC): aprovado na reavaliação, com o motivo interno de ` +
+            `antes "${TEXTO_DO_MOTIVO_INTERNO}", ${String(d.sinais.length)} sinais, o risco e a foto`,
+        )
+      }),
+    guardar: (d) => ({ foto_logistica: texto(objeto(lista(d.fotos)[0])?.foto_id) ?? '' }),
     proibidos: daPlanilha(e),
   }
 }
@@ -411,8 +456,10 @@ function passoCupomAprovado(p: Ator, proibidos: readonly Proibido[]): DefinicaoD
 
 export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
   const p = e.participante
-  const { auditor: a, gestao: g } = e.equipe
-  if (a === undefined || g === undefined) throw new Error('o Roteiro 4 precisa do auditor e da gestão de teste')
+  const { auditor: a, gestao: g, logistica: l } = e.equipe
+  if (a === undefined || g === undefined || l === undefined) {
+    throw new Error('o Roteiro 4 precisa do auditor, da gestão e da logística de teste')
+  }
   const proibidos = doAuditor(e)
   const doDono = doParticipante(a, g)
   return [
@@ -434,8 +481,11 @@ export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoPessoa(a, e),
     passoCupomDaEquipe(a, e),
     ...passosDeEntrada(g, e.turnstile),
-    passoFotoDaPlanilha(g, e),
+    passoFotoDaPlanilha(g, e, 'pela gestão', 'foto_planilha'),
     passoReavaliar(g, e),
+    ...passosDeEntrada(l, e.turnstile),
+    passoCupomDaLogistica(l, e),
+    passoFotoDaPlanilha(l, e, 'pela logística', 'foto_logistica'),
     passoCupomAprovado(p, doDono),
     passoCartela(p, (m) => Number(m.pontos)),
     passoSair(p),
@@ -448,6 +498,8 @@ export const ROTEIRO_4: DefinicaoDoRoteiro = {
   equipe: [
     { rotulo: 'auditor', papel: 'auditor' },
     { rotulo: 'gestao', papel: 'gestao' },
+    // S-25: a logística consulta o cupom pela planilha (é o SAC).
+    { rotulo: 'logistica', papel: 'logistica' },
   ],
   fotos: 1,
   passos: passosDoRoteiro4,

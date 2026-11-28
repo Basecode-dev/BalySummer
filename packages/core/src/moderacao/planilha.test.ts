@@ -119,13 +119,14 @@ const LISTA = okSql({
 
 // ── Pipeline: papel, limite por pessoa da equipe, registro de acesso, ator e sessão (D34) ────────────────────────────
 
-describe('pipeline da planilha (S-24: auditor ou gestão; reavaliar só a gestão)', () => {
+describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logística; reavaliar só a gestão)', () => {
   type Nome = keyof typeof LIMITES_DA_PLANILHA
   const CASOS: [Nome, Servico<unknown, CodigoErro>, unknown, string, string][] = [
-    ['listar', qualquer(planilha.listar), {}, 'auditor,gestao', P.listar],
-    ['ver', qualquer(planilha.ver), { id: DONO }, 'auditor,gestao', P.ver],
-    ['cupom', qualquer(planilha.cupom), { protocolo: 'C-123' }, 'auditor,gestao', P.cupom],
-    ['foto', qualquer(planilha.foto), { protocolo: 'C-123', foto_id: FOTO }, 'auditor,gestao', P.foto],
+    // S-25: a logística também consulta (é o SAC); reavaliar continua só da gestão.
+    ['listar', qualquer(planilha.listar), {}, 'auditor,logistica,gestao', P.listar],
+    ['ver', qualquer(planilha.ver), { id: DONO }, 'auditor,logistica,gestao', P.ver],
+    ['cupom', qualquer(planilha.cupom), { protocolo: 'C-123' }, 'auditor,logistica,gestao', P.cupom],
+    ['foto', qualquer(planilha.foto), { protocolo: 'C-123', foto_id: FOTO }, 'auditor,logistica,gestao', P.foto],
     [
       'reavaliar',
       qualquer(planilha.reavaliar),
@@ -157,7 +158,7 @@ describe('pipeline da planilha (S-24: auditor ou gestão; reavaliar só a gestã
   })
 
   test.each(CASOS)(
-    '%s: papel recusado no banco (logística, leitura) → sem_permissao, sem limite nem função',
+    '%s: papel recusado no banco (a leitura; no reavaliar, também auditor e logística) → sem_permissao, sem limite nem função',
     async (_n, servico, entrada, papeis) => {
       const { r, ordem } = await rodar(servico, entrada, {}, { papel: falha('sem_permissao') })
       expect(r).toEqual({ ok: false, erro: 'sem_permissao' })

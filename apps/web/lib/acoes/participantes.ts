@@ -4,10 +4,10 @@ import { equipe, limpar, nucleo } from '@/lib/servicos'
 import { campoDe, comoTexto, itensCorrigidos } from '@/lib/equipe/formulario'
 
 /**
- * Ações da planilha de participantes (S-24): auditor e gestão (o banco confere `aal2`, TOTP recente e as 8 h); a
- * reavaliação, só a gestão (o núcleo e o banco conferem o papel). Entrada campo a campo: do cliente vêm só o termo da
- * busca, os cursores opacos, o id da pessoa, o protocolo, o `foto_id`, a decisão, os itens corrigidos, o resultado da
- * página e a justificativa; nunca ator, papel, pontos, status, URL ou caminho de foto.
+ * Ações da planilha de participantes (S-24): auditor, gestão e, desde a S-25, a logística (o banco confere `aal2`, TOTP
+ * recente e as 8 h); a reavaliação, só a gestão (o núcleo e o banco conferem o papel). Entrada campo a campo: do
+ * cliente vêm só o termo da busca, os cursores opacos, o id da pessoa, o protocolo, o `foto_id`, a decisão, os itens
+ * corrigidos, o resultado da página e a justificativa; nunca ator, papel, pontos, status, URL ou caminho de foto.
  *
  * O termo da busca e o cursor (que carrega o nome) chegam só como argumentos da Server Action, no corpo do POST:
  * nunca na URL, em cache compartilhado ou no registro.
