@@ -136,6 +136,8 @@ export const respostaCupomDaEquipe = z.object({
     obrigatoria: z.boolean(),
     url: z.string().nullable().optional(),
     resultado: z.enum(PAGINAS).nullable(),
+    /** A reavaliação só aprova com o "confere" (obrigatória, ou "diverge" registrado na recusa): regra do banco. */
+    exigida_na_reavaliacao: z.boolean(),
   }),
   reservado_ate: tsDoBanco.nullable(),
   correcao: z
@@ -182,6 +184,12 @@ export const respostaCupomDaEquipe = z.object({
       dados: z.record(z.string(), dadoDoHistorico),
     }),
   ),
+  /**
+   * O que a tela oferece, com as condições das funções que executam (`reapprove_receipt` e `return_rejected_receipt`):
+   * o banco calcula; o papel de gestão a tela confere pelo `admin eu`.
+   */
+  pode_reavaliar: z.boolean(),
+  pode_devolver: z.boolean(),
 })
 
 /** O caminho volta **só ao serviço**, que assina a URL de 60 s; ele nunca sai daqui. */

@@ -10,16 +10,16 @@ import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { MOTIVO_MAXIMO, MOTIVO_MINIMO } from '@baly/core/moderacao/esquemas'
 import { reavaliar } from '@/lib/acoes/participantes'
 import { reavaliacaoEnviavel, textoDaFalhaDaReavaliacao } from '@/lib/equipe/participantes'
-import { preencher, rotulosDaPlanilha as R } from '@/lib/mensagens'
+import { preencher, rotulosDaPlanilha as R, rotulosDoPainel } from '@/lib/mensagens'
 import { calcularCorrecao, correcaoEnviavel } from '@/lib/moderacao/regras'
 
 /**
- * O quadro "Reavaliar" do cupom recusado (S-24), **só para a gestão** e só num recusado que não foi reenviado (quem
- * decide se aparece é a página, pelo papel da sessão e pelo `pode_reavaliar` do serviço; o núcleo e o banco conferem
- * tudo de novo). Aprovar como declarado ou com correção só para menos, item por item; a página oficial "confere"
- * quando o cupom exige; a justificativa de 10 a 200 caracteres (fica fora da auditoria); e a confirmação explícita de
- * que não tem volta. O botão fica desligado até a foto carregar nesta tela (o banco exige a foto vista por quem
- * reavalia). Cada recusa do serviço aparece com o texto dela, no topo do quadro.
+ * O quadro "Reavaliar" do cupom recusado (S-24), **só para a gestão** e só quando o banco diz que pode (quem decide
+ * se aparece é a página, pelo papel da sessão e pelo `pode_reavaliar` do banco; o núcleo e o banco conferem tudo de
+ * novo). Aprovar como declarado ou com correção só para menos, item por item; a página oficial "confere" quando o banco
+ * a exige (`exigida_na_reavaliacao`); a justificativa de 10 a 200 caracteres (fica fora da auditoria); e a confirmação
+ * explícita de que não tem volta. O botão fica desligado até a foto carregar nesta tela (o banco exige a foto vista por
+ * quem reavalia). Cada recusa do serviço aparece com o texto dela, no topo do quadro.
  */
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
@@ -35,7 +35,7 @@ export interface PropsReavaliar {
   readonly protocolo: string
   readonly itens: readonly ItemDaReavaliacao[]
   readonly pontosDeclarados: number
-  /** A página oficial obrigatória ou registrada como "diverge" na recusa: só com o "confere". */
+  /** A página exigida na reavaliação, como o banco diz (obrigatória ou "diverge" registrado): só com o "confere". */
   readonly paginaExigida: boolean
   readonly fotoVista: boolean
   /** Depois de aprovar: a tela relê o cupom. */
@@ -165,12 +165,12 @@ export function Reavaliar({
               <table className={px('tabela')}>
                 <thead>
                   <tr>
-                    <th scope="col">Produto</th>
+                    <th scope="col">{R.produto}</th>
                     <th scope="col" className={px('dir')}>
                       {R.qtd_aprovada}
                     </th>
                     <th scope="col" className={px('dir')}>
-                      Pts
+                      {R.pts}
                     </th>
                   </tr>
                 </thead>
@@ -235,7 +235,9 @@ export function Reavaliar({
             />
             <span>
               {R.reavaliar_pagina}{' '}
-              {paginaExigida ? <span className={px('status status--alerta')}>Obrigatória</span> : null}
+              {paginaExigida ? (
+                <span className={px('status status--alerta')}>{rotulosDoPainel.obrigatoria}</span>
+              ) : null}
             </span>
           </label>
           {paginaExigida ? (
@@ -252,7 +254,7 @@ export function Reavaliar({
             id="reavaliar-justificativa"
             name="justificativa"
             type="text"
-            placeholder="De 10 a 200 caracteres"
+            placeholder={R.reavaliar_justificativa_placeholder}
             minLength={MOTIVO_MINIMO}
             maxLength={MOTIVO_MAXIMO}
             required

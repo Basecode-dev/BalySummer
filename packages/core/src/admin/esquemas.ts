@@ -124,6 +124,7 @@ export const saidaEu = z.object({
   adm: z.boolean(),
   mfa_ativo: z.boolean(),
   sessao_expira_em: z.string(),
+  /** Só as telas que este site conhece: o `eu` descarta as do banco que ele não conhece (rollback do site). */
   telas: z.array(z.enum(TELAS)),
 })
 

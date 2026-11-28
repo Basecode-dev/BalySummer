@@ -438,6 +438,11 @@ describe('participantes ver (a pessoa e os cupons dela, do mais novo)', () => {
     const outra = await rodar(planilha.ver, { id: OUTRO }, { [P.ver]: PESSOA })
     expect(outra.r).toEqual({ ok: false, erro: 'erro_interno' })
   })
+
+  test('conta ligada a quem consulta (o banco devolve conflict_of_interest e alerta a gestão) → conflito_interesse', async () => {
+    const { r } = await rodar(planilha.ver, { id: DONO }, { [P.ver]: recusaSql('conflict_of_interest') })
+    expect(r).toEqual({ ok: false, erro: 'conflito_interesse' })
+  })
 })
 
 // ── participantes cupom ──────────────────────────────────────────────────────────────────────────────────────────
@@ -496,6 +501,7 @@ function cupomDaEquipe(extra: Record<string, unknown> = {}): Record<string, unkn
       motivos: [],
       url: 'https://www.nfce.fazenda.sp.gov.br/consulta',
       resultado: null,
+      exigida_na_reavaliacao: false,
     },
     reservado_ate: null,
     correcao: null,
@@ -516,6 +522,8 @@ function cupomDaEquipe(extra: Record<string, unknown> = {}): Record<string, unkn
       { em: '2026-10-25T14:00:00+00:00', acao: 'cupom_motivo_interno', autor: AUDITORA, dados: { motivo: 'foto' } },
       { em: '2026-10-25T14:00:01+00:00', acao: 'acao_nova_do_banco', autor: 'sistema', dados: {} },
     ],
+    pode_reavaliar: true,
+    pode_devolver: true,
     ip_hash: 'a'.repeat(64),
     device_hash: 'b'.repeat(64),
     qr_url: 'https://qr.exemplo.test/?p=1',
@@ -553,8 +561,14 @@ describe('participantes cupom (qualquer situação, sem reserva; cada abertura a
       decidido_em: '2026-10-25T14:00:00.000Z',
       reavaliacao: null,
       pode_reavaliar: true,
+      pode_devolver: true,
       fotos: [{ foto_id: FOTO, ordem: 1 }],
-      pagina: { obrigatoria: false, url: 'https://www.nfce.fazenda.sp.gov.br/consulta', resultado: null },
+      pagina: {
+        obrigatoria: false,
+        url: 'https://www.nfce.fazenda.sp.gov.br/consulta',
+        resultado: null,
+        exigida_na_reavaliacao: false,
+      },
       reservado_ate: null,
     })
     expect(d.participante).toEqual({
@@ -631,7 +645,15 @@ describe('participantes cupom (qualquer situação, sem reserva; cada abertura a
             decidido_por: GESTORA,
             motivo_recusa: null,
             motivo_interno: null,
-            pagina: { obrigatoria: true, motivos: ['risco_alto'], url: null, resultado: 'confere' },
+            pagina: {
+              obrigatoria: true,
+              motivos: ['risco_alto'],
+              url: null,
+              resultado: 'confere',
+              exigida_na_reavaliacao: true,
+            },
+            pode_reavaliar: false,
+            pode_devolver: false,
             reavaliacao: {
               decisao: 'aprovar',
               justificativa: 'a foto confere com os itens',
@@ -652,7 +674,14 @@ describe('participantes cupom (qualquer situação, sem reserva; cada abertura a
       pontos_creditados: 9,
       motivo_interno: null,
       pode_reavaliar: false,
-      pagina: { obrigatoria: true, url: null, resultado: 'confere', resultado_texto: 'Confere' },
+      pode_devolver: false,
+      pagina: {
+        obrigatoria: true,
+        url: null,
+        resultado: 'confere',
+        resultado_texto: 'Confere',
+        exigida_na_reavaliacao: true,
+      },
       reavaliacao: {
         decisao: 'aprovar',
         decisao_texto: 'Aprovado na reavaliação',
@@ -666,15 +695,39 @@ describe('participantes cupom (qualquer situação, sem reserva; cada abertura a
     })
   })
 
-  test('pode_reavaliar só no recusado que não foi reenviado (o banco confere o resto, e só a gestão reavalia)', async () => {
-    for (const [extra, esperado] of [
-      [{}, true],
-      [{ reenviado_como: 130 }, false],
-      [{ status: 'em_analise', motivo_interno: null, decidido_por: null }, false],
-      [{ status: 'devolvido', motivo_interno: null }, false],
+  test('o banco calcula o que a tela oferece (reavaliar, devolver, página exigida) e o núcleo só repassa', async () => {
+    // Recusado, sem reenvio: o banco diz não (conta sinalizada, chave presa por outro cupom, já devolvido…).
+    for (const [extra, reavaliar, devolver, exigida] of [
+      [{}, true, true, false],
+      [{ pode_reavaliar: false, pode_devolver: false }, false, false, false],
+      [{ pode_reavaliar: true, pode_devolver: false }, true, false, false],
+      [
+        {
+          pagina: {
+            obrigatoria: false,
+            motivos: [],
+            url: null,
+            resultado: 'diverge',
+            exigida_na_reavaliacao: true,
+          },
+        },
+        true,
+        true,
+        true,
+      ],
     ] as const) {
       const { r } = await rodar(planilha.cupom, { protocolo: 'C-123' }, { [P.cupom]: okSql(cupomDaEquipe(extra)) })
-      expect(r.ok && r.dados.pode_reavaliar).toBe(esperado)
+      expect(r.ok && [r.dados.pode_reavaliar, r.dados.pode_devolver, r.dados.pagina.exigida_na_reavaliacao]).toEqual([
+        reavaliar,
+        devolver,
+        exigida,
+      ])
+    }
+    // Sem as flags do banco (função de antes da revisão): erro_interno, nunca um quadro que o banco recusaria.
+    for (const sem of ['pode_reavaliar', 'pode_devolver']) {
+      const cupom = Object.fromEntries(Object.entries(cupomDaEquipe()).filter(([chave]) => chave !== sem))
+      const { r } = await rodar(planilha.cupom, { protocolo: 'C-123' }, { [P.cupom]: okSql(cupom) })
+      expect(r).toEqual({ ok: false, erro: 'erro_interno' })
     }
     const reenviado = await rodar(
       planilha.cupom,
@@ -734,7 +787,11 @@ describe('participantes cupom (qualquer situação, sem reserva; cada abertura a
       planilha.cupom,
       { protocolo: 'C-123' },
       {
-        [P.cupom]: okSql(cupomDaEquipe({ pagina: { obrigatoria: true, url: 'javascript:alert(1)', resultado: null } })),
+        [P.cupom]: okSql(
+          cupomDaEquipe({
+            pagina: { obrigatoria: true, url: 'javascript:alert(1)', resultado: null, exigida_na_reavaliacao: true },
+          }),
+        ),
       },
     )
     expect(pagina.r.ok && pagina.r.dados.pagina.url).toBeNull()

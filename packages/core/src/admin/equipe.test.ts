@@ -769,6 +769,18 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
     expect(deLog.ok && deLog.dados.telas).toEqual(['conferencia', 'resgates', 'resumo', 'estoque'])
   })
 
+  test('tela que o site não conhece (rollback do site com o banco já aplicado): ignorada, e o painel continua', async () => {
+    const uid = eq.membro('ana@teste.local', 'auditor')
+    const original = eq.deps.sql.rpc.getMockImplementation()
+    eq.deps.sql.rpc.mockImplementation(async (funcao, args) => {
+      const r = await (original?.(funcao, args) ?? Promise.resolve({ data: null, error: null }))
+      if (funcao !== 'staff_me' || typeof r.data !== 'object' || r.data === null) return r
+      return { ...r, data: { ...r.data, telas: ['moderacao', 'tela_do_futuro', 'participantes'] } }
+    })
+    const r = await chamar(equipe.eu)(eq.sessao(uid, 'aal2'))
+    expect(r.ok && r.dados.telas).toEqual(['moderacao', 'participantes'])
+  })
+
   test('com aal1: telas vazias e MFA pendente; participante → sem_permissao', async () => {
     const uid = eq.membro('ana@teste.local', 'auditor')
     const r = await chamar(equipe.eu)(eq.sessao(uid, 'aal1'))

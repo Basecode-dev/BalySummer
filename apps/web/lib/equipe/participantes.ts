@@ -60,15 +60,21 @@ export function termoDaBusca(
   return termo.length >= BUSCA_MINIMA && termo.length <= BUSCA_MAXIMA ? { ok: true, termo } : { ok: false }
 }
 
-// ── Reavaliar ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** O banco exige o "confere" de quem reavalia na página obrigatória e na que a recusa registrou como "diverge". */
-export function paginaExigida(pagina: {
-  readonly obrigatoria: boolean
-  readonly resultado: ResultadoPagina | null
-}): boolean {
-  return pagina.obrigatoria || pagina.resultado === 'diverge'
+/**
+ * Os argumentos do "Carregar mais" (`listarParticipantes(termo, cursor)`): o termo da lista que está na tela (o
+ * aplicado, não o que está digitado agora: o cursor só continua a mesma lista) e o cursor; sem cursor, nada a pedir.
+ */
+export function argumentosDoCarregarMais(estado: {
+  readonly aplicada: string | null
+  readonly valor: string
+  readonly cursor: string | null
+}): readonly [termo: string, cursor: string] | null {
+  return estado.cursor === null ? null : [estado.aplicada ?? '', estado.cursor]
 }
+
+// ── Reavaliar ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// A página oficial exigida na reavaliação (obrigatória, ou "diverge" registrado na recusa) vem do banco
+// (`pagina.exigida_na_reavaliacao`), com a regra da `reapprove_receipt`: a tela só a mostra.
 
 export interface SituacaoDaReavaliacao {
   /** A foto carregou nesta tela (o banco exige a foto vista por quem reavalia nos últimos 30 minutos). */

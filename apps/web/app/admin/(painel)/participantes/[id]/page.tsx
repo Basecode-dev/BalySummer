@@ -15,8 +15,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /**
  * S-24: a pessoa da planilha (o cabeçalho como na lista: nome, CPF mascarado, UF, situação, cadastro e cupons) e a
- * tabela dos cupons dela, do mais novo. Leitura auditada (`participante_consultado`, na primeira página): os links para
- * cá usam `prefetch={false}`. Id fora do formato não chega ao serviço.
+ * tabela dos cupons dela, do mais novo. Leitura auditada (`participante_consultado`, em toda página): os links para cá
+ * usam `prefetch={false}`. Id fora do formato não chega ao serviço; a conta ligada a quem consulta não abre (conflito
+ * de interesse, com alerta à gestão).
  */
 export default async function Participante({ params }: { readonly params: Promise<{ id: string }> }) {
   const id = (await params).id.toLowerCase()
@@ -39,7 +40,8 @@ export default async function Participante({ params }: { readonly params: Promis
           </div>
         </div>
         <Aviso tipo="erro">
-          {r.mensagem} <Link href="/admin/participantes">{R.voltar}</Link>
+          {r.erro === 'conflito_interesse' ? R.erro_conflito_pessoa : r.mensagem}{' '}
+          <Link href="/admin/participantes">{R.voltar}</Link>
         </Aviso>
       </>
     )
@@ -60,7 +62,7 @@ export default async function Participante({ params }: { readonly params: Promis
           <dt>{R.cpf}</dt>
           <dd className={px('mono')}>{p.cpf}</dd>
           <dt>{R.uf}</dt>
-          <dd>{p.uf === null ? R.sem_uf : `${p.uf} (pelo DDD)`}</dd>
+          <dd>{p.uf === null ? R.sem_uf : preencher(R.uf_pelo_ddd, { uf: p.uf })}</dd>
           <dt>{R.cadastro}</dt>
           <dd>{diaMesAno(p.cadastro_em)}</dd>
           <dt>{R.cupons}</dt>

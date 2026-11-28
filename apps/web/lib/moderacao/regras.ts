@@ -1,5 +1,5 @@
 import { SINAIS } from '@baly/core/moderacao/esquemas'
-import type { CodigoSinal, ResultadoPagina } from '@baly/core/moderacao/esquemas'
+import type { CodigoSinal, MotivoInterno, ResultadoPagina } from '@baly/core/moderacao/esquemas'
 
 /**
  * Regras de tela da moderação (guia do front §6.12 e §A.6), puras e testadas. **Quem barra é o servidor**
@@ -87,6 +87,37 @@ export function paginaDaDecisao(
   if (decisao === 'reprovar' && pagina === 'diverge') return 'diverge'
   if (decisao === 'liberar' && pagina === 'nao_consegui') return 'nao_consegui'
   return undefined
+}
+
+export interface SituacaoDoPedido {
+  readonly id: number
+  readonly decisao: Decisao
+  /** O que a pessoa marcou na página oficial (vai só o par que combina com a decisão). */
+  readonly pagina: ResultadoPagina | null
+  /** Os itens com a quantidade aprovada (vão só na correção). */
+  readonly itens: Correcao['itens']
+  /** S-24: o motivo interno da recusa (vai só na recusa; o genérico que o participante vê é o banco que escolhe). */
+  readonly motivo?: MotivoInterno
+}
+
+export interface PedidoDaDecisao {
+  readonly id: number
+  readonly decisao: Decisao
+  readonly pagina?: 'confere' | 'diverge' | 'nao_consegui'
+  readonly itens?: Correcao['itens']
+  readonly motivo?: MotivoInterno
+}
+
+/** O pedido de uma decisão para a Server Action: só os campos daquela decisão (o Zod do serviço confere de novo). */
+export function pedidoDaDecisao(s: SituacaoDoPedido): PedidoDaDecisao {
+  const pagina = paginaDaDecisao(s.decisao, s.pagina)
+  return {
+    id: s.id,
+    decisao: s.decisao,
+    ...(pagina === undefined ? {} : { pagina }),
+    ...(s.decisao === 'corrigir' ? { itens: s.itens } : {}),
+    ...(s.decisao === 'reprovar' && s.motivo !== undefined ? { motivo: s.motivo } : {}),
+  }
 }
 
 // ── Correção só para menos (M10) ──────────────────────────────────────────────────────────────────────────────────

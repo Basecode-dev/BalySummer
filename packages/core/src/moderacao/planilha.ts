@@ -75,7 +75,10 @@ function porPessoa(uso: keyof typeof LIMITES_DA_PLANILHA) {
     ] satisfies PedidoDeLimite[]
 }
 
-export const ERROS_DO_VER_PARTICIPANTE = ['participante_nao_encontrado'] as const satisfies readonly CodigoErro[]
+export const ERROS_DO_VER_PARTICIPANTE = [
+  'participante_nao_encontrado',
+  'conflito_interesse',
+] as const satisfies readonly CodigoErro[]
 export const ERROS_DO_CUPOM_DA_EQUIPE = [
   'cupom_nao_encontrado',
   'conflito_interesse',
@@ -190,7 +193,10 @@ export const listar = servico({
   },
 })
 
-/** A pessoa e os cupons dela, do mais novo (a primeira página vai para a auditoria no banco). */
+/**
+ * A pessoa e os cupons dela, do mais novo. Cada chamada vai para a auditoria no banco (o cursor não tem assinatura);
+ * a conta ligada a quem consulta não abre (`conflito_interesse`, com alerta à gestão).
+ */
 export const ver = servico({
   nome: 'participantes.ver',
   entrada: entradaParticipantesVer,
@@ -326,6 +332,7 @@ function montarCupom(c: CupomDoBanco, ajuda: Parameters<typeof cpfMascaradoDaCif
       url: urlDaPagina(c.pagina.url),
       resultado: pagina,
       resultado_texto: pagina === null ? null : textosDaModeracao.pagina[pagina],
+      exigida_na_reavaliacao: c.pagina.exigida_na_reavaliacao,
     },
     reservado_ate: c.reservado_ate,
     correcao: c.correcao,
@@ -354,8 +361,9 @@ function montarCupom(c: CupomDoBanco, ajuda: Parameters<typeof cpfMascaradoDaCif
       autor: autorDoHistorico(autor),
       dados: dadosSimples(dados),
     })),
-    // O quadro "Reavaliar": só o recusado que não foi reenviado (o banco confere o resto e o papel).
-    pode_reavaliar: c.status === 'reprovado' && c.reenviado_como === null,
+    // O que a tela oferece vem do banco, com as condições de quem executa (o papel de gestão a tela confere).
+    pode_reavaliar: c.pode_reavaliar,
+    pode_devolver: c.pode_devolver,
   }
 }
 

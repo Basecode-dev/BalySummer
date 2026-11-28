@@ -34,7 +34,7 @@ import {
   enderecoDoCupom,
   linkSeguro,
   nivelRisco,
-  paginaDaDecisao,
+  pedidoDaDecisao,
 } from '@/lib/moderacao/regras'
 import type { Decisao, OrdemDaFila } from '@/lib/moderacao/regras'
 import { FichaParticipante } from './FichaParticipante'
@@ -151,15 +151,15 @@ export function CupomAberto({ cupom, sinais, periodo, sinalDoFiltro, ordem }: Pr
   async function decidirCom(decisao: Decisao, motivo?: MotivoInterno) {
     setDecidindo(decisao)
     setFalha(null)
-    const valorDaPagina = paginaDaDecisao(decisao, pagina)
-    const pedido = {
+    // S-24: a recusa leva o motivo interno (o genérico que o participante vê é o banco que escolhe).
+    const pedido = pedidoDaDecisao({
       id: cupom.id,
       decisao,
-      ...(valorDaPagina === undefined ? {} : { pagina: valorDaPagina }),
-      ...(decisao === 'corrigir' ? { itens: correcao.itens } : {}),
-      // S-24: o motivo interno da recusa (o genérico que o participante vê é o banco que escolhe).
-      ...(decisao === 'reprovar' && motivo !== undefined ? { motivo } : {}),
-    }
+      pagina,
+      itens: correcao.itens,
+      ...(motivo === undefined ? {} : { motivo }),
+    })
+    const valorDaPagina = pedido.pagina
     const r = await executar(() => decidir(pedido))
     if (!r.ok) {
       setDecidindo(null)

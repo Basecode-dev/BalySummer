@@ -16,8 +16,9 @@
  *    com justificativa (9 pontos);
  * 6. participante: `cupom ver` (aprovado, 9 pontos, sem a justificativa nem quem reavaliou) → `cartela` → `conta sair`.
  *
- * Desde a `recusa_unica` (10/11) nenhuma recusa do painel permite reenvio; o reenvio e a correção pelo auditor, que o
- * roteiro cobria, ficaram sem caminho pela moderação (o `cupom reenviar` segue nos testes do núcleo).
+ * Desde a `recusa_unica` (10/11) nenhuma recusa do painel permite reenvio: o reenvio, que o roteiro cobria, ficou sem
+ * caminho pela moderação (o `cupom reenviar` segue nos testes do núcleo). A correção pelo auditor (`moderacao decidir
+ * --decisao corrigir`, só para menos) continua na moderação e passou para o roteiro 5, no cupom corrigido.
  */
 import { TEXTO_DA_RECUSA, TEXTOS_DOS_MOTIVOS_INTERNOS } from '@baly/core/moderacao/esquemas'
 import type { AlvoDaApi } from '../ataques/alvo.ts'

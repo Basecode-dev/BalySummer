@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { ERROS_DO_REAVALIAR } from '@baly/core/moderacao'
 import {
+  argumentosDoCarregarMais,
   detalheDoHistorico,
-  paginaExigida,
   protocoloDaRota,
   reavaliacaoEnviavel,
   rotaDoCupom,
@@ -44,6 +44,20 @@ describe('a busca pelo nome', () => {
   })
 })
 
+describe('o "Carregar mais" da planilha', () => {
+  test('repete o termo da lista que está na tela (não o que está digitado agora) e leva o cursor', () => {
+    expect(argumentosDoCarregarMais({ aplicada: 'ana', valor: 'outro termo', cursor: 'bFsi' })).toEqual(['ana', 'bFsi'])
+    expect(argumentosDoCarregarMais({ aplicada: null, valor: 'digitado sem buscar', cursor: 'bFsj' })).toEqual([
+      '',
+      'bFsj',
+    ])
+  })
+
+  test('sem cursor (a última página), nada a pedir', () => {
+    expect(argumentosDoCarregarMais({ aplicada: 'ana', valor: 'ana', cursor: null })).toBeNull()
+  })
+})
+
 describe('o quadro Reavaliar', () => {
   const pronta: SituacaoDaReavaliacao = {
     fotoVista: true,
@@ -68,13 +82,6 @@ describe('o quadro Reavaliar', () => {
     expect(reavaliacaoEnviavel({ ...pronta, paginaExigida: true, confere: true })).toBe(true)
     expect(reavaliacaoEnviavel({ ...pronta, decisao: 'corrigir' })).toBe(false)
     expect(reavaliacaoEnviavel({ ...pronta, decisao: 'corrigir', correcaoEnviavel: true })).toBe(true)
-  })
-
-  test('a página exigida: obrigatória, ou registrada como "diverge" na recusa (o banco exige o "confere")', () => {
-    expect(paginaExigida({ obrigatoria: false, resultado: null })).toBe(false)
-    expect(paginaExigida({ obrigatoria: false, resultado: 'confere' })).toBe(false)
-    expect(paginaExigida({ obrigatoria: true, resultado: null })).toBe(true)
-    expect(paginaExigida({ obrigatoria: false, resultado: 'diverge' })).toBe(true)
   })
 
   test('cada erro do contrato tem texto; os da moderação que mandam recusar ou liberar falam da reavaliação', () => {

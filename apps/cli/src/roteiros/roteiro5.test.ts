@@ -6,7 +6,10 @@ import { CONTRATO_DA_CLI_5, rodarRoteiro5 } from './roteiro5.ts'
 const FOTO_1 = 'cccccccc-0000-4000-8000-000000000001'
 const FOTO_2 = 'cccccccc-0000-4000-8000-000000000002'
 
-/** A CLI como a S-14 a descreve: o mesmo cupom (C-123) é devolvido, corrigido e aprovado. */
+/**
+ * A CLI como a S-14 a descreve: o mesmo cupom (C-123) é devolvido, corrigido pelo participante (12 pontos) e aprovado
+ * pelo auditor com correção só para menos (2 Tradicional: 9 pontos).
+ */
 function padrao(): Record<string, Resposta> {
   let chave = ''
   let cpf = '***.***.***-**'
@@ -62,7 +65,7 @@ function padrao(): Record<string, Resposta> {
           }),
     'moderacao foto': (c) => okJson({ foto_id: valorDe(c, '--foto'), vista: true }),
     'moderacao devolver': () => okJson({ id: 123, protocolo: 'C-123', status: 'devolvido' }),
-    'moderacao decidir': () => okJson({ id: 123, status: 'aprovado', pontos_creditados: 12 }),
+    'moderacao decidir': () => okJson({ id: 123, status: 'aprovado', pontos_creditados: 9 }),
     'historico cupons': () =>
       okJson({
         itens: [
@@ -81,7 +84,7 @@ function padrao(): Record<string, Resposta> {
         ],
         proximo_cursor: null,
       }),
-    cartela: () => okJson({ acumulado: 12, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
+    cartela: () => okJson({ acumulado: 9, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
     'conta sair': () => okJson({}),
   }
 }
@@ -120,7 +123,7 @@ const SEQUENCIA = [
 ]
 
 describe('Roteiro 5 · devolver para correção, caixa-preta pela própria CLI (S-14)', () => {
-  test('devolve → o participante corrige (itens e foto nova) → o mesmo cupom volta e é aprovado com os pontos novos', async () => {
+  test('devolve → o participante corrige (itens e foto nova) → o mesmo cupom volta e o auditor o aprova corrigido', async () => {
     const { chamadas, resultado } = await rodar()
     expect(chamadas.map(nomeDoComando)).toEqual(SEQUENCIA)
     for (const chamada of chamadas) expect(chamada.args).toContain('--json')
@@ -138,7 +141,23 @@ describe('Roteiro 5 · devolver para correção, caixa-preta pela própria CLI (
     expect(itens).toEqual([...CONTRATO_DA_CLI_5.correcao])
     expect(valorDe(por('moderacao abrir', 2), '--protocolo')).toBe('C-123')
     expect(valorDe(por('moderacao foto', 2), '--foto')).toBe(FOTO_2)
-    expect(por('moderacao decidir')?.args).toEqual(expect.arrayContaining(['--id', '123', '--aprovar']))
+    // A correção pelo auditor (só para menos), de ponta a ponta pela moderação: 3 → 2 Tradicional.
+    expect(por('moderacao decidir')?.args).toEqual(
+      expect.arrayContaining(['--id', '123', '--decisao', 'corrigir', '--itens', CONTRATO_DA_CLI_5.correcaoDoAuditor]),
+    )
+    expect(valorDe(por('moderacao decidir'), '--pagina')).toBe('confere')
+    expect(por('moderacao decidir')?.args).not.toContain('--aprovar')
+  })
+
+  test('falha se a correção do auditor não credita os pontos corrigidos, ou a cartela não fica com eles', async () => {
+    const semCorrecao = await rodar({
+      'moderacao decidir': () => okJson({ id: 123, status: 'aprovado', pontos_creditados: 12 }),
+    })
+    expect(semCorrecao.resultado.ok).toBe(false)
+    const cartela = await rodar({
+      cartela: () => okJson({ acumulado: 12, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
+    })
+    expect(cartela.resultado.ok).toBe(false)
   })
 
   test('falha se o histórico não mostra o devolvido com "Corrigir", ou se o auditor não vê a correção', async () => {

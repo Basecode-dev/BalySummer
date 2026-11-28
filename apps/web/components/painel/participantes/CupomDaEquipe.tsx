@@ -13,7 +13,7 @@ import { px } from '@/components/painel/colega'
 import { TEXTOS_DA_DEVOLUCAO } from '@baly/core/moderacao/esquemas'
 import type { SaidaCupomDaEquipe } from '@baly/core/moderacao/esquemas'
 import { dataHora } from '@/lib/equipe/datas'
-import { detalheDoHistorico, paginaExigida, SELO_DA_CONTA, SELO_DO_CUPOM } from '@/lib/equipe/participantes'
+import { detalheDoHistorico, SELO_DA_CONTA, SELO_DO_CUPOM } from '@/lib/equipe/participantes'
 import { preencher, rotulosDaPlanilha as R, rotulosDoPainel, textosDaModeracao } from '@/lib/mensagens'
 import { chaveEmGrupos, diasForaDoPeriodo, linkSeguro, nivelRisco } from '@/lib/moderacao/regras'
 import { Reavaliar } from './Reavaliar'
@@ -23,9 +23,10 @@ import { Reavaliar } from './Reavaliar'
  * **qualquer situação e sem reserva** (nada aqui decide o cupom na fila): os dados, a foto (pedida a cada exibição, URL
  * de 60 s só no `src` do `<img>`), os itens e os pontos, os sinais e o risco, a página oficial (link de `consulta_uf` e
  * "Copiar chave"), a correção e a devolução, quem decidiu, o motivo que o participante vê e o **motivo interno**, a
- * reavaliação e o histórico. Para a **gestão** (pelo papel da sessão, como as outras telas), num recusado que não foi
- * reenviado (`pode_reavaliar`), os quadros "Reavaliar" e "Devolver para correção" (S-14, uma vez por cupom). O auditor
- * vê tudo, sem os dois quadros; o núcleo e o banco conferem o papel e cada regra de novo.
+ * reavaliação e o histórico. Para a **gestão** (pelo papel da sessão, como as outras telas), os quadros "Reavaliar" e
+ * "Devolver para correção" (S-14), cada um só quando o banco diz que ele pode (`pode_reavaliar` e `pode_devolver`, com
+ * as condições das funções que executam), e a página oficial exigida na reavaliação também vem dele. O auditor vê tudo,
+ * sem os dois quadros; o núcleo e o banco conferem o papel e cada regra de novo.
  */
 type Cupom = SaidaCupomDaEquipe
 type PessoaDaEquipe = Cupom['decidido_por']
@@ -71,7 +72,8 @@ export function CupomDaEquipe({ cupom, gestao, periodo }: PropsCupomDaEquipe) {
   const link = linkSeguro(cupom.pagina.url)
   const foraDoPeriodo = periodo === null ? null : diasForaDoPeriodo(cupom.emissao, periodo.inicio, periodo.fim)
   const comAprovada = cupom.itens.some((i) => i.qtd_aprovada !== null)
-  const quadros = gestao && cupom.pode_reavaliar
+  const podeReavaliar = gestao && cupom.pode_reavaliar
+  const podeDevolver = gestao && cupom.pode_devolver
   const nomeDaPessoa = p.nome ?? R.sem_nome
 
   return (
@@ -154,7 +156,7 @@ export function CupomDaEquipe({ cupom, gestao, periodo }: PropsCupomDaEquipe) {
               </Link>
             )}{' '}
             · CPF <span className={px('mono')}>{p.cpf}</span>
-            {p.uf === null ? '' : ` · ${p.uf} (pelo DDD)`}
+            {p.uf === null ? '' : ` · ${preencher(R.uf_pelo_ddd, { uf: p.uf })}`}
           </dd>
           <dt>Conta</dt>
           <dd>
@@ -202,9 +204,9 @@ export function CupomDaEquipe({ cupom, gestao, periodo }: PropsCupomDaEquipe) {
               <table className={px('tabela')}>
                 <thead>
                   <tr>
-                    <th scope="col">Produto</th>
+                    <th scope="col">{R.produto}</th>
                     <th scope="col" className={px('dir')}>
-                      Qtd
+                      {R.qtd}
                     </th>
                     {comAprovada ? (
                       <th scope="col" className={px('dir')}>
@@ -212,10 +214,10 @@ export function CupomDaEquipe({ cupom, gestao, periodo }: PropsCupomDaEquipe) {
                       </th>
                     ) : null}
                     <th scope="col" className={px('dir')}>
-                      Pts un.
+                      {R.pts_un}
                     </th>
                     <th scope="col" className={px('dir')}>
-                      Pts
+                      {R.pts}
                     </th>
                   </tr>
                 </thead>
@@ -420,19 +422,17 @@ export function CupomDaEquipe({ cupom, gestao, periodo }: PropsCupomDaEquipe) {
             </section>
           )}
 
-          {quadros ? (
+          {podeReavaliar ? (
             <Reavaliar
               protocolo={cupom.protocolo}
               itens={cupom.itens}
               pontosDeclarados={cupom.pontos_declarados}
-              paginaExigida={paginaExigida(cupom.pagina)}
+              paginaExigida={cupom.pagina.exigida_na_reavaliacao}
               fotoVista={fotoVista}
               aoReavaliar={reler}
             />
           ) : null}
-          {quadros && cupom.devolucao === null ? (
-            <DevolverRecusado protocolo={cupom.protocolo} aoDevolver={reler} />
-          ) : null}
+          {podeDevolver ? <DevolverRecusado protocolo={cupom.protocolo} aoDevolver={reler} /> : null}
         </div>
       </div>
 

@@ -11,7 +11,7 @@ import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { BUSCA_MAXIMA, BUSCA_MINIMA } from '@baly/core/moderacao/esquemas'
 import type { SaidaParticipantesListar } from '@baly/core/moderacao/esquemas'
 import { listarParticipantes } from '@/lib/acoes/participantes'
-import { SELO_DA_CONTA, termoDaBusca } from '@/lib/equipe/participantes'
+import { argumentosDoCarregarMais, SELO_DA_CONTA, termoDaBusca } from '@/lib/equipe/participantes'
 import { preencher, rotulosDaPlanilha as R, rotulosDoPainel, textosDaModeracao } from '@/lib/mensagens'
 
 /**
@@ -198,10 +198,11 @@ export function Planilha({ inicial, children }: PropsPlanilha) {
   }
 
   async function carregarMais() {
-    if (cursor === null) return
+    const argumentos = argumentosDoCarregarMais({ aplicada, valor, cursor })
+    if (argumentos === null) return
     setOcupada('mais')
     setFalha(null)
-    const r = await executar(() => listarParticipantes(aplicada ?? '', cursor))
+    const r = await executar(() => listarParticipantes(...argumentos))
     setOcupada(null)
     if (!r.ok) {
       setFalha(r)

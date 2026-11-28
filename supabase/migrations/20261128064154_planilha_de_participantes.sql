@@ -165,11 +165,12 @@ select private.s24_trocar('private.telas_do_papel(text)'::regprocedure,
   $t$array['dashboard', 'resumo', 'moderacao', 'conferencia', 'resgates', 'estoque', 'catalogo',$t$,
   $t$array['dashboard', 'resumo', 'moderacao', 'participantes', 'conferencia', 'resgates', 'estoque', 'catalogo',$t$);
 
--- As chaves que a Auditoria mostra das ações novas (a abertura da pessoa não tem chave nem alvo: perfil não aparece).
+-- As chaves que a Auditoria mostra das ações novas (a abertura da pessoa só diz a página: perfil não tem alvo).
 select private.s24_trocar('private.audit_chaves(text)'::regprocedure,
   $t$    else array[]::text[]$t$,
   $t$    when 'cupom_motivo_interno'       then array['motivo']
     when 'cupom_consultado'           then array['status']
+    when 'participante_consultado'    then array['pagina']
     when 'cupom_reavaliado'           then array['decisao', 'pontos', 'creditados', 'motivo_interno_antes', 'pagina']
     else array[]::text[]$t$);
 
@@ -241,9 +242,31 @@ begin
 end
 $$;
 
+-- Conflito de interesse ao abrir a pessoa (como `private.barrar_conflito` do cupom, que exige um cupom): a conta
+-- ligada a quem consulta (mesmo CPF, aparelho, endereço a um salto) não abre; vira alerta à gestão, com a etapa e a
+-- ligação (a pessoa da equipe não vê qual foi). Sem conflito: nulo.
+create function private.barrar_conflito_pessoa(p_staff uuid, p_user uuid)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_ligacao text := private.conta_ligada(p_staff, p_user);
+begin
+  if v_ligacao is null then
+    return null;
+  end if;
+  perform private.alertar_gestao(p_staff, 'conflito_interesse_barrado', 'profiles', p_user::text,
+                                 jsonb_build_object('etapa', 'pessoa', 'ligacao', v_ligacao));
+  return jsonb_build_object('ok', false, 'motivo', 'conflict_of_interest');
+end
+$$;
+
 -- `participantes ver`: o cabeçalho da pessoa (como na lista, com o total de cupons) e os cupons dela, do mais novo, até
--- 50 por vez (cursor: `proximo` {em, id}). O anonimizado responde como o inexistente. Cada abertura (a primeira
--- página) vai para a auditoria, sem alvo legível (o perfil não aparece na Auditoria, de propósito).
+-- 50 por vez (cursor: `proximo` {em, id}). O anonimizado responde como o inexistente; a conta ligada a quem consulta,
+-- como no cupom (conflito de interesse). **Toda** chamada vai para a auditoria (o cursor vem do cliente e não tem
+-- assinatura: um cursor forjado traria a primeira página), com a página e sem alvo legível (o perfil não aparece na
+-- Auditoria, de propósito).
 create function public.participant_for_staff(p_actor uuid, p_session_id uuid, p_user_id uuid, p_cursor_em timestamptz,
                                              p_cursor_id bigint, p_limite integer)
 returns jsonb
@@ -254,6 +277,7 @@ as $$
 declare
   v_limite integer := least(greatest(coalesce(p_limite, 50), 1), 50);
   v_p      public.profiles;
+  v_conf   jsonb;
   v_cupons jsonb;
   v_n      integer;
   v_ultimo jsonb;
@@ -268,9 +292,13 @@ begin
   if not found then
     raise exception 'participant_not_found' using errcode = 'P0002';
   end if;
-  if p_cursor_id is null then
-    perform private.audit(p_actor, 'participante_consultado', 'profiles', p_user_id::text, '{}'::jsonb);
+  v_conf := private.barrar_conflito_pessoa(p_actor, p_user_id);
+  if v_conf is not null then
+    return v_conf;
   end if;
+  perform private.audit(p_actor, 'participante_consultado', 'profiles', p_user_id::text,
+                        jsonb_build_object('pagina',
+                                           case when p_cursor_id is null then 'primeira' else 'seguinte' end));
 
   -- receipts_user_created_idx (user_id, created_at desc); uma linha a mais diz se há próxima página.
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -306,9 +334,11 @@ $$;
 -- =====================================================================================================================
 -- `participantes cupom`: o cupom em qualquer situação, sem reservar nem decidir. O conteúdo da moderação
 -- (`receipt_for_review`: itens, pontos, sinais, risco, página oficial com `consulta_uf`, a correção) mais a devolução,
--- quem decidiu, o motivo que o participante vê, o motivo interno, a reavaliação e o histórico do cupom (a auditoria
--- dele, só com as chaves de `audit_chaves`, sem as próprias consultas). O conflito de interesse vale como na moderação
--- ao abrir; cada abertura vai para a auditoria. Nunca: caminho da foto, e-mail, celular, endereço, aparelho ou IP.
+-- quem decidiu, o motivo que o participante vê, o motivo interno, a reavaliação, o histórico do cupom (a auditoria
+-- dele, só com as chaves de `audit_chaves`, sem as próprias consultas nem os alertas à gestão) e o que a tela oferece
+-- (`pode_reavaliar`, `pode_devolver` e a página exigida na reavaliação). O conflito de interesse vale como na moderação
+-- ao abrir; cada abertura vai para a auditoria. Do dono anonimizado, sem fotos. Nunca: caminho da foto, e-mail,
+-- celular, endereço, aparelho ou IP.
 create function public.receipt_for_staff(p_actor uuid, p_session_id uuid, p_id bigint)
 returns jsonb
 language plpgsql
@@ -373,18 +403,23 @@ begin
       'teto', (select case when sum(i.pontos) > v_r.pontos_declarados
                            then jsonb_build_object('de', sum(i.pontos), 'para', v_r.pontos_declarados) end
                  from public.receipt_items i where i.receipt_id = v_r.id),
-      -- foto_id = id do upload (S-03), só das fotos em uso; o caminho fica só com o servidor (a foto abaixo).
-      'fotos', (select coalesce(jsonb_agg(jsonb_build_object('foto_id', up.id, 'ordem', f.ordem) order by f.ordem),
-                                '[]'::jsonb)
-                  from private.receipt_photos f join private.uploads_emitidos up on up.photo_id = f.id
-                 where f.receipt_id = v_r.id and f.ordem is not null),
+      -- foto_id = id do upload (S-03), só das fotos em uso; o caminho fica só com o servidor (a foto abaixo). Do dono
+      -- anonimizado (exclusão pelo titular), nenhuma: a foto pode trazer o CPF impresso e ainda não é apagada (P-102).
+      'fotos', case when p.anonimizado_em is not null then '[]'::jsonb
+                    else (select coalesce(jsonb_agg(jsonb_build_object('foto_id', up.id, 'ordem', f.ordem)
+                                                    order by f.ordem), '[]'::jsonb)
+                            from private.receipt_photos f join private.uploads_emitidos up on up.photo_id = f.id
+                           where f.receipt_id = v_r.id and f.ordem is not null) end,
       'pagina', jsonb_build_object(
         'obrigatoria', v_r.pagina_obrigatoria,
         'motivos', to_jsonb(v_r.pagina_motivos),
         'url', case when private.modelo_do_documento(v_r.access_key) = 'nfe'
                     then private.setting('consulta_nfe_url') #>> '{}'
                     else (select c.url from private.consulta_uf c where c.uf = v_r.uf) end,
-        'resultado', v_r.pagina_resultado),
+        'resultado', v_r.pagina_resultado,
+        -- A reavaliação só aprova com o "confere" de quem reavalia (`reapprove_receipt`, `page_pending`).
+        'exigida_na_reavaliacao', coalesce(v_r.pagina_obrigatoria, false)
+                                  or v_r.pagina_resultado is not distinct from 'diverge'),
       -- Em análise e reservado por alguém da moderação: até quando.
       'reservado_ate', case when v_r.claimed_until > now() then v_r.claimed_until end,
       -- Como na moderação: o corrigido pelo participante depois de devolvido (S-14).
@@ -415,7 +450,10 @@ begin
                                'recusado_por', private.pessoa_da_equipe(a.recusado_por), 'recusado_em', a.recusado_em,
                                'motivo_interno_antes', private.motivo_interno_json(a.motivo_interno_antes))
                         from private.receipt_reavaliacoes a where a.receipt_id = v_r.id),
-      -- audit_log_entidade_idx (entidade, entidade_id): os 100 últimos eventos, na ordem em que aconteceram.
+      -- audit_log_entidade_idx (entidade, entidade_id): os 100 últimos eventos, na ordem em que aconteceram. Sem as
+      -- consultas pela planilha e sem os alertas à gestão (o conflito barrado traz a ligação, que a pessoa da equipe
+      -- não vê; o teto barrado, a contagem de quem decidiu): eles ficam na Auditoria da gestão. Fica de fora tanto a
+      -- linha gravada como alerta quanto a ação de alerta registrada sem ele (o teto repetido na hora).
       'historico', (select coalesce(jsonb_agg(jsonb_build_object(
                              'em', h.at, 'acao', h.acao,
                              'autor', case when h.actor = v_r.user_id then to_jsonb('participante'::text)
@@ -429,17 +467,35 @@ begin
                               from public.audit_log a
                              where a.entidade = 'receipts' and a.entidade_id = v_r.id::text
                                and a.acao <> 'cupom_consultado'
+                               and not a.alerta and not (a.acao = any (private.acoes_de_alerta()))
                              order by a.id desc
-                             limit 100) h))
+                             limit 100) h),
+      -- O que a tela oferece, com as condições das funções que executam (o banco confere tudo de novo, e o papel de
+      -- gestão a tela decide pelo `admin eu`). Reavaliar (`reapprove_receipt`): o recusado sem reenvio, com a chave
+      -- livre, de conta ativa e não impedida (a foto vista, o teto de decisões e a página são da hora de reavaliar).
+      'pode_reavaliar', v_r.status = 'reprovado'
+                        and not exists (select 1 from public.receipts n where n.reenvio_de = v_r.id)
+                        and not exists (select 1 from public.receipts o
+                                         where o.access_key = v_r.access_key and o.id <> v_r.id
+                                           and (o.bloqueia_chave
+                                                or o.status in ('em_analise', 'aprovado', 'devolvido')))
+                        and p.status = 'ativo' and p.anonimizado_em is null and not private.conta_impedida(p.id),
+      -- Devolver para correção (`return_rejected_receipt` e `private.devolver`, S-14): o recusado que prende a chave,
+      -- sem reenvio nem devolução anterior, de conta nem bloqueada nem anonimizada, antes do fim do cadastro.
+      'pode_devolver', v_r.status = 'reprovado' and v_r.bloqueia_chave
+                       and not exists (select 1 from public.receipts n where n.reenvio_de = v_r.id)
+                       and not exists (select 1 from private.receipt_returns d where d.receipt_id = v_r.id)
+                       and p.status <> 'bloqueado' and p.anonimizado_em is null and not private.cadastro_encerrado())
       from public.profiles p
       left join auth.users u on u.id = p.id
      where p.id = v_r.user_id);
 end
 $$;
 
--- Conferências comuns aos dois passos da foto sem reserva: o cupom existe, o conflito de interesse (devolvido,
--- auditado e com a reserva de quem pede solta, como na moderação) e a foto pedida (o `foto_id` é o id do upload e
--- precisa ser uma foto em uso deste cupom; a substituída na correção fica no cupom com `ordem` nula).
+-- Conferências comuns aos dois passos da foto sem reserva: o cupom existe, o dono não foi anonimizado (exclusão pelo
+-- titular: a foto pode trazer o CPF impresso e ainda não é apagada, P-102; o cupom abre sem fotos), o conflito de
+-- interesse (devolvido, auditado e com a reserva de quem pede solta, como na moderação) e a foto pedida (o `foto_id` é
+-- o id do upload e precisa ser uma foto em uso deste cupom; a substituída na correção fica no cupom com `ordem` nula).
 create function private.foto_do_cupom_para_equipe(p_staff uuid, p_id bigint, p_foto_id uuid,
                                                   out conflito jsonb, out foto bigint, out caminho text)
 language plpgsql
@@ -451,6 +507,9 @@ begin
   select r.user_id into v_dono from public.receipts r where r.id = p_id;
   if v_dono is null then
     raise exception 'receipt_not_found' using errcode = 'P0002';
+  end if;
+  if exists (select 1 from public.profiles p where p.id = v_dono and p.anonimizado_em is not null) then
+    raise exception 'photo_not_found' using errcode = 'P0002';
   end if;
   conflito := private.barrar_conflito(p_staff, p_id, v_dono, 'foto');
   if conflito is not null then
@@ -706,5 +765,6 @@ revoke all on function
   private.texto_do_motivo_interno(text),
   private.motivo_interno_json(text),
   private.pessoa_da_equipe(uuid),
+  private.barrar_conflito_pessoa(uuid, uuid),
   private.foto_do_cupom_para_equipe(uuid, bigint, uuid)
   from public, anon, authenticated, service_role;

@@ -793,6 +793,8 @@ export const rotulosDaPlanilha = {
   situacao: 'Situação da conta',
   sem_nome: '(sem nome)',
   sem_uf: '—',
+  // A UF do perfil é a do DDD do celular (não há cidade em claro).
+  uf_pelo_ddd: '{uf} (pelo DDD)',
   carregando: 'Carregando…',
   so_mascarado: 'A planilha nunca mostra o CPF completo, o e-mail, o celular nem o endereço.',
   // O atalho do protocolo
@@ -803,6 +805,7 @@ export const rotulosDaPlanilha = {
   atalho_invalido: 'Digite o protocolo no formato C-1042.',
   // A pessoa
   voltar: 'Voltar à planilha',
+  erro_conflito_pessoa: 'Você não pode consultar este participante: a conta está ligada à sua (conflito de interesse).',
   um_cupom: '1 cupom',
   n_cupons: '{n} cupons',
   cupons_titulo: 'Cupons',
@@ -827,6 +830,11 @@ export const rotulosDaPlanilha = {
   sem_foto: 'Este cupom não tem foto em uso.',
   foto_indisponivel: 'A foto deste cupom não está disponível. Avise a equipe técnica.',
   aprovado_com_correcao: 'Aprovado com correção',
+  // A tabela dos itens (as colunas do cupom aberto da moderação)
+  produto: 'Produto',
+  qtd: 'Qtd',
+  pts_un: 'Pts un.',
+  pts: 'Pts',
   qtd_aprovada: 'Aprovada',
   pontos: 'Pontos',
   pontos_resumo: '{declarados} declarados · {aprovados} aprovados · {creditados} na cartela',
@@ -886,6 +894,7 @@ export const rotulosDaPlanilha = {
   reavaliar_pagina_obrigatoria:
     'Obrigatória neste cupom (risco alto, 40 pontos ou mais, amostra, ou “Diverge” registrado na recusa). Abra a página oficial e confira antes.',
   reavaliar_justificativa: 'Justificativa',
+  reavaliar_justificativa_placeholder: 'De 10 a 200 caracteres',
   reavaliar_justificativa_dica: 'De 10 a 200 caracteres. Não escreva dados pessoais na justificativa.',
   reavaliar_justificativa_erro: 'Escreva a justificativa, de 10 a 200 caracteres.',
   reavaliar_confirmo:

@@ -24,6 +24,8 @@ import {
  * desde a S-10.
  */
 
+const ehTela = (tela: string): tela is (typeof TELAS)[number] => (TELAS as readonly string[]).includes(tela)
+
 /**
  * `staff_me(p_user_id, p_session_id)` (frente B): sessão válida (equipe ≤ 8 h) e papel não revogado (senão
  * `not_authenticated` / `forbidden`) → nome, papel, MFA, início e fim da sessão e as telas do papel (vazias sem o
@@ -36,7 +38,11 @@ const EU_DO_BANCO = z.object({
   papel_valido: z.boolean(),
   mfa: z.object({ aal: z.enum(['aal1', 'aal2']), fatores: z.number().int().min(0) }),
   sessao: z.object({ expira_em: z.string() }),
-  telas: z.array(z.enum(TELAS)),
+  /**
+   * Só as telas que este site conhece (como o menu, `itensDoMenu`): um rollback do site com o banco já aplicado (uma
+   * tela nova em `telas_do_papel`) não derruba o painel; a tela desconhecida fica fora do menu.
+   */
+  telas: z.array(z.string()).transform((telas) => telas.filter(ehTela)),
 })
 
 /**

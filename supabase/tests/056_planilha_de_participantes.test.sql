@@ -9,7 +9,7 @@
 -- `zzzs24` dos nomes só existe aqui).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(121);
+select plan(138);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('56000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -178,6 +178,20 @@ with f as (
 insert into private.uploads_emitidos (id, user_id, path, status, photo_id, ip_hash, expira_em, processado_em)
 select 'aaaaaaaa-0000-4000-8000-000000000056', pg_temp.u(1), f.path, 'processado', f.id, repeat('e', 64), now(), now()
   from f;
+-- Revisão (28/11): r5 recusado de P5 (anonimizado, com a foto ainda guardada: P-102); r6b recusado antigo de P6 que
+-- soltava a chave (sem reenvio e com a chave livre); r7e recusado de P7 já devolvido uma vez e corrigido (a devolução é
+-- única); c7e estornado (o CHECK aceita; nenhuma função chega lá ainda, P-174).
+insert into c values ('r5', pg_temp.recusado(5, 6, 'fraude'));
+insert into c values ('r6b', pg_temp.recusado(6, 3, 'itens', false));
+insert into c values ('r7e', pg_temp.recusado(7, 3, 'itens'));
+insert into private.receipt_returns (receipt_id, user_id, motivo, status_anterior, devolvido_por, devolvido_em,
+                                     itens_antes, pontos_antes, corrigido_em, foto_nova, idem_correcao)
+values (pg_temp.c('r7e'), pg_temp.u(7), 'itens', 'em_analise', pg_temp.u(20), now() - interval '3 days', '[]'::jsonb,
+        20, now() - interval '2 days', false, gen_random_uuid());
+insert into c values ('c7e', pg_temp.cupom(7, 2));
+update public.receipts
+   set status = 'estornado', pontos_aprovados = 20, reviewed_by = pg_temp.u(20), reviewed_at = now() - interval '1 day'
+ where id = pg_temp.c('c7e');
 
 create function pg_temp.foto_id(p_id bigint) returns uuid language sql as $$
   select u.id from private.uploads_emitidos u join private.receipt_photos f on f.id = u.photo_id
@@ -330,7 +344,22 @@ select ok((select jsonb_typeof(r -> 'proximo') = 'null' and jsonb_array_length(r
   'a última página (cheia, sem mais ninguém) vem sem cursor');
 select throws_ok($$ select pg_temp.lista('a', null, 'zzzs24', null) $$, '22023', 'invalid_input',
   'cursor pela metade é recusado');
-select ok(jsonb_array_length(pg_temp.lista('g', null, null, null, 500) -> 'itens') <= 50, 'no máximo 50 por vez');
+-- 55 pessoas com um prefixo só deste teste, para a página cheia (o `p_limite` de 500 vira 50).
+insert into auth.users (id, email, email_confirmed_at)
+select ('56000000-0000-4000-8001-' || lpad(n::text, 12, '0'))::uuid, 's24-lote-' || n || '@teste.local', now()
+  from generate_series(1, 55) as n;
+insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, uf, status, origem)
+select ('56000000-0000-4000-8001-' || lpad(n::text, 12, '0'))::uuid, 'Qqqs24 Lote ' || lpad(n::text, 2, '0'),
+       pg_temp.h('lote-' || n), 'v1:aXY=:Y2lmcmE=:dGFn', date '1990-01-15', 'SP', 'ativo', 'teste'
+  from generate_series(1, 55) as n;
+create temp table lote (n integer primary key, r jsonb not null) on commit drop;
+insert into lote values (1, pg_temp.lista('g', 'qqqs24 lote', null, null, 500));
+insert into lote select 2, pg_temp.lista('g', 'qqqs24 lote', r #>> '{proximo,chave}', (r #>> '{proximo,id}')::uuid, 500)
+                   from lote where n = 1;
+select results_eq(
+  $$ select n, jsonb_array_length(r -> 'itens'), jsonb_typeof(r -> 'proximo') from lote order by n $$,
+  $$ values (1, 50, 'object'::text), (2, 5, 'null') $$,
+  'no máximo 50 por vez (o limite de 500 vira 50): 55 pessoas em 50 e 5, com o cursor só na primeira');
 select throws_ok($$ select pg_temp.lista('l', 'zzzs24') $$, '42501', 'forbidden', 'a logística não vê a planilha');
 select throws_ok($$ select pg_temp.lista('r', 'zzzs24') $$, '42501', 'forbidden', 'a leitura não vê a planilha');
 select throws_ok($$ select pg_temp.lista('p1', 'zzzs24') $$, '42501', 'forbidden', 'o participante não vê a planilha');
@@ -354,10 +383,32 @@ select is((select array_agg(k order by k collate "C") from jsonb_object_keys((se
   array['decidido_em', 'enviado_em', 'id', 'motivo_interno', 'pontos_aprovados', 'pontos_declarados', 'protocolo',
         'reavaliado', 'status'],
   'cada cupom: protocolo, situação, enviado, decidido, pontos declarados e aprovados, motivo interno e reavaliado');
+select results_eq(
+  $$ select a.dados from public.audit_log a
+      where a.at = now() and a.acao = 'participante_consultado' and a.actor = pg_temp.u(20)
+        and a.entidade = 'profiles' and a.entidade_id = pg_temp.u(1)::text
+      order by a.id $$,
+  $$ values ('{"pagina": "primeira"}'::jsonb), ('{"pagina": "seguinte"}'::jsonb) $$,
+  'cada abertura da pessoa vai para a auditoria: a primeira página e as seguintes (o cursor não tem assinatura)');
+-- Um cursor forjado (no futuro, com o maior id) traz o cabeçalho e os primeiros cupons: também é auditado.
+select is(jsonb_array_length(pg_temp.pessoa('a', 2, now() + interval '100 years', 9223372036854775807) -> 'cupons'), 3,
+  'um cursor forjado (no futuro, id enorme) traz a primeira página da pessoa');
 select is((select count(*)::integer from public.audit_log a
             where a.at = now() and a.acao = 'participante_consultado' and a.actor = pg_temp.u(20)
-              and a.entidade = 'profiles' and a.entidade_id = pg_temp.u(1)::text), 1,
-  'a abertura da pessoa vai para a auditoria (só a primeira página)');
+              and a.entidade = 'profiles' and a.entidade_id = pg_temp.u(2)::text
+              and a.dados = '{"pagina": "seguinte"}'::jsonb), 1,
+  '... e também vai para a auditoria');
+select is(private.audit_chaves('participante_consultado'), array['pagina'],
+  'a Auditoria mostra só qual página da pessoa foi aberta (nenhum dado pessoal)');
+select is(pg_temp.pessoa('m', 6), '{"ok": false, "motivo": "conflict_of_interest"}'::jsonb,
+  'conflito de interesse: a pessoa ligada a quem consulta não abre (como o cupom)');
+select results_eq(
+  $$ select a.acao, a.dados, a.alerta from public.audit_log a
+      where a.at = now() and a.actor = pg_temp.u(23) and a.entidade = 'profiles'
+        and a.entidade_id = pg_temp.u(6)::text
+      order by a.id $$,
+  $$ values ('conflito_interesse_barrado'::text, '{"etapa": "pessoa", "ligacao": "aparelho"}'::jsonb, true) $$,
+  '... vira alerta à gestão, com a etapa e a ligação, e a consulta não é registrada');
 select is(pg_temp.pessoa('g', 2) #>> '{participante,nome}', 'Zzzs24 Ândrea', 'a gestão abre a pessoa');
 select throws_ok($$ select pg_temp.pessoa('a', 5) $$, 'P0002', 'participant_not_found', 'o anonimizado não abre');
 select throws_ok($$ select pg_temp.pessoa('a', 99) $$, 'P0002', 'participant_not_found',
@@ -437,8 +488,10 @@ select results_eq($$ select claimed_by from public.receipts where id = pg_temp.c
   '... e a reserva de quem analisa continua a mesma (a planilha não reserva nem decide)');
 select public.release_receipt(pg_temp.uid('ad'), pg_temp.sid('ad'), pg_temp.c('c2'), null);
 select is(array[pg_temp.ver('a', 'c1') ->> 'status', pg_temp.ver('a', 'c3') ->> 'status',
-                pg_temp.ver('a', 'c4') ->> 'status', pg_temp.ver('g', 'd1') ->> 'status'],
-  array['reprovado', 'aprovado', 'devolvido', 'reprovado'], 'o cupom em qualquer situação');
+                pg_temp.ver('a', 'c4') ->> 'status', pg_temp.ver('g', 'd1') ->> 'status',
+                pg_temp.ver('a', 'c7e') ->> 'status'],
+  array['reprovado', 'aprovado', 'devolvido', 'reprovado', 'estornado'],
+  'o cupom em qualquer situação (o estornado, que o CHECK aceita, também)');
 create temp table v (nome text primary key, r jsonb not null) on commit drop;
 insert into v values ('c1', pg_temp.ver('a', 'c1')), ('c4', pg_temp.ver('a', 'c4'));
 select is(array(select k from jsonb_object_keys((select r from v where nome = 'c1')) as k order by k collate "C"),
@@ -446,9 +499,11 @@ select is(array(select k from jsonb_object_keys((select r from v where nome = 'c
                                    'reenvio_de', 'reenviado_como', 'participante', 'loja', 'risco', 'sinais',
                                    'pontos_declarados', 'pontos_aprovados', 'pontos_creditados', 'corrigido', 'itens',
                                    'teto', 'fotos', 'pagina', 'reservado_ate', 'correcao', 'devolucao', 'decidido_por',
-                                   'decidido_em', 'motivo_recusa', 'motivo_interno', 'reavaliacao', 'historico']) as k
+                                   'decidido_em', 'motivo_recusa', 'motivo_interno', 'reavaliacao', 'historico',
+                                   'pode_reavaliar', 'pode_devolver']) as k
          order by k collate "C"),
-  'o cupom: o conteúdo da moderação mais quem decidiu, o motivo interno, a reavaliação e o histórico');
+  'o cupom: o conteúdo da moderação mais quem decidiu, o motivo interno, a reavaliação, o histórico e o que a tela '
+  'oferece');
 select is((select r -> 'motivo_interno' from v where nome = 'c1'),
   '{"codigo": "fraude", "texto": "Suspeita de fraude"}'::jsonb, 'o motivo interno, com o texto da equipe');
 select is((select jsonb_build_array(r -> 'decidido_por', r -> 'motivo_recusa') from v where nome = 'c1'),
@@ -483,6 +538,42 @@ select throws_ok($$ select public.receipt_for_staff(pg_temp.uid('a'), pg_temp.si
   'receipt_not_found', 'cupom inexistente');
 select throws_ok($$ select pg_temp.ver('l', 'c1') $$, '42501', 'forbidden', 'a logística não abre o cupom pela planilha');
 select throws_ok($$ select pg_temp.ver('r', 'c1') $$, '42501', 'forbidden', 'a leitura não abre o cupom pela planilha');
+-- O que a tela oferece (os quadros "Reavaliar" e "Devolver para correção") vem do banco, com as condições das funções
+-- que executam (`reapprove_receipt` e `return_rejected_receipt`); o papel de gestão a tela confere pelo `admin eu`.
+create temp table fl (n text primary key, o integer not null, v jsonb not null) on commit drop;
+insert into fl
+select x.n, x.o, pg_temp.ver('g', x.n)
+  from unnest(array['c1', 'r3', 'r4', 'r7a', 'r7b', 'r6b', 'r7e', 'r5', 'c2', 'c3', 'c4', 'c7e'])
+       with ordinality as x (n, o);
+select results_eq(
+  $$ select n, (v ->> 'pode_reavaliar')::boolean, (v ->> 'pode_devolver')::boolean from fl order by o $$,
+  $$ values ('c1', true, true), ('r3', false, true), ('r4', false, true), ('r7a', false, false), ('r7b', false, false),
+            ('r6b', true, false), ('r7e', true, false), ('r5', false, false), ('c2', false, false),
+            ('c3', false, false), ('c4', false, false), ('c7e', false, false) $$,
+  'reavaliar: recusado, sem reenvio, chave livre, conta ativa e não impedida; devolver: recusado que prende a chave, '
+  'sem reenvio nem devolução anterior, conta nem bloqueada nem anonimizada');
+update public.settings
+   set valor = to_jsonb(to_char((now() - interval '1 day') at time zone 'America/Sao_Paulo',
+                                'YYYY-MM-DD"T"HH24:MI:SS') || '-03:00')
+ where chave = 'cadastro_fim';
+select results_eq(
+  $$ select (v ->> 'pode_reavaliar')::boolean, (v ->> 'pode_devolver')::boolean
+       from (select pg_temp.ver('g', 'c1') as v) x $$,
+  $$ values (true, false) $$,
+  'depois do fim do cadastro a devolução não é oferecida (o participante não teria como corrigir); a reavaliação, sim');
+update public.settings
+   set valor = to_jsonb(to_char((now() + interval '30 days') at time zone 'America/Sao_Paulo',
+                                'YYYY-MM-DD"T"HH24:MI:SS') || '-03:00')
+ where chave = 'cadastro_fim';
+select results_eq(
+  $$ select x.n, (pg_temp.ver('g', x.n) #>> '{pagina,exigida_na_reavaliacao}')::boolean
+       from unnest(array['c1', 'r7c', 'r7d']) with ordinality as x (n, o)
+      order by x.o $$,
+  $$ values ('c1', false), ('r7c', true), ('r7d', true) $$,
+  'a página oficial exigida na reavaliação vem do banco: obrigatória, ou "diverge" registrado na recusa');
+select is((select jsonb_build_array(v #> '{participante,anonimizado}', v -> 'fotos') from fl where n = 'r5'),
+  '[true, []]'::jsonb,
+  'dono anonimizado (exclusão pelo titular): o cupom abre sem as fotos (a foto pode trazer o CPF impresso; P-102)');
 
 -- =====================================================================================================================
 -- 6. A foto sem reserva
@@ -508,6 +599,10 @@ select is(array[public.receipt_photo_path_for_staff(pg_temp.uid('m'), pg_temp.si
                 pg_temp.vista('m', 'r6')],
   array_fill('{"ok": false, "motivo": "conflict_of_interest"}'::jsonb, array[2]),
   'a foto de conta ligada não abre (nem o caminho nem a vista)');
+select throws_ok($$ select public.receipt_photo_path_for_staff(pg_temp.uid('g'), pg_temp.sid('g'), pg_temp.c('r5'),
+                                                               pg_temp.foto_id(pg_temp.c('r5'))) $$,
+  'P0002', 'photo_not_found', 'a foto do cupom de dono anonimizado não abre (nem o caminho)');
+select throws_ok($$ select pg_temp.vista('g', 'r5') $$, 'P0002', 'photo_not_found', '... nem a vista');
 select throws_ok($$ select pg_temp.vista('l', 'c3') $$, '42501', 'forbidden', 'a logística não vê a foto');
 select throws_ok($$ select public.receipt_photo_path_for_staff(pg_temp.uid('r'), pg_temp.sid('r'), pg_temp.c('c3'),
                                                                pg_temp.foto_id(pg_temp.c('c3'))) $$,
@@ -544,6 +639,10 @@ select is((select array_agg(a.dados ->> 'etapa' order by a.id) from public.audit
             where a.at = now() and a.acao = 'conflito_interesse_barrado' and a.actor = pg_temp.u(23)
               and a.entidade = 'receipts' and a.entidade_id = pg_temp.c('r6')::text and a.alerta),
   array['ver', 'foto', 'foto', 'decidir'], 'cada conflito barrado vira alerta à gestão, com a etapa');
+select is((select coalesce(array_agg(h ->> 'acao'), '{}')
+             from jsonb_array_elements(pg_temp.ver('g', 'r6') -> 'historico') h),
+  '{}'::text[],
+  'o histórico do cupom não traz os alertas à gestão (o conflito barrado, com a ligação, fica só na Auditoria)');
 select throws_ok($$ select pg_temp.reavaliar('g', 'c1') $$, 'P0001', 'photo_not_viewed',
   'reavaliar: sem a foto vista por quem reavalia (a vista da auditora que recusou não vale)');
 insert into private.photo_views (receipt_id, photo_id, staff_id, at)
@@ -623,7 +722,24 @@ select throws_ok($$ select pg_temp.reavaliar('g', 'r7d') $$, 'P0001', 'page_pend
 update public.settings set valor = to_jsonb(private.decisoes_na_hora(pg_temp.u(22))) where chave = 'mod_decisoes_hora';
 select is(pg_temp.reavaliar('g', 'r7d', 'aprovar', null, 'confere'), '{"ok": false, "motivo": "decision_cap"}'::jsonb,
   'reavaliar: o teto de decisões por hora da moderação vale (devolvido)');
+select is(pg_temp.reavaliar('g', 'r7d', 'aprovar', null, 'confere'), '{"ok": false, "motivo": "decision_cap"}'::jsonb,
+  '... de novo na mesma hora');
+select results_eq(
+  $$ select a.alerta from public.audit_log a
+      where a.at = now() and a.acao = 'teto_decisoes_atingido' and a.entidade = 'receipts'
+        and a.entidade_id = pg_temp.c('r7d')::text
+      order by a.id $$,
+  $$ values (true), (false) $$, 'o teto barrado: o primeiro com alerta à gestão, o seguinte só registrado');
+select is((select count(*)::integer from jsonb_array_elements(pg_temp.ver('g', 'r7d') -> 'historico') h
+            where h ->> 'acao' = 'teto_decisoes_atingido'), 0,
+  'o histórico do cupom não traz o teto barrado (com ou sem alerta: fica só na Auditoria)');
 update public.settings set valor = '300' where chave = 'mod_decisoes_hora';
+-- O recusado antigo que soltava a chave (com reenvio, antes da recusa única), sem reenvio e com a chave livre.
+select pg_temp.vista('g', 'r6b');
+select is(pg_temp.reavaliar('g', 'r6b') ->> 'status', 'aprovado',
+  'reavaliar: o recusado que soltava a chave aprova (sem reenvio e com a chave livre)');
+select results_eq($$ select status, bloqueia_chave from public.receipts where id = pg_temp.c('r6b') $$,
+  $$ values ('aprovado'::text, true) $$, '... e volta a prender a chave');
 select is(pg_temp.ver('g', 'c1') -> 'reavaliacao',
   jsonb_build_object('decisao', 'aprovar', 'justificativa', 'Itens e foto conferem: a recusa foi engano.',
                      'por', jsonb_build_object('nome', 'Gil S24', 'papel', 'gestao'), 'em', now(),

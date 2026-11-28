@@ -494,6 +494,11 @@ export const saidaCupomDaEquipe = z.object({
     url: z.string().nullable(),
     resultado: z.enum(PAGINAS).nullable(),
     resultado_texto: z.string().nullable(),
+    /**
+     * A reavaliação só aprova com o "confere" de quem reavalia (a página obrigatória, ou registrada como "diverge" na
+     * recusa). Calculado no banco, com a regra da `reapprove_receipt`.
+     */
+    exigida_na_reavaliacao: z.boolean(),
   }),
   /** Em análise e reservado por alguém da moderação: até quando. */
   reservado_ate: ts.nullable(),
@@ -541,10 +546,17 @@ export const saidaCupomDaEquipe = z.object({
     }),
   ),
   /**
-   * O quadro "Reavaliar": o recusado que não foi reenviado. Só a gestão reavalia (a tela confere o papel pelo
-   * `admin eu`), e o banco confere tudo de novo (chave livre, foto vista, conta, página).
+   * O quadro "Reavaliar", calculado no banco com as condições da `reapprove_receipt`: o recusado sem reenvio, com a
+   * chave livre, de conta ativa e não impedida. Só a gestão reavalia (a tela confere o papel pelo `admin eu`); a foto
+   * vista, o teto de decisões e a página o banco confere na hora.
    */
   pode_reavaliar: z.boolean(),
+  /**
+   * O quadro "Devolver para correção" (S-14), calculado no banco com as condições da `return_rejected_receipt`: o
+   * recusado que prende a chave, sem reenvio nem devolução anterior, de conta nem bloqueada nem anonimizada, antes do
+   * fim do cadastro. Só a gestão devolve.
+   */
+  pode_devolver: z.boolean(),
 })
 
 export const saidaReavaliacao = z.object({

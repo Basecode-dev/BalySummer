@@ -157,7 +157,7 @@ const RECUSADO = {
   ],
   teto: null,
   fotos: [{ foto_id: 'cccccccc-0000-4000-8000-000000000003', ordem: 1 }],
-  pagina: { obrigatoria: false, url: CONSULTA, resultado: null, resultado_texto: null },
+  pagina: { obrigatoria: false, url: CONSULTA, resultado: null, resultado_texto: null, exigida_na_reavaliacao: false },
   reservado_ate: null,
   correcao: null,
   devolucao: null,
@@ -190,6 +190,7 @@ const RECUSADO = {
     },
   ],
   pode_reavaliar: true,
+  pode_devolver: true,
 } as const
 
 function eu(papel: 'auditor' | 'gestao') {
@@ -352,6 +353,21 @@ describe('a pessoa (/admin/participantes/[id])', () => {
     expect(html).toContain('<a href="/admin/participantes"')
   })
 
+  test('conta ligada a quem consulta (conflito de interesse): a pessoa não abre, com o texto da planilha', async () => {
+    leituras.pessoa.mockResolvedValueOnce({
+      ok: false,
+      erro: 'conflito_interesse',
+      mensagem: 'Você não pode analisar este cupom.',
+    })
+    const html = renderToStaticMarkup((await Pessoa({ params: Promise.resolve({ id: ID }) })) as ReactElement)
+    expect(html).toContain(
+      'Você não pode consultar este participante: a conta está ligada à sua (conflito de interesse).',
+    )
+    expect(html).not.toContain('analisar este cupom')
+    expect(html).not.toContain('Ana Sintética')
+    expect(html).toContain('<a href="/admin/participantes"')
+  })
+
   test('sem cupons: a mensagem, sem "Carregar mais"', async () => {
     const html = await pagPessoa({
       participante: pessoa(1, { cupons: 0 }),
@@ -411,7 +427,7 @@ describe('o cupom (/admin/participantes/cupom/[protocolo])', () => {
 
   test('a gestão sem "pode_reavaliar" (reenviado, aprovado): sem os dois quadros', async () => {
     eu('gestao')
-    const reenviado = await pagCupom({ reenviado_como: 'C-13', pode_reavaliar: false })
+    const reenviado = await pagCupom({ reenviado_como: 'C-13', pode_reavaliar: false, pode_devolver: false })
     expect(reenviado).toContain('C-13')
     expect(reenviado).not.toContain(REAVALIAR)
     expect(reenviado).not.toContain(DEVOLVER)
@@ -422,6 +438,7 @@ describe('o cupom (/admin/participantes/cupom/[protocolo])', () => {
       pontos_aprovados: 11,
       pontos_creditados: 11,
       pode_reavaliar: false,
+      pode_devolver: false,
     })
     expect(aprovado).toContain(`<span class="${px('status status--ok')}">Aprovado</span>`)
     expect(aprovado).not.toContain(REAVALIAR)
@@ -440,10 +457,38 @@ describe('o cupom (/admin/participantes/cupom/[protocolo])', () => {
         corrigido_em: '2026-11-21T14:00:00.000Z',
         justificativa: null,
       },
+      pode_devolver: false,
     })
     expect(html).toContain(REAVALIAR)
     expect(html).not.toContain(DEVOLVER)
     expect(html).toContain('Os itens não conferem com o cupom.')
+  })
+
+  test('os quadros seguem o banco: o recusado antigo que soltava a chave reavalia mas não devolve', async () => {
+    eu('gestao')
+    const html = await pagCupom({ pode_reavaliar: true, pode_devolver: false })
+    expect(html).toContain(REAVALIAR)
+    expect(html).not.toContain(DEVOLVER)
+  })
+
+  test('os quadros seguem o banco: a conta sinalizada não reavalia (o banco recusa), mas devolve', async () => {
+    eu('gestao')
+    const html = await pagCupom({
+      participante: { ...RECUSADO.participante, situacao: 'sinalizado', situacao_texto: 'Sinalizada' },
+      pode_reavaliar: false,
+      pode_devolver: true,
+    })
+    expect(html).not.toContain(REAVALIAR)
+    expect(html).toContain(DEVOLVER)
+  })
+
+  test('a página exigida na reavaliação vem do banco: o "Confere" obrigatório só quando ele diz', async () => {
+    eu('gestao')
+    const exigida = await pagCupom({ pagina: { ...RECUSADO.pagina, exigida_na_reavaliacao: true } })
+    expect(/<input[^>]*name="pagina"[^>]*>/.exec(exigida)?.[0]).toContain('required=""')
+    // A página obrigatória que o banco não exige mais (por exemplo, já conferida) não obriga o "Confere".
+    const livre = await pagCupom({ pagina: { ...RECUSADO.pagina, obrigatoria: true, exigida_na_reavaliacao: false } })
+    expect(/<input[^>]*name="pagina"[^>]*>/.exec(livre)?.[0]).not.toContain('required')
   })
 
   test('reavaliado: o bloco da reavaliação, com quem recusou, o motivo interno de antes e a justificativa', async () => {

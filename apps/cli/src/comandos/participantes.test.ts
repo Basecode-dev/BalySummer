@@ -137,6 +137,7 @@ const cupom: SaidaCupomDaEquipe = {
     url: 'https://www.nfce.fazenda.sp.gov.br/consulta',
     resultado: null,
     resultado_texto: null,
+    exigida_na_reavaliacao: false,
   },
   reservado_ate: null,
   correcao: null,
@@ -163,6 +164,7 @@ const cupom: SaidaCupomDaEquipe = {
     },
   ],
   pode_reavaliar: true,
+  pode_devolver: true,
 }
 
 describe('participantes listar (S-24)', () => {
@@ -173,6 +175,14 @@ describe('participantes listar (S-24)', () => {
       'Mais: --cursor bFsiZXJpY2EgYXZpbGEiXQ',
     ])
     expect(textoDaLista({ itens: [], proximo_cursor: null })).toBe('Nenhum participante encontrado.')
+  })
+
+  test('depois de uma busca, a dica do "Mais" repete o termo (o cursor só vale com a mesma busca)', () => {
+    const ultima = (texto: string) => texto.split('\n').at(-1)
+    expect(ultima(textoDaLista(lista, 'ávila'))).toBe('Mais: --busca "ávila" --cursor bFsiZXJpY2EgYXZpbGEiXQ')
+    expect(ultima(textoDaLista(lista, 'ana "maria"'))).toBe(
+      'Mais: --busca "ana \\"maria\\"" --cursor bFsiZXJpY2EgYXZpbGEiXQ',
+    )
   })
 
   test('a entrada: busca e cursor só quando vieram (o termo nunca vai para a URL: só existe na CLI e no serviço)', () => {
@@ -230,7 +240,26 @@ describe('participantes cupom (S-24): a chave só com os 6 últimos, nada de URL
       '  25/10/2026, 10:00 · Cupom recebido · Participante',
       '  25/10/2026, 11:00 · Motivo interno da recusa · [teste] Auditor do roteiro (Auditor)',
       'Reavaliar (só a gestão, depois de ver a foto): pnpm cli participantes reavaliar --protocolo C-123 --decisao aprovar --justificativa "…"',
+      'Devolver para correção (só a gestão): pnpm cli moderacao devolver-recusado --protocolo C-123 --motivo (itens | foto | outra_nota) --justificativa "…"',
     ])
+  })
+
+  test('as dicas seguem o banco: a página exigida pede --pagina confere; sem pode_devolver, sem a dica da devolução', () => {
+    const exigida = textoDoCupomDaEquipe(
+      cupomDaEquipeParaCli({
+        ...cupom,
+        pagina: { ...cupom.pagina, resultado: 'diverge', resultado_texto: 'Diverge', exigida_na_reavaliacao: true },
+        pode_devolver: false,
+      }),
+    )
+    expect(exigida).toContain(
+      'Reavaliar (só a gestão, depois de ver a foto e conferir a página oficial): pnpm cli participantes reavaliar ' +
+        '--protocolo C-123 --decisao aprovar --pagina confere --justificativa "…"',
+    )
+    expect(exigida).not.toContain('devolver-recusado')
+    const nenhum = textoDoCupomDaEquipe(cupomDaEquipeParaCli({ ...cupom, pode_reavaliar: false, pode_devolver: false }))
+    expect(nenhum).not.toContain('Reavaliar (só a gestão')
+    expect(nenhum).not.toContain('devolver-recusado')
   })
 
   test('reavaliado: a decisão, a justificativa e a recusa desfeita; sem o "Reavaliar"', () => {
@@ -243,6 +272,7 @@ describe('participantes cupom (S-24): a chave só com os 6 últimos, nada de URL
       motivo_recusa: null,
       motivo_interno: null,
       pode_reavaliar: false,
+      pode_devolver: false,
       reavaliacao: {
         decisao: 'aprovar',
         decisao_texto: 'Aprovado na reavaliação',
@@ -263,6 +293,7 @@ describe('participantes cupom (S-24): a chave só com os 6 últimos, nada de URL
       'Recusa desfeita: por [teste] Auditor do roteiro (Auditor) em 25/10/2026, 11:00 · motivo interno: Foto ilegível ou cortada',
     )
     expect(texto).not.toContain('Reavaliar (só a gestão')
+    expect(texto).not.toContain('devolver-recusado')
     expect(texto).not.toContain('Motivo interno:')
   })
 

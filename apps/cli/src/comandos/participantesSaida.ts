@@ -5,6 +5,7 @@
  */
 import { preencher, textosDaModeracao } from '@baly/core/mensagens'
 import { ROTULOS_DO_CUPOM } from '@baly/core/leituras'
+import { MOTIVOS_DA_DEVOLUCAO } from '@baly/core/moderacao'
 import type {
   SaidaCupomDaEquipe,
   SaidaParticipantesListar,
@@ -53,11 +54,13 @@ export function entradaDaLista(valores: { readonly busca?: string | undefined; r
   }
 }
 
-export function textoDaLista(d: SaidaParticipantesListar): string {
+/** A lista; o "Mais" repete a busca (o cursor só continua a mesma lista: sem o termo, viria a lista inteira). */
+export function textoDaLista(d: SaidaParticipantesListar, busca?: string): string {
   if (d.itens.length === 0) return 'Nenhum participante encontrado.'
+  const comBusca = busca === undefined ? '' : `--busca ${JSON.stringify(busca)} `
   return [
     ...d.itens.map(linhaDaPessoa),
-    ...(d.proximo_cursor === null ? [] : [`Mais: --cursor ${d.proximo_cursor}`]),
+    ...(d.proximo_cursor === null ? [] : [`Mais: ${comBusca}--cursor ${d.proximo_cursor}`]),
   ].join('\n')
 }
 
@@ -161,13 +164,31 @@ export function textoDoCupomDaEquipe(d: SaidaCupomDaEquipe): string {
     ...(d.historico.length === 0
       ? ['  nada registrado']
       : d.historico.map((h) => `  ${quando(h.em)} · ${h.rotulo} · ${h.autor.texto}`)),
+    ...linhasDasDicas(d),
+  ].join('\n')
+}
+
+/**
+ * As dicas da gestão, pelo que o banco oferece (`pode_reavaliar`, `pode_devolver` e a página exigida na reavaliação):
+ * nunca um comando que o banco sempre recusaria. O papel o serviço e o banco conferem.
+ */
+function linhasDasDicas(d: SaidaCupomDaEquipe): string[] {
+  const exigida = d.pagina.exigida_na_reavaliacao
+  return [
     ...(d.pode_reavaliar
       ? [
-          `Reavaliar (só a gestão, depois de ver a foto): pnpm cli participantes reavaliar --protocolo ${d.protocolo} ` +
-            '--decisao aprovar --justificativa "…"',
+          `Reavaliar (só a gestão, depois de ver a foto${exigida ? ' e conferir a página oficial' : ''}): ` +
+            `pnpm cli participantes reavaliar --protocolo ${d.protocolo} --decisao aprovar ` +
+            `${exigida ? '--pagina confere ' : ''}--justificativa "…"`,
         ]
       : []),
-  ].join('\n')
+    ...(d.pode_devolver
+      ? [
+          `Devolver para correção (só a gestão): pnpm cli moderacao devolver-recusado --protocolo ${d.protocolo} ` +
+            `--motivo (${MOTIVOS_DA_DEVOLUCAO.join(' | ')}) --justificativa "…"`,
+        ]
+      : []),
+  ]
 }
 
 interface ValoresDaReavaliacao {

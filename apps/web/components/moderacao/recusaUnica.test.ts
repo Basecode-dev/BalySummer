@@ -16,6 +16,9 @@ const ler = (...partes: string[]) => readFileSync(join(WEB, ...partes), 'utf8')
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }))
 const { FormDaRecusa } = await import('./FormDaRecusa.tsx')
+const { pedidoDaDecisao } = await import('../../lib/moderacao/regras.ts')
+
+const ITENS = [{ sku: 'trad_473', qtd_aprovada: 1 }] as const
 
 describe('recusa com o motivo interno', () => {
   test('a janela "Recusar cupom": os seis motivos do núcleo, nenhum escolhido, e o botão desligado até escolher', () => {
@@ -30,9 +33,51 @@ describe('recusa com o motivo interno', () => {
     expect(html).toContain('O participante vê só que o cupom foi recusado, sem motivo')
   })
 
-  test('o cupom aberto manda o motivo escolhido (nunca o id do genérico) e não lê mais a lista de motivos', () => {
+  test('o pedido da recusa leva o motivo interno escolhido (e o "diverge", se marcado), nunca o id do genérico', () => {
+    for (const motivo of MOTIVOS_INTERNOS) {
+      expect(pedidoDaDecisao({ id: 123, decisao: 'reprovar', pagina: null, itens: ITENS, motivo })).toEqual({
+        id: 123,
+        decisao: 'reprovar',
+        motivo,
+      })
+    }
+    expect(pedidoDaDecisao({ id: 123, decisao: 'reprovar', pagina: 'diverge', itens: ITENS, motivo: 'foto' })).toEqual({
+      id: 123,
+      decisao: 'reprovar',
+      pagina: 'diverge',
+      motivo: 'foto',
+    })
+    // A página que não combina com a recusa não vai (o serviço recusaria).
+    expect(pedidoDaDecisao({ id: 123, decisao: 'reprovar', pagina: 'confere', itens: ITENS, motivo: 'itens' })).toEqual(
+      { id: 123, decisao: 'reprovar', motivo: 'itens' },
+    )
+  })
+
+  test('as outras decisões nunca levam o motivo interno; corrigir leva os itens; só a página que combina', () => {
+    const base = { id: 7, itens: ITENS, motivo: 'fraude' } as const
+    expect(pedidoDaDecisao({ ...base, decisao: 'aprovar', pagina: 'confere' })).toEqual({
+      id: 7,
+      decisao: 'aprovar',
+      pagina: 'confere',
+    })
+    expect(pedidoDaDecisao({ ...base, decisao: 'corrigir', pagina: 'confere' })).toEqual({
+      id: 7,
+      decisao: 'corrigir',
+      pagina: 'confere',
+      itens: ITENS,
+    })
+    expect(pedidoDaDecisao({ ...base, decisao: 'liberar', pagina: 'nao_consegui' })).toEqual({
+      id: 7,
+      decisao: 'liberar',
+      pagina: 'nao_consegui',
+    })
+    expect(pedidoDaDecisao({ ...base, decisao: 'aprovar', pagina: 'diverge' })).toEqual({ id: 7, decisao: 'aprovar' })
+  })
+
+  test('o cupom aberto monta o pedido pela função testada e não lê mais a lista de motivos', () => {
     const cupom = ler('components', 'moderacao', 'CupomAberto.tsx')
     expect(cupom).toContain('<FormDaRecusa')
+    expect(cupom).toContain('pedidoDaDecisao(')
     expect(cupom).not.toContain('motivo_id')
     expect(cupom).not.toContain('motivoDaRecusa')
     expect(cupom).not.toContain('motivoSugerido')

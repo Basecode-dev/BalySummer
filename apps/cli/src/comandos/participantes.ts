@@ -52,7 +52,7 @@ const listar: Comando = {
     })
     const { amb, servicos, chamada } = preparar(values.sessao)
     const r = await servicos.listar(amb.deps, chamada(entradaDaLista(values)))
-    return imprimirResultado(r, values.json, textoDaLista)
+    return imprimirResultado(r, values.json, (d) => textoDaLista(d, values.busca))
   },
 }
 
