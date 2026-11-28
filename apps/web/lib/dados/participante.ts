@@ -16,7 +16,7 @@ import { DATAS_DO_REGULAMENTO } from '@/components/site/dadosPublicos'
 import { montarDatas } from '@/components/site/datas'
 import type { DatasDaCampanha } from '@/components/site/datas'
 import { etapasRestantes } from '@/lib/cartela/linhaDoTempo'
-import { exigirSessao, participante, publico } from '@/lib/servicos'
+import { exigirSessao, nucleo, participante, publico } from '@/lib/servicos'
 import type { Resposta } from '@/lib/servicos'
 
 /**
@@ -133,3 +133,12 @@ export const lerCupom = cache(async (protocolo: string) => {
   const r = exigirSessao(await (await participante()).chamar(verCupom, { id: protocolo }), 'participante')
   return r.ok ? { ok: true as const, dados: comRotulo(r.dados) } : r
 })
+
+/**
+ * S-23: a tela do cupom (`/app/historico/cupom/[protocolo]`), pelo `leituras.cupom` do núcleo, que assina a URL de 60 s
+ * da foto em uso (e descarta o caminho). Só o protocolo da rota vai na entrada; de outra pessoa ou inexistente,
+ * `cupom_nao_encontrado` (a mesma resposta). A tela nunca é pedida por prefetch: cada abertura conta no limite.
+ */
+export const lerCupomDoParticipante = cache(async (protocolo: string) =>
+  exigirSessao(await (await participante()).chamar(nucleo().leituras.cupom, { protocolo }), 'participante'),
+)

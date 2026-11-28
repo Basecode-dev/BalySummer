@@ -18,6 +18,7 @@ import { STATUS_DO_CUPOM, STATUS_DO_RESGATE } from './esquemas.ts'
  * | `historicoResgates`| `historico_resgates`  | `p_antes_em`, `p_antes_id`, `p_limite` (≤ 200)               | `{itens: [...]}`         |
  * | `premios`          | `premios_logado`      | —                                                            | lista de prêmios ativos  |
  * | `regras`           | `regras_publicas`     | (sem sessão; chave publicável)                               | `saidaRegras`            |
+ * | `cupom` (S-23)     | `receipt_for_owner`   | `p_id`                                                       | `respostaCupomDoDono`    |
  *
  * Datas (`em`, `enviado_em`, `prazo_ate`) são o `timestamptz` como o jsonb o serializa (`…14:00:00.123456+00:00`):
  * o serviço converte para ISO na saída e usa a data crua no cursor. Sem `proximo`: página cheia = há mais.
@@ -28,6 +29,7 @@ export const FUNCOES_SQL_DAS_LEITURAS = {
   historicoResgates: 'historico_resgates',
   premios: 'premios_logado',
   regras: 'regras_publicas',
+  cupom: 'receipt_for_owner',
 } as const
 
 const CNPJ = /^[0-9A-Z]{12}[0-9]{2}$/
@@ -128,8 +130,63 @@ export const respostaCupom = z.object({
     .nullable()
     .optional(),
   pode_corrigir: z.boolean().optional(),
+  /**
+   * S-23: o recusado tem a tela do cupom ("Ver mais"). Opcional: antes do `aplicar` da migração o banco não manda o
+   * campo nem tem a tela, e a linha fica sem o link.
+   */
+  ver_mais: z.boolean().optional(),
 })
 export const respostaHistoricoCupons = z.object({ itens: z.array(respostaCupom).max(200) })
+
+/**
+ * S-23: o cupom do próprio participante (`receipt_for_owner`; de outro dono ou inexistente, `receipt_not_found`).
+ * Loja, emissão, `pontos` (os da tela), `pode_reenviar`, `pode_corrigir` e o prazo vêm da linha do histórico; `motivo`
+ * só no recusado (o texto que o aviso já levava); `devolucao` em qualquer cupom que foi devolvido, com o prazo só
+ * enquanto devolvido. `foto_caminho`: a foto em uso, que o serviço assina e descarta (nunca sai).
+ */
+export const respostaCupomDoDono = z.object({
+  id: z.int().positive(),
+  protocolo: z.string().regex(/^C-[1-9][0-9]*$/),
+  status: z.enum(STATUS_DO_CUPOM),
+  loja: z.string().max(200).nullable(),
+  cnpj: z.string().regex(CNPJ),
+  uf: z.string().regex(/^[A-Z]{2}$/),
+  emissao: z.string().regex(/^(0[1-9]|1[0-2])\/20[0-9]{2}$/),
+  serie: z.string().regex(/^[0-9]{3}$/),
+  numero: z.string().regex(/^[0-9]{9}$/),
+  enviado_em: tsDoBanco,
+  decidido_em: tsDoBanco.nullable(),
+  pontos: z.int().nonnegative(),
+  pontos_declarados: z.int().nonnegative(),
+  pontos_aprovados: z.int().nonnegative().nullable(),
+  pontos_creditados: z.int().nonnegative().nullable(),
+  corrigido: z.boolean(),
+  itens: z
+    .array(
+      z.object({
+        sku: texto(31),
+        nome: texto(80),
+        embalagem: texto(40),
+        qtd: z.int().positive(),
+        qtd_aprovada: z.int().nonnegative().nullable(),
+        pontos: z.int().nonnegative(),
+      }),
+    )
+    .max(50),
+  motivo: z.string().max(200).nullable(),
+  devolucao: z
+    .object({
+      motivo: z.enum(['itens', 'foto', 'outra_nota']),
+      texto: texto(200),
+      devolvido_em: tsDoBanco,
+      corrigido_em: tsDoBanco.nullable(),
+      ate: tsDoBanco.nullable(),
+    })
+    .nullable(),
+  pode_reenviar: z.boolean(),
+  pode_corrigir: z.boolean(),
+  foto_caminho: z.string().max(200).nullable(),
+})
 
 /**
  * Um brinde de `historico_resgates` (S-09): origem, faixa, prazo de postagem e eventos de `redemption_events` em ordem;

@@ -6,7 +6,10 @@
  *    `cupom enviar` (2 Tradicional + 1 Limão Sem Açúcar, 473 ml: 9 pontos);
  * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `motivos` → `decidir --reprovar`
  *    com "Foto ilegível" (o único motivo que permite reenvio);
- * 3. participante: `historico cupons` (reprovado, pode reenviar) → `cupom url` (foto 2) → `processar` →
+ * 3. participante: `avisos listar` (S-23: o aviso "Cupom reprovado" com o cupom, o "Ver mais", e o texto da recusa
+ *    com o protocolo, "Cupom C-<id>: <motivo>") → `cupom ver --protocolo` (a tela do cupom: recusado, o mesmo motivo
+ *    que o aviso levou, pode reenviar, com a foto e sem dado da equipe nem quem decidiu) →
+ *    `historico cupons` (reprovado, pode reenviar) → `cupom url` (foto 2) → `processar` →
  *    `cupom reenviar --protocolo` (só foto nova; itens e pontos do 1º envio);
  * 4. auditor: `moderacao abrir` do reenvio → `ver` (`reenvio_de`) → `foto` → `decidir --corrigir --itens trad_473:1`
  *    (só para menos: 6 pontos);
@@ -14,6 +17,7 @@
  */
 import type { AlvoDaApi } from '../ataques/alvo.ts'
 import type { FonteDeEquipeComPapel } from './equipe.ts'
+import { nomeDoMembroDeTeste } from './equipe.ts'
 import type { ExecutorDaCli } from './executor.ts'
 import type { FonteDeContas } from './limpeza.ts'
 import { exigirSucesso } from './passos.ts'
@@ -52,6 +56,8 @@ import type { Ator, ChavesDoCupom, DefinicaoDoRoteiro, EntradasDoRoteiro, Result
  */
 export const CONTRATO_DA_CLI_4 = {
   comandos: {
+    avisos: ['avisos', 'listar'],
+    cupomVer: ['cupom', 'ver'],
     historicoCupons: ['historico', 'cupons'],
     reenviar: ['cupom', 'reenviar'],
     motivos: ['moderacao', 'motivos'],
@@ -100,7 +106,11 @@ function passoMotivos(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso
           ? falhou('nenhum motivo "Foto ilegível" que permita reenvio')
           : certo(`motivo ${String(motivo.id)} "Foto ilegível" permite reenvio`)
       }),
-    guardar: (d) => ({ motivo_ilegivel: inteiroPositivo(objeto(lista(d.dados).find(ilegivel))?.id) ?? 0 }),
+    guardar: (d) => {
+      const motivo = objeto(lista(d.dados).find(ilegivel))
+      // O texto vai para o aviso e para a tela do cupom do participante (S-23).
+      return { motivo_ilegivel: inteiroPositivo(motivo?.id) ?? 0, motivo_texto: texto(motivo?.texto) ?? '' }
+    },
     proibidos,
   }
 }
@@ -122,6 +132,93 @@ function passoReprovar(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPass
         }
         if (d.permite_reenvio !== true) return falhou('a reprovação por foto ilegível não permitiu o reenvio')
         return certo(`${lido(m, 'protocolo')} reprovado por foto ilegível; pode reenviar com foto nova`)
+      }),
+    proibidos,
+  }
+}
+
+/** S-23: o participante não vê quem decidiu (o auditor de teste desta execução), nem no sino nem na tela do cupom. */
+function quemDecidiu(a: Ator): Proibido[] {
+  return [
+    { nome: 'o e-mail do auditor', valor: a.persona.email },
+    { nome: 'o nome do auditor', valor: nomeDoMembroDeTeste('auditor') },
+  ]
+}
+
+/** Os protocolos inteiros citados num texto ("C-1234" não cita "C-123"). */
+const protocolosDoTexto = (t: string): string[] => t.match(/C-[0-9]+/g) ?? []
+
+/**
+ * S-23: o sino traz o aviso "Cupom reprovado" com o cupom (o "Ver mais") e o texto da recusa com o protocolo. O "Foto
+ * ilegível" é um motivo antigo (o genérico não permite reenvio): o texto é "Cupom C-<id>: <motivo>" (texto_da_recusa).
+ */
+function passoAvisoDaRecusa(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  return {
+    comando: 'avisos listar',
+    chamada: { args: json(CONTRATO_DA_CLI_4.comandos.avisos), env: p.env },
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const protocolo = lido(m, 'protocolo')
+        const aviso = objeto(
+          lista(d.itens).find((i) => objeto(i)?.tipo === 'cupom_reprovado' && objeto(i)?.cupom === protocolo),
+        )
+        if (aviso === null) return falhou(`nenhum aviso de recusa com o cupom ${protocolo}`)
+        const textoDoAviso = texto(aviso.texto) ?? ''
+        if (!protocolosDoTexto(textoDoAviso).includes(protocolo)) {
+          return falhou(`o aviso de recusa não cita ${protocolo} no texto`)
+        }
+        if (aviso.titulo !== 'Cupom reprovado') {
+          return falhou(`o aviso de ${protocolo} não tem o título "Cupom reprovado"`)
+        }
+        if (textoDoAviso !== `Cupom ${protocolo}: ${lido(m, 'motivo_texto')}`) {
+          return falhou(`o texto do aviso de ${protocolo} não é "Cupom ${protocolo}: " seguido do motivo da recusa`)
+        }
+        return certo(`aviso "Cupom reprovado" de ${protocolo}: o protocolo e o motivo no texto, com o "Ver mais"`)
+      }),
+    proibidos,
+  }
+}
+
+/** O que a tela do cupom nunca traz (S-23): dado da equipe, a URL e o caminho da foto. */
+const DA_EQUIPE_NA_TELA = [
+  'risco',
+  'risk_score',
+  'sinais',
+  'signals',
+  'pagina',
+  'participante',
+  'reviewed_by',
+  'claimed_by',
+  'reservado_ate',
+  'justificativa',
+  'motivo_interno',
+  'foto_url',
+  'foto_caminho',
+]
+
+/**
+ * S-23: a tela do cupom (`cupom ver`) do recusado: o mesmo motivo que o aviso levou (`rejection_reasons.texto`, nunca o
+ * motivo interno), o "Enviar nova foto", a foto (sem a URL) e nada da equipe.
+ */
+function passoCupomVer(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  return {
+    comando: 'cupom ver',
+    chamada: (m) => ({
+      args: json(CONTRATO_DA_CLI_4.comandos.cupomVer, '--protocolo', lido(m, 'protocolo')),
+      env: p.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const protocolo = lido(m, 'protocolo')
+        const daEquipe = DA_EQUIPE_NA_TELA.find((campo) => Object.hasOwn(d, campo))
+        if (daEquipe !== undefined) return falhou(`a tela do cupom trouxe ${daEquipe}`)
+        if (d.protocolo !== protocolo || d.status !== 'reprovado') {
+          return falhou(`protocolo ${JSON.stringify(d.protocolo ?? null)} e status ${JSON.stringify(d.status ?? null)}`)
+        }
+        if (d.pode_reenviar !== true) return falhou('pode_reenviar não veio verdadeiro')
+        if (d.motivo !== lido(m, 'motivo_texto')) return falhou('o motivo não é o texto que o aviso de recusa levava')
+        if (d.foto !== true) return falhou('a foto do cupom não veio')
+        return certo(`${protocolo} recusado na tela do cupom, com a foto (link não impresso) e sem dado da equipe`)
       }),
     proibidos,
   }
@@ -219,6 +316,8 @@ export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoFotoDaModeracao(a, CUPOM_ENVIADO, proibidos),
     passoMotivos(a, proibidos),
     passoReprovar(a, proibidos),
+    passoAvisoDaRecusa(p, quemDecidiu(a)),
+    passoCupomVer(p, quemDecidiu(a)),
     passoHistorico(p),
     passoUrl(p, foto2, e.turnstile, 'foto_2'),
     passoProcessar(p, 'foto_2'),

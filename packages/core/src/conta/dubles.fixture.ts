@@ -88,6 +88,8 @@ interface AvisoFalso {
   em: string
   /** S-16: o link do aviso; ausente = o banco antes da rastreio_link (não manda a chave). */
   link?: string | null
+  /** S-23: o protocolo do cupom do aviso; ausente = o banco antes da cupom_do_participante (não manda a chave). */
+  cupom?: string | null
 }
 
 interface ErroFalso {
@@ -154,7 +156,14 @@ export function montarAmbiente() {
   const porId = (id: string) => [...usuarios.values()].find((u) => u.id === id)
   const sessaoValida = (uid: unknown, sid: unknown) =>
     [...sessoes.values()].some((s) => s.ativa && s.uid === uid && s.sid === sid)
-  const avisar = (uid: string, tipo: string, titulo = tipo, texto = tipo, link?: string | null) => {
+  const avisar = (
+    uid: string,
+    tipo: string,
+    titulo = tipo,
+    texto = tipo,
+    link?: string | null,
+    cupom?: string | null,
+  ) => {
     avisos.push({
       id: avisos.length + 1,
       uid,
@@ -164,6 +173,7 @@ export function montarAmbiente() {
       lida: false,
       em: new Date().toISOString(),
       ...(link === undefined ? {} : { link }),
+      ...(cupom === undefined ? {} : { cupom }),
     })
   }
   const novaSessao = (uid: string) => {
@@ -414,7 +424,7 @@ export function montarAmbiente() {
         .sort((x, y) => y.id - x.id)
         .slice(0, limite)
       return resp({
-        itens: itens.map(({ id, tipo, titulo, texto, lida, em, link }) => ({
+        itens: itens.map(({ id, tipo, titulo, texto, lida, em, link, cupom }) => ({
           id,
           tipo,
           titulo,
@@ -422,6 +432,7 @@ export function montarAmbiente() {
           lida,
           em,
           ...(link === undefined ? {} : { link }),
+          ...(cupom === undefined ? {} : { cupom }),
         })),
         proximo_antes_de: itens.length === limite ? (itens.at(-1)?.id ?? null) : null,
         nao_lidas: meus.filter((x) => !x.lida).length,

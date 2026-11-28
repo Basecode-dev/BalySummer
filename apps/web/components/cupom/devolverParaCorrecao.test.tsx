@@ -58,6 +58,7 @@ function nota(extra: Partial<ItemHistoricoCupom> = {}): ItemHistoricoCupom {
     prazo_ate: null,
     devolucao: { motivo: 'itens', texto: 'Os itens não conferem com o cupom.', ate: '2027-03-01T02:59:59.000Z' },
     pode_corrigir: true,
+    ver_mais: false,
     ...extra,
   }
 }

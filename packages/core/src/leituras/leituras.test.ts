@@ -89,6 +89,7 @@ const CHAVES_DO_ITEM_DE_CUPOM = [
   'qtd_total',
   'status',
   'uf',
+  'ver_mais',
 ]
 
 /** S-09: a faixa como `private.faixas_do_participante` devolve (com campos internos que nunca podem sair). */
@@ -831,6 +832,20 @@ describe('S05-04 historico cupons por cursor (keyset (created_at, id) decrescent
         ],
       },
     })
+  })
+
+  test('S-23: "Ver mais" só no recusado que o banco marca; sem a migração (sem o campo), sem o link', async () => {
+    const recusado = cupomDoBanco(12, { status: 'reprovado', pontos: 0, prazo_ate: null, ver_mais: true })
+    const errado = cupomDoBanco(13, { status: 'aprovado', pontos: 9, prazo_ate: null, ver_mais: true })
+    // O banco antes do `aplicar` da cupom_do_participante: o campo não vem, e a tela do cupom ainda não existe.
+    const antigo = cupomDoBanco(14, { status: 'reprovado', pontos: 0, prazo_ate: null })
+    const { deps } = dublesDoCupom({ historico_cupons: okSql({ itens: [recusado, errado, antigo] }) })
+    const r = await historicoCupons(deps, { entrada: {}, token: TOKEN, ctx: CTX })
+    expect(r.ok && r.dados.itens.map((i) => [i.id, i.ver_mais])).toEqual([
+      [12, true],
+      [13, false],
+      [14, false],
+    ])
   })
 })
 

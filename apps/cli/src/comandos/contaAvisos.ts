@@ -11,6 +11,14 @@ function inteiro(valor: string | undefined, nome: string): number | undefined {
   return Number(valor)
 }
 
+type Aviso = Extract<Awaited<ReturnType<typeof avisos.listar>>, { ok: true }>['dados']['itens'][number]
+
+/** Um aviso por linha; S-23: o aviso com cupom diz como abrir a tela dele (o "Ver mais" do sino). */
+export function linhaDoAviso(a: Aviso): string {
+  const verMais = a.cupom === null ? '' : ` (Ver mais: cupom ver --protocolo ${a.cupom})`
+  return `${a.lida ? ' ' : '•'} #${String(a.id)} ${a.em} ${a.titulo}: ${a.texto}${verMais}`
+}
+
 const listar: Comando = {
   uso: 'avisos listar [--cursor <c>] [--limite 1-50]',
   resumo: 'Avisos do sino (A2), do mais novo para o mais antigo, por cursor',
@@ -30,7 +38,7 @@ const listar: Comando = {
     return imprimirResultado(r, values.json, (d) =>
       [
         `${String(d.nao_lidas)} não lidos`,
-        ...d.itens.map((a) => `${a.lida ? ' ' : '•'} #${String(a.id)} ${a.em} ${a.titulo}: ${a.texto}`),
+        ...d.itens.map(linhaDoAviso),
         ...(d.proximo_cursor === null ? [] : [`Mais: --cursor ${d.proximo_cursor}`]),
       ].join('\n'),
     )

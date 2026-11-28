@@ -710,6 +710,57 @@ export const rotulosDoParticipante = {
   brinde_nao_entregue_dica: 'Esgotadas as 3 tentativas de entrega, o brinde não é reenviado (regulamento 9.5).',
 } as const
 
+// ── Cupom do participante (S-23, 27/11) ────────────────────────────────────────────────────────────────────────
+/**
+ * A tela do cupom (`/app/historico/cupom/[protocolo]`), aberta pelo "Ver mais" do aviso de recusa no sino e da linha
+ * do cupom recusado no Histórico. Textos novos, para aprovação do responsável no PR. Nada da equipe (sinais, risco,
+ * quem decidiu, página oficial, motivo interno): no recusado, só o texto que o aviso já levava. Os textos da
+ * devolução são os mesmos da linha do Histórico.
+ */
+export const rotulosDoCupomDoParticipante = {
+  ver_mais: 'Ver mais',
+  rotulo: 'Detalhes do cupom',
+  titulo: 'Cupom {protocolo}',
+  voltar: 'Voltar ao histórico',
+  // A nota e as datas
+  nota: 'Nota',
+  loja: 'Loja',
+  cnpj: 'CNPJ',
+  uf: 'UF',
+  compra: 'Compra',
+  serie_numero: 'Série e número',
+  serie_numero_valor: 'Série {serie} · Nº {numero}',
+  enviado_em: 'Enviado em',
+  analisado_em: 'Analisado em',
+  devolvido_em: 'Devolvido para correção em',
+  corrigido_em: 'Corrigido em',
+  data_hora: '{data} às {hora}',
+  // Os itens e os pontos
+  produtos: 'Produtos',
+  qtd: '{n}×',
+  aprovada: '1 aprovada',
+  aprovadas: '{n} aprovadas',
+  pontos_declarados: 'Pontos declarados',
+  pontos_aprovados: 'Pontos aprovados',
+  pontos_na_cartela: 'Na cartela',
+  pts: '{n} pts',
+  /** O singular do `rotulosDoParticipante.pontos_perdidos` (o que o teto por CPF cortou deste cupom). */
+  ponto_perdido: '1 ponto passou do limite de {teto} e não conta, conforme o regulamento.',
+  // A foto (URL de 60 s, só no `src`)
+  foto: 'Foto enviada',
+  foto_alt: 'Foto do cupom {protocolo}',
+  foto_indisponivel: 'Não foi possível mostrar a foto agora. Abra esta página de novo em alguns minutos.',
+  // Recusado
+  recusado_atendimento: 'Dúvidas sobre a análise? Fale com o atendimento informando o protocolo {protocolo}.',
+  falar_com_a_baly: 'Falar com a Baly',
+  reenviar: 'Enviar nova foto',
+  // Devolvido (S-14)
+  devolvido: 'A equipe devolveu este cupom para você corrigir. {texto}',
+  corrigir_ate: 'Corrija até {data}.',
+  corrigir: 'Corrigir cupom',
+  prazo_encerrado: 'O prazo para corrigir terminou com o fim do cadastro.',
+} as const
+
 // ── LGPD (S-10, 12/11: atendimento pela gestão no painel e cópia dos dados pelo titular no site) ─────────────────
 /**
  * Rótulos do atendimento LGPD (textos novos, para aprovação do responsável no PR). Os erros vêm de

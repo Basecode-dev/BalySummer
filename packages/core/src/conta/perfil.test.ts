@@ -185,6 +185,25 @@ describe('conta resumo (A1) e avisos (A2, A3)', () => {
     expect(r.ok && r.dados.itens.map((a) => a.link)).toEqual([null, null, 'https://rastreio.exemplo.com/?o=BR1'])
   })
 
+  test('S-23: o aviso de recusa traz o protocolo do cupom ("Ver mais"); os outros avisos, nulo', async () => {
+    amb.avisar(uid, 'cupom_reprovado', 'Cupom reprovado', 'O cupom C-12 não foi aprovado na análise.', null, 'C-12')
+    amb.avisar(uid, 'conta', 'Sem cupom', 'x', null, null)
+    const r = await chamar(avisos.listar, { limite: 2 })
+    expect(r.ok && r.dados.itens.map((a) => [a.tipo, a.cupom])).toEqual([
+      ['conta', null],
+      ['cupom_reprovado', 'C-12'],
+    ])
+  })
+
+  test('S-23: sem a chave (banco antes do `aplicar`) ou fora do formato, cupom nulo (o sino nunca abre um link ruim)', async () => {
+    amb.avisar(uid, 'cupom_reprovado', 'Cupom reprovado', 'O cupom não foi aprovado na análise.')
+    for (const ruim of ['12', 'C-0', 'C-12/../admin', '/app/historico', `C-${'1'.repeat(16)}`, 'https://x.com/C-1']) {
+      amb.avisar(uid, 'cupom_reprovado', 'Cupom reprovado', 'x', null, ruim)
+    }
+    const r = await chamar(avisos.listar, { limite: 7 })
+    expect(r.ok && r.dados.itens.map((a) => a.cupom)).toEqual([null, null, null, null, null, null, null])
+  })
+
   test('cursor adulterado ou limite fora da faixa → entrada_invalida', async () => {
     expect(await chamar(avisos.listar, { cursor: 'nao-e-um-cursor!' })).toMatchObject({
       ok: false,

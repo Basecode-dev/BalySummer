@@ -25,12 +25,35 @@ vi.mock('@baly/core/config', async (original) => ({
 vi.mock('@baly/core/email/smtp', () => ({ criarTransporteSmtp: smtp.criarTransporteSmtp }))
 vi.mock('@baly/core/cupom', () => ({ criarArmazemDeFotos: vi.fn(), criarServicosDoCupom: vi.fn() }))
 vi.mock('@baly/core/db', () => ({ criarDbAdmin: () => ({ storage: {} }) }))
+// S-23: o que cada fábrica devolveu, para conferir que as leituras recebem o mesmo assinador da moderação.
+const fotos = vi.hoisted(() => {
+  const assinadores: object[] = []
+  const leituras: object[] = []
+  return {
+    assinadores,
+    leituras,
+    criarAssinadorDeFotos: vi.fn(() => {
+      const assinador = { urlDeLeitura: vi.fn() }
+      assinadores.push(assinador)
+      return assinador
+    }),
+    criarServicosDasLeituras: vi.fn(() => {
+      const servicos = { cupom: vi.fn() }
+      leituras.push(servicos)
+      return servicos
+    }),
+  }
+})
 vi.mock('@baly/core/leituras', () => ({
   criarConsultarCep: vi.fn(),
   criarLeiturasPublicas: vi.fn(),
   criarLeitorPublico: vi.fn(),
+  criarServicosDasLeituras: fotos.criarServicosDasLeituras,
 }))
-vi.mock('@baly/core/moderacao', () => ({ criarAssinadorDeFotos: vi.fn(), criarServicosDaModeracao: vi.fn() }))
+vi.mock('@baly/core/moderacao', () => ({
+  criarAssinadorDeFotos: fotos.criarAssinadorDeFotos,
+  criarServicosDaModeracao: vi.fn(),
+}))
 vi.mock('@baly/core/nucleo', () => ({ dependenciasPadrao: smtp.dependenciasPadrao, hashesDoContextoPadrao: vi.fn() }))
 vi.mock('@baly/core/resgate', () => ({
   criarArmazemDeImagensDoPremio: vi.fn(),
@@ -140,6 +163,20 @@ describe('transporte de e-mail das dependências (S-10)', () => {
     expect(texto).toContain('TypeError')
     expect(texto).not.toContain('re_ChaveFicticia')
     escrito.mockRestore()
+  })
+
+  test('S-23: as leituras do participante recebem o assinador de 60 s do Storage do cliente secreto', async () => {
+    d.env = { modo: 'ligado', SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co' }
+    fotos.criarAssinadorDeFotos.mockClear()
+    fotos.criarServicosDasLeituras.mockClear()
+    fotos.assinadores.length = 0
+    fotos.leituras.length = 0
+    const { nucleo } = await import('./nucleo.ts')
+    const { leituras } = nucleo()
+    // Um assinador só, o mesmo da moderação.
+    expect(fotos.assinadores).toHaveLength(1)
+    expect(fotos.criarServicosDasLeituras).toHaveBeenCalledExactlyOnceWith({ fotos: fotos.assinadores[0] })
+    expect(leituras).toBe(fotos.leituras[0])
   })
 
   test('o núcleo do site liga a fábrica nas dependências dos serviços', async () => {

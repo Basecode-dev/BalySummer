@@ -538,7 +538,8 @@ select is((pg_temp.proximo('a1') ->> 'id')::bigint, (select id from sx where nom
   'o cupom da conta sinalizada sobe na fila (risco 5 → 45, à frente do de risco 30)');
 update public.settings set valor = '10' where chave = 'mod_sorteio_k';
 select is((select texto from public.notifications where user_id = pg_temp.u(27) and tipo = 'cupom_reprovado'),
-  'Suspeita de fraude: imagem repetida ou adulterada.', 'o aviso ao participante nunca cita a sinalização');
+  'Cupom C-' || (select id from sx where nome = 'a') || ': Suspeita de fraude: imagem repetida ou adulterada.',
+  'o aviso ao participante nunca cita a sinalização (só o protocolo e o motivo, S-23)');
 select is((select dados -> 'sinaliza_conta' from public.audit_log where acao = 'cupom_reprovado'
             and entidade_id = (select id::text from sx where nome = 'a')), 'true'::jsonb, 'a auditoria registra que o motivo sinaliza');
 select pg_temp.liberar('a1', (select id from sx where nome = 'b'));

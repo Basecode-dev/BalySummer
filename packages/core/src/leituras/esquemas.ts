@@ -63,6 +63,17 @@ export const entradaLista = z.strictObject({
   limite: z.int().min(1).max(LIMITE_MAXIMO).optional(),
 })
 
+/** O protocolo do cupom como a tela e o sino mostram: `C-` e até 15 dígitos (cabe num inteiro seguro). */
+export const REGEX_PROTOCOLO_DO_CUPOM = /^C-[1-9][0-9]{0,14}$/
+
+/** S-23: a tela do cupom (`cupom ver`), só pelo protocolo `C-<id>`; o serviço recebe o id. */
+export const entradaCupomDoParticipante = z.strictObject({
+  protocolo: z
+    .string()
+    .regex(REGEX_PROTOCOLO_DO_CUPOM)
+    .transform((protocolo) => Number(protocolo.slice(2))),
+})
+
 // ── Saídas ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const ts = z.iso.datetime()
@@ -243,10 +254,68 @@ export const itemHistoricoCupom = z.object({
   devolucao: z.object({ motivo: z.enum(['itens', 'foto', 'outra_nota']), texto: texto(200), ate: ts }).nullable(),
   /** S-14: devolvido e ainda dentro do prazo: "Corrigir cupom". */
   pode_corrigir: z.boolean(),
+  /** S-23: recusado, com a tela do cupom no banco: "Ver mais". */
+  ver_mais: z.boolean(),
 })
 export const saidaHistoricoCupons = z.object({
   itens: z.array(itemHistoricoCupom),
   proximo_cursor: z.string().nullable(),
+})
+
+/**
+ * S-23: a tela do cupom do participante (`cupom ver`), de qualquer cupom dele. A nota (loja sem CPF ou o CNPJ, UF,
+ * emissão, série e número), as datas, os pontos (os da tela, declarados, aprovados e creditados), os itens, o motivo que
+ * o aviso de recusa já levava (só no recusado), a devolução (S-14) e a foto em uso por uma URL de 60 s (`foto_url`,
+ * nula se a assinatura falhar). Nunca: o caminho da foto, sinais, risco, página oficial, quem decidiu nem o motivo
+ * interno da equipe.
+ */
+export const saidaCupomDoParticipante = z.object({
+  id: z.int().positive(),
+  protocolo: z.string().regex(REGEX_PROTOCOLO_DO_CUPOM),
+  status: statusDoCupom,
+  loja: texto(200).nullable(),
+  cnpj: z.string().max(18),
+  uf: z.string().regex(/^[A-Z]{2}$/),
+  emissao: z.string().regex(/^(0[1-9]|1[0-2])\/20[0-9]{2}$/),
+  serie: z.string().regex(/^[0-9]{3}$/),
+  numero: z.string().regex(/^[0-9]{9}$/),
+  enviado_em: ts,
+  /** Nulo em análise e no devolvido (a devolução de um recusado zera a decisão). */
+  decidido_em: ts.nullable(),
+  /** Os pontos da tela, pela regra do status (como no histórico). */
+  pontos: z.int().nonnegative(),
+  pontos_declarados: z.int().nonnegative(),
+  pontos_aprovados: z.int().nonnegative().nullable(),
+  /** O que entrou na cartela (o teto por CPF pode cortar). */
+  pontos_creditados: z.int().nonnegative().nullable(),
+  corrigido: z.boolean(),
+  itens: z.array(
+    z.object({
+      sku: texto(31),
+      nome: texto(80),
+      embalagem: texto(40),
+      qtd: z.int().positive(),
+      qtd_aprovada: z.int().nonnegative().nullable(),
+      /** Os pontos declarados do item (quantidade × pontos do produto no envio). */
+      pontos: z.int().nonnegative(),
+    }),
+  ),
+  /** Só no recusado: o texto que o aviso de recusa levava (S-23, decisão 4: nunca o motivo interno). */
+  motivo: texto(200).nullable(),
+  /** S-14: a devolução para correção, se houve; `ate` só enquanto devolvido. */
+  devolucao: z
+    .object({
+      motivo: z.enum(['itens', 'foto', 'outra_nota']),
+      texto: texto(200),
+      devolvido_em: ts,
+      corrigido_em: ts.nullable(),
+      ate: ts.nullable(),
+    })
+    .nullable(),
+  pode_reenviar: z.boolean(),
+  pode_corrigir: z.boolean(),
+  /** URL de leitura de 60 s da foto em uso (bucket privado); nula sem foto ou se a assinatura falhar. */
+  foto_url: z.string().nullable(),
 })
 
 /** H4 (`historico resgates`, S-09): os brindes, com a faixa (não é custo) e o prazo; `cancelado` sem o motivo interno. */
@@ -282,6 +351,8 @@ export type SaidaCartela = z.output<typeof saidaCartela>
 export type FaixaDoParticipante = z.output<typeof faixaDoParticipante>
 export type ItemHistoricoCupom = z.output<typeof itemHistoricoCupom>
 export type SaidaHistoricoCupons = z.output<typeof saidaHistoricoCupons>
+export type EntradaCupomDoParticipante = z.input<typeof entradaCupomDoParticipante>
+export type SaidaCupomDoParticipante = z.output<typeof saidaCupomDoParticipante>
 export type ItemHistoricoResgate = z.output<typeof itemHistoricoResgate>
 export type SaidaHistoricoResgates = z.output<typeof saidaHistoricoResgates>
 

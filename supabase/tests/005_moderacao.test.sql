@@ -232,9 +232,9 @@ select is_empty($$ select 1 from public.balances where user_id = 'aaaaaaaa-0000-
 select results_eq(
   $$ select texto from public.notifications
       where user_id = 'aaaaaaaa-0000-4000-8000-0000000000d1' and tipo = 'cupom_reprovado' order by id $$,
-  $$ values ('Foto ilegível: envie uma nova foto com o cupom inteiro.'),
-            ('Suspeita de fraude: imagem repetida ou adulterada.') $$,
-  'P1 recebe o motivo de cada reprovação');
+  $$ values ('Cupom C-' || pg_temp.r(2) || ': Foto ilegível: envie uma nova foto com o cupom inteiro.'),
+            ('Cupom C-' || pg_temp.r(1) || ': Suspeita de fraude: imagem repetida ou adulterada.') $$,
+  'P1 recebe o protocolo e o motivo de cada reprovação (S-23)');
 select is((select count(*) from public.audit_log where acao = 'cupom_reprovado' and at = now()), 2::bigint,
   'as reprovações vão para a auditoria');
 

@@ -13,6 +13,7 @@ import { comandosDosDadosDaConta } from './comandos/contaDados.ts'
 import { comandosDoEnderecoDaConta } from './comandos/contaEndereco.ts'
 import { comandosDaLgpdDaConta } from './comandos/contaLgpd.ts'
 import { comandosDoCupom } from './comandos/cupom.ts'
+import { comandosDoCupomDoParticipante } from './comandos/cupomVer.ts'
 import { comandosDoEndereco } from './comandos/endereco.ts'
 import { emailsComando } from './comandos/jobEmails.ts'
 import { limparFotosComando } from './comandos/jobFotos.ts'
@@ -81,7 +82,6 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'cupom enviar': comandosDoCupom.enviar,
   'cupom reenviar': comandosDoCupom.reenviar,
   'cupom corrigir': comandosDoCupom.corrigir,
-  'cupom ver': comandosDasLeituras.cupomVer,
   // Frente U: leituras do participante (S-05)
   catalogo: comandosDasLeituras.catalogo,
   regras: comandosDasLeituras.regras,
@@ -176,6 +176,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'logistica envios': comandosDaLogistica.envios,
   'logistica envio': comandosDaLogistica.envio,
   'logistica avancar-envio': comandosDaLogistica.avancarEnvio,
+  // S-23: a tela do cupom do participante (o "Ver mais" do aviso de recusa), com a foto em uso sem a URL
+  'cupom ver': comandosDoCupomDoParticipante.ver,
 }
 
 function ajuda(): string {

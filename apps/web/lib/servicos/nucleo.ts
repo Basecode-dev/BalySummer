@@ -6,8 +6,13 @@ import type { ServicosDoCupom } from '@baly/core/cupom'
 import { criarDbAdmin } from '@baly/core/db'
 import type { TransporteDeEmail } from '@baly/core/email'
 import { criarTransporteSmtp } from '@baly/core/email/smtp'
-import { criarConsultarCep, criarLeiturasPublicas, criarLeitorPublico } from '@baly/core/leituras'
-import type { LeiturasPublicas } from '@baly/core/leituras'
+import {
+  criarConsultarCep,
+  criarLeiturasPublicas,
+  criarLeitorPublico,
+  criarServicosDasLeituras,
+} from '@baly/core/leituras'
+import type { LeiturasPublicas, ServicosDasLeituras } from '@baly/core/leituras'
 import { criarAssinadorDeFotos, criarServicosDaModeracao } from '@baly/core/moderacao'
 import type { ServicosDaModeracao } from '@baly/core/moderacao'
 import { dependenciasPadrao, hashesDoContextoPadrao } from '@baly/core/nucleo'
@@ -29,6 +34,8 @@ export interface Nucleo {
   readonly cupom: ServicosDoCupom
   /** Os serviços da moderação, com o Storage (URL de leitura de 60 s). */
   readonly moderacao: ServicosDaModeracao
+  /** S-23: as leituras do participante que assinam a foto dele (a tela do cupom), com o mesmo assinador de 60 s. */
+  readonly leituras: ServicosDasLeituras
   /** Foto do brinde (só o administrador): URL de upload, tratamento sem decodificar e bucket público. */
   readonly premios: ServicosDaImagemDoPremio
   /** `endereco cep` com o cache curto por CEP: um por instância, nunca um por requisição. */
@@ -78,11 +85,13 @@ export function nucleo(): Nucleo {
   const env = carregarEnvApi(process.env)
   const deps: Dependencias = { ...dependenciasPadrao(env, { falhou: registrarFalha }), email: fabricaDeEmail() }
   const storage = criarDbAdmin(env).storage
+  const assinador = criarAssinadorDeFotos(storage)
   instancia = {
     env,
     deps,
     cupom: criarServicosDoCupom({ fotos: criarArmazemDeFotos(storage), hashes: hashesDoContextoPadrao() }),
-    moderacao: criarServicosDaModeracao({ fotos: criarAssinadorDeFotos(storage) }),
+    moderacao: criarServicosDaModeracao({ fotos: assinador }),
+    leituras: criarServicosDasLeituras({ fotos: assinador }),
     premios: criarServicosDaImagemDoPremio({ imagens: criarArmazemDeImagensDoPremio(storage) }),
     cep: criarConsultarCep(),
     publicas: criarLeiturasPublicas(criarLeitorPublico(env)),
