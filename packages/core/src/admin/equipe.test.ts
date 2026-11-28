@@ -732,9 +732,31 @@ describe('admin eu (Q6) e a sessão da equipe', () => {
         adm: false,
         mfa_ativo: true,
         sessao_expira_em: new Date(AGORA.getTime() + 8 * 3600_000).toISOString(),
-        telas: ['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo'],
+        // S-24: a planilha de participantes logo depois da moderação.
+        telas: ['moderacao', 'participantes', 'conferencia', 'resumo', 'estoque', 'catalogo'],
       },
     })
+  })
+
+  test('S-24: a gestão também tem a planilha de participantes; a leitura e a logística, não', async () => {
+    const gestao = eq.membro('gestao@teste.local', 'gestao')
+    const r = await chamar(equipe.eu)(eq.sessao(gestao, 'aal2'))
+    expect(r.ok && r.dados.telas).toEqual([
+      'dashboard',
+      'resumo',
+      'moderacao',
+      'participantes',
+      'conferencia',
+      'resgates',
+      'estoque',
+      'catalogo',
+      'auditoria',
+      'usuarios',
+      'lgpd',
+    ])
+    const leitura = eq.membro('leitura@teste.local', 'leitura', { cpf: CPF_NOVO })
+    const deLeitura = await chamar(equipe.eu)(eq.sessao(leitura, 'aal2'))
+    expect(deLeitura.ok && deLeitura.dados.telas).not.toContain('participantes')
   })
 
   test('as telas vêm do banco (staff_me): a leitura vê painel, resumo e auditoria (contrato §2.15; 12/11)', async () => {

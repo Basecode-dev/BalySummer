@@ -23,6 +23,7 @@ import { comandosDoEstoque } from './comandos/estoque.ts'
 import { comandosDaConferencia } from './comandos/conferencia.ts'
 import { comandosDaLogistica, comandosDoParticipante } from './comandos/logistica.ts'
 import { comandosDaModeracao } from './comandos/moderacao.ts'
+import { comandosDosParticipantes } from './comandos/participantes.ts'
 import { comandosDaAuditoria } from './comandos/auditoria.ts'
 import { comandosDaConfig } from './comandos/config.ts'
 import { comandosDoPainel } from './comandos/painel.ts'
@@ -178,6 +179,12 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'logistica avancar-envio': comandosDaLogistica.avancarEnvio,
   // S-23: a tela do cupom do participante (o "Ver mais" do aviso de recusa), com a foto em uso sem a URL
   'cupom ver': comandosDoCupomDoParticipante.ver,
+  // S-24: a planilha de participantes (auditor e gestão) e a reavaliação do cupom recusado (só a gestão)
+  'participantes listar': comandosDosParticipantes.listar,
+  'participantes ver': comandosDosParticipantes.ver,
+  'participantes cupom': comandosDosParticipantes.cupom,
+  'participantes foto': comandosDosParticipantes.foto,
+  'participantes reavaliar': comandosDosParticipantes.reavaliar,
 }
 
 function ajuda(): string {

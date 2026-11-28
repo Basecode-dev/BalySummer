@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { motivoDaRecusa, TEXTO_DA_RECUSA } from './esquemas.ts'
+import { MOTIVOS_INTERNOS, motivoDaRecusa, TEXTO_DA_RECUSA, TEXTOS_DOS_MOTIVOS_INTERNOS } from './esquemas.ts'
 
 /** 10/11 (pedido da Baly): o auditor só recusa, sem escolher motivo; o painel manda sempre o motivo genérico. */
 const ANTIGOS = [
@@ -37,5 +37,33 @@ describe('motivo da recusa única', () => {
     const migracao = readdirSync(pasta).find((nome) => nome.endsWith('_recusa_unica.sql'))
     expect(migracao).toBeDefined()
     expect(readFileSync(join(pasta, migracao ?? ''), 'utf8')).toContain(`'${TEXTO_DA_RECUSA}'`)
+  })
+})
+
+/**
+ * S-24 (27/11, decisão do responsável com a Baly): ao recusar, o auditor escolhe o motivo interno, que só a equipe vê. A
+ * lista e os textos são os da migração `planilha_de_participantes` (CHECK e `private.texto_do_motivo_interno`).
+ */
+describe('motivo interno da recusa (S-24)', () => {
+  const pasta = join(import.meta.dirname, '..', '..', '..', '..', 'supabase', 'migrations')
+  const migracao = readdirSync(pasta).find((nome) => nome.endsWith('_planilha_de_participantes.sql'))
+  const sql = readFileSync(join(pasta, migracao ?? ''), 'utf8')
+
+  test('a lista curta, na ordem da spec', () => {
+    expect(MOTIVOS_INTERNOS).toEqual(['itens', 'foto', 'periodo', 'fraude', 'produto', 'outro'])
+  })
+
+  test('a mesma lista do CHECK da migração', () => {
+    expect(migracao).toBeDefined()
+    const lista = MOTIVOS_INTERNOS.map((m) => `'${m}'`).join(', ')
+    expect(sql).toContain(`check (motivo_interno in (${lista}))`)
+  })
+
+  test.each(MOTIVOS_INTERNOS)('%s: o mesmo texto de private.texto_do_motivo_interno', (motivo) => {
+    expect(sql).toMatch(new RegExp(`when '${motivo}' +then '${TEXTOS_DOS_MOTIVOS_INTERNOS[motivo]}'`))
+  })
+
+  test('o texto do motivo interno nunca é o genérico que o participante vê', () => {
+    for (const motivo of MOTIVOS_INTERNOS) expect(TEXTOS_DOS_MOTIVOS_INTERNOS[motivo]).not.toBe(TEXTO_DA_RECUSA)
   })
 })

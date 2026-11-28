@@ -1,34 +1,39 @@
 /**
- * Roteiro 4 · Reprovação e correção (plano v3 §8; S-04 reenvio, S-06 decisão, S-05 cartela e histórico), pela própria
- * CLI, em caixa-preta:
+ * Roteiro 4 · Reprovação e reavaliação (plano v3 §8; S-06 decisão, S-23 cupom do participante, S-24 planilha e
+ * reavaliação), pela própria CLI, em caixa-preta:
  *
- * 1. participante: `conta criar` → `conta confirmar` → `cupom checar-chave` → `cupom url` (foto 1) → `processar` →
- *    `cupom enviar` (2 Tradicional + 1 Limão Sem Açúcar, 473 ml: 9 pontos);
- * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `motivos` → `decidir --reprovar`
- *    com "Foto ilegível" (o único motivo que permite reenvio);
- * 3. participante: `avisos listar` (S-23: o aviso "Cupom reprovado" com o cupom, o "Ver mais", e o texto da recusa
- *    com o protocolo, "Cupom C-<id>: <motivo>") → `cupom ver --protocolo` (a tela do cupom: recusado, o mesmo motivo
- *    que o aviso levou, pode reenviar, com a foto e sem dado da equipe nem quem decidiu) →
- *    `historico cupons` (reprovado, pode reenviar) → `cupom url` (foto 2) → `processar` →
- *    `cupom reenviar --protocolo` (só foto nova; itens e pontos do 1º envio);
- * 4. auditor: `moderacao abrir` do reenvio → `ver` (`reenvio_de`) → `foto` → `decidir --corrigir --itens trad_473:1`
- *    (só para menos: 6 pontos);
- * 5. participante: `cartela` com os 6 pontos corrigidos → `conta sair`.
+ * 1. participante: `conta criar` (o nome leva a marca da execução, para a busca da planilha) → `conta confirmar` →
+ *    `cupom checar-chave` → `cupom url` → `processar` → `cupom enviar` (2 Tradicional + 1 Limão Sem Açúcar, 473 ml:
+ *    9 pontos);
+ * 2. auditor de teste: `admin entrar` (TOTP) → `moderacao abrir` → `ver` → `foto` → `decidir --decisao reprovar
+ *    --motivo foto` (S-24: o motivo interno; o participante continua com o genérico, sem reenvio);
+ * 3. participante: `avisos listar` (o aviso genérico com o protocolo e o "Ver mais") → `cupom ver` (recusado, o
+ *    genérico, sem reenvio, sem dado da equipe nem o motivo interno) → `historico cupons`;
+ * 4. auditor, pela planilha: `participantes listar --busca <marca>` (nome, CPF só mascarado) → `participantes ver`
+ *    (o cupom recusado com o motivo interno) → `participantes cupom` (o genérico e o interno, quem recusou, o histórico
+ *    com o motivo interno e o "Reavaliar"; sem a chave inteira nem caminho de foto);
+ * 5. gestão de teste: `admin entrar` (TOTP) → `participantes foto` (vista) → `participantes reavaliar --decisao aprovar`
+ *    com justificativa (9 pontos);
+ * 6. participante: `cupom ver` (aprovado, 9 pontos, sem a justificativa nem quem reavaliou) → `cartela` → `conta sair`.
+ *
+ * Desde a `recusa_unica` (10/11) nenhuma recusa do painel permite reenvio; o reenvio e a correção pelo auditor, que o
+ * roteiro cobria, ficaram sem caminho pela moderação (o `cupom reenviar` segue nos testes do núcleo).
  */
+import { TEXTO_DA_RECUSA, TEXTOS_DOS_MOTIVOS_INTERNOS } from '@baly/core/moderacao/esquemas'
 import type { AlvoDaApi } from '../ataques/alvo.ts'
 import type { FonteDeEquipeComPapel } from './equipe.ts'
 import { nomeDoMembroDeTeste } from './equipe.ts'
 import type { ExecutorDaCli } from './executor.ts'
 import type { FonteDeContas } from './limpeza.ts'
 import { exigirSucesso } from './passos.ts'
-import type { DefinicaoDoPasso, Proibido } from './passos.ts'
+import type { DefinicaoDoPasso, Objeto, Proibido } from './passos.ts'
 import type { ArquivosDoRoteiro } from './roteiro2.ts'
 import {
   certo,
   CUPOM_ENVIADO,
   falhou,
   formatarResultado,
-  inteiroPositivo,
+  inteiro,
   json,
   lido,
   lista,
@@ -48,110 +53,99 @@ import {
   rodarRoteiro,
   texto,
 } from './comum.ts'
-import type { Ator, ChavesDoCupom, DefinicaoDoRoteiro, EntradasDoRoteiro, ResultadoDoRoteiro } from './comum.ts'
+import type { Ator, DefinicaoDoRoteiro, EntradasDoRoteiro, ResultadoDoRoteiro } from './comum.ts'
 
 /**
- * Como o roteiro chama os comandos que só ele usa (nomes do contrato H2, K6, M9 a M11 e da S-06). **Ponto único de
- * ajuste** se as opções mudarem.
+ * Como o roteiro chama os comandos que só ele usa (nomes do contrato H2, A2, M9 e da S-24). **Ponto único de ajuste**
+ * se as opções mudarem.
  */
 export const CONTRATO_DA_CLI_4 = {
   comandos: {
     avisos: ['avisos', 'listar'],
     cupomVer: ['cupom', 'ver'],
     historicoCupons: ['historico', 'cupons'],
-    reenviar: ['cupom', 'reenviar'],
-    motivos: ['moderacao', 'motivos'],
     decidir: ['moderacao', 'decidir'],
+    listar: ['participantes', 'listar'],
+    pessoa: ['participantes', 'ver'],
+    cupomDaEquipe: ['participantes', 'cupom'],
+    fotoDaEquipe: ['participantes', 'foto'],
+    reavaliar: ['participantes', 'reavaliar'],
   },
-  /**
-   * 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml (3 pontos cada, Anexo I) = 9 pontos, sem página obrigatória por
-   * pontos.
-   */
+  /** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml (3 pontos cada, Anexo I) = 9 pontos. */
   itens: ['trad_473=2', 'limao_sa_473=1'],
-  /** A correção só diminui: 1 Tradicional + 1 Limão = 6 pontos. */
-  correcao: 'trad_473:1',
-  pontosCorrigidos: 6,
-  /** O texto do protótipo do motivo que permite reenvio (`rejection_reasons`). */
-  motivoIlegivel: /^Foto ileg[ií]vel/i,
+  /** S-24: o motivo interno da recusa (só a equipe vê). */
+  motivoInterno: 'foto',
+  /** Sem dado pessoal (a tela e a CLI avisam): fica fora da auditoria, em `receipt_reavaliacoes`. */
+  justificativa: 'Roteiro de aceite 4: a foto confere com os itens.',
   motivoDoAbrir: 'roteiro de aceite 4',
-  motivoDoAbrirReenvio: 'roteiro de aceite 4, reenvio',
 } as const
 
-export const NOME_DO_PARTICIPANTE_4 = 'Persona Roteiro Quatro'
+const TEXTO_DO_MOTIVO_INTERNO = TEXTOS_DOS_MOTIVOS_INTERNOS[CONTRATO_DA_CLI_4.motivoInterno]
 
-const REENVIO: ChavesDoCupom = { id: 'id_reenvio', protocolo: 'protocolo_reenvio' }
+/** A marca da execução em letras (`0`–`f` → `a`–`p`), para o nome caber na regra do cadastro e a busca achar só ele. */
+export function marcaDaExecucao(execucao: string): string {
+  // A execução é hexadecimal (`randomBytes(4).toString('hex')`): um caractere ASCII por posição.
+  const letras = execucao.toLowerCase().replace(/[0-9a-f]/g, (c) => String.fromCharCode(97 + Number.parseInt(c, 16)))
+  return letras.charAt(0).toUpperCase() + letras.slice(1)
+}
 
-/** O auditor vê o participante só mascarado (S06-03): nome abreviado, CPF parcial, nunca e-mail nem a chave inteira. */
+export function nomeDoParticipante4(execucao: string): string {
+  return `Persona Roteiro Quatro ${marcaDaExecucao(execucao)}`
+}
+
+/** O auditor vê o participante só mascarado na moderação (S06-03): nome abreviado, CPF parcial, nunca e-mail nem a chave inteira. */
 function doAuditor(e: EntradasDoRoteiro): Proibido[] {
+  return [...daPlanilha(e), { nome: 'o nome completo do participante', valor: nomeDoParticipante4(e.execucao) }]
+}
+
+/** Na planilha o nome sai completo (é por ele que a equipe busca); o e-mail e a chave inteira, nunca. */
+function daPlanilha(e: EntradasDoRoteiro): Proibido[] {
   return [
     { nome: 'a chave inteira', valor: e.chave },
     { nome: 'o e-mail do participante', valor: e.participante.persona.email },
-    { nome: 'o nome completo do participante', valor: NOME_DO_PARTICIPANTE_4 },
   ]
 }
 
-function passoMotivos(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
-  const ilegivel = (d: unknown) => {
-    const m = objeto(d)
-    return m !== null && m.permite_reenvio === true && CONTRATO_DA_CLI_4.motivoIlegivel.test(texto(m.texto) ?? '')
-  }
-  return {
-    comando: 'moderacao motivos',
-    chamada: { args: json(CONTRATO_DA_CLI_4.comandos.motivos), env: a.env },
-    // A lista vem em `dados` (um array): `lerResposta` devolve o JSON inteiro em `d`.
-    verificar: (r) =>
-      exigirSucesso(r, (d) => {
-        const motivo = objeto(lista(d.dados).find(ilegivel))
-        return motivo === null
-          ? falhou('nenhum motivo "Foto ilegível" que permita reenvio')
-          : certo(`motivo ${String(motivo.id)} "Foto ilegível" permite reenvio`)
-      }),
-    guardar: (d) => {
-      const motivo = objeto(lista(d.dados).find(ilegivel))
-      // O texto vai para o aviso e para a tela do cupom do participante (S-23).
-      return { motivo_ilegivel: inteiroPositivo(motivo?.id) ?? 0, motivo_texto: texto(motivo?.texto) ?? '' }
-    },
-    proibidos,
-  }
+/** O participante não vê quem decidiu nem quem reavaliou, nem o motivo interno, nem a justificativa da gestão. */
+function doParticipante(a: Ator, g: Ator): Proibido[] {
+  return [
+    { nome: 'o e-mail do auditor', valor: a.persona.email },
+    { nome: 'o nome do auditor', valor: nomeDoMembroDeTeste('auditor') },
+    { nome: 'o e-mail da gestão', valor: g.persona.email },
+    { nome: 'o nome da gestão', valor: nomeDoMembroDeTeste('gestao') },
+    { nome: 'o motivo interno da recusa', valor: TEXTO_DO_MOTIVO_INTERNO },
+    { nome: 'a justificativa da gestão', valor: CONTRATO_DA_CLI_4.justificativa },
+  ]
 }
 
+const status = (d: Objeto) => JSON.stringify(d.status ?? null)
+
 function passoReprovar(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  const { motivoInterno } = CONTRATO_DA_CLI_4
   return {
     comando: 'moderacao decidir',
     chamada: (m) => ({
       args: json(
         CONTRATO_DA_CLI_4.comandos.decidir,
-        ...['--id', lido(m, 'id'), '--reprovar', '--motivo', lido(m, 'motivo_ilegivel')],
+        ...['--id', lido(m, 'id'), '--decisao', 'reprovar', '--motivo', motivoInterno],
       ),
       env: a.env,
     }),
     verificar: (r, m) =>
       exigirSucesso(r, (d) => {
-        if (d.id !== m.id || d.status !== 'reprovado') {
-          return falhou(`status ${JSON.stringify(d.status ?? null)}, esperado reprovado`)
-        }
-        if (d.permite_reenvio !== true) return falhou('a reprovação por foto ilegível não permitiu o reenvio')
-        return certo(`${lido(m, 'protocolo')} reprovado por foto ilegível; pode reenviar com foto nova`)
+        if (d.id !== m.id || d.status !== 'reprovado') return falhou(`status ${status(d)}, esperado reprovado`)
+        if (d.motivo_interno !== motivoInterno) return falhou(`o motivo interno "${motivoInterno}" não voltou gravado`)
+        if (d.permite_reenvio === true) return falhou('a recusa com o motivo genérico permitiu o reenvio')
+        return certo(`${lido(m, 'protocolo')} reprovado com o motivo interno "${TEXTO_DO_MOTIVO_INTERNO}"`)
       }),
     proibidos,
   }
 }
 
-/** S-23: o participante não vê quem decidiu (o auditor de teste desta execução), nem no sino nem na tela do cupom. */
-function quemDecidiu(a: Ator): Proibido[] {
-  return [
-    { nome: 'o e-mail do auditor', valor: a.persona.email },
-    { nome: 'o nome do auditor', valor: nomeDoMembroDeTeste('auditor') },
-  ]
-}
-
 /** Os protocolos inteiros citados num texto ("C-1234" não cita "C-123"). */
 const protocolosDoTexto = (t: string): string[] => t.match(/C-[0-9]+/g) ?? []
 
-/**
- * S-23: o sino traz o aviso "Cupom reprovado" com o cupom (o "Ver mais") e o texto da recusa com o protocolo. O "Foto
- * ilegível" é um motivo antigo (o genérico não permite reenvio): o texto é "Cupom C-<id>: <motivo>" (texto_da_recusa).
- */
+/** S-23: o sino traz o aviso "Cupom reprovado" com o cupom (o "Ver mais") e o texto genérico com o protocolo. */
 function passoAvisoDaRecusa(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
   return {
     comando: 'avisos listar',
@@ -170,16 +164,16 @@ function passoAvisoDaRecusa(p: Ator, proibidos: readonly Proibido[]): DefinicaoD
         if (aviso.titulo !== 'Cupom reprovado') {
           return falhou(`o aviso de ${protocolo} não tem o título "Cupom reprovado"`)
         }
-        if (textoDoAviso !== `Cupom ${protocolo}: ${lido(m, 'motivo_texto')}`) {
-          return falhou(`o texto do aviso de ${protocolo} não é "Cupom ${protocolo}: " seguido do motivo da recusa`)
+        if (textoDoAviso !== `O cupom ${protocolo} não foi aprovado na análise.`) {
+          return falhou(`o texto do aviso de ${protocolo} não é o da recusa genérica`)
         }
-        return certo(`aviso "Cupom reprovado" de ${protocolo}: o protocolo e o motivo no texto, com o "Ver mais"`)
+        return certo(`aviso "Cupom reprovado" de ${protocolo}: o texto genérico com o protocolo, com o "Ver mais"`)
       }),
     proibidos,
   }
 }
 
-/** O que a tela do cupom nunca traz (S-23): dado da equipe, a URL e o caminho da foto. */
+/** O que a tela do cupom do participante nunca traz (S-23, S-24): dado da equipe, a URL e o caminho da foto. */
 const DA_EQUIPE_NA_TELA = [
   'risco',
   'risk_score',
@@ -189,18 +183,18 @@ const DA_EQUIPE_NA_TELA = [
   'participante',
   'reviewed_by',
   'claimed_by',
+  'decidido_por',
   'reservado_ate',
   'justificativa',
   'motivo_interno',
+  'reavaliacao',
+  'historico',
   'foto_url',
   'foto_caminho',
 ]
 
-/**
- * S-23: a tela do cupom (`cupom ver`) do recusado: o mesmo motivo que o aviso levou (`rejection_reasons.texto`, nunca o
- * motivo interno), o "Enviar nova foto", a foto (sem a URL) e nada da equipe.
- */
-function passoCupomVer(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+/** S-23: a tela do cupom recusado: o genérico que o aviso levou, sem "Enviar nova foto", com a foto e nada da equipe. */
+function passoCupomRecusado(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
   return {
     comando: 'cupom ver',
     chamada: (m) => ({
@@ -213,18 +207,18 @@ function passoCupomVer(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPass
         const daEquipe = DA_EQUIPE_NA_TELA.find((campo) => Object.hasOwn(d, campo))
         if (daEquipe !== undefined) return falhou(`a tela do cupom trouxe ${daEquipe}`)
         if (d.protocolo !== protocolo || d.status !== 'reprovado') {
-          return falhou(`protocolo ${JSON.stringify(d.protocolo ?? null)} e status ${JSON.stringify(d.status ?? null)}`)
+          return falhou(`protocolo ${JSON.stringify(d.protocolo ?? null)} e status ${status(d)}`)
         }
-        if (d.pode_reenviar !== true) return falhou('pode_reenviar não veio verdadeiro')
-        if (d.motivo !== lido(m, 'motivo_texto')) return falhou('o motivo não é o texto que o aviso de recusa levava')
+        if (d.motivo !== TEXTO_DA_RECUSA) return falhou('o motivo não é o genérico que o aviso levou')
+        if (d.pode_reenviar === true) return falhou('a recusa com o motivo genérico permitiu o reenvio')
         if (d.foto !== true) return falhou('a foto do cupom não veio')
-        return certo(`${protocolo} recusado na tela do cupom, com a foto (link não impresso) e sem dado da equipe`)
+        return certo(`${protocolo} recusado na tela do cupom, com o genérico e a foto (link não impresso)`)
       }),
     proibidos,
   }
 }
 
-function passoHistorico(p: Ator): DefinicaoDoPasso {
+function passoHistorico(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
   return {
     comando: 'historico cupons',
     chamada: { args: json(CONTRATO_DA_CLI_4.comandos.historicoCupons), env: p.env },
@@ -232,65 +226,183 @@ function passoHistorico(p: Ator): DefinicaoDoPasso {
       exigirSucesso(r, (d) => {
         const cupom = objeto(lista(d.itens).find((i) => objeto(i)?.protocolo === m.protocolo))
         if (cupom === null) return falhou(`${lido(m, 'protocolo')} não está no histórico`)
-        if (cupom.status !== 'reprovado')
-          return falhou(`status ${JSON.stringify(cupom.status ?? null)}, esperado reprovado`)
-        if (cupom.pode_reenviar !== true) return falhou('pode_reenviar não veio verdadeiro')
-        if (!CONTRATO_DA_CLI_4.motivoIlegivel.test(texto(cupom.motivo) ?? '')) return falhou('o motivo não é o da foto')
-        return certo(`${lido(m, 'protocolo')} reprovado, com o motivo e "Enviar novamente"`)
+        if (cupom.status !== 'reprovado') return falhou(`status ${status(cupom)}, esperado reprovado`)
+        if (cupom.pode_reenviar === true) return falhou('a recusa com o motivo genérico permitiu o reenvio')
+        if (cupom.motivo !== TEXTO_DA_RECUSA) return falhou('o motivo não é o genérico')
+        return certo(`${lido(m, 'protocolo')} reprovado no histórico, com o genérico e sem "Enviar novamente"`)
       }),
+    proibidos,
   }
 }
 
-function passoReenviar(p: Ator): DefinicaoDoPasso {
+// ── S-24: a planilha ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const NAO_ACHOU = 'o participante de teste não está na planilha (busca pela marca da execução)'
+
+/** A busca pela marca da execução acha só o participante de teste: nome completo, CPF mascarado, um cupom. */
+function passoPlanilha(a: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+  const nome = nomeDoParticipante4(e.execucao)
   return {
-    comando: 'cupom reenviar',
-    chamada: (m) => ({
-      args: json(CONTRATO_DA_CLI_4.comandos.reenviar, '--protocolo', lido(m, 'protocolo'), '--foto', lido(m, 'foto_2')),
-      env: p.env,
-    }),
-    verificar: (r, m) =>
+    comando: 'participantes listar',
+    chamada: {
+      args: json(CONTRATO_DA_CLI_4.comandos.listar, '--busca', marcaDaExecucao(e.execucao)),
+      env: a.env,
+    },
+    verificar: (r) =>
       exigirSucesso(r, (d) => {
-        const n = inteiroPositivo(d.id)
-        if (n === null || d.protocolo !== `C-${String(n)}` || d.status !== 'em_analise') {
-          return falhou('id, protocolo ou status fora do contrato')
-        }
-        if (n === m.id) return falhou('o reenvio devolveu o mesmo cupom, e não um novo')
-        // Os pontos são copiados do 1º envio (§4.4): os itens ficam congelados.
-        if (d.pontos !== m.pontos)
-          return falhou(`pontos ${JSON.stringify(d.pontos ?? null)}, esperado ${String(m.pontos)}`)
-        return certo(
-          `C-${String(n)} em análise (reenvio de ${lido(m, 'protocolo')}), ${String(m.pontos)} pontos do 1º envio`,
-        )
+        const pessoa = objeto(lista(d.itens).find((i) => objeto(i)?.nome === nome))
+        if (pessoa?.cpf !== e.cpfMascarado) return falhou(NAO_ACHOU)
+        if (pessoa.cupons !== 1) return falhou(`cupons ${JSON.stringify(pessoa.cupons ?? null)}, esperado 1`)
+        return certo(`${String(lista(d.itens).length)} na busca; o participante de teste com o CPF mascarado e 1 cupom`)
       }),
-    guardar: (d) => ({ id_reenvio: inteiroPositivo(d.id) ?? 0, protocolo_reenvio: texto(d.protocolo) ?? '' }),
+    guardar: (d) => ({
+      participante_id: texto(objeto(lista(d.itens).find((i) => objeto(i)?.nome === nome))?.id) ?? '',
+    }),
+    proibidos: daPlanilha(e),
   }
 }
 
-function passoCorrigir(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
-  const { correcao, pontosCorrigidos } = CONTRATO_DA_CLI_4
+const temMotivoInterno = (valor: unknown) => objeto(valor)?.codigo === CONTRATO_DA_CLI_4.motivoInterno
+
+/** A pessoa: o cupom recusado com o motivo interno, sem reavaliação. */
+function passoPessoa(a: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
   return {
-    comando: 'moderacao decidir',
+    comando: 'participantes ver',
     chamada: (m) => ({
-      args: json(
-        CONTRATO_DA_CLI_4.comandos.decidir,
-        ...['--id', lido(m, REENVIO.id), '--corrigir', '--itens', correcao, '--pagina', 'confere'],
-      ),
+      args: json(CONTRATO_DA_CLI_4.comandos.pessoa, '--id', lido(m, 'participante_id')),
       env: a.env,
     }),
     verificar: (r, m) =>
       exigirSucesso(r, (d) => {
-        if (d.id !== m[REENVIO.id] || d.status !== 'aprovado') {
-          return falhou(`status ${JSON.stringify(d.status ?? null)}, esperado aprovado`)
+        const protocolo = lido(m, 'protocolo')
+        const pessoa = objeto(d.participante)
+        if (pessoa === null || pessoa.id !== m.participante_id) {
+          return falhou('a pessoa aberta não é o participante de teste')
         }
-        if (d.pontos_creditados !== pontosCorrigidos) {
+        if (pessoa.cpf !== e.cpfMascarado) return falhou('o CPF da pessoa não saiu mascarado como o contrato')
+        const cupom = objeto(lista(objeto(d.cupons)?.itens).find((i) => objeto(i)?.protocolo === protocolo))
+        if (cupom === null) return falhou(`${protocolo} não está nos cupons da pessoa`)
+        if (cupom.status !== 'reprovado') {
+          return falhou(`${protocolo} com status ${status(cupom)} na pessoa, esperado reprovado`)
+        }
+        if (!temMotivoInterno(cupom.motivo_interno)) {
+          return falhou(`${protocolo} sem o motivo interno "${CONTRATO_DA_CLI_4.motivoInterno}" na pessoa`)
+        }
+        return certo(`a pessoa com ${protocolo} recusado e o motivo interno (abertura auditada no banco)`)
+      }),
+    proibidos: daPlanilha(e),
+  }
+}
+
+/** O cupom da equipe: os dois motivos, quem recusou, o histórico com o motivo interno, a foto e o "Reavaliar". */
+function passoCupomDaEquipe(a: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+  return {
+    comando: 'participantes cupom',
+    chamada: (m) => ({
+      args: json(CONTRATO_DA_CLI_4.comandos.cupomDaEquipe, '--protocolo', lido(m, 'protocolo')),
+      env: a.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        if (d.id !== m.id || d.status !== 'reprovado') return falhou(`status ${status(d)}, esperado reprovado`)
+        if (!temMotivoInterno(d.motivo_interno)) {
+          return falhou(`sem o motivo interno "${CONTRATO_DA_CLI_4.motivoInterno}" no cupom`)
+        }
+        if (d.motivo_recusa !== TEXTO_DA_RECUSA) return falhou('o motivo que o participante vê não é o genérico')
+        if (objeto(d.participante)?.cpf !== e.cpfMascarado) {
+          return falhou('o CPF do participante não saiu mascarado como o contrato')
+        }
+        if (objeto(d.decidido_por)?.nome !== nomeDoMembroDeTeste('auditor')) {
+          return falhou('a recusa não aparece como do auditor de teste')
+        }
+        const historico = lista(d.historico).map(objeto)
+        const interno = historico.find((h) => h?.acao === 'cupom_motivo_interno')
+        if (interno === undefined || objeto(interno?.dados)?.motivo !== CONTRATO_DA_CLI_4.motivoInterno) {
+          return falhou('o histórico não tem o motivo interno da recusa')
+        }
+        if (d.pode_reavaliar !== true) return falhou('o cupom recusado não pode ser reavaliado')
+        const fotos = lista(d.fotos).map((f) => texto(objeto(f)?.foto_id))
+        if (!fotos.includes(texto(m.foto_1))) return falhou('o cupom não traz a foto enviada')
+        return certo(
+          `${lido(m, 'protocolo')} recusado: o genérico para o participante, "${TEXTO_DO_MOTIVO_INTERNO}" para a ` +
+            `equipe; ${String(historico.length)} eventos no histórico; "Reavaliar" disponível`,
+        )
+      }),
+    guardar: (d) => ({ foto_planilha: texto(objeto(lista(d.fotos)[0])?.foto_id) ?? '' }),
+    proibidos: daPlanilha(e),
+  }
+}
+
+/** A gestão vê a foto antes de reavaliar (a reavaliação exige a foto vista por quem reavalia, em 30 min). */
+function passoFotoDaPlanilha(g: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+  return {
+    comando: 'participantes foto',
+    chamada: (m) => ({
+      args: json(
+        CONTRATO_DA_CLI_4.comandos.fotoDaEquipe,
+        ...['--protocolo', lido(m, 'protocolo'), '--foto', lido(m, 'foto_planilha')],
+      ),
+      env: g.env,
+    }),
+    verificar: (r) =>
+      exigirSucesso(r, (d) =>
+        d.vista === true
+          ? certo('foto vista pela gestão (URL de 60 s não impressa)')
+          : falhou('a foto não veio como vista'),
+      ),
+    proibidos: daPlanilha(e),
+  }
+}
+
+function passoReavaliar(g: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+  return {
+    comando: 'participantes reavaliar',
+    chamada: (m) => ({
+      args: json(
+        CONTRATO_DA_CLI_4.comandos.reavaliar,
+        ...['--protocolo', lido(m, 'protocolo'), '--decisao', 'aprovar', '--pagina', 'confere'],
+        ...['--justificativa', CONTRATO_DA_CLI_4.justificativa],
+      ),
+      env: g.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        if (d.id !== m.id || d.status !== 'aprovado') return falhou(`status ${status(d)}, esperado aprovado`)
+        if (d.pontos_creditados !== m.pontos || d.pontos_aprovados !== m.pontos) {
           return falhou(
-            `pontos_creditados ${JSON.stringify(d.pontos_creditados ?? null)}, esperado ${String(pontosCorrigidos)}`,
+            `pontos_creditados ${JSON.stringify(d.pontos_creditados ?? null)}, esperado ${String(m.pontos)}`,
           )
         }
+        if (d.corrigido !== false) return falhou('a reavaliação "aprovar" voltou como corrigida')
         return certo(
-          `${lido(m, REENVIO.protocolo)} corrigido para menos (${correcao}): ${String(pontosCorrigidos)} de ` +
-            `${String(m.pontos)} pontos creditados`,
+          `${lido(m, 'protocolo')} aprovado pela gestão na reavaliação: ${String(m.pontos)} pontos creditados`,
         )
+      }),
+    proibidos: daPlanilha(e),
+  }
+}
+
+/** O participante vê o cupom aprovado, com os pontos do envio, sem o motivo e sem nada da equipe. */
+function passoCupomAprovado(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  return {
+    comando: 'cupom ver',
+    chamada: (m) => ({
+      args: json(CONTRATO_DA_CLI_4.comandos.cupomVer, '--protocolo', lido(m, 'protocolo')),
+      env: p.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const protocolo = lido(m, 'protocolo')
+        const daEquipe = DA_EQUIPE_NA_TELA.find((campo) => Object.hasOwn(d, campo))
+        if (daEquipe !== undefined) return falhou(`a tela do cupom trouxe ${daEquipe}`)
+        if (d.protocolo !== protocolo || d.status !== 'aprovado' || inteiro(d.pontos_creditados) !== m.pontos) {
+          return falhou(
+            `${protocolo}: status ${status(d)} e pontos_creditados ${JSON.stringify(d.pontos_creditados ?? null)}; ` +
+              `esperado aprovado com ${String(m.pontos)}`,
+          )
+        }
+        if (d.motivo !== null && d.motivo !== undefined) return falhou('o aprovado ainda traz o motivo da recusa')
+        return certo(`${protocolo} aprovado na tela do cupom, com ${String(m.pontos)} pontos creditados`)
       }),
     proibidos,
   }
@@ -298,48 +410,45 @@ function passoCorrigir(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPass
 
 export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
   const p = e.participante
-  const a = e.equipe.auditor
-  if (a === undefined) throw new Error('o Roteiro 4 precisa do auditor de teste')
+  const { auditor: a, gestao: g } = e.equipe
+  if (a === undefined || g === undefined) throw new Error('o Roteiro 4 precisa do auditor e da gestão de teste')
   const proibidos = doAuditor(e)
-  const [foto1 = '', foto2 = ''] = e.fotos
-  const { motivoDoAbrir, motivoDoAbrirReenvio } = CONTRATO_DA_CLI_4
+  const doDono = doParticipante(a, g)
   return [
-    passoContaCriar(p, NOME_DO_PARTICIPANTE_4, e.turnstile),
+    passoContaCriar(p, nomeDoParticipante4(e.execucao), e.turnstile),
     passoContaConfirmar(p, 'Persona'),
     passoChecarChave(p, e.chave),
-    passoUrl(p, foto1, e.turnstile, 'foto_1'),
+    passoUrl(p, e.fotos[0] ?? '', e.turnstile, 'foto_1'),
     passoProcessar(p, 'foto_1'),
     passoEnviar(p, e.chave, CONTRATO_DA_CLI_4.itens, 'foto_1'),
     ...passosDeEntrada(a, e.turnstile),
-    passoAbrir(a, motivoDoAbrir, CUPOM_ENVIADO, proibidos),
+    passoAbrir(a, CONTRATO_DA_CLI_4.motivoDoAbrir, CUPOM_ENVIADO, proibidos),
     passoVer(a, e, CUPOM_ENVIADO, 'foto_1', proibidos),
     passoFotoDaModeracao(a, CUPOM_ENVIADO, proibidos),
-    passoMotivos(a, proibidos),
     passoReprovar(a, proibidos),
-    passoAvisoDaRecusa(p, quemDecidiu(a)),
-    passoCupomVer(p, quemDecidiu(a)),
-    passoHistorico(p),
-    passoUrl(p, foto2, e.turnstile, 'foto_2'),
-    passoProcessar(p, 'foto_2'),
-    passoReenviar(p),
-    passoAbrir(a, motivoDoAbrirReenvio, REENVIO, proibidos),
-    passoVer(a, e, REENVIO, 'foto_2', proibidos, (d, m) =>
-      d.reenvio_de === m.protocolo
-        ? null
-        : `reenvio_de ${JSON.stringify(d.reenvio_de ?? null)}, esperado ${lido(m, 'protocolo')}`,
-    ),
-    passoFotoDaModeracao(a, REENVIO, proibidos),
-    passoCorrigir(a, proibidos),
-    passoCartela(p, () => CONTRATO_DA_CLI_4.pontosCorrigidos),
+    passoAvisoDaRecusa(p, doDono),
+    passoCupomRecusado(p, doDono),
+    passoHistorico(p, doDono),
+    passoPlanilha(a, e),
+    passoPessoa(a, e),
+    passoCupomDaEquipe(a, e),
+    ...passosDeEntrada(g, e.turnstile),
+    passoFotoDaPlanilha(g, e),
+    passoReavaliar(g, e),
+    passoCupomAprovado(p, doDono),
+    passoCartela(p, (m) => Number(m.pontos)),
     passoSair(p),
   ]
 }
 
 export const ROTEIRO_4: DefinicaoDoRoteiro = {
   numero: 4,
-  titulo: 'Reprovação e correção',
-  equipe: [{ rotulo: 'auditor', papel: 'auditor' }],
-  fotos: 2,
+  titulo: 'Reprovação e reavaliação',
+  equipe: [
+    { rotulo: 'auditor', papel: 'auditor' },
+    { rotulo: 'gestao', papel: 'gestao' },
+  ],
+  fotos: 1,
   passos: passosDoRoteiro4,
 }
 

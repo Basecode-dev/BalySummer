@@ -192,6 +192,26 @@ describe('mapa SQL → contrato (CONTRATO-TELAS §1.4)', () => {
     expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
   })
 
+  // planilha_de_participantes (S-24, 28/11): a pessoa da planilha, a recusa com o motivo interno e a reavaliação.
+  test.each([
+    ['participant_not_found', 'P0002', 'participante_nao_encontrado'],
+    ['receipt_not_rejected', 'P0001', 'cupom_nao_recusado'],
+    ['receipt_resubmitted', 'P0001', 'cupom_reenviado'],
+    ['key_in_use', 'P0001', 'chave_em_uso'],
+    ['reason_required', '22023', 'motivo_obrigatorio'],
+    ['invalid_input', '22023', 'entrada_invalida'],
+    ['photo_not_found', 'P0002', 'entrada_invalida'],
+    // Sem o motivo genérico da recusa_unica no banco: defeito, nunca uma recusa para o auditor.
+    ['generic_reason_missing', 'P0001', 'erro_interno'],
+  ])('S-24: exceção %s (%s) vira %s', (sql, sqlstate, contrato) => {
+    expect(codigoDoErroSql({ code: sqlstate, message: sql })).toBe(contrato)
+    expect(codigoDoMotivoSql(sql)).toBe(contrato)
+  })
+
+  test('S-24: generic_reason_missing está no mapa (o defeito é declarado, não esquecido)', () => {
+    expect(Object.hasOwn(MAPA_SQL, 'generic_reason_missing')).toBe(true)
+  })
+
   test('lgpd_gestao: sinalizada e bloqueada não viram a neutra conta_restrita (só a equipe chama a exclusão)', () => {
     expect(codigoDoErroSql({ message: 'lgpd_account_flagged' })).not.toBe('conta_restrita')
     expect(codigoDoErroSql({ message: 'lgpd_account_blocked' })).not.toBe('conta_restrita')

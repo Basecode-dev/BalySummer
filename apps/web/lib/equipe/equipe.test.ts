@@ -38,6 +38,18 @@ describe('telas do menu (Q6: só o que o servidor mandou)', () => {
     expect(telaDoCaminho('/admin/auditoria', itens)).toBe('auditoria')
   })
 
+  it('S-24: "Participantes" logo depois da Moderação, com a pessoa e o cupom no mesmo item', () => {
+    const itens = itensDoMenu(['moderacao', 'participantes', 'conferencia'])
+    expect(itens.map((i) => [i.rota, i.rotulo])).toEqual([
+      ['/admin/moderacao', 'Moderação'],
+      ['/admin/participantes', 'Participantes'],
+      ['/admin/conferencia', 'Auditar resgates'],
+    ])
+    expect(telaDoCaminho('/admin/participantes/bbbbbbbb-0000-4000-8000-000000000002', itens)).toBe('participantes')
+    expect(telaDoCaminho('/admin/participantes/cupom/C-123', itens)).toBe('participantes')
+    expect(primeiraRota(['moderacao', 'participantes'])).toBe('/admin/moderacao')
+  })
+
   it('sem telas: nada no menu e nenhuma rota de entrada', () => {
     expect(itensDoMenu([])).toEqual([])
     expect(primeiraRota([])).toBeNull()

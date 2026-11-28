@@ -12,6 +12,8 @@ const ROTAS: Readonly<Record<Tela, RotaDoPainel>> = {
   dashboard: '/admin',
   resumo: '/admin/resumo',
   moderacao: '/admin/moderacao',
+  // S-24: a página é da etapa das telas (até ela, o link do menu leva ao "não encontrado").
+  participantes: '/admin/participantes',
   conferencia: '/admin/conferencia',
   resgates: '/admin/resgates',
   estoque: '/admin/estoque',
@@ -27,6 +29,7 @@ export const ROTULOS_DAS_TELAS: Readonly<Record<Tela, string>> = {
   dashboard: 'Dashboard',
   resumo: 'Resumo',
   moderacao: 'Moderação',
+  participantes: 'Participantes',
   conferencia: 'Auditar resgates',
   resgates: 'Entregas',
   estoque: 'Estoque',
@@ -43,6 +46,8 @@ export const ICONES_DAS_TELAS = {
   dashboard: 'dashboard',
   resumo: 'historico',
   moderacao: 'lista',
+  // S-24: provisório (o ícone que já existe para pessoas); a etapa das telas decide.
+  participantes: 'perfil',
   conferencia: 'presente',
   resgates: 'caminhao',
   estoque: 'caixa',

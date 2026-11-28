@@ -35,6 +35,7 @@ import {
   ficha,
   fila,
   FUNCOES_SQL_DA_MODERACAO as F,
+  MOTIVOS_INTERNOS,
   motivos,
   proximo,
   SINAIS,
@@ -702,8 +703,9 @@ describe('S06-V1: Zod do decidir (uma decisão só; página ligada à decisão, 
     [{ id: 1, decisao: 'aprovar' }],
     [{ id: 1, decisao: 'aprovar', pagina: 'confere' }],
     [{ id: 1, decisao: 'corrigir', itens: [{ sku: 'trad', qtd_aprovada: 0 }], pagina: 'confere' }],
-    [{ id: 1, decisao: 'reprovar', motivo_id: 1 }],
-    [{ id: 1, decisao: 'reprovar', motivo_id: 1, pagina: 'diverge' }],
+    // S-24: a recusa leva o motivo interno (só da equipe); o participante continua com o genérico.
+    ...MOTIVOS_INTERNOS.map((motivo): [Record<string, unknown>] => [{ id: 1, decisao: 'reprovar', motivo }]),
+    [{ id: 1, decisao: 'reprovar', motivo: 'fraude', pagina: 'diverge' }],
     [{ id: 1, decisao: 'liberar' }],
     [{ id: 1, decisao: 'liberar', pagina: 'nao_consegui' }],
   ])('aceita %j', (entrada) => {
@@ -717,9 +719,14 @@ describe('S06-V1: Zod do decidir (uma decisão só; página ligada à decisão, 
       'corrigir com diverge',
       { id: 1, decisao: 'corrigir', itens: [{ sku: 'trad', qtd_aprovada: 1 }], pagina: 'diverge' },
     ],
-    ['reprovar com confere', { id: 1, decisao: 'reprovar', motivo_id: 1, pagina: 'confere' }],
+    ['reprovar com confere', { id: 1, decisao: 'reprovar', motivo: 'foto', pagina: 'confere' }],
     ['liberar com confere', { id: 1, decisao: 'liberar', pagina: 'confere' }],
-    ['duas decisões (aprovar com motivo)', { id: 1, decisao: 'aprovar', motivo_id: 1 }],
+    ['duas decisões (aprovar com motivo)', { id: 1, decisao: 'aprovar', motivo: 'foto' }],
+    // S-24: o id do motivo (antigo) não vale mais; o motivo é um código da lista interna.
+    ['reprovar com o id do motivo antigo', { id: 1, decisao: 'reprovar', motivo_id: 1 }],
+    ['reprovar com o id e o motivo', { id: 1, decisao: 'reprovar', motivo_id: 1, motivo: 'foto' }],
+    ['reprovar com motivo fora da lista', { id: 1, decisao: 'reprovar', motivo: 'ilegivel' }],
+    ['reprovar com o texto do motivo', { id: 1, decisao: 'reprovar', motivo: 'Foto ilegível ou cortada' }],
     ['corrigir sem itens', { id: 1, decisao: 'corrigir' }],
     [
       'corrigir com SKU repetido',
@@ -742,10 +749,16 @@ describe('S06-V1: Zod do decidir (uma decisão só; página ligada à decisão, 
     expect(valido(entrada)).toBe(false)
   })
 
-  test('reprovar sem motivo → motivo_obrigatorio no campo', async () => {
-    const { r, rpc } = await rodar(decidir, { id: 1, decisao: 'reprovar' })
-    expect(r).toEqual({ ok: false, erro: 'entrada_invalida', campos: { motivo_id: 'motivo_obrigatorio' } })
-    expect(rpc).not.toHaveBeenCalled()
+  test('S-24: reprovar sem motivo interno, ou com um fora da lista → motivo_obrigatorio no campo, sem chamar o banco', async () => {
+    for (const entrada of [
+      { id: 1, decisao: 'reprovar' },
+      { id: 1, decisao: 'reprovar', motivo: 'ilegivel' },
+      { id: 1, decisao: 'reprovar', motivo: '' },
+    ]) {
+      const { r, rpc } = await rodar(decidir, entrada)
+      expect(r).toEqual({ ok: false, erro: 'entrada_invalida', campos: { motivo: 'motivo_obrigatorio' } })
+      expect(rpc).not.toHaveBeenCalled()
+    }
   })
 })
 
@@ -796,19 +809,69 @@ describe('moderacao decidir (M9 a M12)', () => {
     expect(r).toEqual({ ok: true, dados: { id: 123, status: 'aprovado', pontos_creditados: 2 } })
   })
 
-  test('reprovar com motivo e diverge: grava o resultado da página; devolve se permite reenvio', async () => {
-    const { r, rpc } = await rodar(
+  // Forma da reject_receipt (S-24): a resposta da review_receipt com o motivo interno gravado.
+  const recusado = (motivo = 'foto') =>
+    okSql({ ok: true, id: 123, status: 'reprovado', permite_reenvio: false, motivo_interno: motivo })
+
+  test('S-24: reprovar vai à reject_receipt com o motivo interno e a página (nunca à review_receipt)', async () => {
+    const { r, rpc, ordem, auditor, sessao } = await rodar(
       decidir,
-      { id: 123, decisao: 'reprovar', motivo_id: 1, pagina: 'diverge' },
-      { [F.decidir]: okSql({ id: 123, status: 'reprovado', permite_reenvio: true }) },
+      { id: 123, decisao: 'reprovar', motivo: 'fraude', pagina: 'diverge' },
+      { [F.recusar]: recusado('fraude') },
     )
-    expect(argsDe(rpc, F.decidir)).toMatchObject({
-      p_decisao: 'reprovar',
-      p_reason_id: 1,
-      p_itens: null,
+    expect(argsDe(rpc, F.recusar)).toEqual({
+      p_user_id: auditor,
+      p_session_id: sessao,
+      p_id: 123,
+      p_motivo: 'fraude',
       p_pagina: 'diverge',
     })
-    expect(r).toEqual({ ok: true, dados: { id: 123, status: 'reprovado', permite_reenvio: true } })
+    expect(ordem).not.toContain(`sql:${F.decidir}`)
+    expect(ordem).toEqual(['sessao', 'papel:auditor,gestao', 'acesso:moderacao.decidir', `sql:${F.recusar}`])
+    expect(r).toEqual({
+      ok: true,
+      dados: { id: 123, status: 'reprovado', permite_reenvio: false, motivo_interno: 'fraude' },
+    })
+  })
+
+  test('S-24: reprovar sem página manda p_pagina nulo; o id do motivo genérico é do banco, nunca do cliente', async () => {
+    const { rpc } = await rodar(
+      decidir,
+      { id: 123, decisao: 'reprovar', motivo: 'itens' },
+      { [F.recusar]: recusado('itens') },
+    )
+    const args = argsDe(rpc, F.recusar)
+    expect(args).toMatchObject({ p_motivo: 'itens', p_pagina: null })
+    expect(Object.keys(args)).not.toContain('p_reason_id')
+  })
+
+  test.each([
+    [recusaSql('conflict_of_interest'), 'conflito_interesse'],
+    [recusaSql('decision_cap'), 'teto_decisoes'],
+    [excecaoSql('photo_not_viewed'), 'foto_nao_vista'],
+    [excecaoSql('receipt_not_claimed'), 'reserva_expirada'],
+    [excecaoSql('receipt_not_pending'), 'cupom_ja_decidido'],
+    [excecaoSql('receipt_not_found', 'P0002'), 'cupom_nao_encontrado'],
+    [excecaoSql('reason_required', '22023'), 'motivo_obrigatorio'],
+    [excecaoSql('invalid_decision', '22023'), 'entrada_invalida'],
+    [excecaoSql('generic_reason_missing'), 'erro_interno'],
+    // Antes do `aplicar` da migração (o site sobe antes): instabilidade, não defeito; fica registrado.
+    [excecaoSql('Could not find the function public.reject_receipt', 'PGRST202'), 'servico_pausado'],
+  ])('S-24: recusa da reject_receipt %j → %s', async (resposta, codigo) => {
+    const { r } = await rodar(decidir, { id: 123, decisao: 'reprovar', motivo: 'foto' }, { [F.recusar]: resposta })
+    expect(r).toEqual({ ok: false, erro: codigo })
+  })
+
+  test('S-24: resposta sem o motivo interno, com outro motivo ou de outro cupom → erro_interno', async () => {
+    for (const resposta of [
+      okSql({ ok: true, id: 123, status: 'reprovado', permite_reenvio: false }),
+      recusado('outro'),
+      okSql({ ok: true, id: 124, status: 'reprovado', permite_reenvio: false, motivo_interno: 'foto' }),
+      okSql({ ok: true, id: 123, status: 'aprovado', pontos_creditados: 4, motivo_interno: 'foto' }),
+    ]) {
+      const { r } = await rodar(decidir, { id: 123, decisao: 'reprovar', motivo: 'foto' }, { [F.recusar]: resposta })
+      expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    }
   })
 
   test('liberar (adiar com nao_consegui): release_receipt, e o cupom volta a em_analise', async () => {

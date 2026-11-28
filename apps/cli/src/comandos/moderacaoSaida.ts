@@ -4,7 +4,7 @@
  * "vista" e `expira_em`) e a chave inteira (só os 6 últimos caracteres, CLAUDE.md, Modo de trabalho, item 3).
  */
 import { preencher, textosDaModeracao } from '@baly/core/mensagens'
-import { textoDoSinal } from '@baly/core/moderacao'
+import { TEXTOS_DOS_MOTIVOS_INTERNOS, textoDoSinal } from '@baly/core/moderacao'
 import type {
   SaidaDecisao,
   SaidaFicha,
@@ -143,7 +143,10 @@ export function textoDaDecisao(d: SaidaDecisao, pedida: DecisaoPedida): string {
   if (pedida === 'liberar') return preencher(textosDaModeracao.ok_cupom_liberado, { protocolo })
   if (pedida === 'reprovar') {
     const reenvio = d.permite_reenvio === true ? ' (pode reenviar com foto nova)' : ''
-    return `${preencher(textosDaModeracao.ok_cupom_reprovado, { protocolo })}${reenvio}`
+    // S-24: o motivo interno que ficou gravado (só a equipe vê).
+    const interno =
+      d.motivo_interno === undefined ? '' : ` · motivo interno: ${TEXTOS_DOS_MOTIVOS_INTERNOS[d.motivo_interno]}`
+    return `${preencher(textosDaModeracao.ok_cupom_reprovado, { protocolo })}${reenvio}${interno}`
   }
   if (pedida === 'corrigir') {
     return preencher(textosDaModeracao.ok_cupom_corrigido, { protocolo, n })

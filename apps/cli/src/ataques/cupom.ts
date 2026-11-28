@@ -162,6 +162,67 @@ const RPCS: readonly (readonly [string, string, string, CorpoDaRpc])[] = [
       p_justificativa: 'tentativa direta pela API',
     }),
   ],
+  // S-24 (planilha de participantes): a planilha, o cupom e a foto sem reserva, a recusa com o motivo interno e a
+  // reavaliação são só do servidor; com o JWT do participante, nem com o próprio id como ator.
+  [
+    'S24-A1',
+    'participants_list',
+    'atual',
+    (p) => ({
+      p_actor: p.uid,
+      p_session_id: p.sid,
+      p_busca: null,
+      p_cursor_chave: null,
+      p_cursor_id: null,
+      p_limite: 50,
+    }),
+  ],
+  [
+    'S24-A1',
+    'participant_for_staff',
+    'atual',
+    (p) => ({
+      p_actor: p.uid,
+      p_session_id: p.sid,
+      p_user_id: p.uid,
+      p_cursor_em: null,
+      p_cursor_id: null,
+      p_limite: 50,
+    }),
+  ],
+  ['S24-A1', 'receipt_for_staff', 'atual', (p) => ({ p_actor: p.uid, p_session_id: p.sid, p_id: 1 })],
+  [
+    'S24-A1',
+    'receipt_photo_path_for_staff',
+    'atual',
+    (p) => ({ p_actor: p.uid, p_session_id: p.sid, p_id: 1, p_foto_id: randomUUID() }),
+  ],
+  [
+    'S24-A1',
+    'receipt_photo_view_for_staff',
+    'atual',
+    (p) => ({ p_actor: p.uid, p_session_id: p.sid, p_id: 1, p_foto_id: randomUUID() }),
+  ],
+  [
+    'S24-A1',
+    'reject_receipt',
+    'atual',
+    (p) => ({ p_user_id: p.uid, p_session_id: p.sid, p_id: 1, p_motivo: 'fraude', p_pagina: null }),
+  ],
+  [
+    'S24-A1',
+    'reapprove_receipt',
+    'atual',
+    (p) => ({
+      p_actor: p.uid,
+      p_session_id: p.sid,
+      p_id: 1,
+      p_decisao: 'aprovar',
+      p_itens: null,
+      p_pagina: 'confere',
+      p_justificativa: 'tentativa direta pela API',
+    }),
+  ],
   ['S03-A1', 'check_receipt_key', 'antiga', () => ({ p_access_key: gerarChave() })],
   [
     'S03-A1',
@@ -383,6 +444,8 @@ const COLUNAS_INTERNAS = [
   'pagina_motivos',
   'device_hash',
   'qr_url',
+  // S-24: o motivo interno da recusa é só da equipe; o dono vê o genérico (`rejection_reason_id`).
+  'motivo_interno',
 ] as const
 
 const colunasInternas: CenarioNoPalco<PalcoDoCupom>[] = COLUNAS_INTERNAS.map((coluna) => ({

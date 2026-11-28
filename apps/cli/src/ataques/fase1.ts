@@ -460,6 +460,8 @@ const COLUNAS_INTERNAS = [
   'reward_products?select=estado',
   // S-15: a peça comum da faixa (o fardo) é só interna.
   'reward_products?select=peca_id',
+  // S-24: o motivo interno da recusa é só da equipe (fora do GRANT de coluna; o participante vê o genérico).
+  'receipts?select=motivo_interno',
 ] as const
 const FUNCOES = [
   'submit_receipt',
@@ -501,6 +503,14 @@ const FUNCOES = [
   'stock_parts',
   'restock_part',
   'adjust_part_stock',
+  // S-24 (planilha_de_participantes): a planilha, o cupom e a foto sem reserva, a recusa e a reavaliação, só service_role
+  'participants_list',
+  'participant_for_staff',
+  'receipt_for_staff',
+  'receipt_photo_path_for_staff',
+  'receipt_photo_view_for_staff',
+  'reject_receipt',
+  'reapprove_receipt',
 ] as const
 
 const apiAnonima: Cenario = {

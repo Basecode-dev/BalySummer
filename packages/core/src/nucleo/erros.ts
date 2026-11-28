@@ -120,6 +120,14 @@ export type CodigoModeracao =
   | 'foto_indisponivel'
   /** S-14: o cupom já foi devolvido uma vez, ou não está recusado (aprovado é estorno, em análise volta pela moderação) */
   | 'devolucao_nao_permitida'
+  /** S-24: a pessoa da planilha não existe ou teve os dados excluídos (LGPD) */
+  | 'participante_nao_encontrado'
+  /** S-24: só o cupom recusado é reavaliado pela gestão */
+  | 'cupom_nao_recusado'
+  /** S-24: o participante já reenviou este cupom recusado: quem decide é a moderação, no reenvio */
+  | 'cupom_reenviado'
+  /** S-24: a mesma nota está em outro cupom (em análise, aprovado, devolvido ou que prende a chave) */
+  | 'chave_em_uso'
 
 export type CodigoLogisticaCatalogo =
   | 'resgate_nao_encontrado'

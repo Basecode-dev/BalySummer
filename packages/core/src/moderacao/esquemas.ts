@@ -45,6 +45,22 @@ export const TEXTOS_DA_DEVOLUCAO = {
   outra_nota: 'A foto é de outra nota.',
 } as const satisfies Record<MotivoDaDevolucao, string>
 
+/**
+ * S-24 (27/11, decisão do responsável com a Baly): o motivo interno da recusa, numa lista curta que só a equipe vê. O
+ * participante continua com o motivo genérico (`TEXTO_DA_RECUSA`). Os textos são os de `private.texto_do_motivo_interno`
+ * (migração `planilha_de_participantes`). "Suspeita de fraude" não sinaliza a conta.
+ */
+export const MOTIVOS_INTERNOS = ['itens', 'foto', 'periodo', 'fraude', 'produto', 'outro'] as const
+export type MotivoInterno = (typeof MOTIVOS_INTERNOS)[number]
+export const TEXTOS_DOS_MOTIVOS_INTERNOS = {
+  itens: 'Itens não conferem com o cupom',
+  foto: 'Foto ilegível ou cortada',
+  periodo: 'Cupom fora do período',
+  fraude: 'Suspeita de fraude',
+  produto: 'Produto não participante',
+  outro: 'Outro',
+} as const satisfies Record<MotivoInterno, string>
+
 /** Motivo do "abrir por protocolo": texto livre de 10 a 200 caracteres (S4), conferido também no banco. */
 export const MOTIVO_MINIMO = 10
 export const MOTIVO_MAXIMO = 200
@@ -123,6 +139,11 @@ const itemCorrigido = z.strictObject({
   sku: z.string().regex(REGEX_SKU),
   qtd_aprovada: z.int().min(0).max(99),
 })
+const itensCorrigidos = z
+  .array(itemCorrigido)
+  .min(1)
+  .max(50)
+  .refine((lista) => semRepeticao(lista.map(({ sku }) => sku)), { error: 'correcao_invalida' })
 
 /**
  * M9 a M12: uma decisão só, com o resultado da página ligado a ela (§4.5): `confere` só com aprovar ou corrigir,
@@ -133,17 +154,14 @@ export const entradaDecidir = z.discriminatedUnion('decisao', [
   z.strictObject({
     id: idDoCupom,
     decisao: z.literal('corrigir'),
-    itens: z
-      .array(itemCorrigido)
-      .min(1)
-      .max(50)
-      .refine((lista) => semRepeticao(lista.map(({ sku }) => sku)), { error: 'correcao_invalida' }),
+    itens: itensCorrigidos,
     pagina: z.literal('confere').optional(),
   }),
+  // S-24: a recusa leva o motivo interno da lista; o genérico que o participante vê é o banco que escolhe.
   z.strictObject({
     id: idDoCupom,
     decisao: z.literal('reprovar'),
-    motivo_id: z.int({ error: 'motivo_obrigatorio' }).positive({ error: 'motivo_obrigatorio' }).max(32_767),
+    motivo: z.enum(MOTIVOS_INTERNOS, { error: 'motivo_obrigatorio' }),
     pagina: z.literal('diverge').optional(),
   }),
   z.strictObject({ id: idDoCupom, decisao: z.literal('liberar'), pagina: z.literal('nao_consegui').optional() }),
@@ -165,6 +183,30 @@ export const saidaFila = z.object({
 export const saidaReserva = z.object({ id: idDoCupom, protocolo: z.string(), reservado_ate: ts })
 
 const parametroDoSinal = z.union([z.number(), z.boolean(), z.string()])
+const sinalDoCupom = z.object({
+  codigo: z.enum(SINAIS),
+  gravidade: z.enum(['alerta', 'info']),
+  params: z.record(z.string(), parametroDoSinal),
+})
+const itemDoCupom = z.object({
+  sku: z.string(),
+  nome: z.string(),
+  embalagem: z.string(),
+  qtd: contagem,
+  pontos_unit: contagem,
+  pontos: contagem,
+  acima_limite: z.boolean(),
+})
+
+/** S-14: corrigido pelo participante depois de devolvido (os itens e pontos de antes e se veio foto nova). */
+const correcaoDoCupom = z.object({
+  motivo: z.enum(MOTIVOS_DA_DEVOLUCAO),
+  devolvido_em: ts,
+  corrigido_em: ts,
+  pontos_antes: contagem,
+  foto_nova: z.boolean(),
+  itens_antes: z.array(z.object({ sku: z.string(), nome: z.string(), embalagem: z.string(), qtd: contagem })),
+})
 
 /** M4, M6, M7 e M8. Nunca: `*_enc`, caminho da foto, `qr_url`, e-mail, celular, endereço, aparelho, IP. */
 export const saidaVer = z.object({
@@ -187,39 +229,13 @@ export const saidaVer = z.object({
   loja: z.object({ cnpj: z.string(), nome: z.string().nullable(), cidade: z.string().nullable(), uf: z.string() }),
   risco: z.int().min(0).max(100),
   reservado_ate: ts,
-  itens: z.array(
-    z.object({
-      sku: z.string(),
-      nome: z.string(),
-      embalagem: z.string(),
-      qtd: contagem,
-      pontos_unit: contagem,
-      pontos: contagem,
-      acima_limite: z.boolean(),
-    }),
-  ),
+  itens: z.array(itemDoCupom),
   pontos_declarados: contagem,
   teto: z.object({ de: contagem, para: contagem }).nullable(),
   fotos: z.array(z.object({ foto_id: z.string(), ordem: contagem })),
-  sinais: z.array(
-    z.object({
-      codigo: z.enum(SINAIS),
-      gravidade: z.enum(['alerta', 'info']),
-      params: z.record(z.string(), parametroDoSinal),
-    }),
-  ),
+  sinais: z.array(sinalDoCupom),
   pagina: z.object({ obrigatoria: z.boolean(), url: z.string().nullable() }),
-  /** S-14: corrigido pelo participante depois de devolvido (os itens e pontos de antes e se veio foto nova). */
-  correcao: z
-    .object({
-      motivo: z.enum(MOTIVOS_DA_DEVOLUCAO),
-      devolvido_em: ts,
-      corrigido_em: ts,
-      pontos_antes: contagem,
-      foto_nova: z.boolean(),
-      itens_antes: z.array(z.object({ sku: z.string(), nome: z.string(), embalagem: z.string(), qtd: contagem })),
-    })
-    .nullable(),
+  correcao: correcaoDoCupom.nullable(),
 })
 
 /** S-14: a devolução feita (o participante foi avisado no sino). */
@@ -280,13 +296,276 @@ export function motivoDaRecusa(motivos: readonly z.output<typeof saidaMotivos>[n
   return motivos.find((m) => m.texto === TEXTO_DA_RECUSA && !m.permite_reenvio && !m.sinaliza_conta) ?? null
 }
 
-/** M9 a M12. */
+/** M9 a M12. S-24: na recusa, o motivo interno que ficou gravado. */
 export const saidaDecisao = z.object({
   id: idDoCupom,
   status: z.enum(['aprovado', 'reprovado', 'em_analise']),
   pontos_creditados: contagem.optional(),
   permite_reenvio: z.boolean().optional(),
+  motivo_interno: z.enum(MOTIVOS_INTERNOS).optional(),
 })
+
+// ── S-24: a planilha de participantes e a reavaliação pela gestão ─────────────────────────────────────────────────
+
+/** Os papéis da equipe como aparecem nas leituras da planilha (quem decidiu, quem devolveu, quem reavaliou). */
+export const PAPEIS_DA_EQUIPE = ['auditor', 'logistica', 'gestao', 'leitura'] as const
+export type PapelDaEquipe = (typeof PAPEIS_DA_EQUIPE)[number]
+export const ROTULOS_DOS_PAPEIS = {
+  auditor: 'Auditor',
+  logistica: 'Logística',
+  gestao: 'Gestão',
+  leitura: 'Leitura',
+} as const satisfies Record<PapelDaEquipe, string>
+
+/** A busca pelo nome: de 3 a 60 caracteres depois de aparar (o banco confere de novo e escapa `%`, `_` e a barra). */
+export const BUSCA_MINIMA = 3
+export const BUSCA_MAXIMA = 60
+/** Uma página da planilha e dos cupons da pessoa (o banco limita a 50). */
+export const PAGINA_DA_PLANILHA = 50
+
+/** Rótulos das ações do histórico do cupom (as palavras da tela Auditoria); ação nova vira a frase do código. */
+const ROTULOS_DO_HISTORICO: Readonly<Record<string, string>> = {
+  cupom_recebido: 'Cupom recebido',
+  cupom_aprovado: 'Cupom validado',
+  cupom_reprovado: 'Cupom recusado',
+  cupom_liberado: 'Cupom devolvido à fila',
+  cupom_devolvido: 'Cupom devolvido para correção',
+  cupom_corrigido: 'Cupom corrigido pelo participante',
+  cupom_aberto_por_protocolo: 'Cupom aberto por protocolo',
+  cupom_motivo_interno: 'Motivo interno da recusa',
+  cupom_reavaliado: 'Cupom reavaliado pela gestão',
+  ficha_aberta: 'Ficha aberta',
+  conflito_interesse_barrado: 'Conflito de interesse barrado',
+  teto_decisoes_atingido: 'Limite de decisões por hora',
+}
+
+export function rotuloDaAcaoDoCupom(acao: string): string {
+  const conhecido = Object.hasOwn(ROTULOS_DO_HISTORICO, acao) ? ROTULOS_DO_HISTORICO[acao] : undefined
+  if (conhecido !== undefined) return conhecido
+  const frase = acao.replace(/_/g, ' ').trim()
+  return frase === '' ? acao : frase.charAt(0).toUpperCase() + frase.slice(1)
+}
+
+export const ROTULOS_DA_REAVALIACAO = {
+  aprovar: 'Aprovado na reavaliação',
+  corrigir: 'Aprovado com correção na reavaliação',
+} as const
+
+const justificativaDaGestao = z
+  .string({ error: 'motivo_obrigatorio' })
+  .trim()
+  .min(MOTIVO_MINIMO, { error: 'motivo_obrigatorio' })
+  .max(MOTIVO_MAXIMO, { error: 'motivo_obrigatorio' })
+
+/**
+ * `participantes listar`: todos, ou só os que têm o trecho no nome. O cursor é opaco (carrega o nome: nunca vai para a
+ * URL nem para o registro).
+ */
+export const entradaParticipantesListar = z.strictObject({
+  busca: z
+    .string()
+    .trim()
+    .min(BUSCA_MINIMA, { error: 'entrada_invalida' })
+    .max(BUSCA_MAXIMA, { error: 'entrada_invalida' })
+    .optional(),
+  cursor: z.string().max(800).optional(),
+})
+
+/** `participantes ver`: a pessoa pelo id da planilha; o cursor é o dos cupons dela. */
+export const entradaParticipantesVer = z.strictObject({
+  id: z.uuid().transform((valor) => valor.toLowerCase()),
+  cursor: z.string().max(200).optional(),
+})
+
+/** `participantes cupom`: o cupom em qualquer situação, pelo protocolo. */
+export const entradaParticipantesCupom = z.strictObject({ protocolo })
+
+/** `participantes foto`: uma foto em uso do cupom, pedida de novo a cada exibição (URL de 60 s). */
+export const entradaParticipantesFoto = z.strictObject({ protocolo, foto_id: fotoId })
+
+/**
+ * `participantes reavaliar` (só a gestão): o recusado vira aprovado (`aprovar`) ou corrigido só para menos
+ * (`corrigir`), com a página oficial quando obrigatória e a justificativa de 10 a 200 caracteres (fica fora da
+ * auditoria; a tela mostra "Não escreva dados pessoais"). Pontos, status e crédito são do banco.
+ */
+export const entradaReavaliar = z.discriminatedUnion('decisao', [
+  z.strictObject({
+    protocolo,
+    decisao: z.literal('aprovar'),
+    pagina: z.literal('confere').optional(),
+    justificativa: justificativaDaGestao,
+  }),
+  z.strictObject({
+    protocolo,
+    decisao: z.literal('corrigir'),
+    itens: itensCorrigidos,
+    pagina: z.literal('confere').optional(),
+    justificativa: justificativaDaGestao,
+  }),
+])
+
+const situacaoDaConta = z.enum(SITUACOES_DA_CONTA)
+const motivoInterno = z.object({ codigo: z.enum(MOTIVOS_INTERNOS), texto: z.string() })
+const pessoaDaEquipe = z.object({
+  nome: z.string().nullable(),
+  papel: z.enum(PAPEIS_DA_EQUIPE),
+  papel_texto: z.string(),
+})
+
+/** Uma pessoa da planilha. Nunca: CPF inteiro, e-mail, celular, endereço, aparelho, IP. */
+const linhaDaPlanilha = z.object({
+  id: z.uuid(),
+  nome: z.string(),
+  cpf: z.string(),
+  uf: z.string().nullable(),
+  situacao: situacaoDaConta,
+  cadastro_em: ts,
+  cupons: contagem,
+})
+
+export const saidaParticipantesListar = z.object({
+  itens: z.array(linhaDaPlanilha),
+  proximo_cursor: z.string().nullable(),
+})
+
+export const saidaParticipantesVer = z.object({
+  participante: linhaDaPlanilha,
+  cupons: z.object({
+    itens: z.array(
+      z.object({
+        id: idDoCupom,
+        protocolo: z.string(),
+        status: z.enum(STATUS_DO_CUPOM),
+        enviado_em: ts,
+        decidido_em: ts.nullable(),
+        pontos_declarados: contagem,
+        pontos_aprovados: contagem.nullable(),
+        motivo_interno: motivoInterno.nullable(),
+        reavaliado: z.boolean(),
+      }),
+    ),
+    proximo_cursor: z.string().nullable(),
+  }),
+})
+
+/**
+ * `participantes cupom`: o conteúdo da moderação (itens, pontos, sinais, risco, página oficial, correção) mais a
+ * devolução, quem decidiu, os motivos (o que o participante vê e o interno), a reavaliação e o histórico, com os
+ * rótulos de tela. A chave sai inteira (o "Copiar chave"; a CLI mostra os 6 últimos). Nunca: caminho ou URL da foto,
+ * `*_enc`, CPF inteiro, e-mail, celular, endereço, aparelho, IP.
+ */
+export const saidaCupomDaEquipe = z.object({
+  id: idDoCupom,
+  protocolo: z.string(),
+  status: z.enum(STATUS_DO_CUPOM),
+  status_texto: z.string(),
+  enviado_em: ts,
+  emissao: z.string(),
+  chave: z.string(),
+  modelo: z.enum(['nfce', 'nfe']),
+  reenvio_de: z.string().nullable(),
+  /** O reenvio deste cupom, se o participante já reenviou (então não se reavalia). */
+  reenviado_como: z.string().nullable(),
+  participante: z.object({
+    id: z.uuid(),
+    /** Nulo: dados excluídos a pedido do titular (LGPD). */
+    nome: z.string().nullable(),
+    cpf: z.string(),
+    uf: z.string().nullable(),
+    situacao: situacaoDaConta,
+    situacao_texto: z.string(),
+    conta_dias: contagem,
+    email_confirmado_dias: contagem.nullable(),
+    cupons_aprovados: contagem,
+    anonimizado: z.boolean(),
+  }),
+  loja: z.object({ cnpj: z.string(), nome: z.string().nullable(), cidade: z.string().nullable(), uf: z.string() }),
+  risco: z.int().min(0).max(100),
+  sinais: z.array(sinalDoCupom.extend({ texto: z.string() })),
+  pontos_declarados: contagem,
+  pontos_aprovados: contagem.nullable(),
+  pontos_creditados: contagem.nullable(),
+  corrigido: z.boolean(),
+  itens: z.array(itemDoCupom.extend({ qtd_aprovada: contagem.nullable() })),
+  teto: z.object({ de: contagem, para: contagem }).nullable(),
+  fotos: z.array(z.object({ foto_id: z.string(), ordem: contagem })),
+  pagina: z.object({
+    obrigatoria: z.boolean(),
+    url: z.string().nullable(),
+    resultado: z.enum(PAGINAS).nullable(),
+    resultado_texto: z.string().nullable(),
+  }),
+  /** Em análise e reservado por alguém da moderação: até quando. */
+  reservado_ate: ts.nullable(),
+  correcao: correcaoDoCupom.nullable(),
+  devolucao: z
+    .object({
+      motivo: z.enum(MOTIVOS_DA_DEVOLUCAO),
+      texto: z.string(),
+      status_anterior: z.enum(['em_analise', 'reprovado']),
+      por: pessoaDaEquipe.nullable(),
+      devolvido_em: ts,
+      corrigido_em: ts.nullable(),
+      justificativa: z.string().nullable(),
+    })
+    .nullable(),
+  decidido_por: pessoaDaEquipe.nullable(),
+  decidido_em: ts.nullable(),
+  /** O motivo que o participante vê (o genérico), só no recusado. */
+  motivo_recusa: z.string().nullable(),
+  motivo_interno: motivoInterno.nullable(),
+  reavaliacao: z
+    .object({
+      decisao: z.enum(['aprovar', 'corrigir']),
+      decisao_texto: z.string(),
+      justificativa: z.string(),
+      por: pessoaDaEquipe.nullable(),
+      em: ts,
+      recusado_por: pessoaDaEquipe.nullable(),
+      recusado_em: ts,
+      motivo_interno_antes: motivoInterno.nullable(),
+    })
+    .nullable(),
+  historico: z.array(
+    z.object({
+      em: ts,
+      acao: z.string(),
+      rotulo: z.string(),
+      autor: z.object({
+        tipo: z.enum(['equipe', 'participante', 'sistema']),
+        nome: z.string().nullable(),
+        papel: z.enum(PAPEIS_DA_EQUIPE).nullable(),
+        texto: z.string(),
+      }),
+      dados: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+    }),
+  ),
+  /**
+   * O quadro "Reavaliar": o recusado que não foi reenviado. Só a gestão reavalia (a tela confere o papel pelo
+   * `admin eu`), e o banco confere tudo de novo (chave livre, foto vista, conta, página).
+   */
+  pode_reavaliar: z.boolean(),
+})
+
+export const saidaReavaliacao = z.object({
+  id: idDoCupom,
+  protocolo: z.string(),
+  status: z.literal('aprovado'),
+  pontos_aprovados: contagem,
+  pontos_creditados: contagem,
+  brindes_concedidos: contagem,
+  corrigido: z.boolean(),
+})
+
+export type EntradaParticipantesListar = z.input<typeof entradaParticipantesListar>
+export type EntradaParticipantesVer = z.input<typeof entradaParticipantesVer>
+export type EntradaParticipantesCupom = z.input<typeof entradaParticipantesCupom>
+export type EntradaParticipantesFoto = z.input<typeof entradaParticipantesFoto>
+export type EntradaReavaliar = z.input<typeof entradaReavaliar>
+export type SaidaParticipantesListar = z.output<typeof saidaParticipantesListar>
+export type SaidaParticipantesVer = z.output<typeof saidaParticipantesVer>
+export type SaidaCupomDaEquipe = z.output<typeof saidaCupomDaEquipe>
+export type SaidaReavaliacao = z.output<typeof saidaReavaliacao>
 
 export type EntradaProximo = z.input<typeof entradaProximo>
 export type EntradaAbrir = z.input<typeof entradaAbrir>
