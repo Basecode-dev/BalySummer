@@ -34,6 +34,11 @@ apagou ou perdeu o aviso; a tela serve a qualquer cupom do próprio participante
   (senão o aviso fica como está). Grava o `receipt_id` e troca o texto por `texto_da_recusa(id, texto)`; `lida` não
   muda. Idempotente (só avisos com `receipt_id` nulo). Não usa `receipts.reviewed_at` (a devolução o zera). Roda sobre
   dados reais na produção: decisão 3 do responsável.
+- **Acréscimos da revisão (28/11, P-351):** `historico_cupons` devolve `ver_mais` (só no recusado), e o "Ver mais" do
+  Histórico depende dele: antes do `aplicar`, a linha fica como hoje. O gatilho `notifications_recusa_em_curso`
+  (`private.ligar_recusa_em_curso`, BEFORE INSERT, só no aviso `cupom_reprovado` sem cupom) liga ao cupom a recusa que
+  ainda corria com a definição antiga durante o `aplicar` (o único cupom do dono recusado na mesma transação); sai
+  numa contração depois do `aplicar` (P-353).
 - **`public.receipt_for_owner(p_user_id, p_session_id, p_id)`** (`stable`, só `service_role`): o cupom do próprio
   participante (`sessao_valida`; de outro dono ou inexistente → `receipt_not_found`, sem distinguir). Devolve o
   protocolo, a situação, a nota (loja ou CNPJ, UF, emissão, série e número, da chave), enviado em, decidido em, os
@@ -68,7 +73,8 @@ pgTAP `055_cupom_do_participante`: a matriz da `000` (funções novas só `servi
 `texto_da_recusa` no `private`); `texto_da_recusa` nos dois casos; a recusa grava o aviso com `receipt_id` e o
 protocolo; `notifications_list` devolve `cupom`; `ligar_avisos_de_recusa` liga o aviso antigo certo, deixa intacto o
 que não casa (ou casa com dois), não mexe em `lida` e é idempotente; `receipt_for_owner` do dono, de outro dono e
-inexistente, só a foto em uso e nada de dado da equipe. Os testes 005 e 013 passam a esperar o texto com o protocolo.
+inexistente, só a foto em uso e nada de dado da equipe; o gatilho da recusa em curso e o `ver_mais`. Os testes 005 e 013
+passam a esperar o texto com o protocolo.
 Vitest: o serviço (assina e descarta o caminho; falha da assinatura → `foto_url` nula; protocolo inválido), os avisos
 com e sem `cupom`, o comando da CLI (não imprime URL nem caminho), o Sino com "Ver mais", a linha do Histórico e a tela
 (cada situação, sem motivo interno, não encontrado). Roteiro 4 em `--json` no dev depois do `db push`.
