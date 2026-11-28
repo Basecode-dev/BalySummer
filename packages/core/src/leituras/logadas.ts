@@ -195,6 +195,8 @@ export function itemDoCupom(c: z.output<typeof respostaCupom>): ItemHistoricoCup
     prazo_ate: prazo,
     devolucao: devolucao === null || ate === null ? null : { motivo: devolucao.motivo, texto: devolucao.texto, ate },
     pode_corrigir: devolvido && c.pode_corrigir === true,
+    // S-23: só no recusado e só com o banco que já tem a tela (sem a migração, o campo não vem).
+    ver_mais: reprovado && c.ver_mais === true,
   }
 }
 

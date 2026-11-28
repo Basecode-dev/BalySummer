@@ -19,7 +19,8 @@ import { caminhoDaTelaDoCupom, estadoDoCupom } from './telaDoCupom.ts'
  * **sem o motivo** (10/11, pedido da Baly: o auditor só recusa); "Enviar nova foto" só nos cupons antigos cujo motivo
  * permitia (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor. S-14: o cupom devolvido
  * pela equipe mostra o motivo e "Corrigir cupom" até o fim do cadastro. S-23: o recusado ganha "Ver mais", para a tela
- * do cupom (para quem apagou ou perdeu o aviso), sem prefetch.
+ * do cupom (para quem apagou ou perdeu o aviso), sem prefetch; só quando o banco já tem a tela (`ver_mais`: antes do
+ * `aplicar` da migração, a linha fica como antes, sem o link para um "não encontrado").
  */
 
 export type NotaDaLista = ItemHistoricoCupom
@@ -87,7 +88,7 @@ function Nota({ nota }: { readonly nota: NotaDaLista }) {
           </div>
         </div>
       ) : null}
-      {nota.status === 'reprovado' ? (
+      {nota.status === 'reprovado' && nota.ver_mais ? (
         <div className={cx('linha')} style={g('8px')}>
           <Link
             className={cx('botao botao--contorno botao--peq')}

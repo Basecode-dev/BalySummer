@@ -254,6 +254,8 @@ export const itemHistoricoCupom = z.object({
   devolucao: z.object({ motivo: z.enum(['itens', 'foto', 'outra_nota']), texto: texto(200), ate: ts }).nullable(),
   /** S-14: devolvido e ainda dentro do prazo: "Corrigir cupom". */
   pode_corrigir: z.boolean(),
+  /** S-23: recusado, com a tela do cupom no banco: "Ver mais". */
+  ver_mais: z.boolean(),
 })
 export const saidaHistoricoCupons = z.object({
   itens: z.array(itemHistoricoCupom),

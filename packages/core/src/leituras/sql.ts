@@ -130,6 +130,11 @@ export const respostaCupom = z.object({
     .nullable()
     .optional(),
   pode_corrigir: z.boolean().optional(),
+  /**
+   * S-23: o recusado tem a tela do cupom ("Ver mais"). Opcional: antes do `aplicar` da migração o banco não manda o
+   * campo nem tem a tela, e a linha fica sem o link.
+   */
+  ver_mais: z.boolean().optional(),
 })
 export const respostaHistoricoCupons = z.object({ itens: z.array(respostaCupom).max(200) })
 

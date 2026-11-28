@@ -144,6 +144,7 @@ function nota(extra: Partial<ItemHistoricoCupom> = {}): ItemHistoricoCupom {
     prazo_ate: null,
     devolucao: null,
     pode_corrigir: false,
+    ver_mais: true,
     ...extra,
   }
 }
@@ -168,6 +169,17 @@ describe('histórico: a linha do cupom recusado', () => {
     expect(html).toContain('href="/app/cupom/reenviar/C-12"')
     expect(html).toContain('Enviar nova foto')
     expect(html).toContain(TELA)
+  })
+
+  test('antes do aplicar (o banco não marca o "Ver mais"): a linha fica como hoje, sem o link', () => {
+    const html = lista(
+      nota({ ver_mais: false }),
+      nota({ id: 13, protocolo: 'C-13', pode_reenviar: true, ver_mais: false }),
+    )
+    expect(html).toContain('Recusado')
+    expect(html).toContain('href="/app/cupom/reenviar/C-13"')
+    expect(html).not.toContain('/app/historico/cupom/')
+    expect(html).not.toContain('Ver mais')
   })
 
   test('só o recusado tem o link (em análise, validado, devolvido e estornado, não)', () => {

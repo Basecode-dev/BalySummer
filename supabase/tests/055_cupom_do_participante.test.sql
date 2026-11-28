@@ -1,11 +1,12 @@
 -- cupom_do_participante (S-23, P-347 e P-348, 27/11/2026): o aviso de recusa leva o protocolo e o cupom
 -- (`notifications.receipt_id`); o sino devolve o cupom de cada aviso; os avisos de recusa antigos são ligados ao cupom
--- pela auditoria da mesma transação (exatamente um casamento, sem mexer em `lida`); o participante lê o próprio cupom
--- (`receipt_for_owner`), com o caminho só da foto em uso e nada da equipe.
+-- pela auditoria da mesma transação (exatamente um casamento, sem mexer em `lida`), e a recusa que ainda corria com a
+-- definição antiga no `aplicar` é ligada na hora pelo gatilho; o participante lê o próprio cupom (`receipt_for_owner`),
+-- com o caminho só da foto em uso e nada da equipe; o histórico diz qual cupom tem o "Ver mais".
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(38);
+select plan(43);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('55000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -23,13 +24,13 @@ update public.settings
 insert into public.products (sku, nome, embalagem, pontos, qtd_alerta, ordem) values
   ('s23_um', 'Produto S23 Um', '1 un', 1, 12, 903);
 
--- P1 e P2 participantes; A auditora.
+-- P1, P2 e P3 participantes; A auditora.
 insert into auth.users (id, email, email_confirmed_at)
-select pg_temp.u(n), 's23-' || n || '@teste.local', now() from unnest(array[1, 2, 20]) as n;
+select pg_temp.u(n), 's23-' || n || '@teste.local', now() from unnest(array[1, 2, 3, 20]) as n;
 insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem)
 select pg_temp.u(n), 'Sintética S23 ' || n, pg_temp.h('cpf-' || n), 'v1:aXY=:Y2lmcmE=:dGFn', date '1990-01-15', 'ativo',
        'teste'
-  from unnest(array[1, 2]) as n;
+  from unnest(array[1, 2, 3]) as n;
 insert into public.admin_roles (user_id, papel, nome, origem, ativado_em) values
   (pg_temp.u(20), 'auditor', 'Ana S23', 'teste', now());
 create temp table s (nome text primary key, uid uuid not null, sid uuid not null) on commit drop;
@@ -79,7 +80,7 @@ create function pg_temp.recusa() returns text language sql as $$ select 'O cupom
 create function pg_temp.ilegivel() returns text language sql as $$
   select 'Foto ilegível: envie uma nova foto com o cupom inteiro.'::text
 $$;
--- C1 a C5 e C10 de P1; C6 a C9 de P2 (os dos avisos antigos).
+-- C1 a C5 e C10 de P1; C6 a C9 de P2 (os dos avisos antigos); C11 e C12 de P3 (a recusa em curso no `aplicar`).
 create temp table c (nome text primary key, id bigint not null) on commit drop;
 insert into c values ('c1', pg_temp.cupom(1)), ('c2', pg_temp.cupom(1)),
                      ('c3', pg_temp.cupom(1, 'reprovado', pg_temp.ilegivel())),
@@ -88,7 +89,8 @@ insert into c values ('c1', pg_temp.cupom(1)), ('c2', pg_temp.cupom(1)),
                      ('c7', pg_temp.cupom(2, 'reprovado', pg_temp.ilegivel())),
                      ('c8', pg_temp.cupom(2, 'reprovado', pg_temp.recusa())),
                      ('c9', pg_temp.cupom(2, 'reprovado', pg_temp.recusa())),
-                     ('c10', pg_temp.cupom(1, 'reprovado', pg_temp.recusa()));
+                     ('c10', pg_temp.cupom(1, 'reprovado', pg_temp.recusa())),
+                     ('c11', pg_temp.cupom(3)), ('c12', pg_temp.cupom(3));
 create function pg_temp.c(p text) returns bigint language sql as $$ select c.id from c where c.nome = p $$;
 create function pg_temp.foto_id(p_id bigint) returns uuid language sql as $$
   select u.id from private.uploads_emitidos u join private.receipt_photos f on f.id = u.photo_id
@@ -149,6 +151,16 @@ select is_empty(
 select ok((select p.provolatile = 'i' from pg_proc p
             where p.oid = 'private.texto_da_recusa(bigint, text)'::regprocedure),
   'texto_da_recusa é immutable');
+select ok((select bool_and(not has_function_privilege(r.papel, p.oid, 'execute'))
+             from pg_proc p cross join (values ('anon'), ('authenticated'), ('service_role')) as r (papel)
+            where p.oid = to_regprocedure('private.ligar_recusa_em_curso()')),
+  'ligar_recusa_em_curso (o gatilho) fica no private, sem ninguém de fora');
+select ok(exists (select 1 from pg_trigger t
+                   where t.tgrelid = 'public.notifications'::regclass and not t.tgisinternal
+                     and t.tgfoid = to_regprocedure('private.ligar_recusa_em_curso()')
+                     -- Bits de tgtype: 1 linha, 2 antes, 4 INSERT.
+                     and t.tgtype = 7 and t.tgenabled in ('O', 'A')),
+  'o gatilho da recusa em curso roda antes de cada INSERT em notifications, ligado');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 2. O texto do aviso de recusa
@@ -252,6 +264,35 @@ select ok(pg_temp.avisos('p2') @> jsonb_build_array(jsonb_build_object('id', (se
   'o sino devolve o cupom do aviso antigo ligado');
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- 4b. A recusa em curso no `aplicar`: a chamada da `review_receipt` que começou antes do commit desta migração continua
+-- com a definição antiga (o plpgsql compila a função no início da chamada) e pode esperar a trava da migração e gravar
+-- o aviso depois da ligação acima. O que o corpo antigo faz: grava a recusa no cupom e chama `private.notify`, sem o
+-- cupom e com o texto do motivo.
+-- ---------------------------------------------------------------------------------------------------------------------
+create function pg_temp.recusa_antiga(p_cupom text) returns void language sql as $$
+  update public.receipts r
+     set status = 'reprovado', reviewed_at = now(), bloqueia_chave = true,
+         rejection_reason_id = (select m.id from public.rejection_reasons m where m.texto = pg_temp.recusa())
+   where r.id = pg_temp.c(p_cupom);
+  select private.notify(r.user_id, 'cupom_reprovado', 'Cupom reprovado', pg_temp.recusa())
+    from public.receipts r where r.id = pg_temp.c(p_cupom);
+$$;
+select pg_temp.recusa_antiga('c11');
+select results_eq(
+  $$ select n.receipt_id, n.texto, n.lida from public.notifications n
+      where n.user_id = pg_temp.u(3) and n.tipo = 'cupom_reprovado' $$,
+  $$ select pg_temp.c('c11'), 'O cupom C-' || pg_temp.c('c11') || ' não foi aprovado na análise.', false $$,
+  'a recusa com a definição antiga grava o aviso já ligado ao cupom, com o protocolo no texto');
+-- C11 e C12 recusados na mesma transação: dois casamentos, o segundo aviso fica como está.
+select pg_temp.recusa_antiga('c12');
+select results_eq(
+  $$ select n.receipt_id, n.texto from public.notifications n
+      where n.user_id = pg_temp.u(3) and n.tipo = 'cupom_reprovado' order by n.id $$,
+  $$ values (pg_temp.c('c11'), 'O cupom C-' || pg_temp.c('c11') || ' não foi aprovado na análise.'),
+            (null::bigint, pg_temp.recusa()) $$,
+  'com dois cupons recusados no mesmo instante, o aviso sem cupom fica como está');
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- 5. O cupom do participante (receipt_for_owner)
 -- ---------------------------------------------------------------------------------------------------------------------
 select is(pg_temp.ver('p1', 'c1') - 'enviado_em' - 'decidido_em',
@@ -333,6 +374,21 @@ select ok(position((select path from antiga) in pg_temp.ver('p1', 'c5')::text) =
   'a foto substituída não aparece em lugar nenhum da resposta');
 update private.receipt_photos f set ordem = null where f.receipt_id = pg_temp.c('c10');
 select is(pg_temp.ver('p1', 'c10') -> 'foto_caminho', 'null'::jsonb, 'sem foto em uso, sem caminho');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 6. O histórico diz qual cupom tem o "Ver mais" (sem esta migração, o campo não vem e a linha fica sem o link)
+-- ---------------------------------------------------------------------------------------------------------------------
+select results_eq(
+  $$ select (i.item ->> 'id')::bigint, i.item ->> 'status', (i.item ->> 'ver_mais')::boolean
+       from jsonb_array_elements(public.historico_cupons(pg_temp.uid('p1'), pg_temp.sid('p1'), null, null, 200)
+                                 -> 'itens') as i (item)
+      where (i.item ->> 'id')::bigint in (pg_temp.c('c1'), pg_temp.c('c2'), pg_temp.c('c3'), pg_temp.c('c4'),
+                                          pg_temp.c('c5'))
+      order by 1 $$,
+  $$ values (pg_temp.c('c1'), 'reprovado', true), (pg_temp.c('c2'), 'devolvido', false),
+            (pg_temp.c('c3'), 'reprovado', true), (pg_temp.c('c4'), 'aprovado', false),
+            (pg_temp.c('c5'), 'em_analise', false) $$,
+  'o "Ver mais" só no cupom recusado');
 
 select * from finish();
 rollback;

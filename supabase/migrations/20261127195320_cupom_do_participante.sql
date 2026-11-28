@@ -4,9 +4,12 @@
 --
 --   1. o aviso guarda o cupom (`notifications.receipt_id`), para o "Ver mais" do sino abrir a tela do cupom;
 --   2. a recusa grava o aviso com o cupom e o protocolo no texto (`private.notify_cupom` e `private.texto_da_recusa`);
---   3. o sino devolve o protocolo do cupom de cada aviso (`notifications_list`, campo `cupom`);
+--   3. o sino devolve o protocolo do cupom de cada aviso (`notifications_list`, campo `cupom`), e o histórico diz qual
+--      cupom tem o "Ver mais" (`historico_cupons`, campo `ver_mais`: antes do `aplicar`, nem o sino nem o histórico
+--      levam à tela nova);
 --   4. os avisos de recusa já existentes ganham o cupom e o protocolo, sem voltar a "não lido"
---      (`private.ligar_avisos_de_recusa`, chamada aqui; roda sobre dados reais na produção: decisão 3 do responsável);
+--      (`private.ligar_avisos_de_recusa`, chamada aqui; roda sobre dados reais na produção: decisão 3 do responsável),
+--      e a recusa que ainda corria com a definição antiga no `aplicar` é ligada na hora (`private.ligar_recusa_em_curso`);
 --   5. o participante lê o próprio cupom (`receipt_for_owner`), com o caminho só da foto em uso, que o servidor
 --      assina e descarta. O motivo real da recusa continua fora (a S-24 cria o motivo interno, só da equipe).
 --
@@ -93,6 +96,14 @@ select private.s23_trocar('public.notifications_list(uuid, uuid, bigint, integer
   $t$n.lida, n.created_at, n.link$t$,
   $t$n.lida, n.created_at, n.link, n.receipt_id$t$);
 
+-- O histórico: o recusado tem o "Ver mais" para a tela do cupom. O campo é desta migração: antes do `aplicar`, ele não
+-- vem e a linha fica sem o link (o site pode subir antes sem levar a um "não encontrado" do próprio cupom).
+select private.s23_trocar('public.historico_cupons(uuid, uuid, timestamptz, bigint, integer, bigint)'::regprocedure,
+  $t$'pode_corrigir', x.status = 'devolvido' and not private.cadastro_encerrado())$t$,
+  $t$'pode_corrigir', x.status = 'devolvido' and not private.cadastro_encerrado(),
+           -- S-23: o recusado tem a tela do cupom ("Ver mais").
+           'ver_mais', x.status = 'reprovado')$t$);
+
 drop function private.s23_trocar(regprocedure, text, text);
 
 -- =====================================================================================================================
@@ -143,6 +154,40 @@ comment on function private.ligar_avisos_de_recusa() is
   'com o protocolo no texto; lida não muda. Idempotente. Devolve quantos ligou.';
 
 select private.ligar_avisos_de_recusa();
+
+-- A recusa em curso no `aplicar`: uma chamada da `review_receipt` que começou antes do commit desta migração continua
+-- com a definição antiga (o plpgsql compila a função no início da chamada). Ela pode já ter travado o cupom e esperar,
+-- no `update` dele, as travas desta migração; com o commit, segue e grava o aviso pelo `private.notify`, sem o cupom e
+-- sem o protocolo, depois da ligação acima (que não roda de novo). Este gatilho liga esse aviso na hora: a recusa grava
+-- o cupom (`status`, `reviewed_at = now()`) antes do aviso, na mesma transação. Exatamente um casamento, senão o aviso
+-- fica como está. A recusa nova já grava o cupom (`notify_cupom`) e não o dispara.
+create function private.ligar_recusa_em_curso()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_ids bigint[];
+begin
+  -- receipts_reviewed_at_idx (reviewed_at).
+  select array_agg(r.id) into v_ids
+    from public.receipts r
+   where r.reviewed_at = now() and r.user_id = new.user_id and r.status = 'reprovado';
+  if cardinality(v_ids) = 1 and char_length(private.texto_da_recusa(v_ids[1], new.texto)) <= 500 then
+    new.receipt_id := v_ids[1];
+    new.texto := private.texto_da_recusa(v_ids[1], new.texto);
+  end if;
+  return new;
+end
+$$;
+comment on function private.ligar_recusa_em_curso() is
+  'S-23: liga ao cupom o aviso cupom_reprovado que nasce sem ele (a recusa que corria com a definição antiga da '
+  'review_receipt no aplicar), pelo cupom recusado na mesma transação (exatamente um), com o protocolo no texto.';
+create trigger notifications_recusa_em_curso
+  before insert on public.notifications
+  for each row
+  when (new.tipo = 'cupom_reprovado' and new.receipt_id is null)
+  execute function private.ligar_recusa_em_curso();
 
 -- =====================================================================================================================
 -- 4. O cupom do participante
@@ -222,4 +267,5 @@ revoke all on function public.receipt_for_owner(uuid, uuid, bigint) from public,
 revoke all on function private.notify_cupom(uuid, text, text, text, bigint) from public, anon, authenticated;
 revoke all on function private.texto_da_recusa(bigint, text) from public, anon, authenticated;
 revoke all on function private.ligar_avisos_de_recusa() from public, anon, authenticated;
+revoke all on function private.ligar_recusa_em_curso() from public, anon, authenticated;
 grant execute on function public.receipt_for_owner(uuid, uuid, bigint) to service_role;
