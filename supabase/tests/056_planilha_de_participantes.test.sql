@@ -1,15 +1,15 @@
 -- planilha_de_participantes (S-24, P-349 e P-350, 28/11/2026): a planilha de participantes do painel (auditor, auditor
--- administrador e gestão; logística e leitura fora), com a busca pelo nome (sem acento nem maiúsculas; `%`, `_` e `\`
--- literais; termo de 3 a 60 caracteres depois de aparar), a ordem alfabética, o cursor, sem anonimizados e a contagem
--- de cupons; a pessoa e os cupons dela, com a auditoria da abertura; o cupom em qualquer situação, sem reserva, com o
--- conflito de interesse e a auditoria de cada abertura; a foto sem reserva; a recusa com o motivo interno
--- (`reject_receipt`: só a equipe vê) e a reavaliação pela gestão (`reapprove_receipt`), com cada recusa, o crédito, o
--- teto e a faixa como na moderação.
+-- administrador e gestão; desde a S-25, de 28/11, também a logística, que é o SAC; a leitura fora), com a busca pelo
+-- nome (sem acento nem maiúsculas; `%`, `_` e `\` literais; termo de 3 a 60 caracteres depois de aparar), a ordem
+-- alfabética, o cursor, sem anonimizados e a contagem de cupons; a pessoa e os cupons dela, com a auditoria da
+-- abertura; o cupom em qualquer situação, sem reserva, com o conflito de interesse e a auditoria de cada abertura; a
+-- foto sem reserva; a recusa com o motivo interno (`reject_receipt`: só a equipe vê) e a reavaliação pela gestão
+-- (`reapprove_receipt`), com cada recusa, o crédito, o teto e a faixa como na moderação.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou (o prefixo
 -- `zzzs24` dos nomes só existe aqui).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(138);
+select plan(145);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('56000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -288,12 +288,27 @@ select results_eq(
   'os textos dos motivos internos (código desconhecido: nulo)');
 select ok('participantes' = any (private.telas_do_papel('auditor'))
           and 'participantes' = any (private.telas_do_papel('gestao'))
-          and not 'participantes' = any (private.telas_do_papel('logistica'))
+          and 'participantes' = any (private.telas_do_papel('logistica'))
           and not 'participantes' = any (private.telas_do_papel('leitura')),
-  'a tela Participantes: auditor e gestão; logística e leitura, não');
+  'a tela Participantes: auditor, gestão e logística (S-25: a logística é o SAC); a leitura, não');
 select ok((public.staff_me(pg_temp.uid('ad'), pg_temp.sid('ad')) -> 'telas') ? 'participantes'
-          and not (public.staff_me(pg_temp.uid('l'), pg_temp.sid('l')) -> 'telas') ? 'participantes',
-  'admin eu: o auditor administrador tem Participantes; a logística, não');
+          and (public.staff_me(pg_temp.uid('l'), pg_temp.sid('l')) -> 'telas') ? 'participantes'
+          and not (public.staff_me(pg_temp.uid('r'), pg_temp.sid('r')) -> 'telas') ? 'participantes',
+  'admin eu: o auditor administrador e a logística têm Participantes; a leitura, não');
+-- S-25: a logística entrou só nas cinco leituras; recusar e reavaliar continuam sem ela (e a devolução, só da gestão).
+select is((select array_agg(p.proname::text order by p.proname)
+             from pg_proc p
+            where p.pronamespace = 'public'::regnamespace
+              and p.proname = any (array['participants_list', 'participant_for_staff', 'receipt_for_staff',
+                                         'receipt_photo_path_for_staff', 'receipt_photo_view_for_staff',
+                                         'reject_receipt', 'reapprove_receipt'])
+              and pg_get_functiondef(p.oid) like '%''logistica''%'),
+  array['participant_for_staff', 'participants_list', 'receipt_for_staff', 'receipt_photo_path_for_staff',
+        'receipt_photo_view_for_staff'],
+  'a logística está só nas 5 leituras da planilha (nem em recusar nem em reavaliar)');
+select throws_ok($$ select public.return_rejected_receipt(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.c('c1'), 'itens',
+                                                          'participante pediu pelo SAC') $$,
+  '42501', 'forbidden', 'a logística não devolve cupom recusado para correção (só a gestão)');
 
 -- =====================================================================================================================
 -- 2. A planilha: busca, ordem, cursor, sem anonimizados e a contagem
@@ -360,7 +375,7 @@ select results_eq(
   $$ select n, jsonb_array_length(r -> 'itens'), jsonb_typeof(r -> 'proximo') from lote order by n $$,
   $$ values (1, 50, 'object'::text), (2, 5, 'null') $$,
   'no máximo 50 por vez (o limite de 500 vira 50): 55 pessoas em 50 e 5, com o cursor só na primeira');
-select throws_ok($$ select pg_temp.lista('l', 'zzzs24') $$, '42501', 'forbidden', 'a logística não vê a planilha');
+select is(pg_temp.lista('l', 'zzzs24'), pg_temp.lista('a', 'zzzs24'), 'a logística vê a mesma planilha do auditor (S-25)');
 select throws_ok($$ select pg_temp.lista('r', 'zzzs24') $$, '42501', 'forbidden', 'a leitura não vê a planilha');
 select throws_ok($$ select pg_temp.lista('p1', 'zzzs24') $$, '42501', 'forbidden', 'o participante não vê a planilha');
 
@@ -413,7 +428,13 @@ select is(pg_temp.pessoa('g', 2) #>> '{participante,nome}', 'Zzzs24 Ândrea', 'a
 select throws_ok($$ select pg_temp.pessoa('a', 5) $$, 'P0002', 'participant_not_found', 'o anonimizado não abre');
 select throws_ok($$ select pg_temp.pessoa('a', 99) $$, 'P0002', 'participant_not_found',
   'a pessoa inexistente responde igual');
-select throws_ok($$ select pg_temp.pessoa('l', 1) $$, '42501', 'forbidden', 'a logística não abre a pessoa');
+select is(pg_temp.pessoa('l', 1) #>> '{participante,nome}', 'Zzzs24 Beta', 'a logística abre a pessoa (S-25)');
+select results_eq(
+  $$ select a.dados from public.audit_log a
+      where a.at = now() and a.acao = 'participante_consultado' and a.actor = pg_temp.u(24)
+        and a.entidade = 'profiles' and a.entidade_id = pg_temp.u(1)::text $$,
+  $$ values ('{"pagina": "primeira"}'::jsonb) $$,
+  '... e a abertura pela logística vai para a auditoria');
 select throws_ok($$ select pg_temp.pessoa('r', 1) $$, '42501', 'forbidden', 'a leitura não abre a pessoa');
 select throws_ok($$ select pg_temp.pessoa('g', 1, now(), null) $$, '22023', 'invalid_input',
   'cursor pela metade é recusado');
@@ -536,7 +557,12 @@ select is(pg_temp.ver('m', 'r6'), '{"ok": false, "motivo": "conflict_of_interest
   'conflito de interesse: o cupom de conta ligada não abre (como na moderação)');
 select throws_ok($$ select public.receipt_for_staff(pg_temp.uid('a'), pg_temp.sid('a'), -1) $$, 'P0002',
   'receipt_not_found', 'cupom inexistente');
-select throws_ok($$ select pg_temp.ver('l', 'c1') $$, '42501', 'forbidden', 'a logística não abre o cupom pela planilha');
+select is(pg_temp.ver('l', 'c1'), pg_temp.ver('a', 'c1'),
+  'a logística abre o cupom igual ao auditor: a foto, o motivo interno, os sinais, o risco e o histórico (S-25)');
+select is((select count(*)::integer from public.audit_log a
+            where a.at = now() and a.acao = 'cupom_consultado' and a.actor = pg_temp.u(24)
+              and a.entidade = 'receipts' and a.entidade_id = pg_temp.c('c1')::text), 1,
+  '... e a abertura pela logística vai para a auditoria');
 select throws_ok($$ select pg_temp.ver('r', 'c1') $$, '42501', 'forbidden', 'a leitura não abre o cupom pela planilha');
 -- O que a tela oferece (os quadros "Reavaliar" e "Devolver para correção") vem do banco, com as condições das funções
 -- que executam (`reapprove_receipt` e `return_rejected_receipt`); o papel de gestão a tela confere pelo `admin eu`.
@@ -603,7 +629,15 @@ select throws_ok($$ select public.receipt_photo_path_for_staff(pg_temp.uid('g'),
                                                                pg_temp.foto_id(pg_temp.c('r5'))) $$,
   'P0002', 'photo_not_found', 'a foto do cupom de dono anonimizado não abre (nem o caminho)');
 select throws_ok($$ select pg_temp.vista('g', 'r5') $$, 'P0002', 'photo_not_found', '... nem a vista');
-select throws_ok($$ select pg_temp.vista('l', 'c3') $$, '42501', 'forbidden', 'a logística não vê a foto');
+select is(public.receipt_photo_path_for_staff(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.c('c3'),
+                                              pg_temp.foto_id(pg_temp.c('c3'))),
+  jsonb_build_object('ok', true, 'bucket', 'cupons', 'path', pg_temp.caminho(pg_temp.c('c3'))),
+  'a logística abre a foto (S-25): o caminho da foto em uso, só para o servidor assinar');
+select is(pg_temp.vista('l', 'c3'), '{"ok": true}'::jsonb, '... e a vista, depois da URL assinada');
+select is((select count(*)::integer from private.photo_views w
+            where w.receipt_id = pg_temp.c('c3') and w.staff_id = pg_temp.u(24) and w.at = now()), 1,
+  '... que grava a foto vista pela logística');
+select throws_ok($$ select pg_temp.vista('r', 'c3') $$, '42501', 'forbidden', 'a leitura não grava a vista da foto');
 select throws_ok($$ select public.receipt_photo_path_for_staff(pg_temp.uid('r'), pg_temp.sid('r'), pg_temp.c('c3'),
                                                                pg_temp.foto_id(pg_temp.c('c3'))) $$,
   '42501', 'forbidden', 'a leitura não vê a foto');
