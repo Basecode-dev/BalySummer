@@ -61,6 +61,20 @@ logística", com teto de 120 por hora): a planilha mostra a **UF** do perfil (a 
   - `rejection_reason_id` nulo, `bloqueia_chave` verdadeiro e `private.aprovar_cupom` (o mesmo crédito da moderação:
     teto de 200, faixas concedidas na hora, o aviso de aprovação e `cupom_aprovado`); audita `cupom_reavaliado`.
 - `telas_do_papel`: `participantes` para auditor e gestão. As ações novas entram em `private.audit_chaves`.
+- **Acréscimos da implementação e da revisão (28/11, para confirmar no PR, P-354):**
+  - o motivo interno só existe no recusado (CHECK): a devolução (S-14, remendo de `private.devolver`) e a reavaliação o
+    apagam; o de antes fica na auditoria e em `receipt_reavaliacoes`;
+  - a reavaliação também respeita o teto de decisões por hora e pede "confere" quando a recusa registrou a página como
+    "diverge";
+  - **toda** abertura da pessoa vai para a auditoria (`participante_consultado` com `{pagina}`), não só a primeira
+    página (um cursor forjado não abre sem registro);
+  - abrir a pessoa também barra o conflito de interesse (`private.barrar_conflito_pessoa`, com alerta à gestão);
+  - o histórico do cupom não traz as linhas de alerta (conflito de interesse de um colega, teto de decisões), que
+    continuam na tela Auditoria;
+  - do dono anonimizado (exclusão pelo titular), o cupom abre sem foto e o passo da foto é recusado (P-360);
+  - o banco devolve `pode_reavaliar`, `pode_devolver` e `pagina.exigida_na_reavaliacao` com as condições de quem
+    executa, e a tela e a CLI só oferecem o que o banco aceitaria;
+  - o `eu` do painel ignora tela que o site não conhece (um rollback do site depois do `aplicar` não derruba o painel).
 
 ## Núcleo, CLI e telas
 
