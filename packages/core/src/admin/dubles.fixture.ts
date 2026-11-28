@@ -42,7 +42,8 @@ const OITO_HORAS = 8 * 3600_000
 const TELAS_DO_PAPEL: Readonly<Record<Papel, readonly string[]>> = {
   // S-24 (planilha_de_participantes): a planilha logo depois da moderação, para o auditor e a gestão.
   auditor: ['moderacao', 'participantes', 'conferencia', 'resumo', 'estoque', 'catalogo'],
-  logistica: ['conferencia', 'resgates', 'resumo', 'estoque'],
+  // S-25 (logistica_na_planilha): a logística também tem a planilha (é o SAC), logo depois de Auditar resgates.
+  logistica: ['conferencia', 'participantes', 'resgates', 'resumo', 'estoque'],
   gestao: [
     'dashboard',
     'resumo',

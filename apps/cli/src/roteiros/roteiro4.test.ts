@@ -147,24 +147,48 @@ function padrao(): Record<string, Resposta> {
           proximo_cursor: null,
         },
       }),
-    'participantes cupom': () =>
-      okJson({
-        id: 123,
-        protocolo: 'C-123',
-        status: 'reprovado',
-        chave: `…${chave.slice(-6)}`,
-        participante: { id: ID_DO_PARTICIPANTE, nome, cpf, uf: 'SP', situacao: 'ativo' },
-        fotos: [{ foto_id: FOTO_1, ordem: 1 }],
-        motivo_recusa: GENERICO,
-        motivo_interno: { codigo: 'foto', texto: INTERNO },
-        decidido_por: { nome: nomeDoMembroDeTeste('auditor'), papel: 'auditor', papel_texto: 'Auditor' },
-        historico: [
-          { acao: 'cupom_recebido', rotulo: 'Cupom recebido', autor: { tipo: 'participante' }, dados: { pontos: 9 } },
-          { acao: 'cupom_reprovado', rotulo: 'Cupom recusado', autor: { tipo: 'equipe' }, dados: {} },
-          { acao: 'cupom_motivo_interno', rotulo: 'Motivo interno da recusa', dados: { motivo: 'foto' } },
-        ],
-        pode_reavaliar: true,
-      }),
+    // 1ª vez o auditor (recusado); 2ª a logística, depois da reavaliação (S-25: aprovado, com o motivo de antes).
+    'participantes cupom': (_c, vez) =>
+      vez > 1
+        ? okJson({
+            id: 123,
+            protocolo: 'C-123',
+            status: 'aprovado',
+            chave: `…${chave.slice(-6)}`,
+            participante: { id: ID_DO_PARTICIPANTE, nome, cpf, uf: 'SP', situacao: 'ativo' },
+            risco: 12,
+            sinais: [
+              { codigo: 'conta_nova', gravidade: 'info', params: {}, texto: 'Conta criada há menos de 7 dias.' },
+            ],
+            fotos: [{ foto_id: FOTO_1, ordem: 1 }],
+            motivo_recusa: null,
+            motivo_interno: null,
+            decidido_por: { nome: nomeDoMembroDeTeste('gestao'), papel: 'gestao', papel_texto: 'Gestão' },
+            reavaliacao: { decisao: 'aprovar', motivo_interno_antes: { codigo: 'foto', texto: INTERNO } },
+            pode_reavaliar: false,
+          })
+        : okJson({
+            id: 123,
+            protocolo: 'C-123',
+            status: 'reprovado',
+            chave: `…${chave.slice(-6)}`,
+            participante: { id: ID_DO_PARTICIPANTE, nome, cpf, uf: 'SP', situacao: 'ativo' },
+            fotos: [{ foto_id: FOTO_1, ordem: 1 }],
+            motivo_recusa: GENERICO,
+            motivo_interno: { codigo: 'foto', texto: INTERNO },
+            decidido_por: { nome: nomeDoMembroDeTeste('auditor'), papel: 'auditor', papel_texto: 'Auditor' },
+            historico: [
+              {
+                acao: 'cupom_recebido',
+                rotulo: 'Cupom recebido',
+                autor: { tipo: 'participante' },
+                dados: { pontos: 9 },
+              },
+              { acao: 'cupom_reprovado', rotulo: 'Cupom recusado', autor: { tipo: 'equipe' }, dados: {} },
+              { acao: 'cupom_motivo_interno', rotulo: 'Motivo interno da recusa', dados: { motivo: 'foto' } },
+            ],
+            pode_reavaliar: true,
+          }),
     'participantes foto': (c) => okJson({ protocolo: 'C-123', foto_id: valorDe(c, '--foto'), vista: true }),
     'participantes reavaliar': () =>
       okJson({
@@ -181,7 +205,10 @@ function padrao(): Record<string, Resposta> {
   }
 }
 
-async function rodar(sobrescritas: Readonly<Record<string, Resposta>> = {}, falharEquipe?: 'auditor' | 'gestao') {
+async function rodar(
+  sobrescritas: Readonly<Record<string, Resposta>> = {},
+  falharEquipe?: 'auditor' | 'gestao' | 'logistica',
+) {
   const cli = cliFalsa({ ...padrao(), ...sobrescritas })
   const motor = dublesDoMotor(cli.chamadas, falharEquipe === undefined ? {} : { falharEquipe })
   const resultado = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...motor })
@@ -237,6 +264,11 @@ const SEQUENCIA = [
   'admin entrar',
   'participantes foto',
   'participantes reavaliar',
+  'admin entrar',
+  'admin mfa',
+  'admin entrar',
+  'participantes cupom',
+  'participantes foto',
   'cupom ver',
   'cartela',
   'conta sair',
@@ -308,6 +340,50 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
     for (const comando of ['participantes foto', 'participantes reavaliar'])
       expect(sessoesDe(por(comando))).toBe(gestao)
     expect(sessoesDe(por('admin entrar', 3))).toBe(gestao)
+  })
+
+  test('S-25: a logística (o SAC) abre o cupom e a foto pela planilha, na própria sessão, depois da reavaliação', async () => {
+    const { por, resultado } = await rodar()
+    const logistica = `roteiro4-${resultado.execucao}-logistica`
+    expect(sessoesDe(por('admin entrar', 5))).toBe(logistica)
+    expect(sessoesDe(por('participantes cupom', 2))).toBe(logistica)
+    expect(sessoesDe(por('participantes foto', 2))).toBe(logistica)
+    expect(valorDe(por('participantes foto', 2), '--foto')).toBe(FOTO_1)
+    expect(resultado.passos[indice('participantes cupom', 2)]?.evidencia).toBe(
+      `C-123 aberto pela logística (SAC): aprovado na reavaliação, com o motivo interno de antes "${INTERNO}", 1 sinais, o risco e a foto`,
+    )
+    expect(resultado.passos[indice('participantes foto', 2)]?.evidencia).toBe(
+      'foto vista pela logística (URL de 60 s não impressa)',
+    )
+  })
+
+  test('S-25: a logística precisa ver o motivo interno de antes, os sinais, o risco e a foto', async () => {
+    const daLogistica = async (mudar: (d: Record<string, unknown>) => Record<string, unknown>) =>
+      (
+        await rodarCom((r) => {
+          const base = r['participantes cupom']
+          r['participantes cupom'] = (c, vez) => {
+            const resposta = base === undefined ? erroJson('sem_resposta') : base(c, vez)
+            if (vez === 1) return resposta
+            const { dados } = JSON.parse(resposta.saida) as { dados: Record<string, unknown> }
+            return okJson(mudar(dados))
+          }
+        })
+      ).resultado.passos[indice('participantes cupom', 2)]?.evidencia
+    expect(await daLogistica((d) => ({ ...d, reavaliacao: null }))).toBe(
+      'a logística não vê o motivo interno de antes da reavaliação',
+    )
+    expect(await daLogistica((d) => ({ ...d, sinais: undefined }))).toBe(
+      'a logística não vê os sinais e o risco (decisão 3 da S-25)',
+    )
+    expect(await daLogistica((d) => ({ ...d, risco: undefined }))).toBe(
+      'a logística não vê os sinais e o risco (decisão 3 da S-25)',
+    )
+    expect(await daLogistica((d) => ({ ...d, fotos: [] }))).toBe('a logística não vê a foto enviada')
+    expect(await daLogistica((d) => ({ ...d, pode_reavaliar: true }))).toBe(
+      'o cupom aprovado ainda oferece "Reavaliar"',
+    )
+    expect(await daLogistica((d) => ({ ...d, status: 'reprovado' }))).toBe('status "reprovado", esperado aprovado')
   })
 
   test('a recusa precisa voltar com o motivo interno gravado e sem reenvio (o genérico não permite)', async () => {
@@ -563,15 +639,16 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
     expect(fotos.size).toBe(0)
   })
 
-  test('limpeza: apaga o auditor, a gestão, a foto e as sessões; o participante com cupom fica (P-076)', async () => {
+  test('limpeza: apaga o auditor, a gestão, a logística, a foto e as sessões; o participante com cupom fica (P-076)', async () => {
     const { resultado, apagadas, membrosApagados, sessoesApagadas, membros } = await rodar()
-    expect(membros.map((m) => m.papel)).toEqual(['auditor', 'gestao'])
+    expect(membros.map((m) => m.papel)).toEqual(['auditor', 'gestao', 'logistica'])
     expect(membrosApagados).toEqual(membros.map((m) => m.id))
     expect(apagadas).toEqual([])
     expect(sessoesApagadas).toEqual([
       `roteiro4-${resultado.execucao}-participante`,
       `roteiro4-${resultado.execucao}-auditor`,
       `roteiro4-${resultado.execucao}-gestao`,
+      `roteiro4-${resultado.execucao}-logistica`,
     ])
     expect(resultado.limpeza.ok).toBe(true)
     expect(resultado.limpeza.evidencia).toContain('conta da persona mantida no dev')
@@ -583,7 +660,7 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
     })
     expect(chamadas).toHaveLength(3)
     expect(apagadas).toEqual([ID_DO_PARTICIPANTE])
-    expect(membrosApagados).toHaveLength(2)
+    expect(membrosApagados).toHaveLength(3)
     expect(resultado.ok).toBe(false)
   })
 
@@ -594,6 +671,15 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
     expect(resultado.passos.every((p) => p.estado === 'pulado')).toBe(true)
     expect(fotos.size).toBe(0)
     expect(membrosApagados).toHaveLength(1)
+  })
+
+  test('sem a logística de teste (a terceira da equipe): nenhum passo roda, e o auditor e a gestão são apagados', async () => {
+    const { resultado, chamadas, fotos, membrosApagados } = await rodar({}, 'logistica')
+    expect(chamadas).toEqual([])
+    expect(resultado.preparacao).toEqual({ ok: false, evidencia: 'equipe de teste não criada (papel não gravado)' })
+    expect(resultado.passos.every((p) => p.estado === 'pulado')).toBe(true)
+    expect(fotos.size).toBe(0)
+    expect(membrosApagados).toHaveLength(2)
   })
 
   test('alvo fora do dev e da pilha local: recusa antes de criar qualquer coisa', async () => {

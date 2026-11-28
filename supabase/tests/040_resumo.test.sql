@@ -705,8 +705,8 @@ select results_eq(
        from unnest(array['auditor', 'logistica', 'gestao', 'leitura']) with ordinality as p (papel, o) order by p.o $$,
   $$ values -- S-24: Participantes (a planilha) logo depois da Moderação, para auditor e gestão.
             ('auditor', array['moderacao', 'participantes', 'conferencia', 'resumo', 'estoque', 'catalogo']),
-            -- S-20: a logística também confere ("Auditar resgates" antes de Entregas).
-            ('logistica', array['conferencia', 'resgates', 'resumo', 'estoque']),
+            -- S-20: a logística também confere ("Auditar resgates" antes de Entregas); S-25: e tem a planilha (é o SAC).
+            ('logistica', array['conferencia', 'participantes', 'resgates', 'resumo', 'estoque']),
             ('gestao', array['dashboard', 'resumo', 'moderacao', 'participantes', 'conferencia', 'resgates', 'estoque',
                              'catalogo', 'auditoria', 'usuarios', 'lgpd']),
             ('leitura', array['dashboard', 'resumo', 'auditoria']) $$,

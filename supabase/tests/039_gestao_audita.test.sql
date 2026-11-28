@@ -92,9 +92,10 @@ select is((select count(*)::integer from pg_proc p
   15, 'as 10 funções da moderação aceitam só auditor e gestão; as 5 da conferência, também a logística (S-20)');
 select ok(private.telas_do_papel('gestao') @> array['moderacao', 'conferencia', 'participantes']
           and not private.telas_do_papel('leitura') && array['moderacao', 'conferencia', 'participantes']
-          and not private.telas_do_papel('logistica') && array['moderacao', 'participantes'],
+          and not private.telas_do_papel('logistica') && array['moderacao']
+          and private.telas_do_papel('logistica') @> array['conferencia', 'participantes'],
   'a gestão ganha Moderação, Auditar resgates e Participantes (S-24); a leitura, nenhuma delas; a logística, sem '
-  'Moderação (S-20) nem Participantes');
+  'Moderação (S-20), mas com Participantes (S-25: ela é o SAC)');
 select ok(not private.papel(pg_temp.uid('g'), pg_temp.sid('g'), 'auditor'),
   'private.papel continua sem hierarquia: a gestão não "é" auditor');
 select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')), 'a gestão administra as faixas (gestao_administra_e_teto_300, 24/11)');

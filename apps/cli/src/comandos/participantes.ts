@@ -1,8 +1,9 @@
 /**
  * `pnpm cli participantes <ação>` (frente M; S-24): a planilha de participantes pela CLI, com os mesmos serviços da
- * tela e a sessão da equipe que o `admin entrar` guardou (`aal2`, TOTP, até 8 h). Auditor e gestão consultam (cada
- * abertura de pessoa e de cupom vai para a auditoria no banco); só a gestão reavalia. Nunca imprime CPF completo, URL
- * assinada nem caminho de foto; a chave da nota sai só com os 6 últimos caracteres.
+ * tela e a sessão da equipe que o `admin entrar` guardou (`aal2`, TOTP, até 8 h). Auditor, gestão e, desde a S-25, a
+ * logística (o SAC) consultam (cada abertura de pessoa e de cupom vai para a auditoria no banco); só a gestão
+ * reavalia. Nunca imprime CPF completo, URL assinada nem caminho de foto; a chave da nota sai só com os 6 últimos
+ * caracteres.
  */
 import { parseArgs } from 'node:util'
 import { criarDbAdmin } from '@baly/core/db'

@@ -50,13 +50,15 @@ import { ehSinal, gravidadeDoSinal, parametrosSeguros, textoDoSinal } from './te
 
 /**
  * S-24 (27/11, decisão do responsável com a Baly): a planilha de participantes do painel (auditor, auditor
- * administrador e gestão) e a reavaliação do cupom recusado (só a gestão). As regras ficam no banco (papel, sessão,
- * conflito de interesse, auditoria de cada abertura de pessoa e de cupom, as proteções da moderação na reavaliação);
- * o serviço valida a forma, limita por pessoa da equipe, mascara e monta a saída campo a campo. O `cpf_enc` e o caminho
- * da foto chegam só aqui: o CPF sai mascarado e o caminho nunca sai (nem no registro).
+ * administrador e gestão; desde a S-25, de 28/11, também a logística, que é o SAC, só para consultar) e a reavaliação
+ * do cupom recusado (só a gestão). As regras ficam no banco (papel, sessão, conflito de interesse, auditoria de cada
+ * abertura de pessoa e de cupom, as proteções da moderação na reavaliação); o serviço valida a forma, limita por pessoa
+ * da equipe, mascara e monta a saída campo a campo. O `cpf_enc` e o caminho da foto chegam só aqui: o CPF sai mascarado
+ * e o caminho nunca sai (nem no registro).
  */
 
-const PAPEIS = ['auditor', 'gestao'] as const
+/** S-25: a logística consulta como o auditor (a foto, o motivo interno, os sinais e o risco); reavaliar, só a gestão. */
+const PAPEIS = ['auditor', 'logistica', 'gestao'] as const
 /** Antes do `aplicar` da migração as funções não existem: instabilidade (registrada), não defeito. */
 const COM_ATOR = { ator: ATOR_DA_PLANILHA, seAusente: 'servico_pausado' } as const
 
