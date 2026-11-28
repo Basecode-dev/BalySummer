@@ -7,38 +7,24 @@ import type { CSSProperties } from 'react'
 import type { ItemHistoricoCupom } from '@baly/core/leituras/esquemas'
 import { maisCuponsAcao } from '@/lib/acoes/cupom'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
+import { rotulosDoCupomDoParticipante } from '@/lib/mensagens'
 import { cx } from './colega.ts'
 import { diaMesAno, diaRelativo } from './datas.ts'
 import { Icone } from './Icone.tsx'
+import { caminhoDaTelaDoCupom, estadoDoCupom } from './telaDoCupom.ts'
 
 /**
  * A aba "Cupons" do `app-historico.html` do colega (H2, H3): cada cupom com a loja (ou o CNPJ), o estado, a compra
  * (mês/ano: a chave só traz isso), quando foi enviado, os itens e o protocolo. Recusado aparece só como "Reprovado",
  * **sem o motivo** (10/11, pedido da Baly: o auditor só recusa); "Enviar nova foto" só nos cupons antigos cujo motivo
  * permitia (o reenvio vai pelo **protocolo**, nunca pela chave). "Carregar mais" pelo cursor. S-14: o cupom devolvido
- * pela equipe mostra o motivo e "Corrigir cupom" até o fim do cadastro.
+ * pela equipe mostra o motivo e "Corrigir cupom" até o fim do cadastro. S-23: o recusado ganha "Ver mais", para a tela
+ * do cupom (para quem apagou ou perdeu o aviso), sem prefetch.
  */
 
 export type NotaDaLista = ItemHistoricoCupom
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
-
-function estado(nota: NotaDaLista): { readonly rotulo: string; readonly classe: string } {
-  switch (nota.status) {
-    case 'em_analise':
-      return { rotulo: 'Em análise', classe: 'status--analise' }
-    case 'aprovado':
-      return nota.corrigido
-        ? { rotulo: 'Validado com ajuste', classe: 'status--ok' }
-        : { rotulo: 'Validado', classe: 'status--ok' }
-    case 'reprovado':
-      return { rotulo: 'Recusado', classe: 'status--erro' }
-    case 'estornado':
-      return { rotulo: 'Estornado', classe: 'status--erro' }
-    case 'devolvido':
-      return { rotulo: 'Devolvido para correção', classe: 'status--alerta' }
-  }
-}
 
 function itens(nota: NotaDaLista): string {
   const total = `${String(nota.qtd_total)} ${nota.qtd_total === 1 ? 'item' : 'itens'}`
@@ -48,7 +34,7 @@ function itens(nota: NotaDaLista): string {
 }
 
 function Nota({ nota }: { readonly nota: NotaDaLista }) {
-  const e = estado(nota)
+  const e = estadoDoCupom(nota.status, nota.corrigido)
   const zerado = nota.status === 'reprovado' || nota.status === 'estornado' || nota.status === 'devolvido'
   return (
     <article className={cx('cartao pilha')} style={g('8px')}>
@@ -99,6 +85,17 @@ function Nota({ nota }: { readonly nota: NotaDaLista }) {
               <p className={cx('peq suave')}>O prazo para corrigir terminou com o fim do cadastro.</p>
             )}
           </div>
+        </div>
+      ) : null}
+      {nota.status === 'reprovado' ? (
+        <div className={cx('linha')} style={g('8px')}>
+          <Link
+            className={cx('botao botao--contorno botao--peq')}
+            href={caminhoDaTelaDoCupom(nota.protocolo)}
+            prefetch={false}
+          >
+            {rotulosDoCupomDoParticipante.ver_mais}
+          </Link>
         </div>
       ) : null}
     </article>

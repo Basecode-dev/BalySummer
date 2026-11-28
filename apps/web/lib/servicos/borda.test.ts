@@ -251,6 +251,25 @@ describe('CSP e aparelho', () => {
     expect(await csp('/app')).toContain(SUPABASE)
   })
 
+  test('S-23: a tela do cupom pede sessão; com ela, o Supabase no img-src (a foto de 60 s), sem wasm e sem cache', async () => {
+    const rota = '/app/historico/cupom/C-12'
+    const semSessao = await tratarBorda(pedido(rota), dependencias().deps)
+    expect(semSessao.status).toBe(307)
+    expect(semSessao.headers.get('location')).toBe('http://localhost:3000/entrar')
+
+    const cookies = { baly_s: jwt(AGORA_S + 3600), baly_r: 'r', baly_ap: APARELHO }
+    const r = await tratarBorda(pedido(rota, { cookies }), dependencias().deps)
+    semRedirecionar(r)
+    const csp = r.headers.get('content-security-policy') ?? ''
+    const imgSrc = csp
+      .split(';')
+      .map((diretiva) => diretiva.trim())
+      .find((diretiva) => diretiva.startsWith('img-src '))
+    expect(imgSrc).toContain(SUPABASE)
+    expect(csp).not.toContain("'wasm-unsafe-eval'")
+    expect(r.headers.get('cache-control')).toBe('private, no-store')
+  })
+
   test('sem cookie de aparelho válido, a borda cria um (HttpOnly, 180 dias) e já o passa à página', async () => {
     const r = await tratarBorda(
       pedido('/app', { cookies: { baly_s: jwt(AGORA_S + 3600), baly_r: 'r', baly_ap: 'forjado' } }),
