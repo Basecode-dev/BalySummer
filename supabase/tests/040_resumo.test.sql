@@ -703,11 +703,12 @@ select is((select array[x ->> 'ok', x ->> 'motivo', (x ? 'aguarde_s')::text] fro
 select results_eq(
   $$ select p.papel, private.telas_do_papel(p.papel)
        from unnest(array['auditor', 'logistica', 'gestao', 'leitura']) with ordinality as p (papel, o) order by p.o $$,
-  $$ values ('auditor', array['moderacao', 'conferencia', 'resumo', 'estoque', 'catalogo']),
+  $$ values -- S-24: Participantes (a planilha) logo depois da Moderação, para auditor e gestão.
+            ('auditor', array['moderacao', 'participantes', 'conferencia', 'resumo', 'estoque', 'catalogo']),
             -- S-20: a logística também confere ("Auditar resgates" antes de Entregas).
             ('logistica', array['conferencia', 'resgates', 'resumo', 'estoque']),
-            ('gestao', array['dashboard', 'resumo', 'moderacao', 'conferencia', 'resgates', 'estoque', 'catalogo',
-                             'auditoria', 'usuarios', 'lgpd']),
+            ('gestao', array['dashboard', 'resumo', 'moderacao', 'participantes', 'conferencia', 'resgates', 'estoque',
+                             'catalogo', 'auditoria', 'usuarios', 'lgpd']),
             ('leitura', array['dashboard', 'resumo', 'auditoria']) $$,
   'telas: Resumo para auditor, logística, gestão e leitura, logo depois da tela de trabalho (a primeira, a do login)');
 select ok(public.staff_me(pg_temp.u(4), pg_temp.sid('l')) -> 'telas' ? 'resumo', 'admin eu (logística): a tela Resumo no menu');
