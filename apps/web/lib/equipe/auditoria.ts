@@ -13,6 +13,12 @@ const ACOES: Readonly<Record<string, string>> = {
   cupom_devolvido: 'Cupom devolvido para correção',
   cupom_corrigido: 'Cupom corrigido pelo participante',
   cupom_aberto_por_protocolo: 'Cupom aberto por protocolo',
+  // S-24 (28/11): o motivo interno da recusa, as consultas pela planilha de participantes e a reavaliação pela gestão
+  // (as mesmas palavras do histórico do cupom no núcleo).
+  cupom_motivo_interno: 'Motivo interno da recusa',
+  cupom_consultado: 'Cupom consultado na planilha',
+  cupom_reavaliado: 'Cupom reavaliado pela gestão',
+  participante_consultado: 'Participante consultado na planilha',
   ficha_aberta: 'Ficha aberta',
   endereco_visto: 'Endereço lido',
   endereco_definido: 'Endereço cadastrado',

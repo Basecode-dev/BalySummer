@@ -192,6 +192,14 @@ export const MAPA_SQL = {
   return_not_allowed: 'devolucao_nao_permitida',
   return_reason_invalid: 'entrada_invalida',
   correction_not_allowed: 'correcao_nao_permitida',
+  // ── planilha_de_participantes (S-24, 28/11): a pessoa, a recusa com o motivo interno e a reavaliação ───────────
+  // (`invalid_input`, `reason_required`, `invalid_decision` e `photo_not_found` já estão nos blocos acima.)
+  participant_not_found: 'participante_nao_encontrado',
+  receipt_not_rejected: 'cupom_nao_recusado',
+  receipt_resubmitted: 'cupom_reenviado',
+  key_in_use: 'chave_em_uso',
+  /** `reject_receipt` sem o motivo genérico da `recusa_unica` no banco: defeito, nunca uma recusa para o auditor. */
+  generic_reason_missing: 'erro_interno',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

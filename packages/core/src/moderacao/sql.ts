@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { paraTs } from '../cupom/sql.ts'
 import { REGEX_CHAVE } from '../nfce/chave.ts'
-import { LIGACOES, MOTIVOS_DA_DEVOLUCAO, SITUACOES_DA_CONTA, STATUS_DO_CUPOM } from './esquemas.ts'
+import { LIGACOES, MOTIVOS_DA_DEVOLUCAO, MOTIVOS_INTERNOS, SITUACOES_DA_CONTA, STATUS_DO_CUPOM } from './esquemas.ts'
 
 /**
  * As funções da migração `moderacao_v2` (frente B; S-06), todas `service_role`, com o ator e a sessão da
@@ -21,6 +21,11 @@ export const FUNCOES_SQL_DA_MODERACAO = {
   ficha: 'participant_sheet_for_review',
   motivos: 'rejection_reasons_staff',
   decidir: 'review_receipt',
+  /**
+   * S-24 (`planilha_de_participantes`): reprovar com o motivo interno. Confere o motivo e chama a `review_receipt` com o
+   * motivo genérico, na mesma transação.
+   */
+  recusar: 'reject_receipt',
   liberar: 'release_receipt',
   /** S-14 (migração `devolver_para_correcao`): devolver o cupom reservado e, só a gestão, o já recusado. */
   devolver: 'return_receipt',
@@ -153,6 +158,14 @@ export const respostaDecisao = z.object({
   pontos_creditados: inteiro.optional(),
   pontos: inteiro.optional(),
   permite_reenvio: z.boolean().optional(),
+})
+
+/** S-24: `reject_receipt`, a resposta da `review_receipt` com o motivo interno gravado. */
+export const respostaRecusa = z.object({
+  id: idDoBanco,
+  status: z.literal('reprovado'),
+  permite_reenvio: z.boolean().optional(),
+  motivo_interno: z.enum(MOTIVOS_INTERNOS),
 })
 
 /** S-14: `return_receipt` e `return_rejected_receipt` (a recusa devolvida já virou falha no `chamar`). */

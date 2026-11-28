@@ -15,30 +15,25 @@ import {
 import type { Resposta } from './dubles.fixture.ts'
 import { nomeDoMembroDeTeste } from './equipe.ts'
 import type { ChamadaDaCli } from './executor.ts'
-import { CONTRATO_DA_CLI_4, formatarRoteiro4, rodarRoteiro4 } from './roteiro4.ts'
+import { CONTRATO_DA_CLI_4, formatarRoteiro4, marcaDaExecucao, rodarRoteiro4 } from './roteiro4.ts'
 
 const FOTO_1 = 'cccccccc-0000-4000-8000-000000000001'
-const FOTO_2 = 'cccccccc-0000-4000-8000-000000000002'
+const GENERICO = 'O cupom não foi aprovado na análise.'
+const INTERNO = 'Foto ilegível ou cortada'
 
-/** A CLI como as specs a descrevem: conta e admin (A), cupom e leituras (U), moderação (M). */
+/** A CLI como as specs a descrevem: conta e admin (A), cupom e leituras (U), moderação e planilha (M; S-24). */
 function padrao(): Record<string, Resposta> {
   let chave = ''
   let cpf = '***.***.***-**'
-  const cupom = (id: number, pontos = 9) => ({
-    id,
-    protocolo: `C-${String(id)}`,
-    pontos,
-    status: 'em_analise',
-    prazo_ate: '2026-10-27T13:00:00.000Z',
-  })
-  const ver = (id: number, foto: string, reenvio_de: string | null) =>
+  let nome = ''
+  const ver = (id: number) =>
     okJson({
       id,
       protocolo: `C-${String(id)}`,
       chave: `…${chave.slice(-6)}`,
-      reenvio_de,
+      reenvio_de: null,
       participante: { nome: 'Persona Q.', cpf },
-      fotos: [{ foto_id: foto, ordem: 1 }],
+      fotos: [{ foto_id: FOTO_1, ordem: 1 }],
       pagina: { obrigatoria: false, url: null },
       sinais: [{ codigo: 'conta_nova' }],
       risco: 10,
@@ -47,6 +42,7 @@ function padrao(): Record<string, Resposta> {
     'conta criar': (c) => {
       const digitos = valorDe(c, '--cpf') ?? ''
       cpf = `***.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-**`
+      nome = valorDe(c, '--nome') ?? ''
       return okJson({ email: 'p***@teste.local' })
     },
     'conta confirmar': () => okJson({ primeiro_nome: 'Persona' }),
@@ -54,40 +50,18 @@ function padrao(): Record<string, Resposta> {
       chave = valorDe(c, '--chave') ?? ''
       return okJson({ chave, uf: 'SP', emissao: '10/2026' })
     },
-    'cupom url': (_c, vez) => okJson({ foto_id: vez === 1 ? FOTO_1 : FOTO_2, expira_em: '2026-10-25T13:05:00.000Z' }),
+    'cupom url': () => okJson({ foto_id: FOTO_1, expira_em: '2026-10-25T13:05:00.000Z' }),
     'cupom processar': (c) => okJson({ foto_id: valorDe(c, '--foto'), bytes_final: 900, metadados_removidos: true }),
-    'cupom enviar': () => okJson(cupom(123)),
-    'cupom reenviar': () => okJson(cupom(124)),
+    'cupom enviar': () =>
+      okJson({ id: 123, protocolo: 'C-123', pontos: 9, status: 'em_analise', prazo_ate: '2026-10-27T13:00:00.000Z' }),
     'admin entrar': (_c, vez) =>
-      vez === 1 ? okJson({ proximo: 'cadastrar_totp' }) : okJson({ sessao_expira_em: '2026-10-25T21:00:00.000Z' }),
+      vez % 2 === 1 ? okJson({ proximo: 'cadastrar_totp' }) : okJson({ sessao_expira_em: '2026-10-25T21:00:00.000Z' }),
     'admin mfa': () => okJson({ mfa_ativo: true }),
-    'moderacao abrir': (c) => {
-      const id = Number((valorDe(c, '--protocolo') ?? '').slice(2))
-      return okJson({ id, protocolo: `C-${String(id)}`, reservado_ate: '2026-10-25T13:10:00.000Z' })
-    },
-    'moderacao ver': (c) => (valorDe(c, '--id') === '123' ? ver(123, FOTO_1, null) : ver(124, FOTO_2, 'C-123')),
+    'moderacao abrir': () => okJson({ id: 123, protocolo: 'C-123', reservado_ate: '2026-10-25T13:10:00.000Z' }),
+    'moderacao ver': () => ver(123),
     'moderacao foto': (c) => okJson({ foto_id: valorDe(c, '--foto'), vista: true }),
-    'moderacao motivos': () =>
-      okJson([
-        {
-          id: 1,
-          texto: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
-          permite_reenvio: true,
-          sinaliza_conta: false,
-        },
-        { id: 2, texto: 'Itens declarados não conferem com o cupom.', permite_reenvio: false, sinaliza_conta: false },
-        {
-          id: 4,
-          texto: 'Suspeita de fraude: imagem repetida ou adulterada.',
-          permite_reenvio: false,
-          sinaliza_conta: true,
-        },
-      ]),
-    'moderacao decidir': (c) =>
-      c.args.includes('--reprovar')
-        ? okJson({ id: 123, status: 'reprovado', permite_reenvio: true })
-        : okJson({ id: 124, status: 'aprovado', pontos_creditados: 6 }),
-    // S-23: o aviso de recusa com o protocolo e o cupom, e a tela do cupom (sem dado da equipe nem URL da foto).
+    'moderacao decidir': () => okJson({ id: 123, status: 'reprovado', permite_reenvio: false, motivo_interno: 'foto' }),
+    // S-23: o aviso de recusa com o protocolo e o cupom (o genérico), e a tela do cupom (sem dado da equipe).
     'avisos listar': () =>
       okJson({
         itens: [
@@ -95,7 +69,7 @@ function padrao(): Record<string, Resposta> {
             id: 9,
             tipo: 'cupom_reprovado',
             titulo: 'Cupom reprovado',
-            texto: 'Cupom C-123: Foto ilegível: envie uma nova foto com o cupom inteiro.',
+            texto: 'O cupom C-123 não foi aprovado na análise.',
             lida: false,
             em: '2026-10-25T13:06:00.000Z',
             link: null,
@@ -105,41 +79,137 @@ function padrao(): Record<string, Resposta> {
         proximo_cursor: null,
         nao_lidas: 1,
       }),
-    'cupom ver': (c) =>
-      okJson({
-        id: 123,
-        protocolo: valorDe(c, '--protocolo'),
-        status: 'reprovado',
-        pontos: 0,
-        pontos_declarados: 9,
-        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
-        pode_reenviar: true,
-        foto: true,
-      }),
+    'cupom ver': (c, vez) =>
+      okJson(
+        vez === 1
+          ? {
+              id: 123,
+              protocolo: valorDe(c, '--protocolo'),
+              status: 'reprovado',
+              pontos: 0,
+              pontos_declarados: 9,
+              pontos_creditados: null,
+              motivo: GENERICO,
+              pode_reenviar: false,
+              foto: true,
+            }
+          : {
+              id: 123,
+              protocolo: valorDe(c, '--protocolo'),
+              status: 'aprovado',
+              pontos: 9,
+              pontos_declarados: 9,
+              pontos_aprovados: 9,
+              pontos_creditados: 9,
+              motivo: null,
+              pode_reenviar: false,
+              foto: true,
+            },
+      ),
     'historico cupons': () =>
       okJson({
         itens: [
+          { id: 123, protocolo: 'C-123', status: 'reprovado', pontos: 0, motivo: GENERICO, pode_reenviar: false },
+        ],
+        proximo_cursor: null,
+      }),
+    // S-24: a planilha (o nome completo aparece; o CPF, só mascarado), a pessoa, o cupom da equipe e a reavaliação.
+    'participantes listar': () =>
+      okJson({
+        itens: [
           {
-            id: 123,
-            protocolo: 'C-123',
-            status: 'reprovado',
-            pontos: 0,
-            motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
-            pode_reenviar: true,
+            id: ID_DO_PARTICIPANTE,
+            nome,
+            cpf,
+            uf: 'SP',
+            situacao: 'ativo',
+            cadastro_em: '2026-10-25T12:00:00.000Z',
+            cupons: 1,
           },
         ],
         proximo_cursor: null,
       }),
-    cartela: () => okJson({ acumulado: 6, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
+    'participantes ver': () =>
+      okJson({
+        participante: { id: ID_DO_PARTICIPANTE, nome, cpf, uf: 'SP', situacao: 'ativo', cupons: 1 },
+        cupons: {
+          itens: [
+            {
+              id: 123,
+              protocolo: 'C-123',
+              status: 'reprovado',
+              pontos_declarados: 9,
+              pontos_aprovados: null,
+              motivo_interno: { codigo: 'foto', texto: INTERNO },
+              reavaliado: false,
+            },
+          ],
+          proximo_cursor: null,
+        },
+      }),
+    'participantes cupom': () =>
+      okJson({
+        id: 123,
+        protocolo: 'C-123',
+        status: 'reprovado',
+        chave: `…${chave.slice(-6)}`,
+        participante: { id: ID_DO_PARTICIPANTE, nome, cpf, uf: 'SP', situacao: 'ativo' },
+        fotos: [{ foto_id: FOTO_1, ordem: 1 }],
+        motivo_recusa: GENERICO,
+        motivo_interno: { codigo: 'foto', texto: INTERNO },
+        decidido_por: { nome: nomeDoMembroDeTeste('auditor'), papel: 'auditor', papel_texto: 'Auditor' },
+        historico: [
+          { acao: 'cupom_recebido', rotulo: 'Cupom recebido', autor: { tipo: 'participante' }, dados: { pontos: 9 } },
+          { acao: 'cupom_reprovado', rotulo: 'Cupom recusado', autor: { tipo: 'equipe' }, dados: {} },
+          { acao: 'cupom_motivo_interno', rotulo: 'Motivo interno da recusa', dados: { motivo: 'foto' } },
+        ],
+        pode_reavaliar: true,
+      }),
+    'participantes foto': (c) => okJson({ protocolo: 'C-123', foto_id: valorDe(c, '--foto'), vista: true }),
+    'participantes reavaliar': () =>
+      okJson({
+        id: 123,
+        protocolo: 'C-123',
+        status: 'aprovado',
+        pontos_aprovados: 9,
+        pontos_creditados: 9,
+        brindes_concedidos: 0,
+        corrigido: false,
+      }),
+    cartela: () => okJson({ acumulado: 9, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
     'conta sair': () => okJson({}),
   }
 }
 
-async function rodar(sobrescritas: Readonly<Record<string, Resposta>> = {}, falharEquipe?: 'auditor') {
+async function rodar(sobrescritas: Readonly<Record<string, Resposta>> = {}, falharEquipe?: 'auditor' | 'gestao') {
   const cli = cliFalsa({ ...padrao(), ...sobrescritas })
   const motor = dublesDoMotor(cli.chamadas, falharEquipe === undefined ? {} : { falharEquipe })
   const resultado = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...motor })
   return { resultado, ...cli, ...motor }
+}
+
+/** Roda com as respostas padrão ajustadas na mesma instância (as respostas guardam o que a conta criar mandou). */
+async function rodarCom(mudar: (respostas: Record<string, Resposta>) => void) {
+  const respostas = padrao()
+  mudar(respostas)
+  const cli = cliFalsa(respostas)
+  const motor = dublesDoMotor(cli.chamadas)
+  const resultado = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...motor })
+  return { resultado, ...cli, ...motor }
+}
+
+/** Troca os `dados` da resposta padrão de um comando. */
+function envolver(
+  respostas: Record<string, Resposta>,
+  comando: string,
+  mudar: (dados: Record<string, unknown>) => Record<string, unknown>,
+): void {
+  const base = respostas[comando]
+  respostas[comando] = (c, vez) => {
+    const r = base === undefined ? erroJson('sem_resposta') : base(c, vez)
+    const { dados } = JSON.parse(r.saida) as { dados: Record<string, unknown> }
+    return okJson(mudar(dados))
+  }
 }
 
 const SEQUENCIA = [
@@ -155,18 +225,19 @@ const SEQUENCIA = [
   'moderacao abrir',
   'moderacao ver',
   'moderacao foto',
-  'moderacao motivos',
   'moderacao decidir',
   'avisos listar',
   'cupom ver',
   'historico cupons',
-  'cupom url',
-  'cupom processar',
-  'cupom reenviar',
-  'moderacao abrir',
-  'moderacao ver',
-  'moderacao foto',
-  'moderacao decidir',
+  'participantes listar',
+  'participantes ver',
+  'participantes cupom',
+  'admin entrar',
+  'admin mfa',
+  'admin entrar',
+  'participantes foto',
+  'participantes reavaliar',
+  'cupom ver',
   'cartela',
   'conta sair',
 ]
@@ -176,341 +247,353 @@ const indice = (nome: string, vez = 1) => {
   return achados[vez - 1] ?? -1
 }
 
-describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI (plano v3 §8)', () => {
-  test('reprova por foto ilegível → reenvio com foto nova → corrige para menos → cartela com os pontos corrigidos', async () => {
+const evidencia = async (comando: string, resposta: Resposta, vez = 1) =>
+  (await rodar({ [comando]: resposta })).resultado.passos[indice(comando, vez)]?.evidencia
+
+const sessoesDe = (c: ChamadaDaCli | undefined) => c?.env?.BALY_CLI_FRENTE ?? ''
+
+describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela gestão (S-24), caixa-preta pela CLI', () => {
+  test('recusa com motivo interno → aviso → planilha → a gestão vê a foto e reavalia → o participante vê aprovado', async () => {
     const { chamadas, resultado } = await rodar()
     expect(chamadas.map(nomeDoComando)).toEqual(SEQUENCIA)
     for (const chamada of chamadas) expect(chamada.args).toContain('--json')
-    expect(resultado.passos.every((p) => p.estado === 'ok')).toBe(true)
+    expect(resultado.passos.filter((p) => p.estado !== 'ok')).toEqual([])
     expect(resultado.ok).toBe(true)
     expect(resultado.roteiro).toBe(4)
   })
 
-  test('os ids passam de um passo para o outro: o motivo da lista, o protocolo do reprovado e o do reenvio', async () => {
+  test('a recusa manda o motivo interno pela --decisao, e nunca o id de um motivo da lista antiga', async () => {
     const { por } = await rodar()
-    expect(por('moderacao decidir', 1)?.args).toEqual(
-      expect.arrayContaining(['--id', '123', '--reprovar', '--motivo', '1']),
+    const decidir = por('moderacao decidir')?.args ?? []
+    expect(decidir).toEqual(
+      expect.arrayContaining(['--id', '123', '--decisao', 'reprovar', '--motivo', CONTRATO_DA_CLI_4.motivoInterno]),
     )
-    expect(valorDe(por('cupom reenviar'), '--protocolo')).toBe('C-123')
-    expect(valorDe(por('cupom reenviar'), '--foto')).toBe(FOTO_2)
-    expect(valorDe(por('cupom enviar'), '--foto')).toBe(FOTO_1)
-    expect(valorDe(por('moderacao abrir', 2), '--protocolo')).toBe('C-124')
-    expect(valorDe(por('moderacao ver', 2), '--id')).toBe('124')
-    expect(valorDe(por('moderacao foto', 2), '--foto')).toBe(FOTO_2)
-    expect(por('moderacao decidir', 2)?.args).toEqual(
+    expect(CONTRATO_DA_CLI_4.motivoInterno).toBe('foto')
+    expect(decidir).not.toContain('--reprovar')
+    expect(por('moderacao motivos')).toBeUndefined()
+  })
+
+  test('os ids passam de um passo para o outro: a marca da busca, o id da pessoa, o protocolo e a foto', async () => {
+    const { por, resultado } = await rodar()
+    const nome = valorDe(por('conta criar'), '--nome') ?? ''
+    const marca = marcaDaExecucao(resultado.execucao)
+    expect(marca).toMatch(/^[A-P][a-p]{7}$/)
+    expect(nome).toBe(`Persona Roteiro Quatro ${marca}`)
+    expect(valorDe(por('participantes listar'), '--busca')).toBe(marca)
+    expect(valorDe(por('participantes ver'), '--id')).toBe(ID_DO_PARTICIPANTE)
+    expect(valorDe(por('participantes cupom'), '--protocolo')).toBe('C-123')
+    expect(valorDe(por('participantes foto'), '--protocolo')).toBe('C-123')
+    expect(valorDe(por('participantes foto'), '--foto')).toBe(FOTO_1)
+    expect(por('participantes reavaliar')?.args).toEqual(
       expect.arrayContaining([
-        '--id',
-        '124',
-        '--corrigir',
-        '--itens',
-        CONTRATO_DA_CLI_4.correcao,
+        '--protocolo',
+        'C-123',
+        '--decisao',
+        'aprovar',
         '--pagina',
         'confere',
+        '--justificativa',
+        CONTRATO_DA_CLI_4.justificativa,
       ]),
     )
-    const itens = por('cupom enviar')?.args.filter((_, i, a) => a[i - 1] === '--item')
-    expect(itens).toEqual(['trad_473=2', 'limao_sa_473=1'])
+    expect(valorDe(por('cupom ver', 2), '--protocolo')).toBe('C-123')
   })
 
-  test('duas fotos montadas na hora, diferentes entre si (o reenvio recusa a mesma foto), apagadas no fim', async () => {
-    const { por, fotos } = await rodar()
-    const [primeira, segunda] = [valorDe(por('cupom url', 1), '--arquivo'), valorDe(por('cupom url', 2), '--arquivo')]
-    expect(primeira).toMatch(/roteiro4-[0-9a-f]{8}-1\.jpg$/)
-    expect(segunda).toMatch(/roteiro4-[0-9a-f]{8}-2\.jpg$/)
-    expect(valorDe(por('cupom url', 1), '--turnstile')).toBe(TOKEN_DE_TESTE_TURNSTILE)
-    expect(fotos.size).toBe(0)
+  test('a planilha é consultada pelo auditor; a foto e a reavaliação, pela gestão (sessões separadas)', async () => {
+    const { por, resultado } = await rodar()
+    const auditor = `roteiro4-${resultado.execucao}-auditor`
+    const gestao = `roteiro4-${resultado.execucao}-gestao`
+    for (const comando of ['moderacao decidir', 'participantes listar', 'participantes ver', 'participantes cupom'])
+      expect(sessoesDe(por(comando))).toBe(auditor)
+    for (const comando of ['participantes foto', 'participantes reavaliar'])
+      expect(sessoesDe(por(comando))).toBe(gestao)
+    expect(sessoesDe(por('admin entrar', 3))).toBe(gestao)
   })
 
-  test('as duas fotos têm bytes diferentes', async () => {
-    const cli = cliFalsa(padrao())
-    const motor = dublesDoMotor(cli.chamadas)
-    const gravadas: Uint8Array[] = []
-    const arquivos = {
-      ...motor.arquivos,
-      gravarFoto: (nome: string, bytes: Uint8Array) => {
-        gravadas.push(bytes)
-        return motor.arquivos.gravarFoto(nome, bytes)
-      },
-    }
-    await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...motor, arquivos })
-    expect(gravadas).toHaveLength(2)
-    expect(Buffer.compare(gravadas[0] ?? new Uint8Array(), gravadas[1] ?? new Uint8Array())).not.toBe(0)
-  })
-
-  test('sem o motivo "Foto ilegível" que permita reenvio, o roteiro para antes de decidir', async () => {
-    const { resultado, chamadas } = await rodar({
-      'moderacao motivos': () =>
-        okJson([{ id: 2, texto: 'Itens declarados não conferem com o cupom.', permite_reenvio: false }]),
-    })
-    expect(resultado.passos[indice('moderacao motivos')]).toMatchObject({
-      estado: 'falhou',
-      evidencia: 'nenhum motivo "Foto ilegível" que permita reenvio',
-    })
-    expect(chamadas.filter((c) => nomeDoComando(c) === 'moderacao decidir')).toHaveLength(0)
-  })
-
-  test('reprovação que não permite reenvio, ou histórico sem "Enviar novamente", reprova o passo', async () => {
-    const semReenvio = await rodar({
-      'moderacao decidir': () => okJson({ id: 123, status: 'reprovado', permite_reenvio: false }),
-    })
-    expect(semReenvio.resultado.passos[indice('moderacao decidir')]?.evidencia).toBe(
-      'a reprovação por foto ilegível não permitiu o reenvio',
+  test('a recusa precisa voltar com o motivo interno gravado e sem reenvio (o genérico não permite)', async () => {
+    const recusa = (extra: Record<string, unknown>) => () =>
+      okJson({ id: 123, status: 'reprovado', permite_reenvio: false, motivo_interno: 'foto', ...extra })
+    expect(await evidencia('moderacao decidir', recusa({ motivo_interno: undefined }))).toBe(
+      'o motivo interno "foto" não voltou gravado',
     )
-    const historico = await rodar({
-      'historico cupons': () => okJson({ itens: [{ protocolo: 'C-123', status: 'reprovado', pode_reenviar: false }] }),
+    expect(await evidencia('moderacao decidir', recusa({ motivo_interno: 'outro' }))).toBe(
+      'o motivo interno "foto" não voltou gravado',
+    )
+    expect(await evidencia('moderacao decidir', recusa({ permite_reenvio: true }))).toBe(
+      'a recusa com o motivo genérico permitiu o reenvio',
+    )
+    expect(await evidencia('moderacao decidir', recusa({ status: 'aprovado' }))).toBe(
+      'status "aprovado", esperado reprovado',
+    )
+    const recusada = await rodar({ 'moderacao decidir': () => erroJson('motivo_obrigatorio') })
+    expect(recusada.resultado.passos[indice('moderacao decidir')]).toMatchObject({
+      estado: 'falhou',
+      codigo_erro: 'motivo_obrigatorio',
     })
-    expect(historico.resultado.passos[indice('historico cupons')]?.evidencia).toBe('pode_reenviar não veio verdadeiro')
   })
 
-  test('S-23: o aviso de recusa precisa trazer o cupom e o protocolo; a tela do cupom, o protocolo pedido', async () => {
-    const { por } = await rodar()
-    expect(valorDe(por('cupom ver'), '--protocolo')).toBe('C-123')
-    const aviso = (extra: Record<string, unknown>) => () =>
-      okJson({
-        itens: [{ id: 9, tipo: 'cupom_reprovado', texto: 'O cupom C-123 não foi aprovado na análise.', ...extra }],
-      })
-    const semCupom = await rodar({ 'avisos listar': aviso({ cupom: null }) })
-    expect(semCupom.resultado.passos[indice('avisos listar')]).toMatchObject({
-      estado: 'falhou',
-      evidencia: 'nenhum aviso de recusa com o cupom C-123',
-    })
-    const semProtocolo = await rodar({ 'avisos listar': aviso({ cupom: 'C-123', texto: 'Cupom reprovado.' }) })
-    expect(semProtocolo.resultado.passos[indice('avisos listar')]?.evidencia).toBe(
+  test('o participante recebe o aviso genérico com o protocolo, e nunca o motivo interno', async () => {
+    const aviso =
+      (texto: string, extra: Record<string, unknown> = {}) =>
+      () =>
+        okJson({
+          itens: [{ id: 9, tipo: 'cupom_reprovado', titulo: 'Cupom reprovado', texto, cupom: 'C-123', ...extra }],
+        })
+    expect(await evidencia('avisos listar', aviso(`O cupom C-123 não foi aprovado na análise. ${INTERNO}`))).toBe(
+      'a saída trouxe o motivo interno da recusa',
+    )
+    expect(await evidencia('avisos listar', aviso('Cupom C-123: Foto ilegível: envie uma nova foto.'))).toBe(
+      'o texto do aviso de C-123 não é o da recusa genérica',
+    )
+    expect(await evidencia('avisos listar', aviso('O cupom C-1234 não foi aprovado na análise.'))).toBe(
       'o aviso de recusa não cita C-123 no texto',
     )
-  })
-
-  test('S-23: a tela do cupom sem a foto, com dado da equipe ou com a URL da foto reprova o passo', async () => {
-    const ver = (extra: Record<string, unknown>) => () =>
-      okJson({
-        id: 123,
-        protocolo: 'C-123',
-        status: 'reprovado',
-        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
-        pode_reenviar: true,
-        foto: true,
-        ...extra,
-      })
-    const semFoto = await rodar({ 'cupom ver': ver({ foto: false }) })
-    expect(semFoto.resultado.passos[indice('cupom ver')]?.evidencia).toBe('a foto do cupom não veio')
-    for (const campo of ['risco', 'sinais', 'pagina', 'participante', 'reviewed_by', 'foto_url', 'foto_caminho']) {
-      const comEquipe = await rodar({ 'cupom ver': ver({ [campo]: 1 }) })
-      expect(comEquipe.resultado.passos[indice('cupom ver')]?.evidencia).toBe(`a tela do cupom trouxe ${campo}`)
-    }
-    const url = 'https://abcdefghij0123456789.supabase.co/storage/v1/object/sign/cupons/u/f.jpg?token=t'
-    const comUrl = await rodar({ 'cupom ver': ver({ link: url }) })
-    expect(comUrl.resultado.passos[indice('cupom ver')]?.evidencia).toBe('a saída trouxe uma URL assinada')
-    const outro = await rodar({ 'cupom ver': ver({ status: 'em_analise' }) })
-    expect(outro.resultado.passos[indice('cupom ver')]?.estado).toBe('falhou')
-    const antes = await rodar({ 'cupom ver': () => erroJson('cupom_nao_encontrado') })
-    expect(antes.resultado.passos[indice('cupom ver')]).toMatchObject({
-      estado: 'falhou',
-      codigo_erro: 'cupom_nao_encontrado',
-    })
-  })
-
-  test('S-23: o aviso é o da recusa deste cupom: o protocolo inteiro, o título e o texto com o motivo antigo', async () => {
-    const motivo = 'Foto ilegível: envie uma nova foto com o cupom inteiro.'
-    const aviso = (extra: Record<string, unknown>) => () =>
-      okJson({
-        itens: [
-          {
-            id: 9,
-            tipo: 'cupom_reprovado',
-            titulo: 'Cupom reprovado',
-            texto: `Cupom C-123: ${motivo}`,
-            cupom: 'C-123',
-            ...extra,
-          },
-        ],
-      })
-    const evidencia = async (extra: Record<string, unknown>) =>
-      (await rodar({ 'avisos listar': aviso(extra) })).resultado.passos[indice('avisos listar')]?.evidencia
-    // "C-1234" contém "C-123": o protocolo precisa vir inteiro no texto.
-    expect(await evidencia({ texto: `Cupom C-1234: ${motivo}` })).toBe('o aviso de recusa não cita C-123 no texto')
-    expect(await evidencia({ titulo: 'Cupom aprovado' })).toBe('o aviso de C-123 não tem o título "Cupom reprovado"')
-    // O "Foto ilegível" é um motivo antigo: o texto é "Cupom C-<id>: <motivo>" (texto_da_recusa), não o genérico.
-    expect(await evidencia({ texto: 'O cupom C-123 não foi aprovado na análise.' })).toBe(
-      'o texto do aviso de C-123 não é "Cupom C-123: " seguido do motivo da recusa',
+    expect(await evidencia('avisos listar', aviso('O cupom C-123 não foi aprovado na análise.', { cupom: null }))).toBe(
+      'nenhum aviso de recusa com o cupom C-123',
     )
-    expect(await evidencia({ texto: `Cupom C-123: ${motivo} Outro texto.` })).toBe(
-      'o texto do aviso de C-123 não é "Cupom C-123: " seguido do motivo da recusa',
-    )
-    expect(await evidencia({ tipo: 'cupom_recebido' })).toBe('nenhum aviso de recusa com o cupom C-123')
+    expect(
+      await evidencia(
+        'avisos listar',
+        aviso('O cupom C-123 não foi aprovado na análise.', { titulo: 'Cupom aprovado' }),
+      ),
+    ).toBe('o aviso de C-123 não tem o título "Cupom reprovado"')
   })
 
-  test('S-23: a tela do cupom traz o mesmo motivo que o aviso levava e o "Enviar nova foto"', async () => {
-    const ver = (extra: Record<string, unknown>) => () =>
-      okJson({
-        id: 123,
-        protocolo: 'C-123',
-        status: 'reprovado',
-        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
-        pode_reenviar: true,
-        foto: true,
-        ...extra,
-      })
-    const evidencia = async (extra: Record<string, unknown>) =>
-      (await rodar({ 'cupom ver': ver(extra) })).resultado.passos[indice('cupom ver')]?.evidencia
-    // Começa como o da foto, mas não é o texto do motivo escolhido (o que o aviso levou).
-    expect(await evidencia({ motivo: 'Foto ilegível (anotação da equipe).' })).toBe(
-      'o motivo não é o texto que o aviso de recusa levava',
-    )
-    expect(await evidencia({ motivo: null })).toBe('o motivo não é o texto que o aviso de recusa levava')
-    expect(await evidencia({ pode_reenviar: false })).toBe('pode_reenviar não veio verdadeiro')
-    expect(await evidencia({ motivo_interno: 'foto' })).toBe('a tela do cupom trouxe motivo_interno')
-  })
-
-  test('S-23: o sino e a tela do cupom não dizem quem decidiu (o e-mail e o nome do auditor)', async () => {
-    let emailDoAuditor = ''
-    const respostas = padrao()
-    const entrar = respostas['admin entrar']
-    respostas['admin entrar'] = (c, vez) => {
-      emailDoAuditor = valorDe(c, '--email') ?? ''
-      return entrar === undefined ? erroJson('sem_resposta') : entrar(c, vez)
-    }
-    respostas['cupom ver'] = (c) =>
+  test('a tela do cupom recusado: o genérico, sem reenvio, com a foto e nada da equipe', async () => {
+    const ver = (extra: Record<string, unknown>) => (c: ChamadaDaCli) =>
       okJson({
         id: 123,
         protocolo: valorDe(c, '--protocolo'),
         status: 'reprovado',
-        motivo: 'Foto ilegível: envie uma nova foto com o cupom inteiro.',
-        pode_reenviar: true,
+        motivo: GENERICO,
+        pode_reenviar: false,
         foto: true,
-        decidido: emailDoAuditor,
+        ...extra,
       })
-    const cli = cliFalsa(respostas)
-    const motor = dublesDoMotor(cli.chamadas)
-    const comEmail = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...motor })
-    expect(emailDoAuditor).toBe(motor.membros[0]?.email)
-    expect(comEmail.passos[indice('cupom ver')]?.evidencia).toBe('a saída trouxe o e-mail do auditor')
-
-    const comNome = await rodar({
-      'avisos listar': () =>
-        okJson({
-          itens: [
-            {
-              id: 9,
-              tipo: 'cupom_reprovado',
-              titulo: 'Cupom reprovado',
-              texto: `Cupom C-123: recusado por ${nomeDoMembroDeTeste('auditor')}.`,
-              cupom: 'C-123',
-            },
-          ],
-        }),
-    })
-    expect(comNome.resultado.passos[indice('avisos listar')]?.evidencia).toBe('a saída trouxe o nome do auditor')
+    expect(await evidencia('cupom ver', ver({ motivo: INTERNO }))).toBe('a saída trouxe o motivo interno da recusa')
+    expect(await evidencia('cupom ver', ver({ motivo: 'Outro texto.' }))).toBe(
+      'o motivo não é o genérico que o aviso levou',
+    )
+    expect(await evidencia('cupom ver', ver({ pode_reenviar: true }))).toBe(
+      'a recusa com o motivo genérico permitiu o reenvio',
+    )
+    expect(await evidencia('cupom ver', ver({ foto: false }))).toBe('a foto do cupom não veio')
+    for (const campo of [
+      'risco',
+      'sinais',
+      'participante',
+      'motivo_interno',
+      'reavaliacao',
+      'decidido_por',
+      'foto_url',
+    ]) {
+      expect(await evidencia('cupom ver', ver({ [campo]: 1 }))).toBe(`a tela do cupom trouxe ${campo}`)
+    }
+    const url = 'https://abcdefghij0123456789.supabase.co/storage/v1/object/sign/cupons/u/f.jpg?token=t'
+    expect(await evidencia('cupom ver', ver({ link: url }))).toBe('a saída trouxe uma URL assinada')
   })
 
-  test('reenvio com a mesma foto, com outros pontos ou devolvendo o mesmo cupom reprova o passo', async () => {
-    const mesmaFoto = await rodar({ 'cupom reenviar': () => erroJson('reenvio_mesma_foto') })
-    expect(mesmaFoto.resultado.passos[indice('cupom reenviar')]).toMatchObject({
-      estado: 'falhou',
-      codigo_erro: 'reenvio_mesma_foto',
-    })
-    const outrosPontos = await rodar({
-      'cupom reenviar': () => okJson({ id: 124, protocolo: 'C-124', pontos: 12, status: 'em_analise' }),
-    })
-    expect(outrosPontos.resultado.passos[indice('cupom reenviar')]?.evidencia).toBe('pontos 12, esperado 9')
-    const mesmoCupom = await rodar({
-      'cupom reenviar': () => okJson({ id: 123, protocolo: 'C-123', pontos: 9, status: 'em_analise' }),
-    })
-    expect(mesmoCupom.resultado.passos[indice('cupom reenviar')]?.evidencia).toBe(
-      'o reenvio devolveu o mesmo cupom, e não um novo',
+  test('o histórico do participante: reprovado, com o genérico e sem "Enviar novamente"', async () => {
+    const historico = (extra: Record<string, unknown>) => () =>
+      okJson({ itens: [{ protocolo: 'C-123', status: 'reprovado', motivo: GENERICO, pode_reenviar: false, ...extra }] })
+    expect(await evidencia('historico cupons', historico({ pode_reenviar: true }))).toBe(
+      'a recusa com o motivo genérico permitiu o reenvio',
+    )
+    expect(await evidencia('historico cupons', historico({ motivo: 'Foto ilegível: envie de novo.' }))).toBe(
+      'o motivo não é o genérico',
+    )
+    expect(await evidencia('historico cupons', historico({ status: 'aprovado' }))).toBe(
+      'status "aprovado", esperado reprovado',
     )
   })
 
-  test('o auditor precisa ver que o cupom é reenvio do reprovado', async () => {
-    const { resultado } = await rodar({
-      'moderacao ver': (c: ChamadaDaCli) =>
-        okJson({
-          id: Number(valorDe(c, '--id')),
-          protocolo: `C-${valorDe(c, '--id') ?? ''}`,
-          chave: '…',
-          reenvio_de: null,
-        }),
+  test('a planilha precisa achar o participante de teste pela busca, só com o CPF mascarado', async () => {
+    const lista = (itens: unknown[]) => () => okJson({ itens, proximo_cursor: null })
+    expect(await evidencia('participantes listar', lista([]))).toBe(
+      'o participante de teste não está na planilha (busca pela marca da execução)',
+    )
+    const outra = await rodar({
+      'participantes listar': lista([
+        { id: ID_DO_PARTICIPANTE, nome: 'Persona Roteiro Quatro Outra', cpf: '***.000.000-**', cupons: 1 },
+      ]),
     })
-    expect(resultado.passos[indice('moderacao ver')]?.estado).toBe('falhou')
+    expect(outra.resultado.passos[indice('participantes listar')]?.evidencia).toBe(
+      'o participante de teste não está na planilha (busca pela marca da execução)',
+    )
+    // O CPF completo na saída é um vazamento (o motor confere todas as saídas).
+    let cpf = ''
+    const vazou = await rodarCom((respostas) => {
+      const criar = respostas['conta criar']
+      respostas['conta criar'] = (c, vez) => {
+        cpf = valorDe(c, '--cpf') ?? ''
+        return criar === undefined ? erroJson('sem_resposta') : criar(c, vez)
+      }
+      envolver(respostas, 'participantes listar', (d) => ({ ...d, cpf_do_primeiro: cpf }))
+    })
+    expect(vazou.resultado.passos[indice('participantes listar')]?.evidencia).toBe('a saída trouxe o CPF completo')
   })
 
-  test('correção com crédito diferente de 6 ou recusada (correcao_invalida) reprova o passo; cartela confere os 6', async () => {
-    const credito = await rodar({
-      'moderacao decidir': (c) =>
-        c.args.includes('--reprovar')
-          ? okJson({ id: 123, status: 'reprovado', permite_reenvio: true })
-          : okJson({ id: 124, status: 'aprovado', pontos_creditados: 9 }),
+  test('a pessoa: o participante de teste, mascarado, com o cupom recusado e o motivo interno', async () => {
+    const passo = async (mudar: (d: Record<string, unknown>) => Record<string, unknown>) =>
+      (
+        await rodarCom((r) => {
+          envolver(r, 'participantes ver', mudar)
+        })
+      ).resultado.passos[indice('participantes ver')]?.evidencia
+    const cupom = (extra: Record<string, unknown>) => (d: Record<string, unknown>) => ({
+      ...d,
+      cupons: { itens: [{ protocolo: 'C-123', status: 'reprovado', motivo_interno: { codigo: 'foto' }, ...extra }] },
     })
-    expect(credito.resultado.passos[indice('moderacao decidir', 2)]?.evidencia).toBe('pontos_creditados 9, esperado 6')
-    const invalida = await rodar({
-      'moderacao decidir': (c) =>
-        c.args.includes('--reprovar')
-          ? okJson({ id: 123, status: 'reprovado', permite_reenvio: true })
-          : erroJson('correcao_invalida'),
-    })
-    expect(invalida.resultado.passos[indice('moderacao decidir', 2)]?.codigo_erro).toBe('correcao_invalida')
-    const cartela = await rodar({ cartela: () => okJson({ acumulado: 9, em_analise: 0 }) })
-    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('acumulado 9 e em_analise 0; esperado 6 e 0')
+    expect(await passo((d) => ({ ...d, participante: { ...(d.participante as object), id: 'outro' } }))).toBe(
+      'a pessoa aberta não é o participante de teste',
+    )
+    expect(await passo((d) => ({ ...d, participante: { ...(d.participante as object), cpf: '***.***.***-**' } }))).toBe(
+      'o CPF da pessoa não saiu mascarado como o contrato',
+    )
+    expect(await passo(cupom({ motivo_interno: null }))).toBe('C-123 sem o motivo interno "foto" na pessoa')
+    expect(await passo(cupom({ status: 'aprovado' }))).toBe('C-123 com status "aprovado" na pessoa, esperado reprovado')
+    expect(await passo((d) => ({ ...d, cupons: { itens: [] } }))).toBe('C-123 não está nos cupons da pessoa')
   })
 
-  test('a saída do auditor não pode ter a chave inteira nem o e-mail do participante', async () => {
+  test('o cupom da equipe: motivo interno, genérico, quem recusou, histórico e o "Reavaliar"; sem caminho nem URL', async () => {
+    const passo = async (mudar: (d: Record<string, unknown>) => Record<string, unknown>) =>
+      (
+        await rodarCom((r) => {
+          envolver(r, 'participantes cupom', mudar)
+        })
+      ).resultado.passos[indice('participantes cupom')]?.evidencia
+    expect(await passo((d) => ({ ...d, status: 'aprovado' }))).toBe('status "aprovado", esperado reprovado')
+    expect(await passo((d) => ({ ...d, motivo_interno: null }))).toBe('sem o motivo interno "foto" no cupom')
+    expect(await passo((d) => ({ ...d, motivo_recusa: 'Outro texto.' }))).toBe(
+      'o motivo que o participante vê não é o genérico',
+    )
+    expect(await passo((d) => ({ ...d, participante: { cpf: '***.***.***-**' } }))).toBe(
+      'o CPF do participante não saiu mascarado como o contrato',
+    )
+    expect(await passo((d) => ({ ...d, decidido_por: { nome: 'Outra pessoa' } }))).toBe(
+      'a recusa não aparece como do auditor de teste',
+    )
+    expect(await passo((d) => ({ ...d, historico: (d.historico as unknown[]).slice(0, 2) }))).toBe(
+      'o histórico não tem o motivo interno da recusa',
+    )
+    expect(await passo((d) => ({ ...d, pode_reavaliar: false }))).toBe('o cupom recusado não pode ser reavaliado')
+    expect(await passo((d) => ({ ...d, fotos: [] }))).toBe('o cupom não traz a foto enviada')
+    expect(
+      await passo((d) => ({ ...d, extra: 'https://x.supabase.co/storage/v1/object/sign/cupons/a.jpg?token=t' })),
+    ).toBe('a saída trouxe uma URL assinada')
+    expect(await passo((d) => ({ ...d, extra: `${ID_DO_PARTICIPANTE}/${FOTO_1}.jpg` }))).toBe(
+      'a saída trouxe um caminho de foto',
+    )
+  })
+
+  test('a chave inteira na planilha é um vazamento (a CLI mostra só os 6 últimos caracteres)', async () => {
     const respostas = padrao()
-    const checar = respostas['cupom checar-chave']
     let chave = ''
+    const checar = respostas['cupom checar-chave']
     respostas['cupom checar-chave'] = (c, vez) => {
       chave = valorDe(c, '--chave') ?? ''
       return checar === undefined ? erroJson('sem_resposta') : checar(c, vez)
     }
-    respostas['moderacao motivos'] = () => okJson([{ id: 1, texto: chave, permite_reenvio: true }])
+    respostas['participantes cupom'] = () => okJson({ id: 123, chave })
     const cli = cliFalsa(respostas)
-    const motor = dublesDoMotor(cli.chamadas)
-    const resultado = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...motor })
-    expect(resultado.passos[indice('moderacao motivos')]).toMatchObject({
-      estado: 'falhou',
-      evidencia: 'a saída trouxe a chave inteira',
-    })
-
-    const outras = padrao()
-    const criar = outras['conta criar']
-    let email = ''
-    outras['conta criar'] = (c, vez) => {
-      email = valorDe(c, '--email') ?? ''
-      return criar === undefined ? erroJson('sem_resposta') : criar(c, vez)
-    }
-    outras['moderacao foto'] = () => okJson({ vista: true, dono: email })
-    const cli2 = cliFalsa(outras)
-    const vazaEmail = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli2.executor, ...dublesDoMotor(cli2.chamadas) })
-    expect(vazaEmail.passos[indice('moderacao foto')]?.evidencia).toBe('a saída trouxe o e-mail do participante')
+    const r = await rodarRoteiro4({ alvo: ALVO_DEV, executor: cli.executor, ...dublesDoMotor(cli.chamadas) })
+    expect(r.passos[indice('participantes cupom')]?.evidencia).toBe('a saída trouxe a chave inteira')
   })
 
-  test('limpeza: apaga o auditor, as fotos e as sessões; o participante com cupom fica (P-076)', async () => {
+  test('a gestão: foto vista antes; a reavaliação com o crédito do envio', async () => {
+    expect(await evidencia('participantes foto', () => okJson({ vista: false }))).toBe('a foto não veio como vista')
+    const semFoto = await rodar({ 'participantes reavaliar': () => erroJson('foto_nao_vista') })
+    expect(semFoto.resultado.passos[indice('participantes reavaliar')]).toMatchObject({
+      estado: 'falhou',
+      codigo_erro: 'foto_nao_vista',
+    })
+    expect(
+      await evidencia('participantes reavaliar', () =>
+        okJson({ id: 123, status: 'aprovado', pontos_aprovados: 9, pontos_creditados: 6, corrigido: false }),
+      ),
+    ).toBe('pontos_creditados 6, esperado 9')
+    expect(
+      await evidencia('participantes reavaliar', () =>
+        okJson({ id: 123, status: 'aprovado', pontos_aprovados: 9, pontos_creditados: 9, corrigido: true }),
+      ),
+    ).toBe('a reavaliação "aprovar" voltou como corrigida')
+  })
+
+  test('o participante vê o cupom aprovado com os pontos, sem a justificativa nem quem reavaliou', async () => {
+    const aprovado = (extra: Record<string, unknown>) => (c: ChamadaDaCli, vez: number) =>
+      vez === 1
+        ? okJson({
+            id: 123,
+            protocolo: 'C-123',
+            status: 'reprovado',
+            motivo: GENERICO,
+            pode_reenviar: false,
+            foto: true,
+          })
+        : okJson({
+            id: 123,
+            protocolo: valorDe(c, '--protocolo'),
+            status: 'aprovado',
+            pontos_creditados: 9,
+            motivo: null,
+            pode_reenviar: false,
+            foto: true,
+            ...extra,
+          })
+    expect(await evidencia('cupom ver', aprovado({ pontos_creditados: 6 }), 2)).toBe(
+      'C-123: status "aprovado" e pontos_creditados 6; esperado aprovado com 9',
+    )
+    expect(await evidencia('cupom ver', aprovado({ nota: CONTRATO_DA_CLI_4.justificativa }), 2)).toBe(
+      'a saída trouxe a justificativa da gestão',
+    )
+    expect(await evidencia('cupom ver', aprovado({ nota: nomeDoMembroDeTeste('gestao') }), 2)).toBe(
+      'a saída trouxe o nome da gestão',
+    )
+    expect(await evidencia('cupom ver', aprovado({ justificativa: 'x' }), 2)).toBe(
+      'a tela do cupom trouxe justificativa',
+    )
+    const cartela = await rodar({ cartela: () => okJson({ acumulado: 6, em_analise: 0 }) })
+    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('acumulado 6 e em_analise 0; esperado 9 e 0')
+  })
+
+  test('uma foto montada na hora, apagada no fim', async () => {
+    const { por, fotos } = await rodar()
+    expect(valorDe(por('cupom url'), '--arquivo')).toMatch(/roteiro4-[0-9a-f]{8}-1\.jpg$/)
+    expect(valorDe(por('cupom url'), '--turnstile')).toBe(TOKEN_DE_TESTE_TURNSTILE)
+    expect(fotos.size).toBe(0)
+  })
+
+  test('limpeza: apaga o auditor, a gestão, a foto e as sessões; o participante com cupom fica (P-076)', async () => {
     const { resultado, apagadas, membrosApagados, sessoesApagadas, membros } = await rodar()
-    expect(membros.map((m) => m.papel)).toEqual(['auditor'])
-    expect(membrosApagados).toEqual([membros[0]?.id])
+    expect(membros.map((m) => m.papel)).toEqual(['auditor', 'gestao'])
+    expect(membrosApagados).toEqual(membros.map((m) => m.id))
     expect(apagadas).toEqual([])
     expect(sessoesApagadas).toEqual([
       `roteiro4-${resultado.execucao}-participante`,
       `roteiro4-${resultado.execucao}-auditor`,
+      `roteiro4-${resultado.execucao}-gestao`,
     ])
     expect(resultado.limpeza.ok).toBe(true)
     expect(resultado.limpeza.evidencia).toContain('conta da persona mantida no dev')
   })
 
-  test('falha antes da foto: a limpeza apaga o participante e o auditor', async () => {
+  test('falha antes da foto: a limpeza apaga o participante e a equipe', async () => {
     const { resultado, chamadas, apagadas, membrosApagados } = await rodar({
       'cupom checar-chave': () => erroJson('chave_fora_periodo'),
     })
     expect(chamadas).toHaveLength(3)
     expect(apagadas).toEqual([ID_DO_PARTICIPANTE])
-    expect(membrosApagados).toHaveLength(1)
+    expect(membrosApagados).toHaveLength(2)
     expect(resultado.ok).toBe(false)
   })
 
-  test('sem auditor de teste: nenhum passo roda e nenhuma foto fica', async () => {
-    const { resultado, chamadas, fotos } = await rodar({}, 'auditor')
+  test('sem a gestão de teste: nenhum passo roda e nenhuma foto fica', async () => {
+    const { resultado, chamadas, fotos, membrosApagados } = await rodar({}, 'gestao')
     expect(chamadas).toEqual([])
     expect(resultado.preparacao).toEqual({ ok: false, evidencia: 'equipe de teste não criada (papel não gravado)' })
     expect(resultado.passos.every((p) => p.estado === 'pulado')).toBe(true)
     expect(fotos.size).toBe(0)
+    expect(membrosApagados).toHaveLength(1)
   })
 
   test('alvo fora do dev e da pilha local: recusa antes de criar qualquer coisa', async () => {
@@ -530,15 +613,14 @@ describe('Roteiro 4 · reprovação e correção, caixa-preta pela própria CLI 
       valorDe(criar, '--email') ?? '',
       valorDe(criar, '--cpf') ?? '',
       valorDe(chamadas[2], '--chave') ?? '',
-      membros[0]?.senha ?? '',
-      membros[0]?.email ?? '',
+      ...membros.flatMap((m) => [m.senha, m.email]),
       TOKEN_DE_TESTE_TURNSTILE,
     ]
     const legivel = formatarRoteiro4(resultado)
     for (const saida of [legivel, JSON.stringify(resultado)]) {
       for (const valor of proibidos) expect(saida).not.toContain(valor)
     }
-    expect(legivel).toContain('Roteiro 4 · Reprovação e correção')
+    expect(legivel).toContain('Roteiro 4 · Reprovação e reavaliação')
     expect(legivel).toContain('Roteiro 4 PASSOU.')
   })
 })

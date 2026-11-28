@@ -1,12 +1,13 @@
 import { decifrarCelular } from '../cripto/celular.ts'
 import type { Cripto } from '../cripto/index.ts'
+import { cpfMascaradoDaCifra } from '../cripto/cpfDaEquipe.ts'
 import { BUCKET_FOTOS } from '../cupom/armazem.ts'
-import { mascararCpf, nomeAbreviado } from '../cripto/mascaras.ts'
+import { nomeAbreviado } from '../cripto/mascaras.ts'
 import { decomporChave } from '../nfce/chave.ts'
 import { falha, ok } from '../nucleo/erros.ts'
-import type { CodigoErro } from '../nucleo/erros.ts'
+import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
 import { servico } from '../nucleo/servico.ts'
-import type { Servico } from '../nucleo/servico.ts'
+import type { AjudaComSessao, ResultadoSql, Servico } from '../nucleo/servico.ts'
 import {
   entradaFicha,
   entradaFoto,
@@ -64,32 +65,10 @@ export const ERROS_DA_FICHA = [
   'cupom_ja_decidido',
 ] as const satisfies readonly CodigoErro[]
 
-const CPF_OCULTO = '***.***.***-**'
-
-/**
- * O CPF só existe aqui, decifrado com o AAD da linha (`profiles.cpf_enc:<id>`), e só sai mascarado. Cifra que não
- * abre (AAD de outra linha, valor corrompido) sai oculta e fica registrada, sem derrubar a análise do cupom (como o
- * endereço na logística).
- */
-function cpfMascarado(
-  ajuda: { cripto(): Cripto; registrar(detalhe: string): void },
-  participante: { id: string; cpf_enc: string | null },
-): string {
-  if (participante.cpf_enc === null) return CPF_OCULTO
-  let cpf: string
-  try {
-    cpf = ajuda.cripto().decifrar(participante.cpf_enc, `profiles.cpf_enc:${participante.id}`)
-  } catch {
-    ajuda.registrar('cpf_enc_nao_abre')
-    return CPF_OCULTO
-  }
-  return mascararCpf(cpf)
-}
-
 /** Mesmo formato do CHECK de `consulta_uf`; outro endereço (http, javascript:…) não chega à tela. */
 const URL_DA_PAGINA = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s]*)?$/
 
-function urlDaPagina(url: string | null | undefined): string | null {
+export function urlDaPagina(url: string | null | undefined): string | null {
   return typeof url === 'string' && url.length <= 300 && URL_DA_PAGINA.test(url) && URL.canParse(url) ? url : null
 }
 
@@ -130,7 +109,7 @@ export const ver = servico({
       reenvio_de: c.reenvio_de === null || c.reenvio_de === undefined ? null : protocoloDoCupom(c.reenvio_de),
       participante: {
         nome: nomeAbreviado(p.nome ?? ''),
-        cpf: cpfMascarado(ajuda, p),
+        cpf: cpfMascaradoDaCifra(ajuda, p.id, p.cpf_enc),
         uf: p.uf ?? null,
         conta_dias: p.conta_dias,
         email_confirmado_dias: p.email_confirmado_dias ?? 0,
@@ -163,13 +142,42 @@ export const ver = servico({
 })
 
 /**
- * M5 (P-171: a vista só depois da URL). 1) O banco confere a reserva e devolve o caminho (`receipt_photo_path`, sem
- * gravar nada); o serviço confere que é o da foto pedida. 2) Assina por 60 s: arquivo ausente do Storage →
- * `foto_indisponivel`; Storage fora → `servico_pausado`; nos dois, a vista **não** é gravada e decidir continua
- * recusado (`foto_nao_vista`). 3) Só então grava a vista (`receipt_photo_view`, que confere tudo de novo); se ela
- * recusar (reserva vencida no meio), a URL não sai. `expira_em` é calculado antes da assinatura: nunca promete mais
- * do que a URL vale.
+ * A foto em dois passos (P-171: a vista só depois da URL), para a moderação e para a planilha (S-24). 1) O banco
+ * confere tudo e devolve o caminho (sem gravar nada); o serviço confere que é o da foto pedida, no bucket `cupons`.
+ * 2) Assina por 60 s: arquivo ausente do Storage → `foto_indisponivel`; Storage fora → `servico_pausado`; nos dois, a
+ * vista **não** é gravada (e decidir continua recusado: `foto_nao_vista`). 3) Só então grava a vista (que confere tudo
+ * de novo); se ela recusar, a URL não sai. `expira_em` é calculado antes da assinatura: nunca promete mais do que a URL
+ * vale. O caminho nunca sai, nem no registro.
  */
+export async function fotoEmDoisPassos(
+  fotos: AssinadorDeFotos,
+  ajuda: AjudaComSessao,
+  foto_id: string,
+  passos: { readonly caminho: () => Promise<ResultadoSql>; readonly vista: () => Promise<ResultadoSql> },
+): Promise<Resultado<SaidaFoto, CodigoErro>> {
+  const r = await passos.caminho()
+  if (!r.ok) return r
+  const lido = respostaFoto.safeParse(r.dados)
+  const caminho = lido.success ? lido.data.path : ''
+  const doBucket = !lido.success || lido.data.bucket === undefined || lido.data.bucket === BUCKET_FOTOS
+  if (!doBucket || REGEX_CAMINHO_DA_FOTO.exec(caminho)?.[1] !== foto_id) {
+    ajuda.registrar('caminho da foto fora do formato, de outra foto ou de outro bucket')
+    return falha('erro_interno')
+  }
+  const expira_em = new Date(Date.now() + VALIDADE_DA_URL_DA_FOTO_S * 1000).toISOString()
+  const assinada = await fotos.urlDeLeitura(caminho)
+  if (!assinada.ok) {
+    // Sem caminho nem protocolo no registro: só o motivo (o cupom já está no registro de acesso de quem pediu).
+    ajuda.registrar(`foto ${assinada.motivo} no Storage`)
+    return falha(assinada.motivo === 'ausente' ? 'foto_indisponivel' : 'servico_pausado')
+  }
+  const vista = await passos.vista()
+  if (!vista.ok) return vista
+  if (!respostaFotoVista.safeParse(vista.dados).success) return falha('erro_interno')
+  return ok<SaidaFoto>({ url: assinada.url, expira_em })
+}
+
+/** M5: a foto do cupom reservado (`receipt_photo_path` → assinatura → `receipt_photo_view`). */
 export function criarFoto(fotos: AssinadorDeFotos): Servico<SaidaFoto, (typeof ERROS_DA_FOTO)[number]> {
   return servico({
     nome: 'moderacao.foto',
@@ -178,28 +186,12 @@ export function criarFoto(fotos: AssinadorDeFotos): Servico<SaidaFoto, (typeof E
     erros: ERROS_DA_FOTO,
     papeis: PAPEIS,
     registrarAcesso: 'moderacao.foto',
-    executar: async ({ id, foto_id }, ajuda) => {
+    executar: ({ id, foto_id }, ajuda) => {
       const args = { p_id: id, p_foto_id: foto_id }
-      const r = await ajuda.sql.chamar(F.foto, args, COM_ATOR)
-      if (!r.ok) return r
-      const lido = respostaFoto.safeParse(r.dados)
-      const caminho = lido.success ? lido.data.path : ''
-      const doBucket = !lido.success || lido.data.bucket === undefined || lido.data.bucket === BUCKET_FOTOS
-      if (!doBucket || REGEX_CAMINHO_DA_FOTO.exec(caminho)?.[1] !== foto_id) {
-        ajuda.registrar('caminho da foto fora do formato, de outra foto ou de outro bucket')
-        return falha('erro_interno')
-      }
-      const expira_em = new Date(Date.now() + VALIDADE_DA_URL_DA_FOTO_S * 1000).toISOString()
-      const assinada = await fotos.urlDeLeitura(caminho)
-      if (!assinada.ok) {
-        // Sem caminho nem protocolo no registro: só o motivo (o cupom já está no registro de acesso do auditor).
-        ajuda.registrar(`foto ${assinada.motivo} no Storage`)
-        return falha(assinada.motivo === 'ausente' ? 'foto_indisponivel' : 'servico_pausado')
-      }
-      const vista = await ajuda.sql.chamar(F.fotoVista, args, COM_ATOR)
-      if (!vista.ok) return vista
-      if (!respostaFotoVista.safeParse(vista.dados).success) return falha('erro_interno')
-      return ok<SaidaFoto>({ url: assinada.url, expira_em })
+      return fotoEmDoisPassos(fotos, ajuda, foto_id, {
+        caminho: () => ajuda.sql.chamar(F.foto, args, COM_ATOR),
+        vista: () => ajuda.sql.chamar(F.fotoVista, args, COM_ATOR),
+      })
     },
   })
 }
@@ -262,7 +254,7 @@ export const ficha = servico({
     return ok<SaidaFicha>({
       participante: {
         nome: nomeAbreviado(p.nome ?? ''),
-        cpf: cpfMascarado(ajuda, p),
+        cpf: cpfMascaradoDaCifra(ajuda, p.id, p.cpf_enc),
         email: p.email ?? null,
         celular: celularDaFicha(ajuda, p),
         conta_dias: p.conta_dias,

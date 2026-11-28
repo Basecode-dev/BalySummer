@@ -13,12 +13,12 @@ import { Folha } from '@/components/painel/Folha'
 import { useAcao } from '@/components/painel/useAcao'
 import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { useAgora } from '@/components/painel/useAgora'
-import { MOTIVOS_DA_DEVOLUCAO, motivoDaRecusa, TEXTOS_DA_DEVOLUCAO } from '@baly/core/moderacao/esquemas'
+import { MOTIVOS_DA_DEVOLUCAO, TEXTOS_DA_DEVOLUCAO } from '@baly/core/moderacao/esquemas'
 import type {
   CodigoSinal,
   MotivoDaDevolucao,
+  MotivoInterno,
   ResultadoPagina,
-  SaidaMotivos,
   SaidaVer,
 } from '@baly/core/moderacao/esquemas'
 import { decidir, devolver, proximo } from '@/lib/acoes/moderacao'
@@ -34,10 +34,11 @@ import {
   enderecoDoCupom,
   linkSeguro,
   nivelRisco,
-  paginaDaDecisao,
+  pedidoDaDecisao,
 } from '@/lib/moderacao/regras'
 import type { Decisao, OrdemDaFila } from '@/lib/moderacao/regras'
 import { FichaParticipante } from './FichaParticipante'
+import { FormDaRecusa } from './FormDaRecusa'
 import { FotoCupom } from './FotoCupom'
 
 /**
@@ -45,7 +46,7 @@ import { FotoCupom } from './FotoCupom'
  * segue a tabela do guia §6.12 (página oficial × decisões) e deixa as decisões desabilitadas até a foto carregar;
  * **quem barra é o servidor** (`foto_nao_vista`, `pagina_pendente`, `conta_nao_aprovavel`, `correcao_invalida`…), e
  * a recusa aparece nos avisos do mockup, no topo. "Aprovar com correção" liga o modo de correção da tabela (só para
- * menos), com "Confirmar correção".
+ * menos), com "Confirmar correção". S-24: "Recusar" pede o motivo interno da lista (só a equipe vê).
  */
 export type CupomDaTela = Omit<SaidaVer, 'sinais'>
 
@@ -58,7 +59,6 @@ export interface SinalDaTela {
 export interface PropsCupomAberto {
   readonly cupom: CupomDaTela
   readonly sinais: readonly SinalDaTela[]
-  readonly motivos: SaidaMotivos | null
   readonly periodo: { readonly inicio: string; readonly fim: string } | null
   /** O filtro por sinal da fila, para pedir o próximo com o mesmo filtro. */
   readonly sinalDoFiltro: CodigoSinal | ''
@@ -91,7 +91,7 @@ function textoDaRecusa(falha: FalhaDaAcao): string {
   }
 }
 
-export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, ordem }: PropsCupomAberto) {
+export function CupomAberto({ cupom, sinais, periodo, sinalDoFiltro, ordem }: PropsCupomAberto) {
   const router = useRouter()
   const avisar = useAvisos()
   const executar = useAcao()
@@ -109,8 +109,6 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
   const [folhaDevolver, setFolhaDevolver] = useState(false)
   const [motivoDaDevolucao, setMotivoDaDevolucao] = useState<MotivoDaDevolucao | null>(null)
   const [devolvendo, setDevolvendo] = useState(false)
-  // Recusa única (10/11, pedido da Baly): sem escolher motivo; o painel manda sempre o genérico (`recusa_unica`).
-  const recusa = motivos === null ? null : motivoDaRecusa(motivos)
 
   const restante = agora === null ? null : segundosAte(cupom.reservado_ate, agora)
   const reservaValendo = encerrado === null && restante !== 0
@@ -150,17 +148,18 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
     router.refresh()
   }
 
-  async function decidirCom(decisao: Decisao) {
+  async function decidirCom(decisao: Decisao, motivo?: MotivoInterno) {
     setDecidindo(decisao)
     setFalha(null)
-    const valorDaPagina = paginaDaDecisao(decisao, pagina)
-    const pedido = {
+    // S-24: a recusa leva o motivo interno (o genérico que o participante vê é o banco que escolhe).
+    const pedido = pedidoDaDecisao({
       id: cupom.id,
       decisao,
-      ...(valorDaPagina === undefined ? {} : { pagina: valorDaPagina }),
-      ...(decisao === 'corrigir' ? { itens: correcao.itens } : {}),
-      ...(decisao === 'reprovar' && recusa !== null ? { motivo_id: recusa.id } : {}),
-    }
+      pagina,
+      itens: correcao.itens,
+      ...(motivo === undefined ? {} : { motivo }),
+    })
+    const valorDaPagina = pedido.pagina
     const r = await executar(() => decidir(pedido))
     if (!r.ok) {
       setDecidindo(null)
@@ -576,25 +575,12 @@ export function CupomAberto({ cupom, sinais, motivos, periodo, sinalDoFiltro, or
           setFolhaReprovar(false)
         }}
       >
-        <p className={px('peq suave')}>
-          O participante vê só que o cupom foi recusado, sem motivo, e não pode reenviar este documento.
-        </p>
-        {recusa === null ? (
-          <Aviso tipo="erro">{mensagem('erro_interno')}</Aviso>
-        ) : (
-          <form
-            className={px('pilha')}
-            style={g('14px')}
-            onSubmit={(e) => {
-              e.preventDefault()
-              void decidirCom('reprovar')
-            }}
-          >
-            <button className={px('botao botao--bloco')} type="submit" disabled={decidindo !== null}>
-              Recusar cupom
-            </button>
-          </form>
-        )}
+        <FormDaRecusa
+          enviando={decidindo !== null}
+          aoRecusar={(motivo) => {
+            void decidirCom('reprovar', motivo)
+          }}
+        />
       </Folha>
 
       <Folha

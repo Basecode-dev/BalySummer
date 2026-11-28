@@ -1,12 +1,12 @@
 'use server'
 
 import { equipe, limpar, nucleo } from '@/lib/servicos'
-import { comoInteiro, comoTexto, texto } from '@/lib/equipe/formulario'
+import { campoDe, comoInteiro, comoTexto, itensCorrigidos, texto } from '@/lib/equipe/formulario'
 
 /**
  * Ações da moderação (M2, M3, M5, M9 a M12, M16), todas do papel auditor (o banco confere `aal2`, TOTP recente e as
  * 8 h). Entrada campo a campo: do cliente vêm só id ou protocolo do cupom, motivo do "abrir", sinal do filtro, decisão,
- * motivo de reprovação, itens corrigidos, resultado da página e `foto_id`; nunca ator, pontos, status, risco ou URL.
+ * motivo interno da recusa, itens corrigidos, resultado da página e `foto_id`; nunca ator, pontos, status, risco ou URL.
  */
 
 /**
@@ -53,33 +53,19 @@ export async function ficha(protocolo: unknown, cursor: unknown) {
   return limpar(r)
 }
 
-function campo(origem: unknown, nome: string): unknown {
-  if (typeof origem !== 'object' || origem === null || !Object.hasOwn(origem, nome)) return undefined
-  return (origem as Record<string, unknown>)[nome]
-}
-
-/** Itens da correção: só `sku` e `qtd_aprovada` de cada um (até 60; o serviço aceita até 50). */
-function lerItens(valor: unknown): { sku: string; qtd_aprovada: unknown }[] | string {
-  if (!Array.isArray(valor)) return ''
-  return valor.slice(0, 60).map((item: unknown) => ({
-    sku: comoTexto(campo(item, 'sku')),
-    qtd_aprovada: comoInteiro(campo(item, 'qtd_aprovada')),
-  }))
-}
-
 /**
  * M9 a M12: uma decisão por vez. Cada decisão leva só os campos dela (o `pagina` que acompanha vem conferido pelo Zod
- * do serviço: `confere` com aprovar ou corrigir, `diverge` com reprovar, `nao_consegui` com liberar).
+ * do serviço: `confere` com aprovar ou corrigir, `diverge` com reprovar, `nao_consegui` com liberar). S-24: a recusa
+ * leva o motivo interno da lista (`motivo`); o motivo genérico que o participante vê é o banco que escolhe.
  */
 export async function decidir(pedido: unknown) {
-  const id = comoInteiro(campo(pedido, 'id'))
-  const decisao = comoTexto(campo(pedido, 'decisao'))
-  const pagina = comoTexto(campo(pedido, 'pagina'))
+  const id = comoInteiro(campoDe(pedido, 'id'))
+  const decisao = comoTexto(campoDe(pedido, 'decisao'))
+  const pagina = comoTexto(campoDe(pedido, 'pagina'))
   const comPagina = pagina === '' ? {} : { pagina }
   let entrada: Record<string, unknown>
-  if (decisao === 'corrigir') entrada = { id, decisao, itens: lerItens(campo(pedido, 'itens')), ...comPagina }
-  else if (decisao === 'reprovar')
-    entrada = { id, decisao, motivo_id: comoInteiro(campo(pedido, 'motivo_id')), ...comPagina }
+  if (decisao === 'corrigir') entrada = { id, decisao, itens: itensCorrigidos(campoDe(pedido, 'itens')), ...comPagina }
+  else if (decisao === 'reprovar') entrada = { id, decisao, motivo: comoTexto(campoDe(pedido, 'motivo')), ...comPagina }
   else entrada = { id, decisao, ...comPagina }
   const r = await (await equipe()).chamar(nucleo().moderacao.decidir, entrada)
   return limpar(r)

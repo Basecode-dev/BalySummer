@@ -7,8 +7,12 @@
  * 3. participante: `historico cupons` (devolvido, com o motivo e "Corrigir") → `cupom url` (foto 2) → `processar` →
  *    `cupom corrigir --protocolo` (3 Tradicional + 1 Limão: 12 pontos, com a foto nova);
  * 4. auditor: `moderacao abrir` do mesmo protocolo → `ver` (`correcao`: motivo, 9 pontos de antes, foto nova; só a foto
- *    nova) → `foto` → `decidir --aprovar` (12 pontos);
- * 5. participante: `cartela` com os 12 pontos → `conta sair`.
+ *    nova) → `foto` → `decidir --decisao corrigir --itens trad_473:2 --pagina confere` (a correção pelo auditor, só
+ *    para menos: a foto mostra 2 Tradicional, e não 3; 9 dos 12 pontos);
+ * 5. participante: `cartela` com os 9 pontos aprovados → `conta sair`.
+ *
+ * Desde a S-24 é este roteiro que cobre, de ponta a ponta, a correção pelo auditor na moderação (o roteiro 4 passou a
+ * cobrir a reavaliação pela gestão).
  */
 import type { AlvoDaApi } from '../ataques/alvo.ts'
 import type { FonteDeEquipeComPapel } from './equipe.ts'
@@ -28,7 +32,6 @@ import {
   lista,
   objeto,
   passoAbrir,
-  passoAprovar,
   passoCartela,
   passoChecarChave,
   passoContaConfirmar,
@@ -51,12 +54,16 @@ export const CONTRATO_DA_CLI_5 = {
     historicoCupons: ['historico', 'cupons'],
     devolver: ['moderacao', 'devolver'],
     corrigir: ['cupom', 'corrigir'],
+    decidir: ['moderacao', 'decidir'],
   },
   /** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml (3 pontos cada, Anexo I) = 9 pontos. */
   itens: ['trad_473=2', 'limao_sa_473=1'],
   /** A correção do participante: 3 Tradicional + 1 Limão = 12 pontos (sobe: o banco recalcula pelo catálogo). */
   correcao: ['trad_473=3', 'limao_sa_473=1'],
   pontosCorrigidos: 12,
+  /** A correção pelo auditor, só para menos: 2 Tradicional (e não 3) + 1 Limão = 9 pontos. */
+  correcaoDoAuditor: 'trad_473:2',
+  pontosDoAuditor: 9,
   motivo: 'itens',
   motivoDoAbrir: 'roteiro de aceite 5',
   motivoDoAbrirCorrigido: 'roteiro de aceite 5, corrigido',
@@ -140,6 +147,37 @@ function passoCorrigir(p: Ator): DefinicaoDoPasso {
   }
 }
 
+/** `moderacao decidir --decisao corrigir`: o auditor aprova o corrigido só com o que a foto mostra (só para menos). */
+function passoCorrigirPeloAuditor(a: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
+  const { correcaoDoAuditor, pontosDoAuditor } = CONTRATO_DA_CLI_5
+  return {
+    comando: 'moderacao decidir',
+    chamada: (m) => ({
+      args: json(
+        CONTRATO_DA_CLI_5.comandos.decidir,
+        ...['--id', lido(m, 'id'), '--decisao', 'corrigir', '--itens', correcaoDoAuditor, '--pagina', 'confere'],
+      ),
+      env: a.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        if (d.id !== m.id || d.status !== 'aprovado') {
+          return falhou(`status ${JSON.stringify(d.status ?? null)}, esperado aprovado`)
+        }
+        if (d.pontos_creditados !== pontosDoAuditor) {
+          return falhou(
+            `pontos_creditados ${JSON.stringify(d.pontos_creditados ?? null)}, esperado ${String(pontosDoAuditor)}`,
+          )
+        }
+        return certo(
+          `${lido(m, 'protocolo')} aprovado com correção pelo auditor (${correcaoDoAuditor}): ` +
+            `${String(pontosDoAuditor)} de ${String(m.pontos)} pontos creditados`,
+        )
+      }),
+    proibidos,
+  }
+}
+
 export function passosDoRoteiro5(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
   const p = e.participante
   const a = e.equipe.auditor
@@ -175,8 +213,8 @@ export function passosDoRoteiro5(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
       return null
     }),
     passoFotoDaModeracao(a, CUPOM_ENVIADO, proibidos),
-    passoAprovar(a, CUPOM_ENVIADO, proibidos),
-    passoCartela(p, () => CONTRATO_DA_CLI_5.pontosCorrigidos),
+    passoCorrigirPeloAuditor(a, proibidos),
+    passoCartela(p, () => CONTRATO_DA_CLI_5.pontosDoAuditor),
     passoSair(p),
   ]
 }

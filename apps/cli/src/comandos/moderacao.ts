@@ -10,6 +10,7 @@ import {
   criarAssinadorDeFotos,
   criarServicosDaModeracao,
   MOTIVOS_DA_DEVOLUCAO,
+  MOTIVOS_INTERNOS,
   PAGINAS,
   SINAIS,
 } from '@baly/core/moderacao'
@@ -202,7 +203,7 @@ const ficha: Comando = {
 
 const motivos: Comando = {
   uso: 'moderacao motivos',
-  resumo: 'Motivos de reprovação ativos (M11), com o id para o decidir --reprovar --motivo',
+  resumo: 'Motivos de reprovação ativos (M11); desde a S-24 a recusa usa o motivo interno (decidir --motivo)',
   async executar({ args }) {
     const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS } })
     const { r } = await comSessao(values.sessao, {}, (s, amb, c) => s.motivos(amb.deps, c))
@@ -225,9 +226,22 @@ export function lerItensCorrigidos(texto: string): { sku: string; qtd_aprovada: 
 
 interface ValoresDoDecidir {
   readonly id?: string | undefined
+  /** S-24: a decisão também por `--decisao <d>` (como no `participantes reavaliar`). */
+  readonly decisao?: string | undefined
   readonly itens?: string | undefined
   readonly motivo?: string | undefined
   readonly pagina?: string | undefined
+}
+
+const LISTA_DE_MOTIVOS_INTERNOS = MOTIVOS_INTERNOS.join(' | ')
+
+/** S-24: o motivo interno da recusa, obrigatório e da lista curta (só a equipe vê; o participante, o genérico). */
+function motivoInterno(valor: string | undefined): string {
+  const motivo = exigirOpcao(valor, `--motivo (${LISTA_DE_MOTIVOS_INTERNOS})`)
+  if (!(MOTIVOS_INTERNOS as readonly string[]).includes(motivo)) {
+    throw new ErroDeUso(`--motivo aceita ${LISTA_DE_MOTIVOS_INTERNOS}.`)
+  }
+  return motivo
 }
 
 function ehDecisao(valor: string): valor is Decisao {
@@ -242,7 +256,7 @@ export function entradaDoDecidir(
   decisoes: readonly string[],
   valores: ValoresDoDecidir,
 ): { readonly pedida: DecisaoPedida; readonly entrada: Readonly<Record<string, unknown>> } {
-  const pedidas = [...new Set(decisoes)]
+  const pedidas = [...new Set([...decisoes, ...(valores.decisao === undefined ? [] : [valores.decisao])])]
   const [pedida] = pedidas
   if (pedidas.length !== 1 || pedida === undefined)
     throw new ErroDeUso(`Informe uma decisão só: ${DECISOES.join(', ')}.`)
@@ -263,7 +277,7 @@ export function entradaDoDecidir(
         entrada: { ...base, decisao: pedida, itens: lerItensCorrigidos(exigirOpcao(valores.itens, '--itens')) },
       }
     case 'reprovar':
-      return { pedida, entrada: { ...base, decisao: pedida, motivo_id: inteiro(valores.motivo, '--motivo') } }
+      return { pedida, entrada: { ...base, decisao: pedida, motivo: motivoInterno(valores.motivo) } }
     case 'adiar':
       return { pedida: 'liberar', entrada: { ...base, decisao: 'liberar' } }
     default:
@@ -272,7 +286,7 @@ export function entradaDoDecidir(
 }
 
 const decidir: Comando = {
-  uso: 'moderacao decidir --id 123 (aprovar | corrigir --itens trad:2 | reprovar --motivo 1 | liberar | adiar) [--pagina …]',
+  uso: `moderacao decidir --id 123 (aprovar | corrigir --itens trad:2 | reprovar --motivo (${LISTA_DE_MOTIVOS_INTERNOS}) | liberar | adiar) [--decisao <d>] [--pagina …]`,
   resumo: 'Decide o cupom reservado (M9–M12); --pagina confere|diverge|nao_consegui ligado à decisão',
   async executar({ args }) {
     const { values, positionals } = parseArgs({
@@ -281,6 +295,7 @@ const decidir: Comando = {
       options: {
         ...OPCOES_COMUNS,
         id: { type: 'string' },
+        decisao: { type: 'string' },
         itens: { type: 'string' },
         motivo: { type: 'string' },
         pagina: { type: 'string' },

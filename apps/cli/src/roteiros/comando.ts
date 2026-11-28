@@ -1,7 +1,8 @@
 /**
  * `pnpm cli roteiro <n> [--json]`: os roteiros de aceite do plano v3 §8, um passo por linha, com o resultado. O mesmo
  * comando roda no CI (pilha local, `BALY_MODO=local`): 1 (conta), 2 (cupom e moderação), 3 (resgate e logística) e 4
- * (reprovação, reenvio e correção); e 5 (S-14: devolver para correção, corrigir e aprovar).
+ * (S-24: reprovação com o motivo interno, a planilha e a reavaliação pela gestão); e 5 (S-14: devolver para correção,
+ * corrigir e aprovar).
  */
 import { parseArgs } from 'node:util'
 import { alvoDaApi } from '../ataques/alvo.ts'
@@ -26,7 +27,7 @@ const ehDisponivel = (valor: string | undefined): valor is Disponivel =>
 export const roteiro: Comando = {
   uso: 'roteiro <n> [--json]',
   resumo:
-    'Roteiro de aceite pela CLI (1 conta; 2 cupom e moderação; 3 resgate; 4 reprovação; 5 devolver para correção; painel: S-08)',
+    'Roteiro de aceite pela CLI (1 conta; 2 cupom e moderação; 3 resgate; 4 reprovação e reavaliação; 5 devolver para correção; painel: S-08)',
   async executar({ raiz, args }) {
     const { values, positionals } = parseArgs({
       args: [...args],

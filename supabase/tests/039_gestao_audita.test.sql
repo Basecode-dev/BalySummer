@@ -90,10 +90,11 @@ select is((select count(*)::integer from pg_proc p
                 and pg_get_functiondef(p.oid)
                     like '%private.papel(p_user_id, p_session_id, ''auditor'', ''gestao'', ''logistica'')%'),
   15, 'as 10 funções da moderação aceitam só auditor e gestão; as 5 da conferência, também a logística (S-20)');
-select ok(private.telas_do_papel('gestao') @> array['moderacao', 'conferencia']
-          and not private.telas_do_papel('leitura') && array['moderacao', 'conferencia']
-          and not private.telas_do_papel('logistica') && array['moderacao'],
-  'a gestão ganha Moderação e Auditar resgates; a leitura, nenhuma das duas; a logística, sem Moderação (S-20)');
+select ok(private.telas_do_papel('gestao') @> array['moderacao', 'conferencia', 'participantes']
+          and not private.telas_do_papel('leitura') && array['moderacao', 'conferencia', 'participantes']
+          and not private.telas_do_papel('logistica') && array['moderacao', 'participantes'],
+  'a gestão ganha Moderação, Auditar resgates e Participantes (S-24); a leitura, nenhuma delas; a logística, sem '
+  'Moderação (S-20) nem Participantes');
 select ok(not private.papel(pg_temp.uid('g'), pg_temp.sid('g'), 'auditor'),
   'private.papel continua sem hierarquia: a gestão não "é" auditor');
 select ok(private.eh_adm(pg_temp.uid('g'), pg_temp.sid('g')), 'a gestão administra as faixas (gestao_administra_e_teto_300, 24/11)');

@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { cursorDoId } from '../conta/avisos.ts'
 import { decifrarCelular } from '../cripto/celular.ts'
-import type { Cripto } from '../cripto/index.ts'
-import { mascararCpf, nomeAbreviado } from '../cripto/mascaras.ts'
+import { cpfMascaradoDaCifra } from '../cripto/cpfDaEquipe.ts'
+import { nomeAbreviado } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { SobrescritaSql } from '../nucleo/mapaSql.ts'
 import { servico } from '../nucleo/servico.ts'
@@ -39,7 +39,6 @@ export const PAPEIS_DA_CONFERENCIA = ['auditor', 'gestao', 'logistica'] as const
 const PAPEIS = PAPEIS_DA_CONFERENCIA
 /** Conta sinalizada depois do pedido: o auditor vê o motivo real (código da equipe, §4.5). */
 export const SINALIZADA: SobrescritaSql = { account_flagged: 'conta_sinalizada' }
-const CPF_OCULTO = '***.***.***-**'
 
 const status = z.enum(STATUS_DO_RESGATE)
 const situacao = z.enum(SITUACOES_DO_PERFIL)
@@ -120,20 +119,6 @@ const DETALHE = z.object({
   outros_brindes: outrosBrindes,
 })
 
-export function cpfMascarado(
-  ajuda: { cripto(): Cripto; registrar(detalhe: string): void },
-  id: string,
-  cifra: string | null,
-) {
-  if (cifra === null) return CPF_OCULTO
-  try {
-    return mascararCpf(ajuda.cripto().decifrar(cifra, `profiles.cpf_enc:${id}`))
-  } catch {
-    ajuda.registrar('cpf_enc_nao_abre')
-    return CPF_OCULTO
-  }
-}
-
 /**
  * O pedido (quem confere, só em conferência): o nome completo e o que o participante informou (endereço com a
  * referência, celular), decifrados só aqui; o CPF mascarado; o e-mail, para falar com ele. Cifra que não abre → nulo,
@@ -172,7 +157,7 @@ export const ver = servico({
       atrasado: d.atrasado,
       participante: {
         nome: p.nome,
-        cpf: cpfMascarado(ajuda, p.id, p.cpf_enc),
+        cpf: cpfMascaradoDaCifra(ajuda, p.id, p.cpf_enc),
         email: p.email,
         celular,
         situacao: p.situacao,

@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { cursorDoId } from '../conta/avisos.ts'
 import { decifrarCelular } from '../cripto/celular.ts'
+import { cpfMascaradoDaCifra } from '../cripto/cpfDaEquipe.ts'
 import { nomeAbreviado } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import { servico } from '../nucleo/servico.ts'
-import { cpfMascarado, PAPEIS_DA_CONFERENCIA, SINALIZADA } from './conferencia.ts'
+import { PAPEIS_DA_CONFERENCIA, SINALIZADA } from './conferencia.ts'
 import { decifrarEndereco } from './endereco.ts'
 import {
   entradaConferenciaListar,
@@ -140,7 +141,7 @@ export const verPessoa = servico({
       id: d.id,
       participante: {
         nome: p.nome,
-        cpf: cpfMascarado(ajuda, p.id, p.cpf_enc),
+        cpf: cpfMascaradoDaCifra(ajuda, p.id, p.cpf_enc),
         email: p.email,
         celular,
         situacao: p.situacao,

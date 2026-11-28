@@ -86,8 +86,8 @@ select is((select count(*)::integer from pg_proc p
 select is(private.telas_do_papel('logistica'), array['conferencia', 'resgates', 'resumo', 'estoque'],
   'a logística ganha "Auditar resgates", antes de Entregas');
 select ok(not private.telas_do_papel('leitura') && array['moderacao', 'conferencia']
-          and not private.telas_do_papel('logistica') && array['moderacao'],
-  'a leitura continua sem conferir; a logística, sem moderar');
+          and not private.telas_do_papel('logistica') && array['moderacao', 'participantes'],
+  'a leitura continua sem conferir; a logística, sem moderar e sem a planilha de participantes (S-24)');
 select is((select count(*)::integer from public.redemptions d where d.id in (select id from b) and d.status = 'solicitado'),
   7, 'os sete brindes estão em conferência');
 

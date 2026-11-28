@@ -12,7 +12,8 @@ import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
  * `descricao_invalida` e `canal_invalido`, e a lgpd_gestao (S-10) os 12 do atendimento LGPD, para o §1.3 da próxima
  * versão. A S-12 (regulamento vs3, 17/11) tirou os dois da confirmação do resgate (`resgate_ja_confirmado` e
  * `resgate_indisponivel`), que saiu. A S-13 (estoque por modelo de ioiô, 23/11) acrescentou os 7 dos modelos, e a S-14 (devolver para correção, 25/11)
- * `correcao_nao_permitida` e `devolucao_nao_permitida`.
+ * `correcao_nao_permitida` e `devolucao_nao_permitida`, e a S-24 (planilha de participantes, 28/11) os 4 da pessoa e da
+ * reavaliação pela gestão.
  */
 const DO_CONTRATO = [
   // comuns
@@ -178,6 +179,11 @@ const DO_CONTRATO = [
   // devolver_para_correcao (S-14, 25/11): devolver ao participante e corrigir
   'correcao_nao_permitida',
   'devolucao_nao_permitida',
+  // planilha_de_participantes (S-24, 28/11): a pessoa na planilha e a reavaliação pela gestão
+  'participante_nao_encontrado',
+  'cupom_nao_recusado',
+  'cupom_reenviado',
+  'chave_em_uso',
 ] as const satisfies readonly CodigoErro[]
 
 /** Códigos que o §4.3 e o §4.5 das DECISOES tiraram do contrato: não podem voltar sem decisão. */
@@ -198,9 +204,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 147 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(147)
-    expect(new Set(DO_CONTRATO).size).toBe(147)
+  test('são exatamente os 151 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(151)
+    expect(new Set(DO_CONTRATO).size).toBe(151)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

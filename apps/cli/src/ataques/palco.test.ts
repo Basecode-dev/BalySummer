@@ -103,6 +103,9 @@ describe('fase com palco (P-083): contas de teste divididas pelos cenários, lim
       'S05-A3',
       // S-14: a correção e as devoluções direto na API
       'S14-A1',
+      // S-24: a planilha, a recusa com o motivo interno e a reavaliação direto na API; o motivo interno fora do GRANT
+      'S24-A1',
+      'S04-A3-receipts-motivo_interno',
     ]
     for (const prefixo of prefixos) expect(ids.some((id) => id.includes(prefixo))).toBe(true)
   })

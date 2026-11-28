@@ -15,7 +15,7 @@ import type { MotivoDaRespostaNaTela } from '@/lib/lgpd/gestao'
  * leitura na mesma requisição chamam o serviço uma vez só. Erro de sessão (ausente, encerrada, 8 h vencidas, TOTP
  * velho) vira redirecionamento para `/admin/entrar`; qualquer outro erro (inclusive `sem_permissao`) volta para a tela.
  *
- * Leituras auditadas (`moderacao ver`, `logistica ver`) **nunca** são pedidas por prefetch: os links que levam a elas
+ * Leituras auditadas (`moderacao ver`, `logistica ver`, `participantes ver` e `cupom`) **nunca** são pedidas por prefetch: os links que levam a elas
  * usam `prefetch={false}`.
  */
 
@@ -32,9 +32,22 @@ export const lerCupom = cache(async (id: number) =>
   exigirSessao(await (await equipe()).chamar(nucleo().moderacao.ver, { id }), 'equipe'),
 )
 
-/** `moderacao motivos` (M11). */
-export const lerMotivos = cache(async () =>
-  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.motivos, {}), 'equipe'),
+/**
+ * S-24: a primeira página da planilha de participantes, **sem busca** (o termo só vai pela Server Action, nunca pela
+ * URL; o "Carregar mais" também). Auditor e gestão; o CPF já vem mascarado do núcleo.
+ */
+export const lerParticipantes = cache(async () =>
+  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.participantes.listar, {}), 'equipe'),
+)
+
+/** S-24: a pessoa e a primeira página dos cupons dela (leitura auditada: os links para cá usam `prefetch={false}`). */
+export const lerParticipante = cache(async (id: string) =>
+  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.participantes.ver, { id }), 'equipe'),
+)
+
+/** S-24: o cupom em qualquer situação, sem reserva (leitura auditada, uma por render; links com `prefetch={false}`). */
+export const lerCupomDaEquipe = cache(async (protocolo: string) =>
+  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.participantes.cupom, { protocolo }), 'equipe'),
 )
 
 /** O texto do sinal para o auditor (`mensagens.sinais`, com os parâmetros seguros do contrato). */

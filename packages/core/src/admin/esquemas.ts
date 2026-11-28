@@ -25,6 +25,11 @@ export const TELAS = [
   /** Tela "Resumo" (12/11): indicadores e gráficos; a logística vê só a parte dela. */
   'resumo',
   'moderacao',
+  /**
+   * S-24 (planilha_de_participantes): os participantes, os cupons de cada um e a reavaliação pela gestão (auditor e
+   * gestão). Entra aqui antes do `aplicar`: o `admin eu` recusa tela que não conhece.
+   */
+  'participantes',
   /** auditoria_resgates (10/11): a conferência dos pedidos de resgate, do auditor. */
   'conferencia',
   'resgates',
@@ -119,6 +124,7 @@ export const saidaEu = z.object({
   adm: z.boolean(),
   mfa_ativo: z.boolean(),
   sessao_expira_em: z.string(),
+  /** Só as telas que este site conhece: o `eu` descarta as do banco que ele não conhece (rollback do site). */
   telas: z.array(z.enum(TELAS)),
 })
 

@@ -191,17 +191,29 @@ select results_eq(
             ('moderation_queue_stats',       'service_role'),
             ('notifications_list',           'service_role'),
             ('papel_srv',                    'service_role'),
+            -- S-24 (planilha_de_participantes): só service_role
+            ('participant_for_staff',        'service_role'),
             ('participant_sheet_for_review', 'service_role'),
+            -- S-24 (planilha_de_participantes): só service_role
+            ('participants_list',            'service_role'),
             ('premios_logado',               'service_role'),
             ('product_points_history_list',  'service_role'),
             ('profile_address',              'service_role'),
             ('profile_read',                 'service_role'),
             ('rate_hit_srv',                 'service_role'),
+            -- S-24 (planilha_de_participantes): só service_role
+            ('reapprove_receipt',            'service_role'),
             -- S-23 (cupom_do_participante): só service_role
             ('receipt_for_owner',            'service_role'),
             ('receipt_for_review',           'service_role'),
+            -- S-24 (planilha_de_participantes): só service_role
+            ('receipt_for_staff',            'service_role'),
             ('receipt_photo_path',           'service_role'),
+            -- S-24 (planilha_de_participantes): só service_role
+            ('receipt_photo_path_for_staff', 'service_role'),
             ('receipt_photo_view',           'service_role'),
+            -- S-24 (planilha_de_participantes): só service_role
+            ('receipt_photo_view_for_staff', 'service_role'),
             ('redeem',                       'service_role'),
             ('redemption_detail_logistics',  'service_role'),
             ('redemption_review_detail',     'service_role'),
@@ -214,6 +226,8 @@ select results_eq(
             ('register_receipt_photo',       'service_role'),
             ('regras_publicas',              'anon'),
             ('regras_publicas',              'authenticated'),
+            -- S-24 (planilha_de_participantes): só service_role
+            ('reject_receipt',               'service_role'),
             ('reject_reward_upload',         'service_role'),
             ('reject_upload',                'service_role'),
             ('rejection_reasons_staff',      'service_role'),
@@ -472,7 +486,9 @@ select results_eq(
         and t.tgenabled in ('O', 'A')
       group by 1 order by 1 $$,
   $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('private.account_flags', 2), ('private.alert_acks', 2),
-            ('private.idempotencia', 2), ('private.photo_views', 2), ('private.receipt_opens', 2), ('product_points_history', 2),
+            ('private.idempotencia', 2), ('private.photo_views', 2), ('private.receipt_opens', 2),
+            -- S-24 (planilha_de_participantes): a reavaliação da gestão.
+            ('private.receipt_reavaliacoes', 2), ('product_points_history', 2),
             ('redemption_events', 2) $$,
   'gatilhos de imutabilidade ligados em todas as tabelas só de inserção');
 

@@ -141,12 +141,26 @@ describe('decidir pela CLI: uma decisão só, por posição ou por opção', () 
       },
       'corrigir',
     ],
+    // S-24: a recusa leva o motivo interno (código da lista curta, só da equipe).
     [
       ['reprovar'],
-      { id: '7', motivo: '1', pagina: 'diverge' },
-      { id: 7, decisao: 'reprovar', motivo_id: 1, pagina: 'diverge' },
+      { id: '7', motivo: 'foto', pagina: 'diverge' },
+      { id: 7, decisao: 'reprovar', motivo: 'foto', pagina: 'diverge' },
       'reprovar',
     ],
+    [
+      [],
+      { id: '7', decisao: 'reprovar', motivo: 'fraude' },
+      { id: 7, decisao: 'reprovar', motivo: 'fraude' },
+      'reprovar',
+    ],
+    [
+      ['reprovar'],
+      { id: '7', decisao: 'reprovar', motivo: 'outro' },
+      { id: 7, decisao: 'reprovar', motivo: 'outro' },
+      'reprovar',
+    ],
+    [[], { id: '7', decisao: 'aprovar' }, { id: 7, decisao: 'aprovar' }, 'aprovar'],
     [['liberar'], { id: '7' }, { id: 7, decisao: 'liberar' }, 'liberar'],
     [['adiar'], { id: '7' }, { id: 7, decisao: 'liberar', pagina: 'nao_consegui' }, 'liberar'],
   ])('%j %j', (decisoes, valores, entrada, pedida) => {
@@ -161,7 +175,13 @@ describe('decidir pela CLI: uma decisão só, por posição ou por opção', () 
     [['adiar'], { id: '7', pagina: 'confere' }],
     [['aprovar'], { id: 'C-7' }],
     [['corrigir'], { id: '7' }],
-    [['reprovar'], { id: '7', motivo: 'foto' }],
+    // S-24: sem --motivo no reprovar, com o id do motivo antigo ou com um código fora da lista.
+    [['reprovar'], { id: '7' }],
+    [['reprovar'], { id: '7', motivo: '1' }],
+    [['reprovar'], { id: '7', motivo: 'ilegivel' }],
+    [[], { id: '7', decisao: 'reprovar' }],
+    [['aprovar'], { id: '7', decisao: 'reprovar', motivo: 'foto' }],
+    [[], { id: '7', decisao: 'recusar', motivo: 'foto' }],
   ])('recusa %j %j como erro de uso', (decisoes, valores) => {
     expect(() => entradaDoDecidir(decisoes, valores)).toThrow(ErroDeUso)
   })
@@ -179,6 +199,10 @@ describe('decidir pela CLI: uma decisão só, por posição ou por opção', () 
     expect(textoDaDecisao({ id: 123, status: 'reprovado', permite_reenvio: false }, 'reprovar')).toBe(
       'C-123 reprovado · participante notificado',
     )
+    // S-24: o motivo interno que ficou gravado (só a equipe vê; o participante continua com o genérico).
+    expect(
+      textoDaDecisao({ id: 123, status: 'reprovado', permite_reenvio: false, motivo_interno: 'foto' }, 'reprovar'),
+    ).toBe('C-123 reprovado · participante notificado · motivo interno: Foto ilegível ou cortada')
     expect(textoDaDecisao({ id: 123, status: 'aprovado', pontos_creditados: 2 }, 'corrigir')).toBe(
       'C-123 corrigido · 2 pontos creditados',
     )

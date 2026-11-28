@@ -193,6 +193,12 @@ export const mensagens = {
   // ── devolver_para_correcao (S-14, 25/11) ─────────────────────────────────────────────────────────────────────
   devolucao_nao_permitida:
     'Este cupom não pode ser devolvido: ele já foi devolvido uma vez, ou não está recusado (aprovado não volta).',
+  // ── planilha_de_participantes (S-24, 28/11): a pessoa na planilha e a reavaliação pela gestão ─────────────────
+  participante_nao_encontrado: 'Participante não encontrado (ou com os dados excluídos a pedido do titular).',
+  cupom_nao_recusado: 'Só um cupom recusado pode ser reavaliado. Abra o cupom de novo para ver a situação atual.',
+  cupom_reenviado: 'O participante já reenviou este cupom: a decisão é no cupom reenviado, pela moderação.',
+  chave_em_uso:
+    'Esta nota já está em outro cupom (em análise, aprovado ou devolvido): o cupom recusado não pode ser aprovado.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

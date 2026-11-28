@@ -120,6 +120,7 @@ describe('moderação', () => {
       p_actor: 'x',
       itens: [{ sku: 'a', qtd_aprovada: 1 }],
       motivo_id: 3,
+      motivo: 'fraude',
     })
     expect(ultima()).toEqual({
       area: 'equipe',
@@ -147,12 +148,21 @@ describe('moderação', () => {
     })
   })
 
-  test('decidir reprovar e liberar: cada uma com os seus campos', async () => {
-    await moderacaoAcoes.decidir({ id: 7, decisao: 'reprovar', motivo_id: 3, pagina: 'diverge', itens: [] })
-    await moderacaoAcoes.decidir({ id: 7, decisao: 'liberar', pagina: 'nao_consegui', motivo_id: 3 })
+  test('decidir reprovar e liberar: cada uma com os seus campos (S-24: a recusa leva o motivo interno, nunca o id)', async () => {
+    await moderacaoAcoes.decidir({ id: 7, decisao: 'reprovar', motivo: 'fraude', motivo_id: 3, pagina: 'diverge' })
+    await moderacaoAcoes.decidir({ id: 7, decisao: 'liberar', pagina: 'nao_consegui', motivo: 'fraude', motivo_id: 3 })
     expect(d.chamadas.map((c) => c.entrada)).toEqual([
-      { id: 7, decisao: 'reprovar', motivo_id: 3, pagina: 'diverge' },
+      { id: 7, decisao: 'reprovar', motivo: 'fraude', pagina: 'diverge' },
       { id: 7, decisao: 'liberar', pagina: 'nao_consegui' },
+    ])
+  })
+
+  test('S-24: reprovar sem motivo (ou com um que não é texto) vai com o motivo vazio, para o Zod recusar', async () => {
+    await moderacaoAcoes.decidir({ id: 7, decisao: 'reprovar' })
+    await moderacaoAcoes.decidir({ id: 7, decisao: 'reprovar', motivo: { codigo: 'fraude' } })
+    expect(d.chamadas.map((c) => c.entrada)).toEqual([
+      { id: 7, decisao: 'reprovar', motivo: '' },
+      { id: 7, decisao: 'reprovar', motivo: '' },
     ])
   })
 

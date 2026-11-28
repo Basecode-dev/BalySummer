@@ -9,9 +9,10 @@ import { useAcao } from '@/components/painel/useAcao'
 import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { normalizarChave } from '@baly/core/nfce'
 import { verFoto } from '@/lib/acoes/moderacao'
+import { verFotoDaPlanilha } from '@/lib/acoes/participantes'
 import { limitarDeslocamento } from '@/lib/moderacao/visor'
 import type { Deslocamento } from '@/lib/moderacao/visor'
-import { rotulosDoPainel } from '@/lib/mensagens'
+import { rotulosDaPlanilha, rotulosDoPainel } from '@/lib/mensagens'
 import { chaveDoQr } from '@/lib/qr/chaveLida'
 
 /**
@@ -22,6 +23,8 @@ import { chaveDoQr } from '@/lib/qr/chaveLida'
  * com zoom, a foto se arrasta com o mouse, o dedo ou as setas do teclado (08/11, decisão do responsável);
  * com mais de uma foto, "Foto 1, 2…". Depois de carregar, o navegador lê o QR da foto (`BarcodeDetector`, se houver)
  * e compara com a chave, sem gravar nem enviar nada. Arquivo ausente do Storage (`foto_indisponivel`): aviso fixo.
+ * S-24: o mesmo visor serve ao cupom da planilha de participantes (`origem="planilha"`), sem reserva, pela
+ * `participantes foto` (protocolo e `foto_id`); a foto vista ali vale para a reavaliação da gestão.
  */
 export interface PropsFotoCupom {
   readonly id: number
@@ -31,6 +34,8 @@ export interface PropsFotoCupom {
   readonly aoVer: () => void
   /** Erro que encerra o cupom (reserva vencida, conflito, decidido): a tela volta à fila. */
   readonly aoEncerrar: (falha: FalhaDaAcao) => void
+  /** S-24: `planilha` = o cupom da planilha de participantes (sem reserva); o padrão é o cupom reservado. */
+  readonly origem?: 'moderacao' | 'planilha'
 }
 
 const ENCERRAM = new Set(['reserva_expirada', 'conflito_interesse', 'cupom_nao_encontrado', 'cupom_ja_decidido'])
@@ -72,7 +77,7 @@ async function lerQrDaFoto(url: string): Promise<{ readonly texto: string | null
   }
 }
 
-export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: PropsFotoCupom) {
+export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar, origem = 'moderacao' }: PropsFotoCupom) {
   const executar = useAcao()
   const ordenadas = [...fotos].sort((a, b) => a.ordem - b.ordem)
   const [indice, setIndice] = useState(0)
@@ -94,14 +99,17 @@ export function FotoCupom({ id, protocolo, chave, fotos, aoVer, aoEncerrar }: Pr
     setFalha(null)
     setQr(null)
     setDesloc({ x: 0, y: 0 })
-    const r = await executar(() => verFoto(id, fotoId))
+    const r = await executar(() => (origem === 'planilha' ? verFotoDaPlanilha(protocolo, fotoId) : verFoto(id, fotoId)))
     if (!r.ok) {
-      setFalha(r)
+      // Na planilha não há o "Liberar" da moderação: o arquivo ausente só pede aviso à equipe técnica.
+      setFalha(
+        origem === 'planilha' && r.erro === SEM_ARQUIVO ? { ...r, mensagem: rotulosDaPlanilha.foto_indisponivel } : r,
+      )
       if (ENCERRAM.has(r.erro)) aoEncerrar(r)
       return
     }
     setUrl(r.dados.url)
-  }, [executar, id, fotoId, aoEncerrar])
+  }, [executar, id, protocolo, fotoId, aoEncerrar, origem])
 
   useEffect(() => {
     repeticoes.current = 0
