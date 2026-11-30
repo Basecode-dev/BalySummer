@@ -155,6 +155,8 @@ select results_eq(
             ('claim_upload',                 'service_role'),
             ('close_redemption_undelivered', 'service_role'),
             ('consent_set',                  'service_role'),
+            -- S-26 (corrigir_cupom_aprovado): só service_role
+            ('correct_approved_receipt',     'service_role'),
             ('correct_receipt',              'service_role'),
             ('cpf_impedido_srv',             'service_role'),
             ('create_profile',               'service_role'),
@@ -486,7 +488,10 @@ select results_eq(
         and t.tgenabled in ('O', 'A')
       group by 1 order by 1 $$,
   $$ values ('audit_log', 2), ('consents', 2), ('points_ledger', 2), ('private.account_flags', 2), ('private.alert_acks', 2),
-            ('private.idempotencia', 2), ('private.photo_views', 2), ('private.receipt_opens', 2),
+            ('private.idempotencia', 2), ('private.photo_views', 2),
+            -- S-26 (corrigir_cupom_aprovado): a correção do cupom aprovado pela gestão.
+            ('private.receipt_correcoes', 2),
+            ('private.receipt_opens', 2),
             -- S-24 (planilha_de_participantes): a reavaliação da gestão.
             ('private.receipt_reavaliacoes', 2), ('product_points_history', 2),
             ('redemption_events', 2) $$,
