@@ -108,6 +108,17 @@ export function nomeDoParticipante4(execucao: string): string {
   return `Persona Roteiro Quatro ${marcaDaExecucao(execucao)}`
 }
 
+/** S-27: o celular sintético do participante (DDD 11, da marca da execução), para a busca da planilha por ele. */
+export function celularDoParticipante4(execucao: string): string {
+  const numero = Number.parseInt(execucao.slice(0, 8), 16) % 100_000_000
+  return `119${String(numero).padStart(8, '0')}`
+}
+
+/** O celular como a equipe digita no WhatsApp: `+55 (11) 9XXXX-XXXX`. */
+function celularDigitado(celular: string): string {
+  return `+55 (${celular.slice(0, 2)}) ${celular.slice(2, 7)}-${celular.slice(7)}`
+}
+
 /** O auditor vê o participante só mascarado na moderação (S06-03): nome abreviado, CPF parcial, nunca e-mail nem a chave inteira. */
 function doAuditor(e: EntradasDoRoteiro): Proibido[] {
   return [...daPlanilha(e), { nome: 'o nome completo do participante', valor: nomeDoParticipante4(e.execucao) }]
@@ -254,6 +265,30 @@ function passoHistorico(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPas
 // ── S-24: a planilha ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const NAO_ACHOU = 'o participante de teste não está na planilha (busca pela marca da execução)'
+
+/**
+ * S-27: a mesma pessoa achada pelo celular completo (como chega pelo WhatsApp, com +55 e separadores), sem o número
+ * na saída.
+ */
+function passoPlanilhaPorCelular(a: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+  const nome = nomeDoParticipante4(e.execucao)
+  const celular = celularDoParticipante4(e.execucao)
+  return {
+    comando: 'participantes listar',
+    chamada: {
+      args: json(CONTRATO_DA_CLI_4.comandos.listar, '--busca', celularDigitado(celular)),
+      env: a.env,
+    },
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const pessoa = objeto(lista(d.itens).find((i) => objeto(i)?.id === m.participante_id))
+        if (pessoa?.nome !== nome) return falhou('o participante de teste não foi achado pelo celular')
+        if (d.proximo_cursor !== null) return falhou('a busca pelo celular voltou com "Mais"')
+        return certo(`achado pelo celular completo (${String(lista(d.itens).length)} na busca), sem o número na saída`)
+      }),
+    proibidos: [...daPlanilha(e), { nome: 'o celular do participante', valor: celular }],
+  }
+}
 
 /** A busca pela marca da execução acha só o participante de teste: nome completo, CPF mascarado, um cupom. */
 function passoPlanilha(a: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
@@ -530,7 +565,7 @@ export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
   const proibidos = doAuditor(e)
   const doDono = doParticipante(a, g)
   return [
-    passoContaCriar(p, nomeDoParticipante4(e.execucao), e.turnstile),
+    passoContaCriar(p, nomeDoParticipante4(e.execucao), e.turnstile, celularDoParticipante4(e.execucao)),
     passoContaConfirmar(p, 'Persona'),
     passoChecarChave(p, e.chave),
     passoUrl(p, e.fotos[0] ?? '', e.turnstile, 'foto_1'),
@@ -545,6 +580,7 @@ export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoCupomRecusado(p, doDono),
     passoHistorico(p, doDono),
     passoPlanilha(a, e),
+    passoPlanilhaPorCelular(a, e),
     passoPessoa(a, e),
     passoCupomDaEquipe(a, e),
     ...passosDeEntrada(g, e.turnstile),

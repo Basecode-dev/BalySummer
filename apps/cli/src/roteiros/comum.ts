@@ -63,7 +63,7 @@ const { comandos: c, opcoes: o } = CONTRATO_DA_CLI_2
 
 // ── Participante ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function passoContaCriar(p: Ator, nome: string, turnstile: string): DefinicaoDoPasso {
+export function passoContaCriar(p: Ator, nome: string, turnstile: string, celular?: string): DefinicaoDoPasso {
   return {
     comando: 'conta criar',
     chamada: {
@@ -71,6 +71,8 @@ export function passoContaCriar(p: Ator, nome: string, turnstile: string): Defin
         ['conta', 'criar'],
         ...['--nome', nome, '--cpf', p.persona.cpf, '--nascimento', '1990-01-15'],
         ...['--email', p.persona.email, '--aceite-termos', '--turnstile', turnstile],
+        // S-27: o celular só quando o roteiro o usa (o 4 acha o participante por ele na planilha).
+        ...(celular === undefined ? [] : ['--celular', celular]),
       ),
       entrada: `${p.persona.senha}\n`,
       env: p.env,

@@ -10,7 +10,7 @@ import {
   textoDaFalhaDaReavaliacao,
 } from './participantes.ts'
 import type { SituacaoDaReavaliacao } from './participantes.ts'
-import { correcaoDePontosEnviavel, previaDaCorrecao, textoDaFalhaDaCorrecao } from './participantes.ts'
+import { correcaoDePontosEnviavel, pareceCelular, previaDaCorrecao, textoDaFalhaDaCorrecao } from './participantes.ts'
 import type { SituacaoDaCorrecao } from './participantes.ts'
 
 /**
@@ -184,5 +184,18 @@ describe('S-26: a prévia e o envio do "Corrigir pontos"', () => {
       'A pessoa já tem os 200 pontos da campanha: não há pontos a mais para creditar.',
     )
     expect(textoDaFalhaDaCorrecao('cupom_ja_corrigido', 'do serviço')).toBe('do serviço')
+  })
+})
+
+describe('S-27: a cara de celular da busca (a mesma regra do núcleo)', () => {
+  test.each([
+    ['(48) 99671-0238', true],
+    ['+55 48 9671-0238', true],
+    ['48996710238', true],
+    ['Carlos', false],
+    ['Ana 48996710238', false],
+    ['123456789', false],
+  ])('%s → %s', (texto, esperado) => {
+    expect(pareceCelular(texto)).toBe(esperado)
   })
 })

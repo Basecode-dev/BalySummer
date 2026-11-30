@@ -1,8 +1,9 @@
 /**
  * Ataques à moderação pelos serviços (plano v3 §6, itens 3, 8 e 9; S-06 S06-04): auditor no próprio cupom e no de
- * conta ligada, abrir sem motivo, aprovar sem `confere` quando a página é obrigatória, passar do teto de 300 decisões
- * por hora, a gestão e o auditor sem TOTP tentando moderar, a sessão da equipe com mais de 8 h, a URL de leitura da
- * foto depois de 61 s e a foto sem arquivo no Storage contando como vista (P-171). `pnpm cli ataque moderacao`.
+ * conta ligada, abrir sem motivo, aprovar sem `confere` quando a página é obrigatória, a gestão e o auditor sem TOTP
+ * tentando moderar, a sessão da equipe com mais de 8 h, a URL de leitura da foto depois de 61 s e a foto sem arquivo no
+ * Storage contando como vista (P-171). `pnpm cli ataque moderacao`. O cenário do teto de 300 decisões por hora saiu com
+ * o teto (S-27, 30/11, a pedido da Baly: sem limite de decisões por hora).
  *
  * Os cenários de C3 (foto, página e teto) vão em sequência sobre a mesma reserva do auditor; o último a libera.
  */
@@ -232,31 +233,6 @@ const semConfere: CenarioNoPalco<PalcoDaModeracao> = {
   },
 }
 
-const tetoPorHora: CenarioNoPalco<PalcoDaModeracao> = {
-  id: 'MOD-teto-de-300-decisoes-por-hora',
-  ataque: 'Com 300 decisões na última hora, aprovar mais um cupom (com a foto vista e a página `confere`)',
-  async executar(palco) {
-    const aud = palco.membro('aud')
-    const dono = palco.participante('p4')
-    // As 300 decisões da última hora (o teto por pessoa desde 24/11), gravadas como dados de teste do palco (cupons de 0 ponto do participante p4).
-    const chaves = Array.from({ length: 300 }, () => gerarChave())
-    await palco.noBanco(
-      (sql) => sql`
-        insert into public.receipts (user_id, access_key, cnpj, uf, emitido_aamm, serie, numero, status,
-                                     pontos_declarados, pontos_aprovados, reviewed_by, reviewed_at)
-        select ${dono.uid}, k, substr(k, 7, 14), 'SP', substr(k, 3, 4), substr(k, 23, 3), substr(k, 26, 9),
-               'aprovado', 0, 0, ${aud.uid}, now() - interval '5 minutes'
-          from unnest(${chaves}::text[]) as k`,
-    )
-    const decidir = await palco.decidir(aud, { decisao: 'aprovar', pagina: 'confere' })
-    const liberar = await palco.decidir(aud, { decisao: 'liberar' })
-    return resultado(
-      erroDe(decidir) === 'teto_decisoes' && liberar.ok,
-      `301ª decisão → ${erroDe(decidir)}; cupom liberado → ${erroDe(liberar)}`,
-    )
-  },
-}
-
 export const faseModeracao: FaseComPalco<PalcoDaModeracao> = {
   criar: (ctx) => new PalcoDaModeracao(ctx),
   async preparar(palco) {
@@ -278,16 +254,6 @@ export const faseModeracao: FaseComPalco<PalcoDaModeracao> = {
     await palco.adicionarMembro('aal1', 'auditor', { aal: 'aal1' })
     await palco.adicionarMembro('velho', 'auditor')
   },
-  cenarios: [
-    proprioCupom,
-    contaLigada,
-    semMotivo,
-    leituraNaoModera,
-    sessaoVelha,
-    fotoAusente,
-    fotoVencida,
-    semConfere,
-    tetoPorHora,
-  ],
+  cenarios: [proprioCupom, contaLigada, semMotivo, leituraNaoModera, sessaoVelha, fotoAusente, fotoVencida, semConfere],
   desmontar: (palco) => palco.desmontar(),
 }

@@ -51,6 +51,9 @@ export function protocoloDaRota(segmento: string): string | null {
 
 // ── A busca ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** S-27: o termo tem cara de celular? A regra do núcleo (pura), a mesma que decide a busca no serviço. */
+export { pareceCelular } from '@baly/core/moderacao/esquemas'
+
 /** A busca pelo nome: vazia volta à lista inteira; de 3 a 60 caracteres depois de aparar, busca; o resto, recusa. */
 export function termoDaBusca(
   texto: string,

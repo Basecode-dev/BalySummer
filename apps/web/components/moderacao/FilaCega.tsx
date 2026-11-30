@@ -109,7 +109,7 @@ export function FilaCega({ total, porSinal, maisAntigoEm }: PropsFilaCega) {
           )}
         </Aviso>
       ) : falha.erro === 'teto_decisoes' ? (
-        <Aviso tipo="erro">Limite de 300 decisões por hora atingido. Tente de novo mais tarde.</Aviso>
+        <Aviso tipo="erro">Limite de decisões por hora atingido. Tente de novo mais tarde.</Aviso>
       ) : (
         <Aviso tipo="erro">{falha.mensagem}</Aviso>
       )}

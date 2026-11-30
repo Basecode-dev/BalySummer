@@ -15,7 +15,13 @@ import {
 import type { Resposta } from './dubles.fixture.ts'
 import { nomeDoMembroDeTeste } from './equipe.ts'
 import type { ChamadaDaCli } from './executor.ts'
-import { CONTRATO_DA_CLI_4, formatarRoteiro4, marcaDaExecucao, rodarRoteiro4 } from './roteiro4.ts'
+import {
+  celularDoParticipante4,
+  CONTRATO_DA_CLI_4,
+  formatarRoteiro4,
+  marcaDaExecucao,
+  rodarRoteiro4,
+} from './roteiro4.ts'
 
 const FOTO_1 = 'cccccccc-0000-4000-8000-000000000001'
 const GENERICO = 'O cupom não foi aprovado na análise.'
@@ -277,6 +283,8 @@ const SEQUENCIA = [
   'avisos listar',
   'cupom ver',
   'historico cupons',
+  'participantes listar',
+  // S-27: a mesma pessoa pelo celular.
   'participantes listar',
   'participantes ver',
   'participantes cupom',
@@ -792,5 +800,35 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
     expect(await evidencia('participantes corrigir-pontos', () => erroJson('foto_nao_vista'))).toContain(
       'foto_nao_vista',
     )
+  })
+
+  test('S-27: o participante criado com um celular sintético e achado por ele na planilha, como no WhatsApp', async () => {
+    const { chamadas, resultado } = await rodar()
+    const celular = celularDoParticipante4(resultado.execucao)
+    expect(celular).toMatch(/^119\d{8}$/)
+    expect(
+      valorDe(
+        chamadas.find((c) => nomeDoComando(c) === 'conta criar'),
+        '--celular',
+      ),
+    ).toBe(celular)
+    const [, porCelular] = chamadas.filter((c) => nomeDoComando(c) === 'participantes listar')
+    expect(valorDe(porCelular, '--busca')).toBe(`+55 (11) ${celular.slice(2, 7)}-${celular.slice(7)}`)
+    expect(resultado.passos[indice('participantes listar', 2)]?.evidencia).toBe(
+      'achado pelo celular completo (1 na busca), sem o número na saída',
+    )
+  })
+
+  test('S-27: a busca pelo celular que não acha o participante, ou que volta com "Mais" → falha', async () => {
+    const vazio = () => okJson({ itens: [], proximo_cursor: null })
+    const respostas = (vez: number) => (vez === 2 ? vazio() : null)
+    expect(
+      (
+        await rodarCom((r) => {
+          const base = r['participantes listar']
+          r['participantes listar'] = (c, vez) => respostas(vez) ?? (base === undefined ? vazio() : base(c, vez))
+        })
+      ).resultado.passos[indice('participantes listar', 2)]?.evidencia,
+    ).toBe('o participante de teste não foi achado pelo celular')
   })
 })

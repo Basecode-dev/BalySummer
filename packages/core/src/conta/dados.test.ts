@@ -317,3 +317,35 @@ describe('conta dados (S-11): nome, nascimento e celular, com Turnstile perfil e
     expect(amb.chamadasDe('set_profile_data')).toHaveLength(0)
   })
 })
+
+describe('conta dados (S-27): o hash da busca da planilha pelo celular', () => {
+  test('celular novo: o hash vai depois da gravação, na sessão do participante; nunca o número', async () => {
+    const amb = gravando(montarResgate())
+    amb.responder('profile_phone_hash_set', () => ({ data: { ok: true, gravado: true }, error: null }))
+    expect((await alterar(amb, entrada())).ok).toBe(true)
+    const [chamada] = amb.chamadasDe('profile_phone_hash_set')
+    expect(Object.keys(chamada?.args ?? {}).sort()).toEqual(['p_hash', 'p_session_id', 'p_telefone_enc', 'p_user_id'])
+    expect(chamada?.args.p_hash).toBe(amb.cripto.hmacCelular('21987654321'))
+    // Preso à cifra que acabou de ser gravada (duas trocas ao mesmo tempo não deixam o hash do outro número).
+    expect(chamada?.args.p_telefone_enc).toBe(amb.chamadasDe('set_profile_data')[0]?.args.p_telefone_enc)
+    expect(chamada?.args.p_user_id).toBe(amb.participante.uid)
+    expect(JSON.stringify(amb.chamadas)).not.toContain('21987654321')
+  })
+
+  test('sem celular: nenhum hash', async () => {
+    const amb = gravando(montarResgate(), { ...GRAVADO, alterados: ['nascimento'], brindes_atualizados: 0 })
+    expect((await alterar(amb, semCampo('celular'))).ok).toBe(true)
+    expect(amb.chamadasDe('profile_phone_hash_set')).toEqual([])
+  })
+
+  test('antes do aplicar (a função não existe): os dados ficam salvos e a falha é registrada, sem o número', async () => {
+    const amb = gravando(montarResgate())
+    amb.responder('profile_phone_hash_set', () => ({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function' },
+    }))
+    expect((await alterar(amb, entrada())).ok).toBe(true)
+    expect(JSON.stringify(amb.registros)).toContain('hash do celular não gravado na troca')
+    expect(JSON.stringify(amb.registros)).not.toContain('21987654321')
+  })
+})

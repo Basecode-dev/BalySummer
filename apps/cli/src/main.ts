@@ -187,6 +187,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'participantes reavaliar': comandosDosParticipantes.reavaliar,
   // S-26: a correção dos pontos do cupom aprovado (só a gestão)
   'participantes corrigir-pontos': comandosDosParticipantes['corrigir-pontos'],
+  // S-27: a preparação da busca por celular dos já cadastrados (só a gestão)
+  'participantes preparar-celulares': comandosDosParticipantes['preparar-celulares'],
 }
 
 function ajuda(): string {

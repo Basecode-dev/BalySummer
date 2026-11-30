@@ -513,6 +513,11 @@ const FUNCOES = [
   'reapprove_receipt',
   // S-26 (corrigir_cupom_aprovado): a correção dos pontos do cupom aprovado, só service_role
   'correct_approved_receipt',
+  // S-27 (busca_celular_sem_teto): a busca pelo celular, o hash do perfil e a preparação, só service_role
+  'participants_by_phone',
+  'profile_phone_hash_set',
+  'phone_hash_pending',
+  'phone_hash_fill',
 ] as const
 
 const apiAnonima: Cenario = {

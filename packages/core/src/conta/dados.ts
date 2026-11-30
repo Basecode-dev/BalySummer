@@ -56,16 +56,26 @@ export const alterarDados = servico({
     const uf = celular === undefined ? null : ufDoCelular(celular)
     if (celular !== undefined && uf === null)
       return falha('entrada_invalida', { campos: { celular: 'celular_invalido' } })
+    const telefoneEnc = celular === undefined ? null : ajuda.cripto().cifrar(celular, aadDoCelular(uid))
     const r = await ajuda.sql.chamar('set_profile_data', {
       p_nome: dados.nome,
       p_nascimento: dados.nascimento,
-      p_telefone_enc: celular === undefined ? null : ajuda.cripto().cifrar(celular, aadDoCelular(uid)),
+      p_telefone_enc: telefoneEnc,
       p_uf: uf,
     })
     if (!r.ok) {
       // A idade mínima do parâmetro pode ser maior que a do esquema (18 a 21): nada foi gravado.
       if (r.motivo === 'inelegivel') return falha('entrada_invalida', { campos: { nascimento: 'menor_de_idade' } })
       return r
+    }
+    // S-27: o celular novo apagou o hash da busca no banco; o novo vai logo depois. Antes do `aplicar`, a função não
+    // existe: registra e segue (a preparação da gestão cobre depois).
+    if (celular !== undefined && telefoneEnc !== null) {
+      const hash = await ajuda.sql.chamar('profile_phone_hash_set', {
+        p_telefone_enc: telefoneEnc,
+        p_hash: ajuda.cripto().hmacCelular(celular),
+      })
+      if (!hash.ok) ajuda.registrar('hash do celular não gravado na troca')
     }
     const lido = GRAVADO.safeParse(r.dados)
     if (!lido.success) return falha('erro_interno')

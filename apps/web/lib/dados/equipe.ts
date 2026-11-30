@@ -40,6 +40,11 @@ export const lerParticipantes = cache(async () =>
   exigirSessao(await (await equipe()).chamar(nucleo().moderacao.participantes.listar, {}), 'equipe'),
 )
 
+/** S-27: quantos cadastros com celular ainda não entraram na busca por celular (o quadro da gestão). */
+export const lerCelularesPendentes = cache(async () =>
+  exigirSessao(await (await equipe()).chamar(nucleo().moderacao.participantes.celularesPendentes, {}), 'equipe'),
+)
+
 /** S-24: a pessoa e a primeira página dos cupons dela (leitura auditada: os links para cá usam `prefetch={false}`). */
 export const lerParticipante = cache(async (id: string) =>
   exigirSessao(await (await equipe()).chamar(nucleo().moderacao.participantes.ver, { id }), 'equipe'),

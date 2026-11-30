@@ -2,7 +2,8 @@
  * `pnpm cli participantes <ação>` (frente M; S-24): a planilha de participantes pela CLI, com os mesmos serviços da
  * tela e a sessão da equipe que o `admin entrar` guardou (`aal2`, TOTP, até 8 h). Auditor, gestão e, desde a S-25, a
  * logística (o SAC) consultam (cada abertura de pessoa e de cupom vai para a auditoria no banco); só a gestão
- * reavalia e, desde a S-26, corrige os pontos do cupom aprovado. Nunca imprime CPF completo, URL assinada nem caminho de foto; a chave da nota sai só com os 6 últimos
+ * reavalia e, desde a S-26, corrige os pontos do cupom aprovado. S-27: a busca também pelo celular completo (o
+ * `--busca` com cara de número) e a preparação dos já cadastrados (só a gestão). Nunca imprime CPF completo, URL assinada nem caminho de foto; a chave da nota sai só com os 6 últimos
  * caracteres.
  */
 import { parseArgs } from 'node:util'
@@ -25,6 +26,7 @@ import {
   primeiraFoto,
   textoDaCorrecao,
   textoDaLista,
+  textoDaPreparacao,
   textoDaPessoa,
   textoDaReavaliacao,
   textoDoCupomDaEquipe,
@@ -46,8 +48,10 @@ function mapear<A, B>(r: Resultado<A, CodigoErro>, f: (dados: A) => B): Resultad
 }
 
 const listar: Comando = {
-  uso: 'participantes listar [--busca <trecho do nome>] [--cursor <c>]',
-  resumo: 'Planilha de participantes (S-24): 50 por vez, por nome, com o CPF mascarado; busca por trecho do nome',
+  uso: 'participantes listar [--busca <trecho do nome | celular com DDD>] [--cursor <c>]',
+  resumo:
+    'Planilha de participantes (S-24): 50 por vez, por nome, com o CPF mascarado; busca por trecho do nome ou, desde ' +
+    'a S-27, pelo celular completo',
   async executar({ args }) {
     const { values } = parseArgs({
       args: [...args],
@@ -157,6 +161,40 @@ const reavaliar: Comando = {
   },
 }
 
+/** Rodadas no máximo por comando (500 por rodada): 100 mil cadastros, folga para a campanha toda. */
+const RODADAS_DA_PREPARACAO = 400
+
+const prepararCelulares: Comando = {
+  uso: 'participantes preparar-celulares',
+  resumo:
+    'Só a gestão (S-27): prepara a busca por celular dos já cadastrados (decifra no servidor e grava o hash), em ' +
+    'lotes de 500, até acabar; o número nunca é impresso',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS } })
+    const { amb, servicos, chamada } = preparar(values.sessao)
+    let gravados = 0
+    let ignorados = 0
+    let depois: string | null = null
+    let ultimo: Awaited<ReturnType<ServicosDaPlanilha['prepararCelulares']>> | null = null
+    // Lote a lote, pelo cursor (o que não abriu fica para trás), até o último lote ou até não faltar ninguém.
+    for (let rodada = 0; rodada < RODADAS_DA_PREPARACAO; rodada += 1) {
+      ultimo = await servicos.prepararCelulares(amb.deps, chamada(depois === null ? {} : { depois }))
+      if (!ultimo.ok) break
+      gravados += ultimo.dados.gravados
+      ignorados += ultimo.dados.ignorados
+      depois = ultimo.dados.proximo
+      if (depois === null || ultimo.dados.faltam === 0) break
+    }
+    if (ultimo !== null && !ultimo.ok && gravados > 0) {
+      escreverErro(`${String(gravados)} celular(es) preparado(s) antes da falha; rode de novo para continuar.`)
+    }
+    const r = ultimo?.ok
+      ? { ok: true as const, dados: { gravados, ignorados, faltam: ultimo.dados.faltam } }
+      : (ultimo ?? { ok: false as const, erro: 'erro_interno' as const })
+    return imprimirResultado(r, values.json, textoDaPreparacao)
+  },
+}
+
 const corrigirPontos: Comando = {
   uso: 'participantes corrigir-pontos --protocolo C-123 --itens sku:qtd[,sku:qtd] --justificativa "10 a 200 caracteres"',
   resumo:
@@ -180,4 +218,12 @@ const corrigirPontos: Comando = {
   },
 }
 
-export const comandosDosParticipantes = { listar, ver, cupom, foto, reavaliar, 'corrigir-pontos': corrigirPontos }
+export const comandosDosParticipantes = {
+  listar,
+  ver,
+  cupom,
+  foto,
+  reavaliar,
+  'corrigir-pontos': corrigirPontos,
+  'preparar-celulares': prepararCelulares,
+}

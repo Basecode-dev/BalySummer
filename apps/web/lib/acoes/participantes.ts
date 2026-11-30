@@ -80,3 +80,15 @@ export async function corrigirPontos(pedido: unknown) {
   })
   return limpar(r)
 }
+
+/**
+ * S-27, só a gestão: um lote da preparação da busca por celular (o servidor decifra e grava o hash de até 500
+ * cadastros; volta só as contagens e o cursor do próximo lote). A tela repete até acabar. Do cliente vem só o cursor.
+ */
+export async function prepararCelulares(depois: unknown) {
+  const cursor = comoTexto(depois)
+  const r = await (
+    await equipe()
+  ).chamar(nucleo().moderacao.participantes.prepararCelulares, cursor === '' ? {} : { depois: cursor })
+  return limpar(r)
+}

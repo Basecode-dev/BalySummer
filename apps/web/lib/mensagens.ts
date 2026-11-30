@@ -778,8 +778,9 @@ export const rotulosDaPlanilha = {
   titulo: 'Planilha de participantes',
   dica: 'Todos os participantes, 50 por vez, em ordem alfabética. Cada abertura de pessoa e de cupom fica registrada na auditoria.',
   // A busca (Server Action: o termo nunca vai para a URL)
-  busca_rotulo: 'Buscar pelo nome',
-  busca_dica: 'De 3 a 60 caracteres, em qualquer parte do nome. A busca não fica no endereço da página.',
+  busca_rotulo: 'Buscar pelo nome ou pelo celular',
+  busca_dica:
+    'Nome: de 3 a 60 caracteres, em qualquer parte. Celular: o número completo com DDD (com ou sem +55, como chega no WhatsApp). A busca não fica no endereço da página.',
   buscar: 'Buscar',
   buscando: 'Buscando…',
   limpar_busca: 'Limpar busca',
@@ -787,6 +788,19 @@ export const rotulosDaPlanilha = {
   resultado_da_busca: 'Participantes com “{termo}” no nome.',
   nenhum: 'Nenhum participante.',
   nenhum_na_busca: 'Ninguém com esse trecho no nome.',
+  // S-27: a busca pelo celular (o número completo; o hash, no servidor)
+  resultado_da_busca_celular: 'Participantes com este celular.',
+  nenhum_com_celular: 'Ninguém com este celular. Confira o DDD e o número.',
+  busca_celular_invalida: 'Confira o celular: o número completo com DDD, como (48) 99671-0238.',
+  // S-27: a preparação da busca por celular dos já cadastrados (só a gestão, uma vez)
+  preparar_titulo: 'Busca por celular',
+  preparar_faltam:
+    'Faltam {n} cadastro(s) com celular para entrar na busca por celular. A preparação roda no servidor e não mostra nenhum número.',
+  preparar_andamento: 'Preparando… {feitos} pronto(s), faltam {faltam}.',
+  preparar_ignorados: '{n} celular(es) não abriram e ficaram registrados para análise (sem o número).',
+  preparar_botao: 'Preparar a busca por celular',
+  preparar_rodando: 'Preparando…',
+  preparar_ok: '{n} cadastro(s) entraram na busca por celular.',
   // A tabela
   legenda: 'Participantes em ordem alfabética',
   nome: 'Nome',
