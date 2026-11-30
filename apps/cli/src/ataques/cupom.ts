@@ -223,6 +223,18 @@ const RPCS: readonly (readonly [string, string, string, CorpoDaRpc])[] = [
       p_justificativa: 'tentativa direta pela API',
     }),
   ],
+  [
+    'S26-A1',
+    'correct_approved_receipt',
+    'atual',
+    (p) => ({
+      p_actor: p.uid,
+      p_session_id: p.sid,
+      p_id: 1,
+      p_itens: [{ sku: 'trad_473', qtd: 99 }],
+      p_justificativa: 'tentativa direta pela API',
+    }),
+  ],
   ['S03-A1', 'check_receipt_key', 'antiga', () => ({ p_access_key: gerarChave() })],
   [
     'S03-A1',

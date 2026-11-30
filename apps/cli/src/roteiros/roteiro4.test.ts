@@ -97,12 +97,19 @@ function padrao(): Record<string, Resposta> {
               id: 123,
               protocolo: valorDe(c, '--protocolo'),
               status: 'aprovado',
-              pontos: 9,
+              pontos: 12,
               pontos_declarados: 9,
-              pontos_aprovados: 9,
-              pontos_creditados: 9,
+              pontos_aprovados: 12,
+              pontos_creditados: 12,
               motivo: null,
               pode_reenviar: false,
+              // S-26: a correção da equipe, sem quem corrigiu nem a justificativa.
+              correcao_equipe: {
+                pontos_antes: 9,
+                pontos_depois: 12,
+                em: '2026-10-25T13:20:00.000Z',
+                itens: [{ sku: 'trad_473', nome: 'Baly Tradicional', embalagem: '473 ml', qtd: 3, pontos: 9 }],
+              },
               foto: true,
             },
       ),
@@ -200,7 +207,21 @@ function padrao(): Record<string, Resposta> {
         brindes_concedidos: 0,
         corrigido: false,
       }),
-    cartela: () => okJson({ acumulado: 9, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
+    // S-26: a correção para mais pela gestão (9 → 12).
+    'participantes corrigir-pontos': () =>
+      okJson({
+        id: 123,
+        protocolo: 'C-123',
+        status: 'aprovado',
+        direcao: 'mais',
+        pontos_antes: 9,
+        pontos_depois: 12,
+        lancamento: 3,
+        brindes_concedidos: 0,
+        brindes_cancelados: 0,
+        brindes_mantidos: 0,
+      }),
+    cartela: () => okJson({ acumulado: 12, teto: 200, pontos_perdidos: 0, em_analise: 0, faixas: [], atividade: [] }),
     'conta sair': () => okJson({}),
   }
 }
@@ -264,6 +285,7 @@ const SEQUENCIA = [
   'admin entrar',
   'participantes foto',
   'participantes reavaliar',
+  'participantes corrigir-pontos',
   'admin entrar',
   'admin mfa',
   'admin entrar',
@@ -595,7 +617,7 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
     ).toBe('a reavaliação "aprovar" voltou como corrigida')
   })
 
-  test('o participante vê o cupom aprovado com os pontos, sem a justificativa nem quem reavaliou', async () => {
+  test('o participante vê o cupom aprovado com os pontos corrigidos, sem as justificativas nem quem reavaliou', async () => {
     const aprovado = (extra: Record<string, unknown>) => (c: ChamadaDaCli, vez: number) =>
       vez === 1
         ? okJson({
@@ -610,14 +632,34 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
             id: 123,
             protocolo: valorDe(c, '--protocolo'),
             status: 'aprovado',
-            pontos_creditados: 9,
+            pontos_creditados: 12,
             motivo: null,
             pode_reenviar: false,
+            correcao_equipe: {
+              pontos_antes: 9,
+              pontos_depois: 12,
+              em: '2026-10-25T13:20:00.000Z',
+              itens: [{ sku: 'trad_473', nome: 'Baly Tradicional', embalagem: '473 ml', qtd: 3, pontos: 9 }],
+            },
             foto: true,
             ...extra,
           })
     expect(await evidencia('cupom ver', aprovado({ pontos_creditados: 6 }), 2)).toBe(
-      'C-123: status "aprovado" e pontos_creditados 6; esperado aprovado com 9',
+      'C-123: status "aprovado" e pontos_creditados 6; esperado aprovado com 12',
+    )
+    // S-26: a correção da equipe precisa aparecer, sem quem corrigiu nem a justificativa da correção.
+    expect(await evidencia('cupom ver', aprovado({ correcao_equipe: null }), 2)).toBe(
+      'a tela do cupom não mostra a correção da equipe com os pontos corrigidos',
+    )
+    expect(
+      await evidencia(
+        'cupom ver',
+        aprovado({ correcao_equipe: { pontos_antes: 9, pontos_depois: 12, itens: [{}], por: { nome: 'G' } } }),
+        2,
+      ),
+    ).toBe('a correção na tela do participante traz quem corrigiu ou a justificativa')
+    expect(await evidencia('cupom ver', aprovado({ nota: CONTRATO_DA_CLI_4.justificativaDaCorrecao }), 2)).toBe(
+      'a saída trouxe a justificativa da correção',
     )
     expect(await evidencia('cupom ver', aprovado({ nota: CONTRATO_DA_CLI_4.justificativa }), 2)).toBe(
       'a saída trouxe a justificativa da gestão',
@@ -629,7 +671,7 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
       'a tela do cupom trouxe justificativa',
     )
     const cartela = await rodar({ cartela: () => okJson({ acumulado: 6, em_analise: 0 }) })
-    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('acumulado 6 e em_analise 0; esperado 9 e 0')
+    expect(cartela.resultado.passos[indice('cartela')]?.evidencia).toBe('acumulado 6 e em_analise 0; esperado 12 e 0')
   })
 
   test('uma foto montada na hora, apagada no fim', async () => {
@@ -706,7 +748,49 @@ describe('Roteiro 4 · reprovação com o motivo interno e reavaliação pela ge
     for (const saida of [legivel, JSON.stringify(resultado)]) {
       for (const valor of proibidos) expect(saida).not.toContain(valor)
     }
-    expect(legivel).toContain('Roteiro 4 · Reprovação e reavaliação')
+    expect(legivel).toContain('Roteiro 4 · Reprovação, reavaliação e correção dos pontos')
     expect(legivel).toContain('Roteiro 4 PASSOU.')
+  })
+
+  test('S-26: a gestão corrige para mais pelos itens da foto, com a justificativa; a evidência traz a diferença', async () => {
+    const { por, resultado } = await rodar()
+    expect(por('participantes corrigir-pontos')?.args).toEqual(
+      expect.arrayContaining([
+        '--protocolo',
+        'C-123',
+        '--itens',
+        CONTRATO_DA_CLI_4.itensCorrigidos,
+        '--justificativa',
+        CONTRATO_DA_CLI_4.justificativaDaCorrecao,
+      ]),
+    )
+    expect(sessoesDe(por('participantes corrigir-pontos'))).toBe(sessoesDe(por('participantes reavaliar')))
+    expect(resultado.passos[indice('participantes corrigir-pontos')]?.evidencia).toBe(
+      'C-123 corrigido pela gestão para mais: 9 → 12 pontos (+3)',
+    )
+  })
+
+  test('S-26: correção que não sobe, de outros pontos ou com outro lançamento → falha', async () => {
+    const base = {
+      id: 123,
+      protocolo: 'C-123',
+      status: 'aprovado',
+      direcao: 'mais',
+      pontos_antes: 9,
+      pontos_depois: 12,
+      lancamento: 3,
+    }
+    expect(await evidencia('participantes corrigir-pontos', () => okJson({ ...base, direcao: 'menos' }))).toBe(
+      'correção "menos" de 9 para 12; esperada para mais, de 9 para 12',
+    )
+    expect(await evidencia('participantes corrigir-pontos', () => okJson({ ...base, pontos_depois: 15 }))).toBe(
+      'correção "mais" de 9 para 15; esperada para mais, de 9 para 12',
+    )
+    expect(await evidencia('participantes corrigir-pontos', () => okJson({ ...base, lancamento: 0 }))).toBe(
+      'lançamento 0, esperado 3',
+    )
+    expect(await evidencia('participantes corrigir-pontos', () => erroJson('foto_nao_vista'))).toContain(
+      'foto_nao_vista',
+    )
   })
 })

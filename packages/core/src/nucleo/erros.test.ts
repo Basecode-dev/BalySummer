@@ -184,6 +184,11 @@ const DO_CONTRATO = [
   'cupom_nao_recusado',
   'cupom_reenviado',
   'chave_em_uso',
+  // corrigir_cupom_aprovado (S-26, 30/11): a correção dos pontos do cupom aprovado pela gestão
+  'cupom_nao_aprovado',
+  'cupom_ja_corrigido',
+  'correcao_sem_mudanca',
+  'teto_de_pontos',
 ] as const satisfies readonly CodigoErro[]
 
 /** Códigos que o §4.3 e o §4.5 das DECISOES tiraram do contrato: não podem voltar sem decisão. */
@@ -204,9 +209,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 151 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(151)
-    expect(new Set(DO_CONTRATO).size).toBe(151)
+  test('são exatamente os 155 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(155)
+    expect(new Set(DO_CONTRATO).size).toBe(155)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })

@@ -235,6 +235,7 @@ function cupom(extra: Partial<SaidaCupomDoParticipante> = {}): SaidaCupomDoParti
     devolucao: null,
     pode_reenviar: false,
     pode_corrigir: false,
+    correcao_equipe: null,
     foto_url: FOTO,
     ...extra,
   })
@@ -451,5 +452,33 @@ describe('/app/historico/cupom/[protocolo]', () => {
       await expect(CupomDoParticipante({ params: Promise.resolve({ protocolo }) })).rejects.toThrow('404')
     }
     expect(leituras.cupom).not.toHaveBeenCalled()
+  })
+})
+
+describe('/app/historico/cupom/[protocolo]: a correção da equipe (S-26)', () => {
+  test('aprovado e corrigido: a frase com a data e os pontos, e os itens conferidos na foto', async () => {
+    const html = await pagina({
+      ok: true,
+      dados: cupom({
+        status: 'aprovado',
+        motivo: null,
+        pontos: 60,
+        pontos_aprovados: 60,
+        pontos_creditados: 60,
+        correcao_equipe: {
+          pontos_antes: 30,
+          pontos_depois: 60,
+          em: '2026-11-30T15:00:00.000Z',
+          itens: [{ sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', qtd: 30, pontos: 60 }],
+        },
+      }),
+    })
+    expect(html).toContain('A equipe corrigiu os pontos deste cupom em 30/11/2026 às 12:00: de 30 para 60 pts.')
+    expect(html).toContain('Conferido na foto: 30× Baly Coco e Açaí 250 ml (60 pts)')
+  })
+
+  test('sem correção, nada a mais', async () => {
+    const html = await pagina({ ok: true, dados: cupom() })
+    expect(html).not.toContain('A equipe corrigiu os pontos')
   })
 })

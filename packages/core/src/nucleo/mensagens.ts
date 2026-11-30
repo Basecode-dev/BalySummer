@@ -199,6 +199,12 @@ export const mensagens = {
   cupom_reenviado: 'O participante já reenviou este cupom: a decisão é no cupom reenviado, pela moderação.',
   chave_em_uso:
     'Esta nota já está em outro cupom (em análise, aprovado ou devolvido): o cupom recusado não pode ser aprovado.',
+  // ── corrigir_cupom_aprovado (S-26, 30/11): a correção dos pontos pela gestão ──────────────────────────────────
+  cupom_nao_aprovado: 'Só um cupom aprovado tem os pontos corrigidos. Abra o cupom de novo para ver a situação atual.',
+  cupom_ja_corrigido: 'Os pontos deste cupom já foram corrigidos uma vez.',
+  correcao_sem_mudanca: 'Os itens corrigidos dão os mesmos pontos de agora: nada a corrigir.',
+  teto_de_pontos:
+    'O participante já tem todos os pontos da campanha creditados (o limite por CPF): não há pontos a mais para lançar.',
 } as const satisfies Record<CodigoErro, string>
 
 // ── Frente M: textos da moderação que não são erro (CONTRATO-TELAS §1.3: sinais, sucesso e rótulos) ──────────────

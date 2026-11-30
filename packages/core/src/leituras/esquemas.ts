@@ -314,6 +314,26 @@ export const saidaCupomDoParticipante = z.object({
     .nullable(),
   pode_reenviar: z.boolean(),
   pode_corrigir: z.boolean(),
+  /**
+   * S-26: a correção dos pontos pela equipe depois da aprovação (os itens como estão na foto e os pontos de antes e de
+   * depois). Nunca: quem corrigiu nem a justificativa.
+   */
+  correcao_equipe: z
+    .object({
+      pontos_antes: z.int().nonnegative(),
+      pontos_depois: z.int().nonnegative(),
+      em: ts,
+      itens: z.array(
+        z.object({
+          sku: texto(31),
+          nome: texto(80),
+          embalagem: texto(40),
+          qtd: z.int().positive(),
+          pontos: z.int().nonnegative(),
+        }),
+      ),
+    })
+    .nullable(),
   /** URL de leitura de 60 s da foto em uso (bucket privado); nula sem foto ou se a assinatura falhar. */
   foto_url: z.string().nullable(),
 })

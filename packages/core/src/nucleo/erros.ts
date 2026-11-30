@@ -128,6 +128,14 @@ export type CodigoModeracao =
   | 'cupom_reenviado'
   /** S-24: a mesma nota está em outro cupom (em análise, aprovado, devolvido ou que prende a chave) */
   | 'chave_em_uso'
+  /** S-26: só o cupom aprovado tem os pontos corrigidos pela gestão (em análise e recusado têm caminho próprio) */
+  | 'cupom_nao_aprovado'
+  /** S-26: uma correção por cupom */
+  | 'cupom_ja_corrigido'
+  /** S-26: os itens corrigidos dão os mesmos pontos de agora */
+  | 'correcao_sem_mudanca'
+  /** S-26: para mais, com os 200 pontos da campanha já creditados (o texto é para a equipe, não o do participante) */
+  | 'teto_de_pontos'
 
 export type CodigoLogisticaCatalogo =
   | 'resgate_nao_encontrado'

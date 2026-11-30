@@ -756,6 +756,10 @@ export const rotulosDoCupomDoParticipante = {
   reenviar: 'Enviar nova foto',
   // Devolvido (S-14)
   devolvido: 'A equipe devolveu este cupom para você corrigir. {texto}',
+  // S-26: os pontos do cupom aprovado corrigidos pela equipe
+  correcao_equipe: 'A equipe corrigiu os pontos deste cupom em {data}: de {antes} para {depois} pts.',
+  correcao_equipe_itens: 'Conferido na foto:',
+  correcao_equipe_estornado: 'O cupom foi estornado e não conta pontos.',
   corrigir_ate: 'Corrija até {data}.',
   corrigir: 'Corrigir cupom',
   prazo_encerrado: 'O prazo para corrigir terminou com o fim do cadastro.',
@@ -911,6 +915,50 @@ export const rotulosDaPlanilha = {
   erro_pagina_pendente: 'Abra a página oficial da nota e marque “A página oficial da nota confere” antes de aprovar.',
   // Devolver para correção (S-14) no cupom recusado da planilha
   devolver_titulo: 'Devolver para correção',
+  // S-26: corrigir os pontos do cupom aprovado (só a gestão)
+  corrigir_titulo: 'Corrigir pontos',
+  corrigir_dica:
+    'Deixe os itens como estão na foto: troque o produto, mude a quantidade, tire ou ponha um item. Os pontos podem subir ou descer; sem itens, o cupom é estornado. Uma correção por cupom.',
+  corrigir_itens: 'Itens corrigidos',
+  corrigir_qtd: 'Quantidade',
+  corrigir_qtd_de: 'Quantidade de {item}',
+  corrigir_produto_de: 'Produto do item {n}',
+  corrigir_opcao: '{nome} {embalagem} ({n} pts)',
+  corrigir_tirar: 'Tirar {item}',
+  corrigir_tirar_botao: 'Tirar',
+  corrigir_tirar_coluna: 'Tirar o item',
+  corrigir_sem_itens: 'Nenhum item: o cupom será estornado.',
+  corrigir_adicionar: 'Pôr um produto',
+  corrigir_total: 'Pontos: {antes} → {depois} ({diferenca})',
+  corrigir_igual: 'Os itens dão os mesmos pontos de agora: nada a corrigir.',
+  corrigir_estorna: 'O cupom será estornado: os pontos que ele creditou saem da cartela.',
+  corrigir_teto: 'A pessoa já tem os 200 pontos da campanha: não há pontos a mais para creditar.',
+  corrigir_saldo: 'Na cartela: {lancamento} pontos (acumulado passa a {acumulado}).',
+  corrigir_faixas: 'As faixas alcançadas viram brinde na hora, como na aprovação.',
+  corrigir_brinde: '{nome} (faixa de {faixa}, {situacao})',
+  corrigir_cancela: 'A pessoa sai da faixa e o brinde ainda não enviado será cancelado: {brindes}.',
+  corrigir_mantem:
+    'A pessoa sai da faixa, mas o brinde já foi enviado e fica com ela (a gestão é alertada): {brindes}.',
+  corrigir_confirmo:
+    'Confirmo a correção. Ela não tem volta: os pontos do cupom mudam, a cartela do participante muda junto e ele recebe o aviso.',
+  corrigir_abra_a_foto: 'Abra a foto do cupom antes de corrigir.',
+  corrigir_enviar: 'Corrigir pontos',
+  corrigir_enviando: 'Corrigindo…',
+  ok_corrigido: '{protocolo} corrigido: {antes} → {depois} pontos ({lancamento} na cartela).',
+  erro_foto_nao_vista_correcao: 'Abra a foto do cupom antes de corrigir.',
+  erro_conta_impedida_correcao: 'Participante impedido pelo regulamento: os pontos não são corrigidos.',
+  correcao_gestao_titulo: 'Pontos corrigidos pela gestão',
+  correcao_gestao_pontos: 'Pontos',
+  correcao_gestao_valor: '{antes} → {depois} (lançamento {lancamento})',
+  correcao_gestao_itens: 'Itens conferidos na foto',
+  correcao_gestao_estornado: 'Nenhum: o cupom foi estornado.',
+  correcao_gestao_brindes: 'Brindes',
+  correcao_gestao_brindes_valor:
+    '{concedidos} concedido(s) · {cancelados} cancelado(s) · {mantidos} já enviado(s), mantido(s)',
+  correcao_gestao_por: 'Corrigido por',
+  correcao_gestao_em: 'Corrigido em',
+  h_corrigido: '{antes} → {depois} pts ({lancamento})',
+  h_brindes_cancelados: '{n} brinde(s) cancelado(s)',
   // O "Recusar" da moderação
   recusar_motivo: 'Motivo interno (só a equipe vê)',
   recusar_fraude: '“Suspeita de fraude” não sinaliza a conta.',
@@ -1019,6 +1067,8 @@ export const ICONE_DO_AVISO = {
   // S-14: devolvido para correção e a correção recebida.
   cupom_devolvido: 'alerta',
   cupom_corrigido: 'nota',
+  // S-26: os pontos do cupom aprovado corrigidos pela equipe (para mais ou para menos).
+  cupom_pontos_corrigidos: 'nota',
   resgate_status: 'brinde',
   brinde_concedido: 'brinde',
   // S-12 (regulamento vs3): liberado para o envio (perfil completo), não entregue depois das 3 tentativas (9.11) e

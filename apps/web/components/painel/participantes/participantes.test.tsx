@@ -17,7 +17,13 @@ import { px } from '../colega.ts'
  * link para eles é pedido por prefetch. Quem pode ver e reavaliar não se testa aqui: os serviços
  * (`participantes.*`) e as funções do banco (pgTAP 056) conferem tudo de novo. Dados sintéticos.
  */
-const leituras = vi.hoisted(() => ({ eu: vi.fn(), lista: vi.fn(), pessoa: vi.fn(), cupom: vi.fn(), regras: vi.fn() }))
+const leituras = vi.hoisted(() => ({
+  eu: vi.fn(),
+  lista: vi.fn(),
+  pessoa: vi.fn(),
+  cupom: vi.fn(),
+  regras: vi.fn(),
+}))
 vi.mock('@/lib/dados/equipe', () => ({
   lerEu: leituras.eu,
   lerParticipantes: leituras.lista,
@@ -31,6 +37,7 @@ vi.mock('@/lib/acoes/participantes', () => ({
   verParticipante: vi.fn(),
   verFotoDaPlanilha: vi.fn(),
   reavaliar: vi.fn(),
+  corrigirPontos: vi.fn(),
 }))
 vi.mock('@/lib/acoes/moderacao', () => ({
   verFoto: vi.fn(),
@@ -191,6 +198,9 @@ const RECUSADO = {
   ],
   pode_reavaliar: true,
   pode_devolver: true,
+  correcao_gestao: null,
+  pode_corrigir: false,
+  correcao_previa: null,
 } as const
 
 function eu(papel: 'auditor' | 'logistica' | 'gestao') {
@@ -596,5 +606,115 @@ describe('o motivo interno da recusa (lista do núcleo)', () => {
       'Produto não participante',
       'Outro',
     ])
+  })
+})
+
+// ── S-26: corrigir os pontos do cupom aprovado (só a gestão) ──────────────────────────────────────────────────────
+
+describe('o cupom aprovado: "Corrigir pontos" e a correção feita (S-26)', () => {
+  const CORRIGIR = '>Corrigir pontos</h2>'
+  // A prévia do banco traz os produtos com os pontos deles neste cupom (os do envio): o 2 L e o 473 ml do cupom e o
+  // 250 ml do catálogo.
+  const PRODUTOS = [
+    { sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', pontos: 2 },
+    { sku: 'trad2', nome: 'Baly Tradicional', embalagem: '2 L', pontos: 3 },
+    { sku: 'trad', nome: 'Baly Tradicional', embalagem: '473 ml', pontos: 1 },
+  ]
+  const APROVADO = {
+    status: 'aprovado',
+    motivo_recusa: null,
+    motivo_interno: null,
+    pontos_aprovados: 11,
+    pontos_creditados: 11,
+    pode_reavaliar: false,
+    pode_devolver: false,
+    pode_corrigir: true,
+    correcao_previa: {
+      produtos: PRODUTOS,
+      acumulado: 50,
+      creditados: 11,
+      teto: 200,
+      teto_cupom: null,
+      brindes: [{ nome: 'FD Baly Limão + Energito', faixa_pontos: 45, status: 'disponivel' }],
+    },
+  }
+
+  test('a gestão vê o quadro, com os produtos da prévia, os itens do cupom, o aviso da foto e o botão desligado', async () => {
+    eu('gestao')
+    const html = await pagCupom(APROVADO)
+    expect(html).toContain(CORRIGIR)
+    expect(html).toContain('Baly Coco e Açaí 250 ml (2 pts)')
+    expect(html).toContain('Abra a foto do cupom antes de corrigir.')
+    expect(html).toContain('Confirmo a correção. Ela não tem volta')
+    // Começa com os itens do cupom (3 × 3 + 2 × 1 = 11): nada a corrigir ainda, e nenhum brinde em jogo.
+    expect(html).toContain('Pontos: 11 → 11 (0)')
+    expect(html).toContain('Os itens dão os mesmos pontos de agora: nada a corrigir.')
+    expect(html).not.toContain('será cancelado')
+    expect(/<button class="[^"]*" type="submit" disabled="">Corrigir pontos<\/button>/.test(html)).toBe(true)
+  })
+
+  test('o teto por cupom da prévia vale na conta da tela', async () => {
+    eu('gestao')
+    const html = await pagCupom({ ...APROVADO, correcao_previa: { ...APROVADO.correcao_previa, teto_cupom: 8 } })
+    expect(html).toContain('Pontos: 11 → 8 (-3)')
+  })
+
+  test('o auditor e a logística não veem o quadro', async () => {
+    for (const papel of ['auditor', 'logistica'] as const) {
+      eu(papel)
+      const html = await pagCupom(APROVADO)
+      expect(html).not.toContain(CORRIGIR)
+    }
+  })
+
+  test('sem "pode_corrigir" ou sem a prévia (o banco só a manda à gestão), a gestão não vê o quadro', async () => {
+    eu('gestao')
+    expect(await pagCupom({ ...APROVADO, pode_corrigir: false, correcao_previa: null })).not.toContain(CORRIGIR)
+    expect(await pagCupom({ ...APROVADO, correcao_previa: null })).not.toContain(CORRIGIR)
+  })
+
+  test('corrigido: o bloco da correção com os pontos, os itens, os brindes, quem, quando e a justificativa', async () => {
+    eu('auditor')
+    const html = await pagCupom({
+      ...APROVADO,
+      pontos_aprovados: 60,
+      pontos_creditados: 60,
+      pode_corrigir: false,
+      correcao_previa: null,
+      correcao_gestao: {
+        direcao: 'mais',
+        pontos_antes: 30,
+        pontos_depois: 60,
+        creditados_antes: 30,
+        creditados_depois: 60,
+        lancamento: 30,
+        brindes_concedidos: 1,
+        brindes_cancelados: 0,
+        brindes_mantidos: 0,
+        itens: [
+          { sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', qtd: 30, pontos_unit: 2, pontos: 60 },
+        ],
+        justificativa: 'Declarou 2 L; a foto mostra 250 ml.',
+        por: GESTAO,
+        em: '2026-11-30T15:00:00.000Z',
+      },
+      historico: [
+        {
+          em: '2026-11-30T15:00:00.000Z',
+          acao: 'cupom_corrigido_gestao',
+          rotulo: 'Pontos corrigidos pela gestão',
+          autor: { tipo: 'equipe', nome: 'Gina Gestão', papel: 'gestao', texto: 'Gina Gestão (Gestão)' },
+          dados: { direcao: 'mais', pontos_antes: 30, pontos_depois: 60, lancamento: 30, brindes_cancelados: 0 },
+        },
+      ],
+    })
+    expect(html).toContain('>Pontos corrigidos pela gestão</h2>')
+    expect(html).toContain('30 → 60 (lançamento +30)')
+    expect(html).toContain('30× Baly Coco e Açaí 250 ml = 60 pts')
+    expect(html).toContain('1 concedido(s) · 0 cancelado(s) · 0 já enviado(s), mantido(s)')
+    expect(html).toContain('Gina Gestão (Gestão)')
+    expect(html).toContain('Declarou 2 L; a foto mostra 250 ml.')
+    expect(html).toContain('30 → 60 pts (+30)')
+    expect(html).not.toContain(CORRIGIR)
   })
 })

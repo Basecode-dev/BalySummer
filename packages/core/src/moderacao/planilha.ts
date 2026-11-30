@@ -9,6 +9,7 @@ import { servico } from '../nucleo/servico.ts'
 import type { Contexto, PedidoDeLimite, Servico } from '../nucleo/servico.ts'
 import type { SessaoVerificada } from '../nucleo/sessao.ts'
 import {
+  entradaCorrigirPontos,
   entradaParticipantesCupom,
   entradaParticipantesFoto,
   entradaParticipantesListar,
@@ -19,6 +20,7 @@ import {
   ROTULOS_DA_REAVALIACAO,
   ROTULOS_DOS_PAPEIS,
   rotuloDaAcaoDoCupom,
+  saidaCorrecaoDePontos,
   saidaCupomDaEquipe,
   saidaFoto,
   saidaParticipantesListar,
@@ -29,6 +31,7 @@ import {
 import type {
   MotivoInterno,
   PapelDaEquipe,
+  SaidaCorrecaoDePontos,
   SaidaCupomDaEquipe,
   SaidaFoto,
   SaidaParticipantesListar,
@@ -40,6 +43,7 @@ import { fotoEmDoisPassos, urlDaPagina } from './leitura.ts'
 import {
   ATOR_DA_PLANILHA,
   FUNCOES_SQL_DA_PLANILHA as F,
+  respostaCorrecaoDePontos,
   respostaCupomDaEquipe,
   respostaListar,
   respostaPessoa,
@@ -66,9 +70,17 @@ const COM_ATOR = { ator: ATOR_DA_PLANILHA, seAusente: 'servico_pausado' } as con
  * Por pessoa da equipe, por hora, coerentes com a moderação (teto de 300 decisões por hora por pessoa, 24/11): a lista
  * e a pessoa como o teto de endereços da logística (120; cada página traz 50 nomes, e a lista não vai à auditoria);
  * o cupom como o teto de decisões (300); a foto em dobro (600: a tela pede uma URL por exibição, e o cupom pode ter
- * duas fotos); a reavaliação, rara e só da gestão (60; o banco aplica também o teto de decisões).
+ * duas fotos); a reavaliação, rara e só da gestão (60; o banco aplica também o teto de decisões); a correção dos
+ * pontos do cupom aprovado (S-26), rara e só da gestão, como a reavaliação (60).
  */
-export const LIMITES_DA_PLANILHA = { listar: 120, ver: 120, cupom: 300, foto: 600, reavaliar: 60 } as const
+export const LIMITES_DA_PLANILHA = {
+  listar: 120,
+  ver: 120,
+  cupom: 300,
+  foto: 600,
+  reavaliar: 60,
+  corrigir: 60,
+} as const
 
 function porPessoa(uso: keyof typeof LIMITES_DA_PLANILHA) {
   return (_dados: unknown, { sessao }: { readonly ctx: Contexto; readonly sessao: SessaoVerificada }) =>
@@ -103,6 +115,19 @@ export const ERROS_DO_REAVALIAR = [
   'pagina_pendente',
   'correcao_invalida',
   'correcao_zera',
+  'motivo_obrigatorio',
+] as const satisfies readonly CodigoErro[]
+export const ERROS_DO_CORRIGIR_PONTOS = [
+  'cupom_nao_encontrado',
+  'cupom_nao_aprovado',
+  'cupom_ja_corrigido',
+  'conflito_interesse',
+  'foto_nao_vista',
+  'conta_nao_aprovavel',
+  'conta_impedida',
+  'correcao_invalida',
+  'correcao_sem_mudanca',
+  'teto_de_pontos',
   'motivo_obrigatorio',
 ] as const satisfies readonly CodigoErro[]
 
@@ -366,6 +391,32 @@ function montarCupom(c: CupomDoBanco, ajuda: Parameters<typeof cpfMascaradoDaCif
     // O que a tela oferece vem do banco, com as condições de quem executa (o papel de gestão a tela confere).
     pode_reavaliar: c.pode_reavaliar,
     pode_devolver: c.pode_devolver,
+    // S-26: antes do `aplicar`, o banco não devolve a correção nem o quadro (nulo e falso).
+    correcao_gestao:
+      c.correcao_gestao === null || c.correcao_gestao === undefined
+        ? null
+        : { ...c.correcao_gestao, por: daEquipe(c.correcao_gestao.por) },
+    pode_corrigir: c.pode_corrigir ?? false,
+    correcao_previa:
+      c.correcao_previa === null || c.correcao_previa === undefined
+        ? null
+        : {
+            produtos: c.correcao_previa.produtos.map(({ sku, nome, embalagem, pontos }) => ({
+              sku,
+              nome,
+              embalagem,
+              pontos,
+            })),
+            acumulado: c.correcao_previa.acumulado,
+            creditados: c.correcao_previa.creditados,
+            teto: c.correcao_previa.teto,
+            teto_cupom: c.correcao_previa.teto_cupom,
+            brindes: c.correcao_previa.brindes.map(({ nome, faixa_pontos, status }) => ({
+              nome,
+              faixa_pontos,
+              status,
+            })),
+          },
   }
 }
 
@@ -453,14 +504,58 @@ export const reavaliar = servico({
   },
 })
 
+/**
+ * S-26 (30/11, decisões do responsável): só a gestão corrige os pontos de um cupom aprovado, para mais ou para menos
+ * (a lista vazia zera e estorna), uma vez por cupom. O banco confere tudo (estado, conflito, foto vista por quem
+ * corrige, conta, os pontos de cada produto no envio, o teto de 200) e faz o lançamento, as faixas alcançadas e o
+ * cancelamento do brinde que deixou de ser devido e ainda não foi enviado. A justificativa fica fora da auditoria.
+ */
+export const corrigir = servico({
+  nome: 'participantes.corrigir',
+  entrada: entradaCorrigirPontos,
+  saida: saidaCorrecaoDePontos,
+  erros: ERROS_DO_CORRIGIR_PONTOS,
+  papeis: ['gestao'],
+  limite: porPessoa('corrigir'),
+  registrarAcesso: 'participantes.corrigir',
+  executar: async (dados, ajuda) => {
+    const r = await ajuda.sql.chamar(
+      F.corrigir,
+      {
+        p_id: dados.protocolo,
+        p_itens: dados.itens.map(({ sku, qtd }) => ({ sku, qtd })),
+        p_justificativa: dados.justificativa,
+      },
+      COM_ATOR,
+    )
+    if (!r.ok) return r
+    const lido = respostaCorrecaoDePontos.safeParse(r.dados)
+    if (!lido.success || lido.data.id !== dados.protocolo) return falha('erro_interno')
+    const c = lido.data
+    return ok<SaidaCorrecaoDePontos>({
+      id: c.id,
+      protocolo: protocoloDoCupom(c.id),
+      status: c.status,
+      direcao: c.direcao,
+      pontos_antes: c.pontos_antes,
+      pontos_depois: c.pontos_depois,
+      lancamento: c.lancamento,
+      brindes_concedidos: c.brindes_concedidos,
+      brindes_cancelados: c.brindes_cancelados,
+      brindes_mantidos: c.brindes_mantidos,
+    })
+  },
+})
+
 export interface ServicosDaPlanilha {
   readonly listar: typeof listar
   readonly ver: typeof ver
   readonly cupom: typeof cupom
   readonly foto: Servico<SaidaFoto, (typeof ERROS_DA_FOTO_DA_EQUIPE)[number]>
   readonly reavaliar: typeof reavaliar
+  readonly corrigir: typeof corrigir
 }
 
 export function criarServicosDaPlanilha(extras: { readonly fotos: AssinadorDeFotos }): ServicosDaPlanilha {
-  return { listar, ver, cupom, foto: criarFotoDaPlanilha(extras.fotos), reavaliar }
+  return { listar, ver, cupom, foto: criarFotoDaPlanilha(extras.fotos), reavaliar, corrigir }
 }

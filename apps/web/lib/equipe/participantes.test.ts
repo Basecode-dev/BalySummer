@@ -10,6 +10,8 @@ import {
   textoDaFalhaDaReavaliacao,
 } from './participantes.ts'
 import type { SituacaoDaReavaliacao } from './participantes.ts'
+import { correcaoDePontosEnviavel, previaDaCorrecao, textoDaFalhaDaCorrecao } from './participantes.ts'
+import type { SituacaoDaCorrecao } from './participantes.ts'
 
 /**
  * Regras de tela da planilha de participantes (S-24), puras. **Quem barra é o servidor** (o Zod do serviço e o banco):
@@ -113,5 +115,74 @@ describe('o detalhe de cada linha do histórico', () => {
     )
     expect(detalheDoHistorico('cupom_reprovado', { motivo: 9, pagina: 'diverge' })).toBe('página oficial: Diverge')
     expect(detalheDoHistorico('cupom_liberado', {})).toBeNull()
+  })
+})
+
+describe('S-26: a prévia e o envio do "Corrigir pontos"', () => {
+  const PREVIA = {
+    acumulado: 50,
+    creditados: 30,
+    teto: 200,
+    brindes: [
+      { nome: 'Fardo', faixa_pontos: 45, status: 'disponivel' },
+      { nome: 'Cooler', faixa_pontos: 75, status: 'enviado' },
+    ],
+  }
+
+  test('para mais: a diferença até o teto, sem mexer nos brindes', () => {
+    expect(previaDaCorrecao(PREVIA, 30, 60)).toEqual({
+      lancamento: 30,
+      acumulado: 80,
+      tetoAtingido: false,
+      cancelados: [],
+      mantidos: [],
+    })
+    expect(previaDaCorrecao({ ...PREVIA, acumulado: 190 }, 30, 60)).toMatchObject({ lancamento: 10, acumulado: 200 })
+    expect(previaDaCorrecao({ ...PREVIA, acumulado: 200 }, 30, 60)).toMatchObject({ lancamento: 0, tetoAtingido: true })
+  })
+
+  test('para menos: sai só o que o cupom creditou; o brinde abaixo da faixa é cancelado, o enviado fica', () => {
+    expect(previaDaCorrecao(PREVIA, 30, 0)).toEqual({
+      lancamento: -30,
+      acumulado: 20,
+      tetoAtingido: false,
+      cancelados: [{ nome: 'Fardo', faixa: 45, situacao: 'aguardando a confirmação' }],
+      mantidos: [{ nome: 'Cooler', faixa: 75, situacao: 'enviado' }],
+    })
+    // O teto já tinha cortado este cupom (creditou 10 de 30): para 20, nada sai.
+    expect(previaDaCorrecao({ ...PREVIA, creditados: 10 }, 30, 20)).toMatchObject({ lancamento: 0, cancelados: [] })
+  })
+
+  test('pronta: envia; cada condição que falta desliga o botão', () => {
+    const pronta: SituacaoDaCorrecao = {
+      fotoVista: true,
+      itensValidos: true,
+      mudou: true,
+      tetoAtingido: false,
+      justificativa: 'A foto mostra 250 ml.',
+      confirmado: true,
+      enviando: false,
+    }
+    expect(correcaoDePontosEnviavel(pronta)).toBe(true)
+    for (const falta of [
+      { fotoVista: false },
+      { itensValidos: false },
+      { mudou: false },
+      { tetoAtingido: true },
+      { justificativa: '  curta  ' },
+      { justificativa: 'x'.repeat(201) },
+      { confirmado: false },
+      { enviando: true },
+    ]) {
+      expect(correcaoDePontosEnviavel({ ...pronta, ...falta })).toBe(false)
+    }
+  })
+
+  test('as recusas com a palavra desta tela; as outras, o texto do serviço', () => {
+    expect(textoDaFalhaDaCorrecao('foto_nao_vista', 'x')).toBe('Abra a foto do cupom antes de corrigir.')
+    expect(textoDaFalhaDaCorrecao('teto_de_pontos', 'x')).toBe(
+      'A pessoa já tem os 200 pontos da campanha: não há pontos a mais para creditar.',
+    )
+    expect(textoDaFalhaDaCorrecao('cupom_ja_corrigido', 'do serviço')).toBe('do serviço')
   })
 })

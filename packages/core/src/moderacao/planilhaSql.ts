@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { paraTs } from '../cupom/sql.ts'
 import { REGEX_CHAVE } from '../nfce/chave.ts'
 import {
+  DIRECOES_DA_CORRECAO,
   MOTIVOS_DA_DEVOLUCAO,
   MOTIVOS_INTERNOS,
   PAGINAS,
@@ -25,6 +26,8 @@ export const FUNCOES_SQL_DA_PLANILHA = {
   /** A vista em `photo_views`, só depois da URL assinada (vale para a reavaliação: a foto vista em 30 min). */
   fotoVista: 'receipt_photo_view_for_staff',
   reavaliar: 'reapprove_receipt',
+  /** S-26 (migração `corrigir_cupom_aprovado`): a correção dos pontos do cupom aprovado, só da gestão. */
+  corrigir: 'correct_approved_receipt',
 } as const
 
 export const ATOR_DA_PLANILHA = 'p_actor' as const
@@ -190,6 +193,68 @@ export const respostaCupomDaEquipe = z.object({
    */
   pode_reavaliar: z.boolean(),
   pode_devolver: z.boolean(),
+  /**
+   * S-26: a correção pela gestão e o quadro "Corrigir pontos". Opcionais: antes do `aplicar` da migração o banco não
+   * os devolve (o site sobe antes, e o cupom abre sem o quadro).
+   */
+  correcao_gestao: z
+    .object({
+      direcao: z.enum(DIRECOES_DA_CORRECAO),
+      pontos_antes: inteiro,
+      pontos_depois: inteiro,
+      creditados_antes: inteiro,
+      creditados_depois: inteiro,
+      lancamento: z.int(),
+      brindes_concedidos: inteiro,
+      brindes_cancelados: inteiro,
+      brindes_mantidos: inteiro,
+      itens: z.array(
+        z.object({
+          sku: z.string(),
+          nome: z.string(),
+          embalagem: z.string(),
+          qtd: inteiro,
+          pontos_unit: inteiro,
+          pontos: inteiro,
+        }),
+      ),
+      justificativa: z.string(),
+      por: pessoaDaEquipe,
+      em: tsDoBanco,
+    })
+    .nullable()
+    .optional(),
+  pode_corrigir: z.boolean().optional(),
+  /**
+   * S-26: o que a tela da gestão usa para montar a correção (os produtos que entram, com os pontos deles neste cupom) e
+   * avisar o que ela faz com o saldo e os brindes. Só para a gestão e só no aprovado ainda não corrigido.
+   */
+  correcao_previa: z
+    .object({
+      produtos: z
+        .array(z.object({ sku: z.string(), nome: z.string(), embalagem: z.string(), pontos: inteiro }))
+        .max(500),
+      acumulado: inteiro,
+      creditados: inteiro,
+      teto: inteiro,
+      teto_cupom: inteiro.nullable(),
+      brindes: z.array(z.object({ nome: z.string(), faixa_pontos: inteiro, status: z.string() })),
+    })
+    .nullable()
+    .optional(),
+})
+
+/** S-26: o resultado da correção (`correct_approved_receipt`); o conflito de interesse volta como recusa devolvida. */
+export const respostaCorrecaoDePontos = z.object({
+  id: idDoBanco,
+  status: z.enum(['aprovado', 'estornado']),
+  direcao: z.enum(DIRECOES_DA_CORRECAO),
+  pontos_antes: inteiro,
+  pontos_depois: inteiro,
+  lancamento: z.int(),
+  brindes_concedidos: inteiro,
+  brindes_cancelados: inteiro,
+  brindes_mantidos: inteiro,
 })
 
 /** O caminho volta **só ao serviço**, que assina a URL de 60 s; ele nunca sai daqui. */

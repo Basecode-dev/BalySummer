@@ -122,6 +122,7 @@ describe('leituras.cupom (S-23): o cupom do próprio participante, com a foto em
         devolucao: null,
         pode_reenviar: false,
         pode_corrigir: false,
+        correcao_equipe: null,
         foto_url: URL_ASSINADA,
       },
     })
@@ -349,5 +350,54 @@ describe('leituras.cupom (S-23): o cupom do próprio participante, com a foto em
     const { ver, urlDeLeitura } = montar(extra)
     expect(await ver({ protocolo: 'C-123' })).toEqual({ ok: false, erro: 'erro_interno' })
     expect(urlDeLeitura).not.toHaveBeenCalled()
+  })
+})
+
+describe('leituras.cupom: a correção dos pontos pela equipe (S-26)', () => {
+  const CORRECAO = {
+    pontos_antes: 30,
+    pontos_depois: 60,
+    em: '2026-11-30T15:00:00.123456+00:00',
+    itens: [{ sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', qtd: 30, pontos: 60 }],
+  }
+
+  test('o aprovado corrigido: os itens e os pontos de antes e de depois, nunca quem corrigiu nem a justificativa', async () => {
+    const { ver } = montar({
+      status: 'aprovado',
+      pontos: 60,
+      pontos_aprovados: 60,
+      pontos_creditados: 60,
+      motivo: null,
+      correcao_equipe: {
+        ...CORRECAO,
+        justificativa: 'gestão: declarou 2 L',
+        por: { nome: 'Gestora G.', papel: 'gestao' },
+        lancamento: 30,
+      },
+    })
+    const r = await ver({ protocolo: 'C-123' })
+    expect(r.ok && r.dados.correcao_equipe).toEqual({ ...CORRECAO, em: '2026-11-30T15:00:00.123Z' })
+    expect(r.ok && r.dados.pontos).toBe(60)
+    const texto = JSON.stringify(r)
+    expect(texto).not.toContain('justificativa')
+    expect(texto).not.toContain('Gestora')
+    expect(texto).not.toContain('lancamento')
+  })
+
+  test('antes do aplicar (sem o campo) ou sem correção: nula', async () => {
+    for (const extra of [{}, { correcao_equipe: null }]) {
+      const r = await montar(extra).ver({ protocolo: 'C-123' })
+      expect(r.ok && r.dados.correcao_equipe).toBeNull()
+    }
+  })
+
+  test('correção com data que não é data ou fora da forma → erro_interno', async () => {
+    for (const correcao of [
+      { ...CORRECAO, em: 'ontem' },
+      { ...CORRECAO, itens: [{ sku: 'x' }] },
+    ]) {
+      const r = await montar({ correcao_equipe: correcao }).ver({ protocolo: 'C-123' })
+      expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    }
   })
 })
