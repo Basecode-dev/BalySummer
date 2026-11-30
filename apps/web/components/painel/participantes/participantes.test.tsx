@@ -23,6 +23,7 @@ const leituras = vi.hoisted(() => ({
   pessoa: vi.fn(),
   cupom: vi.fn(),
   regras: vi.fn(),
+  pendentes: vi.fn(),
 }))
 vi.mock('@/lib/dados/equipe', () => ({
   lerEu: leituras.eu,
@@ -30,6 +31,7 @@ vi.mock('@/lib/dados/equipe', () => ({
   lerParticipante: leituras.pessoa,
   lerCupomDaEquipe: leituras.cupom,
   lerRegras: leituras.regras,
+  lerCelularesPendentes: leituras.pendentes,
   textoDeSinal: (codigo: string) => codigo,
 }))
 vi.mock('@/lib/acoes/participantes', () => ({
@@ -38,6 +40,7 @@ vi.mock('@/lib/acoes/participantes', () => ({
   verFotoDaPlanilha: vi.fn(),
   reavaliar: vi.fn(),
   corrigirPontos: vi.fn(),
+  prepararCelulares: vi.fn(),
 }))
 vi.mock('@/lib/acoes/moderacao', () => ({
   verFoto: vi.fn(),
@@ -229,6 +232,9 @@ const DEVOLVER = '>Devolver para correção</h2>'
 beforeEach(() => {
   for (const f of Object.values(leituras)) f.mockReset()
   leituras.regras.mockResolvedValue({ ok: false, erro: 'servico_pausado', mensagem: 'x' })
+  // A planilha lê o papel (S-27: o quadro da busca por celular é só da gestão); sem dizer, auditor.
+  leituras.eu.mockResolvedValue({ ok: true, dados: { papeis: ['auditor'] } })
+  leituras.pendentes.mockResolvedValue({ ok: true, dados: { faltam: 0 } })
 })
 
 describe('a planilha (/admin/participantes)', () => {
@@ -716,5 +722,46 @@ describe('o cupom aprovado: "Corrigir pontos" e a correção feita (S-26)', () =
     expect(html).toContain('Declarou 2 L; a foto mostra 250 ml.')
     expect(html).toContain('30 → 60 pts (+30)')
     expect(html).not.toContain(CORRIGIR)
+  })
+})
+
+// ── S-27: a busca pelo celular e a preparação ──────────────────────────────────────────────────────────────────────
+
+describe('a planilha com a busca pelo celular (S-27)', () => {
+  const PREPARAR = '>Busca por celular</h2>'
+
+  test('o campo diz que aceita o celular completo, como chega no WhatsApp', async () => {
+    const html = await planilha({ itens: [pessoa(1)], proximo_cursor: null })
+    expect(html).toContain('Buscar pelo nome ou pelo celular')
+    expect(html).toContain('o número completo com DDD (com ou sem +55, como chega no WhatsApp)')
+  })
+
+  test('a gestão com cadastros a preparar vê o quadro, com quantos faltam e o botão', async () => {
+    eu('gestao')
+    leituras.pendentes.mockResolvedValueOnce({ ok: true, dados: { faltam: 1234 } })
+    const html = await planilha({ itens: [pessoa(1)], proximo_cursor: null })
+    expect(html).toContain(PREPARAR)
+    expect(html).toContain('Faltam 1234 cadastro(s) com celular para entrar na busca por celular.')
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>Preparar a busca por celular<\/button>/)
+  })
+
+  test('nada a preparar, ou a leitura falhou: sem o quadro', async () => {
+    eu('gestao')
+    expect(await planilha({ itens: [pessoa(1)], proximo_cursor: null })).not.toContain(PREPARAR)
+    leituras.pendentes.mockResolvedValueOnce({ ok: false, erro: 'servico_pausado', mensagem: 'x' })
+    expect(await planilha({ itens: [pessoa(1)], proximo_cursor: null })).not.toContain(PREPARAR)
+  })
+
+  test('o auditor e a logística não veem o quadro (nem a contagem é lida)', async () => {
+    for (const papel of ['auditor', 'logistica'] as const) {
+      eu(papel)
+      expect(await planilha({ itens: [pessoa(1)], proximo_cursor: null })).not.toContain(PREPARAR)
+    }
+    expect(leituras.pendentes).not.toHaveBeenCalled()
+  })
+
+  test('a tabela vazia de uma busca pelo celular diz para conferir o número', () => {
+    const html = renderToStaticMarkup(<TabelaDaPlanilha itens={[]} buscando porCelular />)
+    expect(html).toContain('Ninguém com este celular. Confira o DDD e o número.')
   })
 })

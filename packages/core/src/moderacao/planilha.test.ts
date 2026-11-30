@@ -120,7 +120,9 @@ const LISTA = okSql({
 // ── Pipeline: papel, limite por pessoa da equipe, registro de acesso, ator e sessão (D34) ────────────────────────────
 
 describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logística; reavaliar só a gestão)', () => {
-  type Nome = keyof typeof LIMITES_DA_PLANILHA
+  type Nome = 'listar' | 'ver' | 'cupom' | 'foto' | 'reavaliar' | 'corrigir' | 'prepararCelulares'
+  /** S-27: só as leituras têm limite por hora; as decisões e a preparação, não. */
+  const comLimite = (nome: Nome): nome is keyof typeof LIMITES_DA_PLANILHA => Object.hasOwn(LIMITES_DA_PLANILHA, nome)
   const CASOS: [Nome, Servico<unknown, CodigoErro>, unknown, string, string][] = [
     // S-25: a logística também consulta (é o SAC); reavaliar continua só da gestão.
     ['listar', qualquer(planilha.listar), {}, 'auditor,logistica,gestao', P.listar],
@@ -146,18 +148,31 @@ describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logís
       'gestao',
       P.corrigir,
     ],
+    // S-27: a preparação da busca por celular, só a gestão.
+    ['prepararCelulares', qualquer(planilha.prepararCelulares), {}, 'gestao', P.celularesPendentes],
   ]
 
   test.each(CASOS)(
-    '%s: sessão → papel → limite → registro de acesso → função, com p_actor',
+    '%s: sessão → papel → limite (só nas leituras) → registro de acesso → função, com p_actor',
     async (nome, servico, entrada, papeis, funcao) => {
       const { ordem, rpc, auditor, sessao, deps } = await rodar(servico, entrada, {
         [funcao]: excecaoSql('forbidden', '42501'),
       })
-      expect(ordem).toEqual(['sessao', `papel:${papeis}`, 'limite', `acesso:participantes.${nome}`, `sql:${funcao}`])
-      expect(deps.consumirLimite).toHaveBeenCalledWith([
-        { uso: `planilha_${nome}`, valor: auditor, maximo: LIMITES_DA_PLANILHA[nome], janela_s: 3600 },
+      expect(ordem).toEqual([
+        'sessao',
+        `papel:${papeis}`,
+        ...(comLimite(nome) ? ['limite'] : []),
+        `acesso:participantes.${nome}`,
+        `sql:${funcao}`,
       ])
+      if (comLimite(nome)) {
+        expect(deps.consumirLimite).toHaveBeenCalledWith([
+          { uso: `planilha_${nome}`, valor: auditor, maximo: LIMITES_DA_PLANILHA[nome], janela_s: 3600 },
+        ])
+      } else {
+        // S-27 (a pedido da Baly): as decisões da gestão não têm limite por hora, como a moderação.
+        expect(deps.consumirLimite).not.toHaveBeenCalled()
+      }
       const args = argsDe(rpc, funcao)
       expect(args).toMatchObject({ p_actor: auditor, p_session_id: sessao })
       // Só a pessoa da planilha vai como p_user_id (o alvo); quem consulta é sempre o p_actor.
@@ -165,8 +180,8 @@ describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logís
     },
   )
 
-  test('os limites por pessoa da equipe, por hora, coerentes com a moderação (teto de 300 decisões)', () => {
-    expect(LIMITES_DA_PLANILHA).toEqual({ listar: 120, ver: 120, cupom: 300, foto: 600, reavaliar: 60, corrigir: 60 })
+  test('os limites por pessoa da equipe, por hora, só nas leituras (S-27: as decisões ficaram sem limite)', () => {
+    expect(LIMITES_DA_PLANILHA).toEqual({ listar: 120, ver: 120, cupom: 300, foto: 600 })
   })
 
   test.each(CASOS)(
@@ -184,7 +199,7 @@ describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logís
     expect(ordem).toEqual(['sessao'])
   })
 
-  test.each(CASOS)(
+  test.each(CASOS.filter(([nome]) => comLimite(nome)))(
     '%s: limite estourado → limite_excedido com a espera, sem registrar nem chamar a função',
     async (_n, servico, entrada) => {
       const { r, ordem } = await rodar(servico, entrada, {}, {}, (d) => {
@@ -953,7 +968,8 @@ describe('participantes reavaliar (só a gestão: o recusado vira aprovado, com 
       { protocolo: 'C-123', decisao: 'aprovar', pagina: 'confere', justificativa: '  a foto confere com os itens  ' },
       { [P.reavaliar]: APROVADO },
     )
-    expect(ordem).toEqual(['sessao', 'papel:gestao', 'limite', 'acesso:participantes.reavaliar', `sql:${P.reavaliar}`])
+    // S-27: sem limite por hora (as decisões da gestão, como a moderação).
+    expect(ordem).toEqual(['sessao', 'papel:gestao', 'acesso:participantes.reavaliar', `sql:${P.reavaliar}`])
     expect(argsDe(rpc, P.reavaliar)).toEqual({
       p_actor: auditor,
       p_session_id: sessao,
@@ -1117,7 +1133,7 @@ describe('participantes corrigir (S-26: só a gestão corrige os pontos do aprov
 
   test('para mais: só a gestão; SKU e quantidade vão ao banco, a justificativa aparada; o resultado é o do banco', async () => {
     const { r, rpc, ordem, auditor, sessao } = await rodar(planilha.corrigir, ENTRADA, { [P.corrigir]: PARA_MAIS })
-    expect(ordem).toEqual(['sessao', 'papel:gestao', 'limite', 'acesso:participantes.corrigir', `sql:${P.corrigir}`])
+    expect(ordem).toEqual(['sessao', 'papel:gestao', 'acesso:participantes.corrigir', `sql:${P.corrigir}`])
     expect(argsDe(rpc, P.corrigir)).toEqual({
       p_actor: auditor,
       p_session_id: sessao,
@@ -1332,5 +1348,132 @@ describe('participantes cupom com a correção da gestão (S-26)', () => {
       { [P.cupom]: okSql(cupomDaEquipe({ correcao_gestao: { ...CORRECAO, direcao: 'lado' } })) },
     )
     expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+  })
+})
+
+// ── S-27: a busca pelo celular e a preparação ──────────────────────────────────────────────────────────────────────
+
+describe('participantes listar pelo celular (S-27: o hash do número completo, sem paginação)', () => {
+  const ACHADOS = okSql({ ok: true, itens: [pessoa(DONO, 'Carlos Alberto Mendes', CPF_CIFRADO)], proximo: null })
+
+  test.each([
+    ['com DDD e separadores', '(48) 99671-0238'],
+    ['só os dígitos', '48996710238'],
+    ['com +55', '+55 48 99671-0238'],
+    ['do WhatsApp, sem o 9', '+55 48 9671-0238'],
+  ])('%s: vai ao banco só o hash dos 11 dígitos; a linha sai como na planilha', async (_caso, busca) => {
+    const { r, rpc } = await rodar(planilha.listar, { busca }, { [P.porCelular]: ACHADOS })
+    const args = argsDe(rpc, P.porCelular)
+    expect(args).toMatchObject({ p_hash: cripto.hmacCelular('48996710238') })
+    expect(Object.keys(args).sort()).toEqual(['p_actor', 'p_hash', 'p_session_id'])
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain('9671')
+    expect(r.ok && r.dados.itens.map((p) => [p.id, p.nome, p.cpf])).toEqual([
+      [DONO, 'Carlos Alberto Mendes', '***.982.247-**'],
+    ])
+    expect(r.ok && r.dados.proximo_cursor).toBeNull()
+    semNadaProibido(r)
+  })
+
+  test('com cara de celular mas fora do formato, ou com cursor → entrada_invalida, sem chamar o banco', async () => {
+    for (const entrada of [
+      { busca: '12345678901' },
+      { busca: '(48) 3333-4444' },
+      { busca: '48996710238', cursor: 'x' },
+    ]) {
+      const { r, rpc } = await rodar(planilha.listar, entrada, { [P.porCelular]: ACHADOS })
+      expect(r).toEqual({ ok: false, erro: 'entrada_invalida', campos: { busca: 'celular_invalido' } })
+      expect(rpc).not.toHaveBeenCalled()
+    }
+  })
+
+  test('o nome continua indo pela busca de sempre', async () => {
+    const { rpc } = await rodar(planilha.listar, { busca: 'Carlos' }, { [P.listar]: LISTA })
+    expect(argsDe(rpc, P.listar)).toMatchObject({ p_busca: 'Carlos' })
+  })
+
+  test('antes do aplicar (função ausente) → servico_pausado; a busca pelo nome não muda', async () => {
+    const { r } = await rodar(
+      planilha.listar,
+      { busca: '48996710238' },
+      {
+        [P.porCelular]: excecaoSql('Could not find the function', 'PGRST202'),
+      },
+    )
+    expect(r).toEqual({ ok: false, erro: 'servico_pausado' })
+  })
+})
+
+describe('participantes prepararCelulares (S-27, só a gestão: um lote por chamada)', () => {
+  const OUTRO_DONO = 'bbbbbbbb-0000-4000-8000-000000000009'
+  const pendentes = (faltam: number) =>
+    okSql({
+      ok: true,
+      itens: [
+        { id: DONO, telefone_enc: cripto.cifrar('48996710238', `profiles.telefone_enc:${DONO}`) },
+        // A cifra de outra linha (AAD errada) e um texto fora do formato: contados e registrados, sem o número.
+        { id: OUTRO_DONO, telefone_enc: cripto.cifrar('11987654321', `profiles.telefone_enc:${DONO}`) },
+        { id: OUTRO, telefone_enc: cripto.cifrar('123', `profiles.telefone_enc:${OUTRO}`) },
+      ],
+      faltam,
+    })
+
+  test('decifra com a AAD de cada perfil, grava os hashes e conta os que não abrem', async () => {
+    const { r, rpc, deps } = await rodar(
+      planilha.prepararCelulares,
+      {},
+      {
+        [P.celularesPendentes]: pendentes(3),
+        [P.preencherCelulares]: okSql({ ok: true, gravados: 1 }),
+      },
+    )
+    expect(argsDe(rpc, P.celularesPendentes)).toMatchObject({ p_limite: 500, p_depois: null })
+    const enviados = argsDe(rpc, P.preencherCelulares).p_itens
+    expect(enviados).toMatchObject([{ id: DONO, hash: cripto.hmacCelular('48996710238') }])
+    expect(Array.isArray(enviados) && enviados.length).toBe(1)
+    // Lote incompleto (3 de 500): foi o último, sem cursor.
+    expect(r).toEqual({ ok: true, dados: { gravados: 1, ignorados: 2, faltam: 2, proximo: null } })
+    expect(JSON.stringify(r)).not.toContain('48996710238')
+    expect(JSON.stringify(deps.falhou.mock.calls)).not.toContain('48996710238')
+  })
+
+  test('nada pendente: não chama o preenchimento', async () => {
+    const { r, rpc } = await rodar(
+      planilha.prepararCelulares,
+      {},
+      {
+        [P.celularesPendentes]: okSql({ ok: true, itens: [], faltam: 0 }),
+      },
+    )
+    expect(rpc.mock.calls.map(([nome]) => nome)).not.toContain(P.preencherCelulares)
+    expect(r).toEqual({ ok: true, dados: { gravados: 0, ignorados: 0, faltam: 0, proximo: null } })
+  })
+
+  test('lote cheio: o cursor do próximo é o último id lido (o que não abriu fica para trás); o cursor vai ao banco', async () => {
+    const ids = Array.from({ length: 500 }, (_, i) => `cccccccc-0000-4000-8000-${String(i).padStart(12, '0')}`)
+    const { r, rpc } = await rodar(
+      planilha.prepararCelulares,
+      { depois: 'CCCCCCCC-0000-4000-8000-000000000999' },
+      {
+        [P.celularesPendentes]: okSql({
+          ok: true,
+          itens: ids.map((id) => ({ id, telefone_enc: 'v1:a:b:c' })),
+          faltam: 900,
+        }),
+      },
+    )
+    expect(argsDe(rpc, P.celularesPendentes)).toMatchObject({ p_depois: 'cccccccc-0000-4000-8000-000000000999' })
+    expect(r).toEqual({ ok: true, dados: { gravados: 0, ignorados: 500, faltam: 900, proximo: ids[499] } })
+  })
+
+  test('quantos faltam, para o quadro da gestão: só a contagem (limite 0, nenhuma cifra pedida)', async () => {
+    const { r, rpc } = await rodar(
+      planilha.celularesPendentes,
+      {},
+      {
+        [P.celularesPendentes]: okSql({ ok: true, itens: [], faltam: 7 }),
+      },
+    )
+    expect(argsDe(rpc, P.celularesPendentes)).toMatchObject({ p_limite: 0, p_depois: null })
+    expect(r).toEqual({ ok: true, dados: { faltam: 7 } })
   })
 })

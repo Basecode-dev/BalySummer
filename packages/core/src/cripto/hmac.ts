@@ -21,3 +21,12 @@ export function hmacCpf(pepper: Buffer, cpf: string): string {
   if (digitos === null || !cpfValido(digitos)) throw new Error('cpf_invalido')
   return hmacSha256Hex(pepper, digitos)
 }
+
+/**
+ * S-27: HMAC do celular (11 dígitos: DDD, 9 e o número) com o mesmo pepper do CPF, no domínio `celular:` (o mesmo
+ * número nunca dá o hash de um CPF). Para a busca da planilha (`profiles.telefone_hash`). Lança `celular_invalido`.
+ */
+export function hmacCelular(pepper: Buffer, celular: string): string {
+  if (!/^[1-9]{2}9\d{8}$/.test(celular)) throw new Error('celular_invalido')
+  return hmacSha256Hex(pepper, `celular:${celular}`)
+}

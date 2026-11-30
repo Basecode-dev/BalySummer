@@ -249,6 +249,18 @@ describe('conta confirmar (V1): sem Turnstile; o perfil nasce aqui', () => {
     expect((await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).ok).toBe(true)
     const [perfil] = amb.perfis.values()
     expect(perfil).toMatchObject({ telefone_enc: null, uf: null })
+    // S-27: sem celular, sem hash da busca.
+    expect(amb.funcoesChamadas()).not.toContain('profile_phone_hash_set')
+  })
+
+  test('S-27: com celular, o hash da busca da planilha vai depois do perfil, na sessão nova; sem o número', async () => {
+    const token = await tokenDe()
+    expect((await confirmar({ token_cadastro: token, codigo: CODIGO_CERTO })).ok).toBe(true)
+    const [perfil] = amb.perfis.values()
+    expect(perfil?.telefone_hash).toBe(amb.cripto.hmacCelular('11987654821'))
+    const funcoes = amb.funcoesChamadas()
+    expect(funcoes.indexOf('profile_phone_hash_set')).toBeGreaterThan(funcoes.indexOf('create_profile'))
+    expect(JSON.stringify(amb.chamadasSql)).not.toContain('11987654821')
   })
 
   test('código com menos de 10 dígitos → codigo_incompleto, sem chamar o Auth', async () => {

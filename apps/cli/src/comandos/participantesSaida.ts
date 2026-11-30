@@ -277,6 +277,19 @@ export function entradaDaCorrecao(valores: ValoresDaCorrecao): Readonly<Record<s
   return { protocolo, itens, justificativa }
 }
 
+/** S-27: o resultado da preparação da busca por celular (só as contagens; nunca um número). */
+export function textoDaPreparacao(d: {
+  readonly gravados: number
+  readonly ignorados: number
+  readonly faltam: number
+}) {
+  return [
+    `${String(d.gravados)} celular(es) preparado(s) para a busca`,
+    ...(d.ignorados === 0 ? [] : [`${String(d.ignorados)} cifra(s) que não abrem (registradas, sem o número)`]),
+    d.faltam === 0 ? 'nada mais a preparar' : `faltam ${String(d.faltam)}`,
+  ].join(' · ')
+}
+
 export function textoDaCorrecao(d: SaidaCorrecaoDePontos): string {
   const brindes = [
     d.brindes_concedidos === 0 ? null : `${String(d.brindes_concedidos)} brinde(s) concedido(s)`,

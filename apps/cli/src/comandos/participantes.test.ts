@@ -15,6 +15,7 @@ import {
   primeiraFoto,
   textoDaCorrecao,
   textoDaLista,
+  textoDaPreparacao,
   textoDaPessoa,
   textoDaReavaliacao,
   textoDoCupomDaEquipe,
@@ -448,5 +449,16 @@ describe('participantes corrigir-pontos (S-26, só a gestão)', () => {
     )
     expect(texto).toContain('  corrigido: coco_acai_250 Baly Coco e Açaí 250 ml 30 × 2 = 60')
     expect(texto).toContain('  brindes: 1 concedido(s)')
+  })
+})
+
+describe('participantes preparar-celulares (S-27, só a gestão)', () => {
+  test('só as contagens: preparados, os que não abrem e quantos faltam; nunca um número', () => {
+    expect(textoDaPreparacao({ gravados: 500, ignorados: 0, faltam: 120 })).toBe(
+      '500 celular(es) preparado(s) para a busca · faltam 120',
+    )
+    expect(textoDaPreparacao({ gravados: 120, ignorados: 2, faltam: 0 })).toBe(
+      '120 celular(es) preparado(s) para a busca · 2 cifra(s) que não abrem (registradas, sem o número) · nada mais a preparar',
+    )
   })
 })

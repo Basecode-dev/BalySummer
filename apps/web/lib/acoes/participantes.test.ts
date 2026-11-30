@@ -15,6 +15,7 @@ const d = vi.hoisted(() => {
     foto: { nome: 'participantes.foto' },
     reavaliar: { nome: 'participantes.reavaliar' },
     corrigir: { nome: 'participantes.corrigir' },
+    prepararCelulares: { nome: 'participantes.prepararCelulares' },
   }
   return {
     chamadas,
@@ -158,6 +159,20 @@ describe('planilha de participantes', () => {
   test('corrigir pontos com lixo: os campos vão vazios para o Zod do serviço recusar', async () => {
     await acoes.corrigirPontos(null)
     expect(ultima()?.entrada).toEqual({ protocolo: '', itens: '', justificativa: '' })
+  })
+
+  test('S-27 preparar celulares: um lote, sem nada do cliente; só as contagens voltam', async () => {
+    d.estado.resposta = { ok: true, dados: { gravados: 500, ignorados: 0, faltam: 10 } }
+    expect(await acoes.prepararCelulares(null)).toEqual({
+      ok: true,
+      dados: { gravados: 500, ignorados: 0, faltam: 10 },
+    })
+    expect(ultima()).toEqual({ area: 'equipe', servico: d.participantes.prepararCelulares, entrada: {} })
+    // O cursor do lote anterior é o único dado do cliente; lixo vai como texto para o Zod do serviço recusar.
+    await acoes.prepararCelulares('aaaaaaaa-0000-4000-8000-000000000001')
+    expect(ultima()?.entrada).toEqual({ depois: 'aaaaaaaa-0000-4000-8000-000000000001' })
+    await acoes.prepararCelulares({ depois: 'x' })
+    expect(ultima()?.entrada).toEqual({})
   })
 
   test('sessão e tokens nunca voltam ao cliente', async () => {

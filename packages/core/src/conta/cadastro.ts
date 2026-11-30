@@ -210,15 +210,25 @@ async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ prim
     return falha('erro_interno')
   }
   const uf = dados.celular === undefined ? null : ufDoCelular(dados.celular)
+  const telefoneEnc =
+    dados.celular === undefined || uf === null ? null : cripto.cifrar(dados.celular, `profiles.telefone_enc:${uid}`)
   const criado = await ajuda.sql.chamar('create_profile', {
     p_nome: dados.nome,
     p_cpf_hash: cpfHash,
     p_cpf_enc: cripto.cifrar(dados.cpf, `profiles.cpf_enc:${uid}`),
     p_nascimento: dados.nascimento,
-    p_telefone_enc:
-      dados.celular === undefined || uf === null ? null : cripto.cifrar(dados.celular, `profiles.telefone_enc:${uid}`),
+    p_telefone_enc: telefoneEnc,
     p_uf: uf,
   })
+  // S-27: o hash da busca da planilha pelo celular. Antes do `aplicar`, a função não existe: registra e segue (a
+  // preparação da gestão cobre depois).
+  if (criado.ok && dados.celular !== undefined && telefoneEnc !== null) {
+    const hash = await ajuda.sql.chamar('profile_phone_hash_set', {
+      p_telefone_enc: telefoneEnc,
+      p_hash: cripto.hmacCelular(dados.celular),
+    })
+    if (!hash.ok) ajuda.registrar('hash do celular não gravado no cadastro')
+  }
   if (!criado.ok) {
     switch (criado.motivo) {
       // O CPF já é de outra conta (ela recebe o aviso no banco), é de funcionário ou a idade mudou: o usuário do Auth

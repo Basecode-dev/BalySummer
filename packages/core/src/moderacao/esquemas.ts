@@ -317,6 +317,34 @@ export const ROTULOS_DOS_PAPEIS = {
   leitura: 'Leitura',
 } as const satisfies Record<PapelDaEquipe, string>
 
+// ── S-27: o celular da busca (puro, para o núcleo e a tela) ──────────────────────────────────────────────────────
+
+/**
+ * O que sai do texto antes de olhar os dígitos: espaços, parênteses, ponto, `+`, os traços (inclusive os Unicode) e os
+ * caracteres invisíveis de formatação que o WhatsApp põe em volta do número copiado (`\p{Cf}`, como U+202A e U+200E).
+ */
+const SEPARADORES_DO_CELULAR = /[\s().+\-\u2010-\u2015\u2212\p{Cf}]/gu
+
+/** O termo tem cara de celular (só dígitos e separadores, de 10 a 13 dígitos)? Senão, é nome (o nome nunca tem dígito). */
+export function pareceCelular(texto: string): boolean {
+  return /^\d{10,13}$/.test(texto.replace(SEPARADORES_DO_CELULAR, ''))
+}
+
+/**
+ * O celular que a equipe digita na busca, nos 11 dígitos do cadastro (DDD, 9 e o número). Tira os separadores; tira o
+ * 55 do país (12 ou 13 dígitos) e o zero do DDD (`048…`); o número do WhatsApp sem o 9 (10 dígitos) ganha o 9 só quando
+ * o número começa de 6 a 9 (os celulares antigos): um fixo nunca vira o celular de outra pessoa (escolha deliberada:
+ * um celular antigo que começasse de 1 a 5 precisa ser digitado com o 9). Fora disso, `null`.
+ */
+export function celularDaBusca(texto: string): string | null {
+  let d = texto.replace(SEPARADORES_DO_CELULAR, '')
+  if (!/^\d+$/.test(d)) return null
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2)
+  if ((d.length === 11 || d.length === 12) && d.startsWith('0')) d = d.slice(1)
+  if (d.length === 10 && /^[1-9]{2}[6-9]/.test(d)) d = `${d.slice(0, 2)}9${d.slice(2)}`
+  return /^[1-9]{2}9\d{8}$/.test(d) ? d : null
+}
+
 /** A busca pelo nome: de 3 a 60 caracteres depois de aparar (o banco confere de novo e escapa `%`, `_` e a barra). */
 export const BUSCA_MINIMA = 3
 export const BUSCA_MAXIMA = 60
@@ -616,6 +644,28 @@ export const saidaCupomDaEquipe = z.object({
     .nullable(),
 })
 
+/**
+ * S-27: a preparação da busca por celular (um lote): quantos hashes gravou, quantos celulares não abriram (cifra de
+ * outra linha ou fora do formato: ficam para a investigação, sem o número) e quantos faltam.
+ */
+export const entradaPreparoDosCelulares = z.strictObject({
+  /** O cursor do lote anterior (o último perfil lido): o que não abriu não volta a cada lote. */
+  depois: z
+    .uuid()
+    .transform((valor) => valor.toLowerCase())
+    .optional(),
+})
+export const saidaPreparoDosCelulares = z.object({
+  gravados: contagem,
+  ignorados: contagem,
+  faltam: contagem,
+  /** O cursor para o próximo lote; nulo quando este lote foi o último. */
+  proximo: z.uuid().nullable(),
+})
+export const entradaCelularesPendentes = z.strictObject({})
+/** S-27: quantos perfis com celular ainda não têm o hash (o quadro da gestão na planilha). */
+export const saidaCelularesPendentes = z.object({ faltam: contagem })
+
 /** S-26: o resultado da correção, com o lançamento (+N, −N ou 0) e os brindes concedidos, cancelados e mantidos. */
 export const saidaCorrecaoDePontos = z.object({
   id: idDoCupom,
@@ -650,6 +700,8 @@ export type SaidaParticipantesVer = z.output<typeof saidaParticipantesVer>
 export type SaidaCupomDaEquipe = z.output<typeof saidaCupomDaEquipe>
 export type SaidaReavaliacao = z.output<typeof saidaReavaliacao>
 export type EntradaCorrigirPontos = z.input<typeof entradaCorrigirPontos>
+export type SaidaPreparoDosCelulares = z.output<typeof saidaPreparoDosCelulares>
+export type SaidaCelularesPendentes = z.output<typeof saidaCelularesPendentes>
 export type SaidaCorrecaoDePontos = z.output<typeof saidaCorrecaoDePontos>
 
 export type EntradaProximo = z.input<typeof entradaProximo>

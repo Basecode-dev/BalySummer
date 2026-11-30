@@ -196,11 +196,18 @@ select results_eq(
             -- S-24 (planilha_de_participantes): só service_role
             ('participant_for_staff',        'service_role'),
             ('participant_sheet_for_review', 'service_role'),
+            -- S-27 (busca_celular_sem_teto): só service_role
+            ('participants_by_phone',        'service_role'),
             -- S-24 (planilha_de_participantes): só service_role
             ('participants_list',            'service_role'),
+            -- S-27 (busca_celular_sem_teto): só service_role
+            ('phone_hash_fill',              'service_role'),
+            ('phone_hash_pending',           'service_role'),
             ('premios_logado',               'service_role'),
             ('product_points_history_list',  'service_role'),
             ('profile_address',              'service_role'),
+            -- S-27 (busca_celular_sem_teto): só service_role
+            ('profile_phone_hash_set',       'service_role'),
             ('profile_read',                 'service_role'),
             ('rate_hit_srv',                 'service_role'),
             -- S-24 (planilha_de_participantes): só service_role

@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { aadDoCelular } from '../cripto/celular.ts'
 import { cpfMascaradoDaCifra } from '../cripto/cpfDaEquipe.ts'
 import { rotuloDoCupom, semCpf } from '../leituras/formatos.ts'
 import { decomporChave } from '../nfce/chave.ts'
@@ -9,33 +10,41 @@ import { servico } from '../nucleo/servico.ts'
 import type { Contexto, PedidoDeLimite, Servico } from '../nucleo/servico.ts'
 import type { SessaoVerificada } from '../nucleo/sessao.ts'
 import {
+  celularDaBusca,
+  entradaCelularesPendentes,
   entradaCorrigirPontos,
   entradaParticipantesCupom,
   entradaParticipantesFoto,
   entradaParticipantesListar,
   entradaParticipantesVer,
+  entradaPreparoDosCelulares,
   entradaReavaliar,
   PAGINA_DA_PLANILHA,
+  pareceCelular,
   protocoloDoCupom,
   ROTULOS_DA_REAVALIACAO,
   ROTULOS_DOS_PAPEIS,
   rotuloDaAcaoDoCupom,
+  saidaCelularesPendentes,
   saidaCorrecaoDePontos,
   saidaCupomDaEquipe,
   saidaFoto,
   saidaParticipantesListar,
   saidaParticipantesVer,
+  saidaPreparoDosCelulares,
   saidaReavaliacao,
   TEXTOS_DOS_MOTIVOS_INTERNOS,
 } from './esquemas.ts'
 import type {
   MotivoInterno,
   PapelDaEquipe,
+  SaidaCelularesPendentes,
   SaidaCorrecaoDePontos,
   SaidaCupomDaEquipe,
   SaidaFoto,
   SaidaParticipantesListar,
   SaidaParticipantesVer,
+  SaidaPreparoDosCelulares,
   SaidaReavaliacao,
 } from './esquemas.ts'
 import type { AssinadorDeFotos } from './fotos.ts'
@@ -43,6 +52,8 @@ import { fotoEmDoisPassos, urlDaPagina } from './leitura.ts'
 import {
   ATOR_DA_PLANILHA,
   FUNCOES_SQL_DA_PLANILHA as F,
+  respostaCelularesPendentes,
+  respostaCelularesPreenchidos,
   respostaCorrecaoDePontos,
   respostaCupomDaEquipe,
   respostaListar,
@@ -67,19 +78,17 @@ const PAPEIS = ['auditor', 'logistica', 'gestao'] as const
 const COM_ATOR = { ator: ATOR_DA_PLANILHA, seAusente: 'servico_pausado' } as const
 
 /**
- * Por pessoa da equipe, por hora, coerentes com a moderação (teto de 300 decisões por hora por pessoa, 24/11): a lista
- * e a pessoa como o teto de endereços da logística (120; cada página traz 50 nomes, e a lista não vai à auditoria);
- * o cupom como o teto de decisões (300); a foto em dobro (600: a tela pede uma URL por exibição, e o cupom pode ter
- * duas fotos); a reavaliação, rara e só da gestão (60; o banco aplica também o teto de decisões); a correção dos
- * pontos do cupom aprovado (S-26), rara e só da gestão, como a reavaliação (60).
+ * As leituras, por pessoa da equipe, por hora (contra a raspagem de dados pessoais): a lista e a pessoa como o teto de
+ * endereços da logística (120; cada página traz 50 nomes, e a lista não vai à auditoria); o cupom como era o teto de
+ * decisões (300); a foto em dobro (600: a tela pede uma URL por exibição, e o cupom pode ter duas fotos). As decisões
+ * (reavaliar e corrigir os pontos) ficaram sem limite por hora desde a S-27 (30/11, a pedido da Baly), como a
+ * moderação.
  */
 export const LIMITES_DA_PLANILHA = {
   listar: 120,
   ver: 120,
   cupom: 300,
   foto: 600,
-  reavaliar: 60,
-  corrigir: 60,
 } as const
 
 function porPessoa(uso: keyof typeof LIMITES_DA_PLANILHA) {
@@ -188,7 +197,11 @@ function motivoInterno(m: { readonly codigo: MotivoInterno } | null) {
   return m === null ? null : { codigo: m.codigo, texto: TEXTOS_DOS_MOTIVOS_INTERNOS[m.codigo] }
 }
 
-/** A planilha: 50 por vez, por nome (sem acento nem maiúsculas) e id; a busca é por trecho do nome. */
+/**
+ * A planilha: 50 por vez, por nome (sem acento nem maiúsculas) e id; a busca é por trecho do nome. S-27: a busca com
+ * cara de celular (só dígitos e separadores) vai pelo hash do número completo, sem paginação (até 20, auditada no
+ * banco sem o número); o número nunca sai do serviço (nem para o banco nem para o registro).
+ */
 export const listar = servico({
   nome: 'participantes.listar',
   entrada: entradaParticipantesListar,
@@ -197,6 +210,20 @@ export const listar = servico({
   limite: porPessoa('listar'),
   registrarAcesso: 'participantes.listar',
   executar: async ({ busca, cursor }, ajuda) => {
+    if (busca !== undefined && pareceCelular(busca)) {
+      const celular = celularDaBusca(busca)
+      if (celular === null || cursor !== undefined) {
+        return falha('entrada_invalida', { campos: { busca: 'celular_invalido' } })
+      }
+      const r = await ajuda.sql.chamar(F.porCelular, { p_hash: ajuda.cripto().hmacCelular(celular) }, COM_ATOR)
+      if (!r.ok) return r
+      const lido = respostaListar.safeParse(r.dados)
+      if (!lido.success) return falha('erro_interno')
+      return ok<SaidaParticipantesListar>({
+        itens: lido.data.itens.map((p) => linhaDaPlanilha(ajuda, p)),
+        proximo_cursor: null,
+      })
+    }
     const depois = cursor === undefined ? null : cursorDaLista(cursor)
     if (cursor !== undefined && depois === null) return cursorInvalido()
     const r = await ajuda.sql.chamar(
@@ -474,7 +501,6 @@ export const reavaliar = servico({
   saida: saidaReavaliacao,
   erros: ERROS_DO_REAVALIAR,
   papeis: ['gestao'],
-  limite: porPessoa('reavaliar'),
   registrarAcesso: 'participantes.reavaliar',
   executar: async (dados, ajuda) => {
     const r = await ajuda.sql.chamar(
@@ -516,7 +542,6 @@ export const corrigir = servico({
   saida: saidaCorrecaoDePontos,
   erros: ERROS_DO_CORRIGIR_PONTOS,
   papeis: ['gestao'],
-  limite: porPessoa('corrigir'),
   registrarAcesso: 'participantes.corrigir',
   executar: async (dados, ajuda) => {
     const r = await ajuda.sql.chamar(
@@ -547,6 +572,82 @@ export const corrigir = servico({
   },
 })
 
+// ── S-27: a preparação da busca por celular (só a gestão) ───────────────────────────────────────────────────────────
+
+/** Um lote por chamada (o banco devolve até 500): a tela e a CLI repetem até acabar. */
+export const LOTE_DOS_CELULARES = 500
+
+/**
+ * Um lote da preparação: o banco devolve os perfis com celular e sem hash (o id e a cifra); o serviço decifra cada um
+ * com a AAD do perfil, calcula o HMAC e devolve ao banco, que grava só onde o hash ainda é nulo e a cifra é a mesma. A
+ * cifra que não abre (ou o texto fora do formato) é contada e registrada, sem o número. Nada do celular sai daqui.
+ */
+export const prepararCelulares = servico({
+  nome: 'participantes.prepararCelulares',
+  entrada: entradaPreparoDosCelulares,
+  saida: saidaPreparoDosCelulares,
+  papeis: ['gestao'],
+  registrarAcesso: 'participantes.prepararCelulares',
+  executar: async ({ depois }, ajuda) => {
+    const r = await ajuda.sql.chamar(
+      F.celularesPendentes,
+      { p_limite: LOTE_DOS_CELULARES, p_depois: depois ?? null },
+      COM_ATOR,
+    )
+    if (!r.ok) return r
+    const lido = respostaCelularesPendentes.safeParse(r.dados)
+    if (!lido.success) return falha('erro_interno')
+    const cripto = ajuda.cripto()
+    const itens: { id: string; telefone_enc: string; hash: string }[] = []
+    let ignorados = 0
+    for (const { id, telefone_enc } of lido.data.itens) {
+      let celular: string | null
+      try {
+        celular = celularDaBusca(cripto.decifrar(telefone_enc, aadDoCelular(id.toLowerCase())))
+      } catch {
+        celular = null
+      }
+      if (celular === null) {
+        ignorados += 1
+        continue
+      }
+      itens.push({ id: id.toLowerCase(), telefone_enc, hash: cripto.hmacCelular(celular) })
+    }
+    if (ignorados > 0)
+      ajuda.registrar(`preparar celulares: ${String(ignorados)} cifra(s) que não abrem ou fora do formato`)
+    let gravados = 0
+    if (itens.length > 0) {
+      const g = await ajuda.sql.chamar(F.preencherCelulares, { p_itens: itens }, COM_ATOR)
+      if (!g.ok) return g
+      const preenchidos = respostaCelularesPreenchidos.safeParse(g.dados)
+      if (!preenchidos.success) return falha('erro_interno')
+      gravados = preenchidos.data.gravados
+    }
+    // O próximo lote começa depois do último lido (o que não abriu fica para trás); lote incompleto foi o último.
+    const ultimo = lido.data.itens.at(-1)
+    return ok<SaidaPreparoDosCelulares>({
+      gravados,
+      ignorados,
+      faltam: Math.max(0, lido.data.faltam - gravados),
+      proximo: ultimo === undefined || lido.data.itens.length < LOTE_DOS_CELULARES ? null : ultimo.id.toLowerCase(),
+    })
+  },
+})
+
+/** Quantos perfis com celular ainda não têm o hash (o quadro da gestão na planilha): só a contagem, sem cifra. */
+export const celularesPendentes = servico({
+  nome: 'participantes.celularesPendentes',
+  entrada: entradaCelularesPendentes,
+  saida: saidaCelularesPendentes,
+  papeis: ['gestao'],
+  executar: async (_dados, ajuda) => {
+    const r = await ajuda.sql.chamar(F.celularesPendentes, { p_limite: 0, p_depois: null }, COM_ATOR)
+    if (!r.ok) return r
+    const lido = respostaCelularesPendentes.safeParse(r.dados)
+    return lido.success ? ok<SaidaCelularesPendentes>({ faltam: lido.data.faltam }) : falha('erro_interno')
+  },
+})
+
 export interface ServicosDaPlanilha {
   readonly listar: typeof listar
   readonly ver: typeof ver
@@ -554,8 +655,19 @@ export interface ServicosDaPlanilha {
   readonly foto: Servico<SaidaFoto, (typeof ERROS_DA_FOTO_DA_EQUIPE)[number]>
   readonly reavaliar: typeof reavaliar
   readonly corrigir: typeof corrigir
+  readonly prepararCelulares: typeof prepararCelulares
+  readonly celularesPendentes: typeof celularesPendentes
 }
 
 export function criarServicosDaPlanilha(extras: { readonly fotos: AssinadorDeFotos }): ServicosDaPlanilha {
-  return { listar, ver, cupom, foto: criarFotoDaPlanilha(extras.fotos), reavaliar, corrigir }
+  return {
+    listar,
+    ver,
+    cupom,
+    foto: criarFotoDaPlanilha(extras.fotos),
+    reavaliar,
+    corrigir,
+    prepararCelulares,
+    celularesPendentes,
+  }
 }

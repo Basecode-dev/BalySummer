@@ -28,6 +28,11 @@ export const FUNCOES_SQL_DA_PLANILHA = {
   reavaliar: 'reapprove_receipt',
   /** S-26 (migração `corrigir_cupom_aprovado`): a correção dos pontos do cupom aprovado, só da gestão. */
   corrigir: 'correct_approved_receipt',
+  /** S-27 (migração `busca_celular_sem_teto`): a busca pelo hash do celular (auditada no banco, sem o número). */
+  porCelular: 'participants_by_phone',
+  /** S-27: a preparação dos já cadastrados, só da gestão: os pendentes (a cifra só para o serviço) e o preenchimento. */
+  celularesPendentes: 'phone_hash_pending',
+  preencherCelulares: 'phone_hash_fill',
 } as const
 
 export const ATOR_DA_PLANILHA = 'p_actor' as const
@@ -269,3 +274,12 @@ export const respostaReavaliacao = z.object({
   brindes_concedidos: inteiro,
   corrigido: z.boolean(),
 })
+
+/** S-27: os perfis com celular e sem hash (o id e a cifra, só para o serviço decifrar) e quantos faltam ao todo. */
+export const respostaCelularesPendentes = z.object({
+  itens: z.array(z.object({ id: z.uuid(), telefone_enc: z.string().max(512) })).max(500),
+  // (com `p_limite` 0, a lista vem vazia: só a contagem)
+  faltam: inteiro,
+})
+
+export const respostaCelularesPreenchidos = z.object({ gravados: inteiro })

@@ -11,7 +11,7 @@ import type { FalhaDaAcao } from '@/components/painel/useAcao'
 import { BUSCA_MAXIMA, BUSCA_MINIMA } from '@baly/core/moderacao/esquemas'
 import type { SaidaParticipantesListar } from '@baly/core/moderacao/esquemas'
 import { listarParticipantes } from '@/lib/acoes/participantes'
-import { argumentosDoCarregarMais, SELO_DA_CONTA, termoDaBusca } from '@/lib/equipe/participantes'
+import { argumentosDoCarregarMais, pareceCelular, SELO_DA_CONTA, termoDaBusca } from '@/lib/equipe/participantes'
 import { preencher, rotulosDaPlanilha as R, rotulosDoPainel, textosDaModeracao } from '@/lib/mensagens'
 
 /**
@@ -91,9 +91,12 @@ export function BuscaDaPlanilha({ valor, aplicada, erro, ocupada, aoMudar, aoBus
 export function TabelaDaPlanilha({
   itens,
   buscando,
+  porCelular = false,
 }: {
   readonly itens: readonly Pessoa[]
   readonly buscando: boolean
+  /** S-27: a busca foi pelo celular (a mensagem de "ninguém" muda). */
+  readonly porCelular?: boolean
 }) {
   return (
     <div className={px('cartao tabela-cartao')}>
@@ -116,7 +119,7 @@ export function TabelaDaPlanilha({
             {itens.length === 0 ? (
               <tr>
                 <td colSpan={6} className={px('suave')}>
-                  {buscando ? R.nenhum_na_busca : R.nenhum}
+                  {porCelular ? R.nenhum_com_celular : buscando ? R.nenhum_na_busca : R.nenhum}
                 </td>
               </tr>
             ) : (
@@ -179,8 +182,9 @@ export function Planilha({ inicial, children }: PropsPlanilha) {
     const r = await executar(() => listarParticipantes(lido.termo, ''))
     setOcupada(null)
     if (!r.ok) {
-      if (erroDoCampo(r, 'busca') === null) setFalha(r)
-      else setErroDaBusca(R.busca_curta)
+      const campo = erroDoCampo(r, 'busca')
+      if (campo === null) setFalha(r)
+      else setErroDaBusca(campo === 'celular_invalido' ? R.busca_celular_invalida : R.busca_curta)
       return
     }
     setItens(r.dados.itens)
@@ -228,11 +232,17 @@ export function Planilha({ inicial, children }: PropsPlanilha) {
       </div>
       {aplicada === null ? null : (
         <p className={px('peq suave')} role="status">
-          {preencher(R.resultado_da_busca, { termo: aplicada })}
+          {pareceCelular(aplicada)
+            ? R.resultado_da_busca_celular
+            : preencher(R.resultado_da_busca, { termo: aplicada })}
         </p>
       )}
       {falha === null ? null : <Aviso tipo="erro">{falha.mensagem}</Aviso>}
-      <TabelaDaPlanilha itens={itens} buscando={aplicada !== null} />
+      <TabelaDaPlanilha
+        itens={itens}
+        buscando={aplicada !== null}
+        porCelular={aplicada !== null && pareceCelular(aplicada)}
+      />
       {cursor === null ? null : (
         <button
           className={px('botao botao--contorno')}

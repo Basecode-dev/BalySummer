@@ -40,7 +40,8 @@ create function pg_temp.uid(p text) returns uuid language sql stable as $$ selec
 create function pg_temp.sid(p text) returns uuid language sql stable as $$ select s.sid from s where s.nome = p $$;
 
 -- =====================================================================================================================
-select is((select valor from public.settings where chave = 'mod_decisoes_hora'), '300'::jsonb, 'teto de 300 decisões por hora');
+select is((select valor from public.settings where chave = 'mod_decisoes_hora'), 'null'::jsonb,
+  'sem teto de decisões por hora (era 300; a S-27 tirou, a pedido da Baly)');
 select ok(pg_temp.u(22) is not null and position('reviewed_by = p_staff' in pg_get_functiondef('private.decisoes_na_hora(uuid)'::regprocedure)) > 0,
   'o teto conta só as decisões de quem decide (por pessoa)');
 

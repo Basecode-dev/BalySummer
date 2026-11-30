@@ -203,6 +203,21 @@ const RPCS: readonly (readonly [string, string, string, CorpoDaRpc])[] = [
     'atual',
     (p) => ({ p_actor: p.uid, p_session_id: p.sid, p_id: 1, p_foto_id: randomUUID() }),
   ],
+  // S-27: o hash do celular e a busca por ele são só do servidor; com o JWT do participante, nem para o próprio perfil.
+  [
+    'S27-A1',
+    'profile_phone_hash_set',
+    'atual',
+    (p) => ({ p_user_id: p.uid, p_session_id: p.sid, p_hash: 'a'.repeat(64) }),
+  ],
+  [
+    'S27-A1',
+    'participants_by_phone',
+    'atual',
+    (p) => ({ p_actor: p.uid, p_session_id: p.sid, p_hash: 'a'.repeat(64) }),
+  ],
+  ['S27-A1', 'phone_hash_pending', 'atual', (p) => ({ p_actor: p.uid, p_session_id: p.sid, p_limite: 500 })],
+  ['S27-A1', 'phone_hash_fill', 'atual', (p) => ({ p_actor: p.uid, p_session_id: p.sid, p_itens: [] })],
   [
     'S24-A1',
     'reject_receipt',

@@ -76,6 +76,8 @@ interface PerfilFalso {
   nascimento: string
   telefone_enc: string | null
   uf: string | null
+  /** S-27: o hash da busca da planilha pelo celular. */
+  telefone_hash?: string | null
 }
 
 interface AvisoFalso {
@@ -248,6 +250,17 @@ export function montarAmbiente() {
       })
       pendentes.splice(pendentes.indexOf(p), 1)
       return resp({ ok: true })
+    },
+    // S-27: o hash da busca pelo celular, gravado pelo serviço na sessão do participante (só com celular).
+    profile_phone_hash_set: (a) => {
+      if (!sessaoValida(a.p_user_id, a.p_session_id)) return excecao('not_authenticated', '28000')
+      const perfil = perfis.get(String(a.p_user_id))
+      const celular = perfil?.telefone_enc ?? null
+      if (perfil === undefined || celular === null || celular !== a.p_telefone_enc) {
+        return resp({ ok: true, gravado: false })
+      }
+      perfil.telefone_hash = String(a.p_hash)
+      return resp({ ok: true, gravado: true })
     },
     login_check_srv: (a) => {
       const b = falhasDeLogin.get(String(a.p_chave))
