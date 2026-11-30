@@ -5,7 +5,7 @@
  * Storage contando como vista (P-171). `pnpm cli ataque moderacao`. O cenário do teto de 300 decisões por hora saiu com
  * o teto (S-27, 30/11, a pedido da Baly: sem limite de decisões por hora).
  *
- * Os cenários de C3 (foto, página e teto) vão em sequência sobre a mesma reserva do auditor; o último a libera.
+ * Os cenários de C3 (foto e página) vão em sequência sobre a mesma reserva do auditor; o último a libera.
  */
 import { setTimeout as esperar } from 'node:timers/promises'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -226,9 +226,12 @@ const semConfere: CenarioNoPalco<PalcoDaModeracao> = {
     const aud = palco.membro('aud')
     const sem = await palco.decidir(aud, { decisao: 'aprovar' })
     const diverge = await palco.decidir(aud, { decisao: 'aprovar', pagina: 'diverge' })
+    // O último cenário de C3 libera a reserva (desde a S-27, que tirou o cenário do teto, o último de antes): com ela
+    // presa, a conta de teste do auditor não é apagada na limpeza (P-370).
+    const liberar = await palco.decidir(aud, { decisao: 'liberar' })
     return resultado(
-      erroDe(sem) === 'pagina_pendente' && erroDe(diverge) === 'entrada_invalida',
-      `sem página → ${erroDe(sem)}; com diverge → ${erroDe(diverge)}`,
+      erroDe(sem) === 'pagina_pendente' && erroDe(diverge) === 'entrada_invalida' && liberar.ok,
+      `sem página → ${erroDe(sem)}; com diverge → ${erroDe(diverge)}; cupom liberado → ${erroDe(liberar)}`,
     )
   },
 }
