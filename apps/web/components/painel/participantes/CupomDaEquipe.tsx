@@ -16,6 +16,7 @@ import { dataHora } from '@/lib/equipe/datas'
 import { detalheDoHistorico, SELO_DA_CONTA, SELO_DO_CUPOM } from '@/lib/equipe/participantes'
 import { preencher, rotulosDaPlanilha as R, rotulosDoPainel, textosDaModeracao } from '@/lib/mensagens'
 import { chaveEmGrupos, diasForaDoPeriodo, linkSeguro, nivelRisco } from '@/lib/moderacao/regras'
+import { CorrigirPontos } from './CorrigirPontos'
 import { Reavaliar } from './Reavaliar'
 
 /**
@@ -47,7 +48,7 @@ function quem(p: PessoaDaEquipe): string {
 
 export interface PropsCupomDaEquipe {
   readonly cupom: Cupom
-  /** A sessão é da gestão (`admin eu`): só ela vê "Reavaliar" e "Devolver para correção". */
+  /** A sessão é da gestão (`admin eu`): só ela vê "Reavaliar", "Devolver para correção" e "Corrigir pontos". */
   readonly gestao: boolean
   readonly periodo: { readonly inicio: string; readonly fim: string } | null
 }
@@ -74,6 +75,9 @@ export function CupomDaEquipe({ cupom, gestao, periodo }: PropsCupomDaEquipe) {
   const comAprovada = cupom.itens.some((i) => i.qtd_aprovada !== null)
   const podeReavaliar = gestao && cupom.pode_reavaliar
   const podeDevolver = gestao && cupom.pode_devolver
+  const previa = cupom.correcao_previa
+  const podeCorrigir = gestao && cupom.pode_corrigir && previa !== null && previa.produtos.length > 0
+  const correcao = cupom.correcao_gestao
   const nomeDaPessoa = p.nome ?? R.sem_nome
 
   return (
@@ -433,6 +437,56 @@ export function CupomDaEquipe({ cupom, gestao, periodo }: PropsCupomDaEquipe) {
             />
           ) : null}
           {podeDevolver ? <DevolverRecusado protocolo={cupom.protocolo} aoDevolver={reler} /> : null}
+
+          {correcao === null ? null : (
+            <section className={px('cartao pilha')} style={g('10px')}>
+              <h2>{R.correcao_gestao_titulo}</h2>
+              <dl className={px('dados')}>
+                <dt>{R.correcao_gestao_pontos}</dt>
+                <dd>
+                  {preencher(R.correcao_gestao_valor, {
+                    antes: correcao.pontos_antes,
+                    depois: correcao.pontos_depois,
+                    lancamento:
+                      correcao.lancamento > 0 ? `+${String(correcao.lancamento)}` : String(correcao.lancamento),
+                  })}
+                </dd>
+                <dt>{R.correcao_gestao_itens}</dt>
+                <dd>
+                  {correcao.itens.length === 0
+                    ? R.correcao_gestao_estornado
+                    : correcao.itens
+                        .map((i) => `${String(i.qtd)}× ${i.nome} ${i.embalagem} = ${String(i.pontos)} pts`)
+                        .join(', ')}
+                </dd>
+                <dt>{R.correcao_gestao_brindes}</dt>
+                <dd>
+                  {preencher(R.correcao_gestao_brindes_valor, {
+                    concedidos: correcao.brindes_concedidos,
+                    cancelados: correcao.brindes_cancelados,
+                    mantidos: correcao.brindes_mantidos,
+                  })}
+                </dd>
+                <dt>{R.correcao_gestao_por}</dt>
+                <dd>{quem(correcao.por)}</dd>
+                <dt>{R.correcao_gestao_em}</dt>
+                <dd>{dataHora(correcao.em)}</dd>
+                <dt>{R.justificativa}</dt>
+                <dd>{correcao.justificativa}</dd>
+              </dl>
+            </section>
+          )}
+
+          {podeCorrigir ? (
+            <CorrigirPontos
+              protocolo={cupom.protocolo}
+              itens={cupom.itens}
+              pontosAprovados={cupom.pontos_aprovados ?? 0}
+              previa={previa}
+              fotoVista={fotoVista}
+              aoCorrigir={reler}
+            />
+          ) : null}
         </div>
       </div>
 

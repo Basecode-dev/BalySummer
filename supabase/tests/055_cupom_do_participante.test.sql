@@ -304,7 +304,9 @@ select is(pg_temp.ver('p1', 'c1') - 'enviado_em' - 'decidido_em',
     'itens', jsonb_build_array(jsonb_build_object('sku', 's23_um', 'nome', 'Produto S23 Um', 'embalagem', '1 un',
                                                   'qtd', 2, 'qtd_aprovada', null, 'pontos', 2)),
     'motivo', pg_temp.recusa(), 'devolucao', null, 'pode_reenviar', false, 'pode_corrigir', false,
-    'foto_caminho', pg_temp.caminho(pg_temp.c('c1'))),
+    'foto_caminho', pg_temp.caminho(pg_temp.c('c1')),
+    -- S-26: a correção dos pontos pela equipe (nenhuma aqui).
+    'correcao_equipe', null),
   'o dono lê o cupom recusado: a nota, os pontos, os itens, o motivo do aviso e a foto em uso');
 select results_eq(
   $$ select (pg_temp.ver('p1', 'c1') ->> 'enviado_em')::timestamptz,

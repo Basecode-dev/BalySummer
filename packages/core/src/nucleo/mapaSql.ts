@@ -200,6 +200,14 @@ export const MAPA_SQL = {
   key_in_use: 'chave_em_uso',
   /** `reject_receipt` sem o motivo genérico da `recusa_unica` no banco: defeito, nunca uma recusa para o auditor. */
   generic_reason_missing: 'erro_interno',
+  // ── corrigir_cupom_aprovado (S-26, 30/11): a correção dos pontos do cupom aprovado pela gestão ────────────────
+  // (`forbidden`, `reason_required`, `correction_invalid`, `receipt_not_found`, `photo_not_viewed`, `owner_restricted`
+  // e `owner_impeded` já estão nos blocos acima.)
+  receipt_not_approved: 'cupom_nao_aprovado',
+  receipt_already_corrected: 'cupom_ja_corrigido',
+  correction_unchanged: 'correcao_sem_mudanca',
+  /** Para mais, com os 200 pontos da campanha já creditados (regulamento 6.6); o texto é para a equipe. */
+  points_cap_reached: 'teto_de_pontos',
 } as const satisfies Readonly<Record<string, CodigoErro>>
 
 export type CodigoSql = keyof typeof MAPA_SQL

@@ -334,6 +334,7 @@ const ROTULOS_DO_HISTORICO: Readonly<Record<string, string>> = {
   cupom_aberto_por_protocolo: 'Cupom aberto por protocolo',
   cupom_motivo_interno: 'Motivo interno da recusa',
   cupom_reavaliado: 'Cupom reavaliado pela gestão',
+  cupom_corrigido_gestao: 'Pontos corrigidos pela gestão',
   ficha_aberta: 'Ficha aberta',
   conflito_interesse_barrado: 'Conflito de interesse barrado',
   teto_decisoes_atingido: 'Limite de decisões por hora',
@@ -403,6 +404,22 @@ export const entradaReavaliar = z.discriminatedUnion('decisao', [
     justificativa: justificativaDaGestao,
   }),
 ])
+
+/**
+ * S-26 `participantes corrigir-pontos` (só a gestão): os itens do cupom aprovado como estão na foto (de 0 a 50,
+ * produtos ativos do catálogo, sem repetir, de 1 a 99 unidades; a lista vazia zera e estorna o cupom) e a justificativa
+ * de 10 a 200 caracteres (fica fora da auditoria). Os pontos de cada produto, o lançamento e os brindes são do banco.
+ */
+export const entradaCorrigirPontos = z.strictObject({
+  protocolo,
+  itens: z
+    .array(z.strictObject({ sku: z.string().regex(REGEX_SKU), qtd: z.int().min(1).max(99) }))
+    .max(50)
+    .refine((lista) => semRepeticao(lista.map(({ sku }) => sku)), { error: 'correcao_invalida' }),
+  justificativa: justificativaDaGestao,
+})
+
+export const DIRECOES_DA_CORRECAO = ['mais', 'menos'] as const
 
 const situacaoDaConta = z.enum(SITUACOES_DA_CONTA)
 const motivoInterno = z.object({ codigo: z.enum(MOTIVOS_INTERNOS), texto: z.string() })
@@ -557,6 +574,60 @@ export const saidaCupomDaEquipe = z.object({
    * fim do cadastro. Só a gestão devolve.
    */
   pode_devolver: z.boolean(),
+  /** S-26: a correção dos pontos pela gestão, se houve (com a justificativa e quem corrigiu: só a equipe vê). */
+  correcao_gestao: z
+    .object({
+      direcao: z.enum(DIRECOES_DA_CORRECAO),
+      pontos_antes: contagem,
+      pontos_depois: contagem,
+      creditados_antes: contagem,
+      creditados_depois: contagem,
+      lancamento: z.int(),
+      brindes_concedidos: contagem,
+      brindes_cancelados: contagem,
+      brindes_mantidos: contagem,
+      itens: z.array(itemDoCupom.omit({ acima_limite: true })),
+      justificativa: z.string(),
+      por: pessoaDaEquipe.nullable(),
+      em: ts,
+    })
+    .nullable(),
+  /**
+   * S-26: o quadro "Corrigir pontos", calculado no banco com as condições da `correct_approved_receipt`: o aprovado
+   * ainda não corrigido, de conta ativa e não impedida. Só a gestão corrige (a tela confere o papel pelo `admin eu`); a
+   * foto vista e o teto o banco confere na hora.
+   */
+  pode_corrigir: z.boolean(),
+  /**
+   * S-26: a prévia da correção, só para a gestão e só no aprovado ainda não corrigido: os produtos que entram (os ativos
+   * e os do cupom, com os pontos deles neste cupom, D14), o acumulado da pessoa, o que este cupom creditou, os tetos (por
+   * CPF e por cupom) e os brindes de faixa não cancelados (nome, faixa e situação), para a tela avisar antes de
+   * confirmar.
+   */
+  correcao_previa: z
+    .object({
+      produtos: z.array(z.object({ sku: z.string(), nome: z.string(), embalagem: z.string(), pontos: contagem })),
+      acumulado: contagem,
+      creditados: contagem,
+      teto: contagem,
+      teto_cupom: contagem.nullable(),
+      brindes: z.array(z.object({ nome: z.string(), faixa_pontos: contagem, status: z.string() })),
+    })
+    .nullable(),
+})
+
+/** S-26: o resultado da correção, com o lançamento (+N, −N ou 0) e os brindes concedidos, cancelados e mantidos. */
+export const saidaCorrecaoDePontos = z.object({
+  id: idDoCupom,
+  protocolo: z.string(),
+  status: z.enum(['aprovado', 'estornado']),
+  direcao: z.enum(DIRECOES_DA_CORRECAO),
+  pontos_antes: contagem,
+  pontos_depois: contagem,
+  lancamento: z.int(),
+  brindes_concedidos: contagem,
+  brindes_cancelados: contagem,
+  brindes_mantidos: contagem,
 })
 
 export const saidaReavaliacao = z.object({
@@ -578,6 +649,8 @@ export type SaidaParticipantesListar = z.output<typeof saidaParticipantesListar>
 export type SaidaParticipantesVer = z.output<typeof saidaParticipantesVer>
 export type SaidaCupomDaEquipe = z.output<typeof saidaCupomDaEquipe>
 export type SaidaReavaliacao = z.output<typeof saidaReavaliacao>
+export type EntradaCorrigirPontos = z.input<typeof entradaCorrigirPontos>
+export type SaidaCorrecaoDePontos = z.output<typeof saidaCorrecaoDePontos>
 
 export type EntradaProximo = z.input<typeof entradaProximo>
 export type EntradaAbrir = z.input<typeof entradaAbrir>

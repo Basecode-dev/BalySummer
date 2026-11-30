@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type {
+  SaidaCorrecaoDePontos,
   SaidaCupomDaEquipe,
   SaidaParticipantesListar,
   SaidaParticipantesVer,
@@ -8,9 +9,11 @@ import type {
 import { ErroDeUso } from '../saida.ts'
 import {
   cupomDaEquipeParaCli,
+  entradaDaCorrecao,
   entradaDaLista,
   entradaDaReavaliacao,
   primeiraFoto,
+  textoDaCorrecao,
   textoDaLista,
   textoDaPessoa,
   textoDaReavaliacao,
@@ -165,6 +168,9 @@ const cupom: SaidaCupomDaEquipe = {
   ],
   pode_reavaliar: true,
   pode_devolver: true,
+  correcao_gestao: null,
+  pode_corrigir: false,
+  correcao_previa: null,
 }
 
 describe('participantes listar (S-24)', () => {
@@ -352,5 +358,95 @@ describe('participantes reavaliar (S-24, só a gestão)', () => {
     expect(
       textoDaReavaliacao({ ...r, corrigido: true, pontos_aprovados: 6, pontos_creditados: 6, brindes_concedidos: 1 }),
     ).toBe('C-123 aprovado com correção na reavaliação · 6 pontos creditados · 1 brinde concedido')
+  })
+})
+
+describe('participantes corrigir-pontos (S-26, só a gestão)', () => {
+  const GESTORA = { nome: 'Gestora G.', papel: 'gestao', papel_texto: 'Gestão' } as const
+
+  test('a entrada: os itens viram sku e quantidade; --itens "" zera; a justificativa vai como veio', () => {
+    expect(
+      entradaDaCorrecao({ protocolo: 'C-123', itens: 'coco_acai_250:30', justificativa: 'a foto mostra 250 ml' }),
+    ).toEqual({ protocolo: 'C-123', itens: [{ sku: 'coco_acai_250', qtd: 30 }], justificativa: 'a foto mostra 250 ml' })
+    expect(entradaDaCorrecao({ protocolo: 'C-123', itens: '  ', justificativa: 'a foto é de outra nota' })).toEqual({
+      protocolo: 'C-123',
+      itens: [],
+      justificativa: 'a foto é de outra nota',
+    })
+  })
+
+  test.each([
+    ['sem --protocolo', { itens: 'trad_473:2', justificativa: 'a foto mostra 2 latas' }],
+    ['sem --itens', { protocolo: 'C-123', justificativa: 'a foto mostra 2 latas' }],
+    ['sem --justificativa', { protocolo: 'C-123', itens: 'trad_473:2' }],
+    ['itens fora do formato', { protocolo: 'C-123', itens: 'trad_473', justificativa: 'a foto mostra 2 latas' }],
+  ])('%s → erro de uso', (_caso, valores) => {
+    expect(() => entradaDaCorrecao(valores)).toThrow(ErroDeUso)
+  })
+
+  test('o texto do sucesso: os pontos de antes e de depois, o lançamento e os brindes', () => {
+    const mais: SaidaCorrecaoDePontos = {
+      id: 123,
+      protocolo: 'C-123',
+      status: 'aprovado',
+      direcao: 'mais',
+      pontos_antes: 30,
+      pontos_depois: 60,
+      lancamento: 30,
+      brindes_concedidos: 1,
+      brindes_cancelados: 0,
+      brindes_mantidos: 0,
+    }
+    expect(textoDaCorrecao(mais)).toBe(
+      'C-123 corrigido pela gestão: 30 → 60 pontos · lançamento +30 · 1 brinde(s) concedido(s)',
+    )
+    expect(
+      textoDaCorrecao({
+        ...mais,
+        status: 'estornado',
+        direcao: 'menos',
+        pontos_depois: 0,
+        lancamento: -30,
+        brindes_concedidos: 0,
+        brindes_cancelados: 1,
+        brindes_mantidos: 1,
+      }),
+    ).toBe(
+      'C-123 corrigido pela gestão: 30 → 0 pontos · lançamento -30 · cupom estornado · 1 brinde(s) cancelado(s) · ' +
+        '1 brinde(s) já enviado(s), mantido(s)',
+    )
+  })
+
+  test('no cupom: a dica só com pode_corrigir; a correção com quem corrigiu, a justificativa e os itens', () => {
+    const aprovado: SaidaCupomDaEquipe = { ...cupom, status: 'aprovado', pode_reavaliar: false, pode_devolver: false }
+    expect(textoDoCupomDaEquipe({ ...aprovado, pode_corrigir: true })).toContain(
+      'pnpm cli participantes corrigir-pontos --protocolo C-123 --itens sku:qtd[,sku:qtd] --justificativa',
+    )
+    expect(textoDoCupomDaEquipe(aprovado)).not.toContain('corrigir-pontos')
+    const texto = textoDoCupomDaEquipe({
+      ...aprovado,
+      correcao_gestao: {
+        direcao: 'mais',
+        pontos_antes: 30,
+        pontos_depois: 60,
+        creditados_antes: 30,
+        creditados_depois: 60,
+        lancamento: 30,
+        brindes_concedidos: 1,
+        brindes_cancelados: 0,
+        brindes_mantidos: 0,
+        itens: [
+          { sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', qtd: 30, pontos_unit: 2, pontos: 60 },
+        ],
+        justificativa: 'declarou 2 L; a foto mostra 250 ml',
+        por: GESTORA,
+        em: '2026-11-30T15:00:00.000Z',
+      },
+    })
+    expect(texto).toContain(
+      'Pontos corrigidos por Gestora G. (Gestão) em 30/11/2026, 12:00: 30 → 60 (lançamento +30): "declarou 2 L; a foto mostra 250 ml"',
+    )
+    expect(texto).toContain('  corrigido: coco_acai_250 Baly Coco e Açaí 250 ml 30 × 2 = 60')
+    expect(texto).toContain('  brindes: 1 concedido(s)')
   })
 })

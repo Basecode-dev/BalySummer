@@ -185,6 +185,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'participantes cupom': comandosDosParticipantes.cupom,
   'participantes foto': comandosDosParticipantes.foto,
   'participantes reavaliar': comandosDosParticipantes.reavaliar,
+  // S-26: a correção dos pontos do cupom aprovado (só a gestão)
+  'participantes corrigir-pontos': comandosDosParticipantes['corrigir-pontos'],
 }
 
 function ajuda(): string {

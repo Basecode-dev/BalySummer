@@ -134,6 +134,18 @@ describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logís
       'gestao',
       P.reavaliar,
     ],
+    // S-26: corrigir os pontos do cupom aprovado, só a gestão.
+    [
+      'corrigir',
+      qualquer(planilha.corrigir),
+      {
+        protocolo: 'C-123',
+        itens: [{ sku: 'coco_acai_250', qtd: 30 }],
+        justificativa: 'a foto mostra latas de 250 ml',
+      },
+      'gestao',
+      P.corrigir,
+    ],
   ]
 
   test.each(CASOS)(
@@ -154,7 +166,7 @@ describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logís
   )
 
   test('os limites por pessoa da equipe, por hora, coerentes com a moderação (teto de 300 decisões)', () => {
-    expect(LIMITES_DA_PLANILHA).toEqual({ listar: 120, ver: 120, cupom: 300, foto: 600, reavaliar: 60 })
+    expect(LIMITES_DA_PLANILHA).toEqual({ listar: 120, ver: 120, cupom: 300, foto: 600, reavaliar: 60, corrigir: 60 })
   })
 
   test.each(CASOS)(
@@ -213,6 +225,20 @@ describe('pipeline da planilha (S-24: auditor ou gestão; S-25: também a logís
       'reavaliar com pontos',
       qualquer(planilha.reavaliar),
       { protocolo: 'C-123', decisao: 'aprovar', justificativa: 'a foto confere com os itens', pontos: 200 },
+    ],
+    [
+      'corrigir com pontos',
+      qualquer(planilha.corrigir),
+      {
+        protocolo: 'C-123',
+        itens: [{ sku: 'coco_acai_250', qtd: 30, pontos_unit: 9 }],
+        justificativa: 'a foto mostra',
+      },
+    ],
+    [
+      'corrigir com o lançamento',
+      qualquer(planilha.corrigir),
+      { protocolo: 'C-123', itens: [], justificativa: 'a foto mostra outra nota', lancamento: 200 },
     ],
   ] as [string, Servico<unknown, CodigoErro>, unknown][])(
     '%s: do cliente nunca vêm ator, pontos, status, URL nem caminho (campo a mais → entrada_invalida)',
@@ -1065,5 +1091,246 @@ describe('participantes reavaliar (só a gestão: o recusado vira aprovado, com 
       )
       expect(r).toEqual({ ok: false, erro: 'erro_interno' })
     }
+  })
+})
+
+// ── participantes corrigir (S-26) ───────────────────────────────────────────────────────────────────────────────
+
+describe('participantes corrigir (S-26: só a gestão corrige os pontos do aprovado, para mais ou para menos)', () => {
+  const PARA_MAIS = okSql({
+    ok: true,
+    id: 123,
+    status: 'aprovado',
+    direcao: 'mais',
+    pontos_antes: 30,
+    pontos_depois: 60,
+    lancamento: 30,
+    brindes_concedidos: 1,
+    brindes_cancelados: 0,
+    brindes_mantidos: 0,
+  })
+  const ENTRADA = {
+    protocolo: 'C-123',
+    itens: [{ sku: 'coco_acai_250', qtd: 30 }],
+    justificativa: '  declarou 2 L; a foto mostra 250 ml  ',
+  }
+
+  test('para mais: só a gestão; SKU e quantidade vão ao banco, a justificativa aparada; o resultado é o do banco', async () => {
+    const { r, rpc, ordem, auditor, sessao } = await rodar(planilha.corrigir, ENTRADA, { [P.corrigir]: PARA_MAIS })
+    expect(ordem).toEqual(['sessao', 'papel:gestao', 'limite', 'acesso:participantes.corrigir', `sql:${P.corrigir}`])
+    expect(argsDe(rpc, P.corrigir)).toEqual({
+      p_actor: auditor,
+      p_session_id: sessao,
+      p_id: 123,
+      p_itens: [{ sku: 'coco_acai_250', qtd: 30 }],
+      p_justificativa: 'declarou 2 L; a foto mostra 250 ml',
+    })
+    expect(r).toEqual({
+      ok: true,
+      dados: {
+        id: 123,
+        protocolo: 'C-123',
+        status: 'aprovado',
+        direcao: 'mais',
+        pontos_antes: 30,
+        pontos_depois: 60,
+        lancamento: 30,
+        brindes_concedidos: 1,
+        brindes_cancelados: 0,
+        brindes_mantidos: 0,
+      },
+    })
+  })
+
+  test('a lista vazia zera: vai ao banco, que estorna e cancela o brinde que deixou de ser devido', async () => {
+    const { r, rpc } = await rodar(
+      planilha.corrigir,
+      { protocolo: 'C-123', itens: [], justificativa: 'a foto é de outra nota fiscal' },
+      {
+        [P.corrigir]: okSql({
+          ok: true,
+          id: 123,
+          status: 'estornado',
+          direcao: 'menos',
+          pontos_antes: 30,
+          pontos_depois: 0,
+          lancamento: -30,
+          brindes_concedidos: 0,
+          brindes_cancelados: 1,
+          brindes_mantidos: 0,
+        }),
+      },
+    )
+    expect(argsDe(rpc, P.corrigir)).toMatchObject({ p_itens: [] })
+    expect(r.ok && r.dados).toMatchObject({ status: 'estornado', lancamento: -30, brindes_cancelados: 1 })
+  })
+
+  test.each([
+    ['sem justificativa', { protocolo: 'C-123', itens: [] }, 'justificativa', 'motivo_obrigatorio'],
+    ['justificativa curta', { ...ENTRADA, justificativa: '  curta  ' }, 'justificativa', 'motivo_obrigatorio'],
+    ['justificativa longa', { ...ENTRADA, justificativa: 'x'.repeat(201) }, 'justificativa', 'motivo_obrigatorio'],
+    ['sem itens', { protocolo: 'C-123', justificativa: 'a foto mostra 250 ml' }, 'itens', 'entrada_invalida'],
+    ['quantidade zero', { ...ENTRADA, itens: [{ sku: 'coco_acai_250', qtd: 0 }] }, 'itens.0.qtd', 'entrada_invalida'],
+    ['quantidade 100', { ...ENTRADA, itens: [{ sku: 'coco_acai_250', qtd: 100 }] }, 'itens.0.qtd', 'entrada_invalida'],
+    ['SKU fora do formato', { ...ENTRADA, itens: [{ sku: 'Coco 250', qtd: 1 }] }, 'itens.0.sku', 'entrada_invalida'],
+    [
+      'produto repetido',
+      {
+        ...ENTRADA,
+        itens: [
+          { sku: 'coco_acai_250', qtd: 10 },
+          { sku: 'coco_acai_250', qtd: 5 },
+        ],
+      },
+      'itens',
+      'correcao_invalida',
+    ],
+    [
+      'mais de 50 itens',
+      { ...ENTRADA, itens: Array.from({ length: 51 }, (_, i) => ({ sku: `p_${String(i)}`, qtd: 1 })) },
+      'itens',
+      'entrada_invalida',
+    ],
+  ])('%s → entrada_invalida, sem chamar o banco', async (_caso, entrada, campo, codigo) => {
+    const { r, rpc } = await rodar(planilha.corrigir, entrada, { [P.corrigir]: PARA_MAIS })
+    expect(r).toMatchObject({ ok: false, erro: 'entrada_invalida', campos: { [campo]: codigo } })
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    [excecaoSql('forbidden', '42501'), 'sem_permissao'],
+    [excecaoSql('receipt_not_found', 'P0002'), 'cupom_nao_encontrado'],
+    [excecaoSql('receipt_not_approved'), 'cupom_nao_aprovado'],
+    [excecaoSql('receipt_already_corrected'), 'cupom_ja_corrigido'],
+    [recusaSql('conflict_of_interest'), 'conflito_interesse'],
+    [excecaoSql('photo_not_viewed'), 'foto_nao_vista'],
+    [excecaoSql('owner_restricted', '42501'), 'conta_nao_aprovavel'],
+    [excecaoSql('owner_impeded', '42501'), 'conta_impedida'],
+    [excecaoSql('correction_invalid', '22023'), 'correcao_invalida'],
+    [excecaoSql('correction_unchanged', '22023'), 'correcao_sem_mudanca'],
+    [excecaoSql('points_cap_reached'), 'teto_de_pontos'],
+    [excecaoSql('reason_required', '22023'), 'motivo_obrigatorio'],
+    [excecaoSql('canceling statement due to lock timeout', '55P03'), 'tente_novamente'],
+  ])('recusa do banco %j → %s', async (resposta, codigo) => {
+    const { r } = await rodar(planilha.corrigir, ENTRADA, { [P.corrigir]: resposta })
+    expect(r).toEqual({ ok: false, erro: codigo })
+  })
+
+  test('resposta de outro cupom, sem o lançamento ou com status fora da correção → erro_interno', async () => {
+    const base = {
+      ok: true,
+      id: 123,
+      status: 'aprovado',
+      direcao: 'mais',
+      pontos_antes: 30,
+      pontos_depois: 60,
+      lancamento: 30,
+      brindes_concedidos: 1,
+      brindes_cancelados: 0,
+      brindes_mantidos: 0,
+    }
+    for (const resposta of [
+      { ...base, id: 124 },
+      { ok: true, id: 123, status: 'aprovado' },
+      { ...base, status: 'reprovado' },
+    ]) {
+      const { r } = await rodar(planilha.corrigir, ENTRADA, { [P.corrigir]: okSql(resposta) })
+      expect(r).toEqual({ ok: false, erro: 'erro_interno' })
+    }
+  })
+})
+
+// ── participantes cupom: a correção dos pontos pela gestão (S-26) ──────────────────────────────────────────────────
+
+describe('participantes cupom com a correção da gestão (S-26)', () => {
+  const CORRECAO = {
+    direcao: 'mais',
+    pontos_antes: 30,
+    pontos_depois: 60,
+    creditados_antes: 30,
+    creditados_depois: 60,
+    lancamento: 30,
+    brindes_concedidos: 1,
+    brindes_cancelados: 0,
+    brindes_mantidos: 0,
+    itens: [
+      { sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', qtd: 30, pontos_unit: 2, pontos: 60 },
+    ],
+    justificativa: 'declarou 2 L; a foto mostra 250 ml',
+    por: GESTORA,
+    em: '2026-11-30T15:00:00.123456+00:00',
+  }
+
+  test('a correção sai com quem corrigiu (papel com o texto) e a justificativa; o quadro é o que o banco diz', async () => {
+    const { r } = await rodar(
+      planilha.cupom,
+      { protocolo: 'C-123' },
+      {
+        [P.cupom]: okSql(
+          cupomDaEquipe({ status: 'aprovado', pontos_aprovados: 60, correcao_gestao: CORRECAO, pode_corrigir: false }),
+        ),
+      },
+    )
+    expect(r.ok && r.dados.correcao_gestao).toEqual({
+      ...CORRECAO,
+      por: { nome: 'Gestora G.', papel: 'gestao', papel_texto: 'Gestão' },
+      em: '2026-11-30T15:00:00.123Z',
+    })
+    expect(r.ok && r.dados.pode_corrigir).toBe(false)
+    semNadaProibido(r)
+  })
+
+  test('o aprovado ainda não corrigido: sem correção, com o quadro quando o banco oferece', async () => {
+    const { r } = await rodar(
+      planilha.cupom,
+      { protocolo: 'C-123' },
+      { [P.cupom]: okSql(cupomDaEquipe({ status: 'aprovado', correcao_gestao: null, pode_corrigir: true })) },
+    )
+    expect(r.ok && [r.dados.correcao_gestao, r.dados.pode_corrigir]).toEqual([null, true])
+  })
+
+  test('antes do `aplicar` (o banco não manda os campos): sem correção, sem o quadro e sem a prévia', async () => {
+    const { r } = await rodar(planilha.cupom, { protocolo: 'C-123' }, { [P.cupom]: okSql(cupomDaEquipe()) })
+    expect(r.ok && [r.dados.correcao_gestao, r.dados.pode_corrigir, r.dados.correcao_previa]).toEqual([
+      null,
+      false,
+      null,
+    ])
+  })
+
+  test('a prévia da correção (acumulado, creditados, teto e os brindes de faixa) sai campo a campo', async () => {
+    const previa = {
+      produtos: [{ sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', pontos: 2, ativo: true }],
+      acumulado: 50,
+      creditados: 30,
+      teto: 200,
+      teto_cupom: null,
+      brindes: [
+        { nome: 'FD Baly Limão + Energito', faixa_pontos: 45, status: 'disponivel', id: 9, endereco_enc: 'v1:x' },
+      ],
+    }
+    const { r } = await rodar(
+      planilha.cupom,
+      { protocolo: 'C-123' },
+      { [P.cupom]: okSql(cupomDaEquipe({ status: 'aprovado', correcao_previa: previa, pode_corrigir: true })) },
+    )
+    expect(r.ok && r.dados.correcao_previa).toEqual({
+      produtos: [{ sku: 'coco_acai_250', nome: 'Baly Coco e Açaí', embalagem: '250 ml', pontos: 2 }],
+      acumulado: 50,
+      creditados: 30,
+      teto: 200,
+      teto_cupom: null,
+      brindes: [{ nome: 'FD Baly Limão + Energito', faixa_pontos: 45, status: 'disponivel' }],
+    })
+    semNadaProibido(r)
+  })
+
+  test('correção fora da forma → erro_interno (nada cru sai)', async () => {
+    const { r } = await rodar(
+      planilha.cupom,
+      { protocolo: 'C-123' },
+      { [P.cupom]: okSql(cupomDaEquipe({ correcao_gestao: { ...CORRECAO, direcao: 'lado' } })) },
+    )
+    expect(r).toEqual({ ok: false, erro: 'erro_interno' })
   })
 })

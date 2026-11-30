@@ -7,6 +7,7 @@ import { preencher, textosDaModeracao } from '@baly/core/mensagens'
 import { ROTULOS_DO_CUPOM } from '@baly/core/leituras'
 import { MOTIVOS_DA_DEVOLUCAO } from '@baly/core/moderacao'
 import type {
+  SaidaCorrecaoDePontos,
   SaidaCupomDaEquipe,
   SaidaParticipantesListar,
   SaidaParticipantesVer,
@@ -111,6 +112,31 @@ function linhasDaDevolucao(d: SaidaCupomDaEquipe): string[] {
   ]
 }
 
+/** S-26: a correção dos pontos pela gestão (os itens corrigidos, os pontos, o lançamento, os brindes e a justificativa). */
+function linhasDaCorrecaoDaGestao(d: SaidaCupomDaEquipe): string[] {
+  const c = d.correcao_gestao
+  if (c === null) return []
+  const brindes = [
+    c.brindes_concedidos === 0 ? null : `${String(c.brindes_concedidos)} concedido(s)`,
+    c.brindes_cancelados === 0 ? null : `${String(c.brindes_cancelados)} cancelado(s)`,
+    c.brindes_mantidos === 0 ? null : `${String(c.brindes_mantidos)} mantido(s), já enviado(s)`,
+  ].filter((parte) => parte !== null)
+  return [
+    `Pontos corrigidos por ${daEquipe(c.por)} em ${quando(c.em)}: ${String(c.pontos_antes)} → ` +
+      `${String(c.pontos_depois)} (lançamento ${lancamento(c.lancamento)}): "${c.justificativa}"`,
+    ...(c.itens.length === 0
+      ? ['  itens corrigidos: nenhum (cupom estornado)']
+      : c.itens.map(
+          (i) =>
+            `  corrigido: ${i.sku} ${i.nome} ${i.embalagem} ${String(i.qtd)} × ${String(i.pontos_unit)} = ${String(i.pontos)}`,
+        )),
+    ...(brindes.length === 0 ? [] : [`  brindes: ${brindes.join(' · ')}`]),
+  ]
+}
+
+/** O lançamento com o sinal: +30, -30 ou 0. */
+const lancamento = (n: number) => (n > 0 ? `+${String(n)}` : String(n))
+
 function linhasDaReavaliacao(d: SaidaCupomDaEquipe): string[] {
   const a = d.reavaliacao
   if (a === null) return []
@@ -159,6 +185,7 @@ export function textoDoCupomDaEquipe(d: SaidaCupomDaEquipe): string {
     ...(d.motivo_recusa === null ? [] : [`Motivo que o participante vê: ${d.motivo_recusa}`]),
     ...(d.motivo_interno === null ? [] : [`Motivo interno: ${d.motivo_interno.texto}`]),
     ...linhasDaReavaliacao(d),
+    ...linhasDaCorrecaoDaGestao(d),
     `Fotos: ${fotos.length === 0 ? 'nenhuma' : fotos.map((f) => `${String(f.ordem)}) ${f.foto_id}`).join(' · ')}`,
     'Histórico:',
     ...(d.historico.length === 0
@@ -186,6 +213,12 @@ function linhasDasDicas(d: SaidaCupomDaEquipe): string[] {
       ? [
           `Devolver para correção (só a gestão): pnpm cli moderacao devolver-recusado --protocolo ${d.protocolo} ` +
             `--motivo (${MOTIVOS_DA_DEVOLUCAO.join(' | ')}) --justificativa "…"`,
+        ]
+      : []),
+    ...(d.pode_corrigir
+      ? [
+          `Corrigir os pontos (só a gestão, depois de ver a foto; uma vez): pnpm cli participantes corrigir-pontos ` +
+            `--protocolo ${d.protocolo} --itens sku:qtd[,sku:qtd] --justificativa "…"`,
         ]
       : []),
   ]
@@ -219,6 +252,43 @@ export function entradaDaReavaliacao(valores: ValoresDaReavaliacao): Readonly<Re
     ...(valores.pagina === undefined ? {} : { pagina: valores.pagina }),
     justificativa,
   }
+}
+
+interface ValoresDaCorrecao {
+  readonly protocolo?: string | undefined
+  readonly itens?: string | undefined
+  readonly justificativa?: string | undefined
+}
+
+/**
+ * S-26 `participantes corrigir-pontos`: os itens como estão na foto (`--itens sku:qtd,…`; `--itens ""` zera e estorna o
+ * cupom) e a justificativa. O serviço e o banco conferem o resto (os pontos de cada produto são os do envio).
+ */
+export function entradaDaCorrecao(valores: ValoresDaCorrecao): Readonly<Record<string, unknown>> {
+  const protocolo = exigirOpcao(valores.protocolo, '--protocolo')
+  if (valores.itens === undefined) {
+    throw new ErroDeUso('Informe --itens sku:qtd[,sku:qtd] (os itens como estão na foto; --itens "" zera o cupom).')
+  }
+  const justificativa = exigirOpcao(valores.justificativa, '--justificativa (10 a 200 caracteres, sem dado pessoal)')
+  const itens =
+    valores.itens.trim() === ''
+      ? []
+      : lerItensCorrigidos(valores.itens).map(({ sku, qtd_aprovada }) => ({ sku, qtd: qtd_aprovada }))
+  return { protocolo, itens, justificativa }
+}
+
+export function textoDaCorrecao(d: SaidaCorrecaoDePontos): string {
+  const brindes = [
+    d.brindes_concedidos === 0 ? null : `${String(d.brindes_concedidos)} brinde(s) concedido(s)`,
+    d.brindes_cancelados === 0 ? null : `${String(d.brindes_cancelados)} brinde(s) cancelado(s)`,
+    d.brindes_mantidos === 0 ? null : `${String(d.brindes_mantidos)} brinde(s) já enviado(s), mantido(s)`,
+  ].filter((parte) => parte !== null)
+  return [
+    `${d.protocolo} corrigido pela gestão: ${String(d.pontos_antes)} → ${String(d.pontos_depois)} pontos`,
+    `lançamento ${lancamento(d.lancamento)}`,
+    ...(d.status === 'estornado' ? ['cupom estornado'] : []),
+    ...brindes,
+  ].join(' · ')
 }
 
 export function textoDaReavaliacao(d: SaidaReavaliacao): string {

@@ -511,6 +511,8 @@ const FUNCOES = [
   'receipt_photo_view_for_staff',
   'reject_receipt',
   'reapprove_receipt',
+  // S-26 (corrigir_cupom_aprovado): a correção dos pontos do cupom aprovado, só service_role
+  'correct_approved_receipt',
 ] as const
 
 const apiAnonima: Cenario = {

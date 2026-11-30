@@ -521,7 +521,9 @@ select is(array(select k from jsonb_object_keys((select r from v where nome = 'c
                                    'pontos_declarados', 'pontos_aprovados', 'pontos_creditados', 'corrigido', 'itens',
                                    'teto', 'fotos', 'pagina', 'reservado_ate', 'correcao', 'devolucao', 'decidido_por',
                                    'decidido_em', 'motivo_recusa', 'motivo_interno', 'reavaliacao', 'historico',
-                                   'pode_reavaliar', 'pode_devolver']) as k
+                                   'pode_reavaliar', 'pode_devolver',
+                                   -- S-26: a correção dos pontos pela gestão e o quadro "Corrigir pontos".
+                                   'correcao_gestao', 'pode_corrigir', 'correcao_previa']) as k
          order by k collate "C"),
   'o cupom: o conteúdo da moderação mais quem decidiu, o motivo interno, a reavaliação, o histórico e o que a tela '
   'oferece');

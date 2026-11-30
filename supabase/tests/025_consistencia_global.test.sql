@@ -13,7 +13,9 @@ select is_empty(
   $$ select coalesce(b.user_id, l.user_id)::text
        from public.balances b
        full join (select x.user_id, sum(x.valor) as saldo,
-                         sum(x.valor) filter (where x.tipo in ('credito_cupom', 'estorno_cupom')) as acumulado,
+                         -- S-26: o complemento da correção pela gestão também é do cupom.
+                         sum(x.valor) filter (where x.tipo in ('credito_cupom', 'complemento_cupom', 'estorno_cupom'))
+                           as acumulado,
                          -sum(x.valor) filter (where x.tipo in ('debito_resgate', 'devolucao_resgate')) as resgatado
                     from public.points_ledger x group by x.user_id) l on l.user_id = b.user_id
       where b.user_id is null and l.saldo is distinct from 0

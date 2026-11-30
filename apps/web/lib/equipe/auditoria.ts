@@ -18,6 +18,9 @@ const ACOES: Readonly<Record<string, string>> = {
   cupom_motivo_interno: 'Motivo interno da recusa',
   cupom_consultado: 'Cupom consultado na planilha',
   cupom_reavaliado: 'Cupom reavaliado pela gestão',
+  // S-26 (30/11): a correção dos pontos do cupom aprovado pela gestão (e o alerta dela).
+  cupom_corrigido_gestao: 'Pontos corrigidos pela gestão',
+  pontos_corrigidos: 'Pontos de cupom corrigidos',
   participante_consultado: 'Participante consultado na planilha',
   ficha_aberta: 'Ficha aberta',
   endereco_visto: 'Endereço lido',

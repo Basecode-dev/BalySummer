@@ -14,6 +14,7 @@ const d = vi.hoisted(() => {
     cupom: { nome: 'participantes.cupom' },
     foto: { nome: 'participantes.foto' },
     reavaliar: { nome: 'participantes.reavaliar' },
+    corrigir: { nome: 'participantes.corrigir' },
   }
   return {
     chamadas,
@@ -130,6 +131,33 @@ describe('planilha de participantes', () => {
   test('reavaliar com lixo: os campos vão vazios para o Zod do serviço recusar', async () => {
     await acoes.reavaliar(null)
     expect(ultima()?.entrada).toEqual({ protocolo: '', decisao: '', justificativa: '' })
+  })
+
+  test('S-26 corrigir pontos: protocolo, itens só com sku e qtd e a justificativa; nada de pontos, status ou ator', async () => {
+    await acoes.corrigirPontos({
+      protocolo: 'C-12',
+      itens: [{ sku: 'coco_acai_250', qtd: 30, pontos_unit: 9, pontos: 270 }],
+      justificativa: 'Declarou 2 L; a foto mostra 250 ml.',
+      lancamento: 200,
+      status: 'aprovado',
+      p_actor: 'x',
+    })
+    expect(ultima()).toEqual({
+      area: 'equipe',
+      servico: d.participantes.corrigir,
+      entrada: {
+        protocolo: 'C-12',
+        itens: [{ sku: 'coco_acai_250', qtd: 30 }],
+        justificativa: 'Declarou 2 L; a foto mostra 250 ml.',
+      },
+    })
+    await acoes.corrigirPontos({ protocolo: 'C-12', itens: [], justificativa: 'A foto é de outra nota.' })
+    expect(ultima()?.entrada).toEqual({ protocolo: 'C-12', itens: [], justificativa: 'A foto é de outra nota.' })
+  })
+
+  test('corrigir pontos com lixo: os campos vão vazios para o Zod do serviço recusar', async () => {
+    await acoes.corrigirPontos(null)
+    expect(ultima()?.entrada).toEqual({ protocolo: '', itens: '', justificativa: '' })
   })
 
   test('sessão e tokens nunca voltam ao cliente', async () => {

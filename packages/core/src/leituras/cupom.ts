@@ -50,6 +50,23 @@ function datas(c: DoBanco) {
 }
 
 /**
+ * S-26: a correção da equipe, campo a campo (sem quem corrigiu nem a justificativa, que o banco já não manda). Nula sem
+ * correção, antes do `aplicar` e com uma data que não é data (o serviço então responde `erro_interno`).
+ */
+function correcaoDaEquipe(c: DoBanco) {
+  const x = c.correcao_equipe
+  if (x === null || x === undefined) return null
+  const em = paraTs(x.em)
+  if (em === null) return null
+  return {
+    pontos_antes: x.pontos_antes,
+    pontos_depois: x.pontos_depois,
+    em,
+    itens: x.itens.map(({ sku, nome, embalagem, qtd, pontos }) => ({ sku, nome, embalagem, qtd, pontos })),
+  }
+}
+
+/**
  * A URL da foto em uso, ou nula. Só assina o caminho no formato do envio (`{uid}/{uuid}.jpg`) e da própria conta: um
  * caminho de outra conta ou de outro formato não é assinado. Nada do caminho vai ao registro.
  */
@@ -88,6 +105,8 @@ export function criarCupomDoParticipante(fotos: AssinadorDeFotos): Servico<Saida
       const c = lido.data
       const quando = datas(c)
       if (c.id !== id || c.protocolo !== `C-${String(id)}` || quando === undefined) return falha('erro_interno')
+      if (c.correcao_equipe !== null && c.correcao_equipe !== undefined && correcaoDaEquipe(c) === null)
+        return falha('erro_interno')
       const reprovado = c.status === 'reprovado'
       return ok<SaidaCupomDoParticipante>({
         id: c.id,
@@ -119,6 +138,7 @@ export function criarCupomDoParticipante(fotos: AssinadorDeFotos): Servico<Saida
         devolucao: quando.devolucao,
         pode_reenviar: reprovado && c.pode_reenviar,
         pode_corrigir: c.status === 'devolvido' && c.pode_corrigir,
+        correcao_equipe: correcaoDaEquipe(c),
         foto_url: await urlDaFoto(fotos, ajuda, c.foto_caminho),
       })
     },

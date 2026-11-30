@@ -238,6 +238,27 @@ export default async function CupomDoParticipante({
                 </>
               ) : null}
             </dl>
+            {c.correcao_equipe === null ? null : (
+              <div className={cx('pilha')} style={g('6px')}>
+                <p className={cx('peq')}>
+                  {preencher(r.correcao_equipe, {
+                    data: quando(c.correcao_equipe.em),
+                    antes: c.correcao_equipe.pontos_antes,
+                    depois: c.correcao_equipe.pontos_depois,
+                  })}
+                </p>
+                {c.correcao_equipe.itens.length === 0 ? (
+                  <p className={cx('mini suave')}>{r.correcao_equipe_estornado}</p>
+                ) : (
+                  <p className={cx('mini suave')}>
+                    {r.correcao_equipe_itens}{' '}
+                    {c.correcao_equipe.itens
+                      .map((i) => `${preencher(r.qtd, { n: i.qtd })} ${i.nome} ${i.embalagem} (${pts(i.pontos)})`)
+                      .join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
             {perdidos > 0 && regras.ok ? (
               <p className={cx('mini suave')}>
                 {preencher(perdidos === 1 ? r.ponto_perdido : rotulosDoParticipante.pontos_perdidos, {

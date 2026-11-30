@@ -14,8 +14,9 @@ export const metadata: Metadata = { title: 'Cupom' }
  * S-24: o cupom da planilha de participantes, em qualquer situação e sem reserva (`participantes cupom` ∥ `admin eu`
  * ∥ o período das `regras`, para o aviso do dia da compra). Leitura auditada (`cupom_consultado`, uma por render): os
  * links para cá usam `prefetch={false}`. O protocolo na URL é aceito (`C-123`, também em minúsculas); fora do formato,
- * "não encontrado" sem chamar o serviço. "Reavaliar" e "Devolver para correção" só para a gestão, pelo papel da sessão
- * (como a Moderação decide o "Devolver cupom recusado"); o núcleo e o banco conferem de novo.
+ * "não encontrado" sem chamar o serviço. "Reavaliar", "Devolver para correção" e, desde a S-26, "Corrigir pontos" só para
+ * a gestão, pelo papel da sessão (como a Moderação decide o "Devolver cupom recusado"); o núcleo e o banco conferem de
+ * novo. Os produtos do "Corrigir pontos", com os pontos deles neste cupom, vêm na prévia do banco (só para a gestão).
  */
 export default async function CupomDaPlanilha({ params }: { readonly params: Promise<{ protocolo: string }> }) {
   const protocolo = protocoloDaRota((await params).protocolo)

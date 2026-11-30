@@ -14,10 +14,16 @@
  *    com o motivo interno e o "Reavaliar"; sem a chave inteira nem caminho de foto);
  * 5. gestão de teste: `admin entrar` (TOTP) → `participantes foto` (vista) → `participantes reavaliar --decisao aprovar`
  *    com justificativa (9 pontos);
+ * 5a. gestão de teste (S-26): `participantes corrigir-pontos` para mais (3 Tradicional + 1 Limão Sem Açúcar: 12
+ *    pontos, +3), ainda com a foto vista na reavaliação;
  * 5b. logística de teste (S-25: a logística é o SAC e consulta como o auditor): `admin entrar` (TOTP) →
  *    `participantes cupom` (o cupom reavaliado, com o motivo interno de antes, os sinais, o risco e a foto) →
  *    `participantes foto` (vista);
- * 6. participante: `cupom ver` (aprovado, 9 pontos, sem a justificativa nem quem reavaliou) → `cartela` → `conta sair`.
+ * 6. participante: `cupom ver` (aprovado, 12 pontos, com a correção da equipe, sem as justificativas nem quem
+ *    reavaliou ou corrigiu) → `cartela` (12) → `conta sair`.
+ *
+ * A correção para menos (o estorno, o cupom zerado e o brinde cancelado) fica no pgTAP e no Vitest: aqui há um cupom
+ * só, e a correção é uma por cupom.
  *
  * Desde a `recusa_unica` (10/11) nenhuma recusa do painel permite reenvio: o reenvio, que o roteiro cobria, ficou sem
  * caminho pela moderação (o `cupom reenviar` segue nos testes do núcleo). A correção pelo auditor (`moderacao decidir
@@ -74,6 +80,7 @@ export const CONTRATO_DA_CLI_4 = {
     cupomDaEquipe: ['participantes', 'cupom'],
     fotoDaEquipe: ['participantes', 'foto'],
     reavaliar: ['participantes', 'reavaliar'],
+    corrigirPontos: ['participantes', 'corrigir-pontos'],
   },
   /** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml (3 pontos cada, Anexo I) = 9 pontos. */
   itens: ['trad_473=2', 'limao_sa_473=1'],
@@ -81,6 +88,10 @@ export const CONTRATO_DA_CLI_4 = {
   motivoInterno: 'foto',
   /** Sem dado pessoal (a tela e a CLI avisam): fica fora da auditoria, em `receipt_reavaliacoes`. */
   justificativa: 'Roteiro de aceite 4: a foto confere com os itens.',
+  /** S-26: a gestão corrige para mais pelos itens da foto: 3 Tradicional + 1 Limão Sem Açúcar, 473 ml = 12 pontos. */
+  itensCorrigidos: 'trad_473:3,limao_sa_473:1',
+  pontosCorrigidos: 12,
+  justificativaDaCorrecao: 'Roteiro de aceite 4: a foto mostra 3 Tradicional.',
   motivoDoAbrir: 'roteiro de aceite 4',
 } as const
 
@@ -119,6 +130,7 @@ function doParticipante(a: Ator, g: Ator): Proibido[] {
     { nome: 'o nome da gestão', valor: nomeDoMembroDeTeste('gestao') },
     { nome: 'o motivo interno da recusa', valor: TEXTO_DO_MOTIVO_INTERNO },
     { nome: 'a justificativa da gestão', valor: CONTRATO_DA_CLI_4.justificativa },
+    { nome: 'a justificativa da correção', valor: CONTRATO_DA_CLI_4.justificativaDaCorrecao },
   ]
 }
 
@@ -428,7 +440,52 @@ function passoReavaliar(g: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
   }
 }
 
-/** O participante vê o cupom aprovado, com os pontos do envio, sem o motivo e sem nada da equipe. */
+/**
+ * S-26: a gestão corrige os pontos do cupom reavaliado para mais (a foto vista na reavaliação vale por 30 minutos); o
+ * lançamento é a diferença e o participante passa a ter os pontos corrigidos (guardados para a tela e a cartela).
+ */
+function passoCorrigirPontos(g: Ator, e: EntradasDoRoteiro): DefinicaoDoPasso {
+  const { itensCorrigidos, pontosCorrigidos, justificativaDaCorrecao } = CONTRATO_DA_CLI_4
+  return {
+    comando: 'participantes corrigir-pontos',
+    chamada: (m) => ({
+      args: json(
+        CONTRATO_DA_CLI_4.comandos.corrigirPontos,
+        ...['--protocolo', lido(m, 'protocolo'), '--itens', itensCorrigidos],
+        ...['--justificativa', justificativaDaCorrecao],
+      ),
+      env: g.env,
+    }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        if (d.id !== m.id || d.status !== 'aprovado') return falhou(`status ${status(d)}, esperado aprovado`)
+        const antes = Number(m.pontos)
+        if (d.direcao !== 'mais' || d.pontos_antes !== antes || d.pontos_depois !== pontosCorrigidos) {
+          return falhou(
+            `correção ${JSON.stringify(d.direcao ?? null)} de ${JSON.stringify(d.pontos_antes ?? null)} para ` +
+              `${JSON.stringify(d.pontos_depois ?? null)}; esperada para mais, de ${String(antes)} para ` +
+              String(pontosCorrigidos),
+          )
+        }
+        if (d.lancamento !== pontosCorrigidos - antes) {
+          return falhou(
+            `lançamento ${JSON.stringify(d.lancamento ?? null)}, esperado ${String(pontosCorrigidos - antes)}`,
+          )
+        }
+        return certo(
+          `${lido(m, 'protocolo')} corrigido pela gestão para mais: ${String(antes)} → ${String(pontosCorrigidos)} ` +
+            `pontos (+${String(pontosCorrigidos - antes)})`,
+        )
+      }),
+    guardar: () => ({ pontos: pontosCorrigidos }),
+    proibidos: daPlanilha(e),
+  }
+}
+
+/**
+ * O participante vê o cupom aprovado, com os pontos corrigidos pela gestão (S-26) e a correção da equipe, sem o motivo
+ * e sem nada da equipe (nem quem corrigiu, nem a justificativa).
+ */
 function passoCupomAprovado(p: Ator, proibidos: readonly Proibido[]): DefinicaoDoPasso {
   return {
     comando: 'cupom ver',
@@ -448,7 +505,17 @@ function passoCupomAprovado(p: Ator, proibidos: readonly Proibido[]): DefinicaoD
           )
         }
         if (d.motivo !== null && d.motivo !== undefined) return falhou('o aprovado ainda traz o motivo da recusa')
-        return certo(`${protocolo} aprovado na tela do cupom, com ${String(m.pontos)} pontos creditados`)
+        const correcao = objeto(d.correcao_equipe)
+        if (correcao?.pontos_depois !== m.pontos || lista(correcao.itens).length === 0) {
+          return falhou('a tela do cupom não mostra a correção da equipe com os pontos corrigidos')
+        }
+        if (Object.hasOwn(correcao, 'por') || Object.hasOwn(correcao, 'justificativa')) {
+          return falhou('a correção na tela do participante traz quem corrigiu ou a justificativa')
+        }
+        return certo(
+          `${protocolo} aprovado na tela do cupom, com ${String(m.pontos)} pontos creditados e a correção da equipe ` +
+            `(${String(correcao.pontos_antes)} → ${String(correcao.pontos_depois)})`,
+        )
       }),
     proibidos,
   }
@@ -483,6 +550,7 @@ export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     ...passosDeEntrada(g, e.turnstile),
     passoFotoDaPlanilha(g, e, 'pela gestão', 'foto_planilha'),
     passoReavaliar(g, e),
+    passoCorrigirPontos(g, e),
     ...passosDeEntrada(l, e.turnstile),
     passoCupomDaLogistica(l, e),
     passoFotoDaPlanilha(l, e, 'pela logística', 'foto_logistica'),
@@ -494,7 +562,7 @@ export function passosDoRoteiro4(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
 
 export const ROTEIRO_4: DefinicaoDoRoteiro = {
   numero: 4,
-  titulo: 'Reprovação e reavaliação',
+  titulo: 'Reprovação, reavaliação e correção dos pontos',
   equipe: [
     { rotulo: 'auditor', papel: 'auditor' },
     { rotulo: 'gestao', papel: 'gestao' },

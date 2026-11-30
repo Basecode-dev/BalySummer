@@ -77,3 +77,12 @@ export function itensCorrigidos(valor: unknown): { sku: string; qtd_aprovada: un
     qtd_aprovada: comoInteiro(campoDe(item, 'qtd_aprovada')),
   }))
 }
+
+/** S-26: os itens da correção dos pontos (o produto e a quantidade como estão na foto); o núcleo valida. */
+export function itensDaCorrecao(valor: unknown): { sku: string; qtd: unknown }[] | string {
+  if (!Array.isArray(valor)) return ''
+  return valor.slice(0, 60).map((item: unknown) => ({
+    sku: comoTexto(campoDe(item, 'sku')),
+    qtd: comoInteiro(campoDe(item, 'qtd')),
+  }))
+}

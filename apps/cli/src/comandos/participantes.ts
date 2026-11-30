@@ -2,7 +2,7 @@
  * `pnpm cli participantes <ação>` (frente M; S-24): a planilha de participantes pela CLI, com os mesmos serviços da
  * tela e a sessão da equipe que o `admin entrar` guardou (`aal2`, TOTP, até 8 h). Auditor, gestão e, desde a S-25, a
  * logística (o SAC) consultam (cada abertura de pessoa e de cupom vai para a auditoria no banco); só a gestão
- * reavalia. Nunca imprime CPF completo, URL assinada nem caminho de foto; a chave da nota sai só com os 6 últimos
+ * reavalia e, desde a S-26, corrige os pontos do cupom aprovado. Nunca imprime CPF completo, URL assinada nem caminho de foto; a chave da nota sai só com os 6 últimos
  * caracteres.
  */
 import { parseArgs } from 'node:util'
@@ -19,9 +19,11 @@ import { abrirFoto, baixarFoto, salvarFoto } from './moderacaoFoto.ts'
 import { fotoParaCli, textoDaFoto } from './moderacaoSaida.ts'
 import {
   cupomDaEquipeParaCli,
+  entradaDaCorrecao,
   entradaDaLista,
   entradaDaReavaliacao,
   primeiraFoto,
+  textoDaCorrecao,
   textoDaLista,
   textoDaPessoa,
   textoDaReavaliacao,
@@ -155,4 +157,27 @@ const reavaliar: Comando = {
   },
 }
 
-export const comandosDosParticipantes = { listar, ver, cupom, foto, reavaliar }
+const corrigirPontos: Comando = {
+  uso: 'participantes corrigir-pontos --protocolo C-123 --itens sku:qtd[,sku:qtd] --justificativa "10 a 200 caracteres"',
+  resumo:
+    'Só a gestão (S-26): corrige os pontos do cupom aprovado pelos itens da foto, para mais ou para menos (--itens "" ' +
+    'zera e estorna); uma vez por cupom, sem volta',
+  async executar({ args }) {
+    const { values } = parseArgs({
+      args: [...args],
+      options: {
+        ...OPCOES_COMUNS,
+        protocolo: { type: 'string' },
+        itens: { type: 'string' },
+        justificativa: { type: 'string' },
+      },
+    })
+    const entrada = entradaDaCorrecao(values)
+    escreverErro('Aviso: não escreva dados pessoais na justificativa.')
+    const { amb, servicos, chamada } = preparar(values.sessao)
+    const r = await servicos.corrigir(amb.deps, chamada(entrada))
+    return imprimirResultado(r, values.json, textoDaCorrecao)
+  },
+}
+
+export const comandosDosParticipantes = { listar, ver, cupom, foto, reavaliar, 'corrigir-pontos': corrigirPontos }

@@ -186,6 +186,29 @@ export const respostaCupomDoDono = z.object({
   pode_reenviar: z.boolean(),
   pode_corrigir: z.boolean(),
   foto_caminho: z.string().max(200).nullable(),
+  /**
+   * S-26: a correção dos pontos pela equipe (os itens como estão na foto), sem quem corrigiu nem a justificativa.
+   * Opcional: antes do `aplicar` da migração o banco não a devolve (o site sobe antes).
+   */
+  correcao_equipe: z
+    .object({
+      pontos_antes: z.int().nonnegative(),
+      pontos_depois: z.int().nonnegative(),
+      em: tsDoBanco,
+      itens: z
+        .array(
+          z.object({
+            sku: texto(31),
+            nome: texto(80),
+            embalagem: texto(40),
+            qtd: z.int().positive(),
+            pontos: z.int().nonnegative(),
+          }),
+        )
+        .max(50),
+    })
+    .nullable()
+    .optional(),
 })
 
 /**

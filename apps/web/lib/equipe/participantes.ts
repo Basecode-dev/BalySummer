@@ -124,6 +124,108 @@ export function textoDaFalhaDaReavaliacao(erro: string, mensagemDoServico: strin
   }
 }
 
+// ── S-26: a correção dos pontos do cupom aprovado ──────────────────────────────────────────────────────────────────
+
+/** Os brindes que deixam de ser devidos e ainda podem ser cancelados (o enviado, o entregue e o não entregue ficam). */
+const BRINDE_AINDA_NAO_ENVIADO: ReadonlySet<string> = new Set(['disponivel', 'solicitado', 'aprovado', 'separado'])
+const TEXTO_DA_SITUACAO_DO_BRINDE: Readonly<Record<string, string>> = {
+  disponivel: 'aguardando a confirmação',
+  solicitado: 'em conferência',
+  aprovado: 'conferido',
+  separado: 'separado',
+  enviado: 'enviado',
+  entregue: 'entregue',
+  nao_entregue: 'não entregue',
+}
+
+export interface PreviaDaCorrecao {
+  readonly acumulado: number
+  readonly creditados: number
+  readonly teto: number
+  readonly brindes: readonly { readonly nome: string; readonly faixa_pontos: number; readonly status: string }[]
+}
+
+export interface EfeitoDaCorrecao {
+  /** O lançamento no livro-razão: +N, −N ou 0. */
+  readonly lancamento: number
+  /** O acumulado da pessoa depois da correção. */
+  readonly acumulado: number
+  /** Para mais, com os 200 pontos já creditados: o banco recusa (`limite_campanha`). */
+  readonly tetoAtingido: boolean
+  readonly cancelados: readonly { readonly nome: string; readonly faixa: number; readonly situacao: string }[]
+  readonly mantidos: readonly { readonly nome: string; readonly faixa: number; readonly situacao: string }[]
+}
+
+/**
+ * O que a correção faz, com as regras da `correct_approved_receipt`: para mais, a diferença até o teto; para menos, sai
+ * só o que este cupom creditou; os brindes de faixa acima do novo acumulado são cancelados se ainda não foram enviados
+ * (os enviados ficam). A tela avisa antes de confirmar; o banco confere tudo de novo.
+ */
+export function previaDaCorrecao(previa: PreviaDaCorrecao, pontosAprovados: number, novos: number): EfeitoDaCorrecao {
+  const lancamento =
+    novos > pontosAprovados
+      ? Math.min(novos - previa.creditados, Math.max(previa.teto - previa.acumulado, 0))
+      : Math.min(novos, previa.creditados) - previa.creditados
+  const acumulado = previa.acumulado + lancamento
+  const tetoAtingido = novos > pontosAprovados && lancamento <= 0
+  const perdidos = lancamento < 0 ? previa.brindes.filter((b) => b.faixa_pontos > acumulado) : []
+  const comTexto = (b: PreviaDaCorrecao['brindes'][number]) => ({
+    nome: b.nome,
+    faixa: b.faixa_pontos,
+    situacao: TEXTO_DA_SITUACAO_DO_BRINDE[b.status] ?? b.status,
+  })
+  return {
+    lancamento: tetoAtingido ? 0 : lancamento,
+    acumulado: tetoAtingido ? previa.acumulado : acumulado,
+    tetoAtingido,
+    cancelados: perdidos.filter((b) => BRINDE_AINDA_NAO_ENVIADO.has(b.status)).map(comTexto),
+    mantidos: perdidos.filter((b) => !BRINDE_AINDA_NAO_ENVIADO.has(b.status)).map(comTexto),
+  }
+}
+
+export interface SituacaoDaCorrecao {
+  /** A foto carregou nesta tela (o banco exige a foto vista por quem corrige nos últimos 30 minutos). */
+  readonly fotoVista: boolean
+  /** Produtos do catálogo, sem repetir, de 1 a 99 unidades. */
+  readonly itensValidos: boolean
+  /** Os pontos novos são diferentes dos aprovados. */
+  readonly mudou: boolean
+  readonly tetoAtingido: boolean
+  readonly justificativa: string
+  readonly confirmado: boolean
+  readonly enviando: boolean
+}
+
+export function correcaoDePontosEnviavel(s: SituacaoDaCorrecao): boolean {
+  const tamanho = s.justificativa.trim().length
+  return (
+    s.fotoVista &&
+    s.itensValidos &&
+    s.mudou &&
+    !s.tetoAtingido &&
+    s.confirmado &&
+    !s.enviando &&
+    tamanho >= MOTIVO_MINIMO &&
+    tamanho <= MOTIVO_MAXIMO
+  )
+}
+
+/** O texto de cada recusa da correção: o do serviço, menos os que pedem outra palavra nesta tela. */
+export function textoDaFalhaDaCorrecao(erro: string, mensagemDoServico: string): string {
+  switch (erro) {
+    case 'foto_nao_vista':
+      return R.erro_foto_nao_vista_correcao
+    case 'conta_impedida':
+      return R.erro_conta_impedida_correcao
+    case 'teto_de_pontos':
+      return R.corrigir_teto
+    case 'motivo_obrigatorio':
+      return R.reavaliar_justificativa_erro
+    default:
+      return mensagemDoServico
+  }
+}
+
 // ── O histórico do cupom ────────────────────────────────────────────────────────────────────────────────────────────
 
 type Dados = Readonly<Record<string, string | number | boolean | null>>
@@ -150,6 +252,22 @@ export function detalheDoHistorico(acao: string, dados: Dados): string | null {
   const creditados = numero(dados.creditados)
   if (acao === 'cupom_motivo_interno')
     return ehMotivoInterno(dados.motivo) ? TEXTOS_DOS_MOTIVOS_INTERNOS[dados.motivo] : null
+  // S-26: a correção dos pontos pela gestão.
+  if (acao === 'cupom_corrigido_gestao') {
+    const antes = numero(dados.pontos_antes)
+    const depois = numero(dados.pontos_depois)
+    const lancamento = numero(dados.lancamento)
+    if (antes === null || depois === null || lancamento === null) return null
+    const cancelados = numero(dados.brindes_cancelados) ?? 0
+    return [
+      preencher(R.h_corrigido, {
+        antes,
+        depois,
+        lancamento: lancamento > 0 ? `+${String(lancamento)}` : String(lancamento),
+      }),
+      ...(cancelados > 0 ? [preencher(R.h_brindes_cancelados, { n: cancelados })] : []),
+    ].join(' · ')
+  }
   if (acao === 'cupom_reavaliado' && (dados.decisao === 'aprovar' || dados.decisao === 'corrigir'))
     partes.push(ROTULOS_DA_REAVALIACAO[dados.decisao])
   if (acao === 'cupom_recebido' && pontos !== null) partes.push(preencher(R.h_declarados, { n: pontos }))

@@ -30,6 +30,7 @@ const recusado: SaidaCupomDoParticipante = {
   devolucao: null,
   pode_reenviar: false,
   pode_corrigir: false,
+  correcao_equipe: null,
   foto_url: URL_ASSINADA,
 }
 
