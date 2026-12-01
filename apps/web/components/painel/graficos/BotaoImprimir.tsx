@@ -18,7 +18,11 @@ export function imprimirSecao(doc: Document, janela: Window, alvo: string): void
   }
   const copia = doc.createElement('div')
   copia.className = `${px('raiz')} ${classeDaCopia}`
-  copia.append(secao.cloneNode(true))
+  // A cópia de um elemento é um elemento; sem ids, para não repetir os da página enquanto ela existe.
+  const clone = secao.cloneNode(true) as HTMLElement
+  clone.removeAttribute('id')
+  for (const comId of Array.from(clone.querySelectorAll('[id]'))) comId.removeAttribute('id')
+  copia.append(clone)
   doc.body.append(copia)
   const marca = gx('imprimindo')
   doc.body.classList.add(marca)

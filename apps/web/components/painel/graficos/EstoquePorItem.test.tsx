@@ -174,6 +174,12 @@ describe('Estoque por item (S-28)', () => {
     expect(t).toContain('Boné faixa inativa')
   })
 
+  test('item sem nada comprado: sem o % (nada de "(—)")', () => {
+    const t = texto(render(RITMO, [...FAIXAS, faixa({ premio_id: 10, nome: 'Garrafa', faixa_pontos: 260 })]))
+    expect(t).toContain('0 comprados · 0 prometidos · 0 livres')
+    expect(t).not.toContain('(—)')
+  })
+
   test('a regra do farol fica escrita na seção', () => {
     expect(texto(render())).toContain(
       'Farol: verde com 30% ou mais livre; amarelo de 10% a menos de 30%; vermelho abaixo de 10%, zerado ou em falta.',

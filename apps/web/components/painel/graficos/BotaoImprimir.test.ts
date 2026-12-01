@@ -31,7 +31,14 @@ class Elemento {
     this.pai = null
   }
   cloneNode() {
-    return { copiaDe: this }
+    const semId: string[] = []
+    const titulo = { removeAttribute: (a: string) => semId.push(`titulo:${a}`) }
+    return {
+      copiaDe: this,
+      semId,
+      removeAttribute: (a: string) => semId.push(`secao:${a}`),
+      querySelectorAll: (seletor: string) => (seletor === '[id]' ? [titulo] : []),
+    }
   }
 }
 
@@ -56,13 +63,13 @@ function montar(comSecao = true) {
 }
 
 describe('imprimirSecao (S-28)', () => {
-  test('a cópia da seção vai para o <body>, na .raiz; o <body> é marcado e a impressão abre', () => {
+  test('a cópia da seção (sem ids) vai para o <body>, na .raiz; o <body> é marcado e a impressão abre', () => {
     const { body, secao, janela, imprimir } = montar()
     imprimir()
     expect(body.children).toHaveLength(1)
     const [copia] = body.children
     expect(copia?.className).toBe(`${px('raiz')} ${gx('copia')}`)
-    expect(copia?.filhos).toEqual([{ copiaDe: secao }])
+    expect(copia?.filhos).toMatchObject([{ copiaDe: secao, semId: ['secao:id', 'titulo:id'] }])
     expect(body.marcas.has(gx('imprimindo'))).toBe(true)
     expect(janela.print).toHaveBeenCalledOnce()
   })

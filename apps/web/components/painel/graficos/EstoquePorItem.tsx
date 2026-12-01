@@ -54,7 +54,7 @@ function detalhe(i: ItemDoEstoque): string {
   if (i.livre < 0) return `faltam ${numero(-i.livre)} para os brindes já concedidos`
   if (i.livre === 0) return 'sem estoque livre'
   const dura = i.dura.tipo === 'sem_ritmo' ? '' : ` · ${textoDoDura(i.dura)}`
-  return `${livreEmTexto(i)} (${textoPorcento(i.pct_livre)})${dura}`
+  return `${livreEmTexto(i)}${i.pct_livre === null ? '' : ` (${textoPorcento(i.pct_livre)})`}${dura}`
 }
 
 function Selo({ farol }: { readonly farol: Farol }) {
@@ -150,7 +150,7 @@ export function EstoquePorItem({ dados, atualizadoEm }: { readonly dados: Dados;
               <Barra item={i} />
               <span className={px('peq')}>
                 {numero(i.comprado)} comprados · {numero(i.prometido)} prometidos ·{' '}
-                {i.livre < 0 ? (
+                {i.livre < 0 || i.pct_livre === null ? (
                   <b>{livreEmTexto(i)}</b>
                 ) : (
                   <>
@@ -212,7 +212,7 @@ export function EstoquePorItem({ dados, atualizadoEm }: { readonly dados: Dados;
         {LIMITES_DO_FAROL.verde}%; vermelho abaixo de {LIMITES_DO_FAROL.amarelo}%, zerado ou em falta.
         {dados.ritmo === null
           ? null
-          : ` Dura: por quanto tempo o livre dá, se os brindes seguirem no ritmo dos últimos ${String(dados.ritmo.dias)} dias.`}
+          : ` Dura: por quanto tempo o livre dá, se os brindes seguirem no ritmo dos últimos ${String(dados.ritmo.dias)} dias (o ritmo inclui os brindes concedidos de uma vez quando uma faixa é ativada).`}
       </p>
     </section>
   )

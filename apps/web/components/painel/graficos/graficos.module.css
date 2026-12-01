@@ -350,7 +350,8 @@
   .imprimindo > :global(*):not(.copia) {
     display: none !important;
   }
-  .copia {
+  /* Mais específico que a .raiz (fundo creme), qualquer que seja a ordem dos CSS no pacote. */
+  .imprimindo > .copia {
     display: block;
     background: #fff;
     print-color-adjust: exact;
