@@ -79,6 +79,7 @@ export const CONTRATO_DA_CLI_3 = {
     avancarEnvio: ['logistica', 'avancar-envio'],
     reenviar: ['logistica', 'reenviar'],
     planilha: ['logistica', 'planilha'],
+    estoquePorItem: ['estoque', 'por-item'],
     historicoResgates: ['historico', 'resgates'],
   },
   /** 2 Tradicional 473 ml + 1 Limão Sem Açúcar 473 ml = 9 pontos; a faixa de teste é exatamente isso. */
@@ -343,6 +344,43 @@ function passoPlanilha(l: Ator): DefinicaoDoPasso {
   }
 }
 
+/**
+ * S-28: o Estoque por item, pela logística. O prêmio de teste (1 unidade, já com o brinde desta execução e, no dev,
+ * talvez algum retroativo) é um item: sem estoque livre, vermelho e "já falta"; com o ritmo, o brinde de hoje conta.
+ */
+function passoEstoquePorItem(l: Ator): DefinicaoDoPasso {
+  return {
+    comando: 'estoque por-item',
+    chamada: () => ({ args: json(CONTRATO_DA_CLI_3.comandos.estoquePorItem), env: l.env }),
+    verificar: (r, m) =>
+      exigirSucesso(r, (d) => {
+        const chave = `faixa:${lido(m, 'premio')}`
+        const item = objeto(lista(d.itens).find((i) => objeto(i)?.chave === chave))
+        if (item === null) return falhou('o prêmio de teste não aparece como item')
+        const prometido = inteiro(item.prometido)
+        if (item.comprado !== 1 || prometido === null || prometido < 1) {
+          return falhou(
+            `comprado ${JSON.stringify(item.comprado ?? null)} e prometido ${JSON.stringify(item.prometido ?? null)}` +
+              ', esperado 1 e pelo menos 1',
+          )
+        }
+        if (item.farol !== 'vermelho' || objeto(item.dura)?.tipo !== 'ja_falta') {
+          return falhou('o prêmio sem estoque livre não ficou vermelho, com "já falta"')
+        }
+        const ritmo = objeto(d.ritmo)
+        const concedidos = inteiro(item.concedidos_no_periodo)
+        if (ritmo !== null && (concedidos === null || concedidos < 1))
+          return falhou('o ritmo não contou o brinde de hoje')
+        return certo(
+          `o prêmio de teste é um item: 1 comprado, ${String(prometido)} prometido(s), vermelho e "já falta"` +
+            (ritmo === null
+              ? ' (sem o ritmo: o banco ainda sem a estoque_por_item)'
+              : `; ${String(concedidos)} concedido(s) nos últimos ${String(ritmo.dias)} dias`),
+        )
+      }),
+  }
+}
+
 function passoAvancar(l: Ator, para: 'separado' | 'enviado', rastreio: string | null): DefinicaoDoPasso {
   return {
     comando: 'logistica avancar',
@@ -482,6 +520,8 @@ export function passosDoRoteiro3(e: EntradasDoRoteiro): DefinicaoDoPasso[] {
     passoConferir(a),
     ...passosDeEntrada(l, e.turnstile),
     passoPlanilha(l),
+    // S-28: o estoque por item, com o prêmio de teste
+    passoEstoquePorItem(l),
     // S-22: o envio (separar e enviar de uma vez); o reenvio, de um brinde só.
     passoEnvio(l),
     passoAvancarEnvio(l, 'separado', null),

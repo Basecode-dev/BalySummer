@@ -134,6 +134,8 @@ const COMANDOS: Readonly<Record<string, Comando>> = {
   'estoque pecas': comandosDoEstoque.pecas,
   'estoque peca-repor': comandosDoEstoque.pecaRepor,
   'estoque peca-ajustar': comandosDoEstoque.pecaAjustar,
+  // S-28: cada item físico uma vez, com o farol e quanto dura
+  'estoque por-item': comandosDoEstoque.porItem,
   'produtos pontos': produtos.pontos,
   'produtos ativar': produtos.ativar,
   'produtos desativar': produtos.desativar,

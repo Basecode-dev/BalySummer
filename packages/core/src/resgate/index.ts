@@ -15,6 +15,7 @@ import {
   estoquePecaRepor,
   estoquePecas,
   estoqueRepor,
+  estoqueRitmo,
   premiosApagar,
   premiosAtivar,
   premiosCriar,
@@ -100,6 +101,8 @@ export const estoque = {
   pecas: estoquePecas,
   pecaRepor: estoquePecaRepor,
   pecaAjustar: estoquePecaAjustar,
+  /** S-28: o ritmo das concessões dos últimos 14 dias, para a seção Estoque por item. */
+  ritmo: estoqueRitmo,
 } as const
 
 /** G1 a G3: o `produtos listar` público continua em `@baly/core/catalogo`. */
