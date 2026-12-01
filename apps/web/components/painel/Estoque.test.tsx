@@ -54,6 +54,7 @@ const KIT: SaidaEstoqueListar[number] = {
   valor_mercado: 5,
   teve_resgate: true,
   por_modelo: false,
+  nome_no_estoque: 'Energito',
 }
 const OUTRA: SaidaEstoqueListar[number] = { ...KIT, premio_id: 9, nome: 'Garrafa Baly', faixa_pontos: 30 }
 
@@ -100,5 +101,39 @@ describe('Estoque: o fardo, peça comum às faixas (S-15)', () => {
     expect(html).not.toContain('Estoque comum')
     expect(html).not.toContain('+ 1')
     expect(conta(html, '>Repor<')).toBe(1)
+  })
+})
+
+describe('Estoque: a faixa com estoque próprio em falta (S-28, P-372)', () => {
+  const kit: SaidaEstoqueListar[number] = {
+    ...KIT,
+    premio_id: 8,
+    nome: 'Kit Caixa Baly Verão',
+    faixa_pontos: 200,
+    estoque_total: 35,
+    reservado: 49,
+    disponivel: -14,
+    pct_restante: -40,
+    estado: 'esgotado',
+    nome_no_estoque: 'Kit Caixa Baly Verão',
+  }
+
+  test('o mesmo aviso do fardo, com o nome do item e a faixa', () => {
+    const html = renderToStaticMarkup(<Estoque itens={[KIT, kit]} pecas={[FARDO]} podeRepor podeAjustar />)
+    expect(html).toContain(
+      'Faltam 14 de Kit Caixa Baly Verão (faixa de 200 pontos) para os brindes já concedidos. Reponha no Estoque.',
+    )
+    expect(conta(html, 'Faltam')).toBe(1)
+  })
+
+  test('sem o nome no estoque (antes do `aplicar`), o nome sai do da faixa', () => {
+    const cooler = { ...KIT, nome: '1 FD Baly + Cooler', faixa_pontos: 75, disponivel: -3, nome_no_estoque: null }
+    const html = renderToStaticMarkup(<Estoque itens={[cooler]} podeRepor podeAjustar />)
+    expect(html).toContain('Faltam 3 de Cooler (faixa de 75 pontos) para os brindes já concedidos.')
+  })
+
+  test('a faixa por modelo (ioiô) não: o aviso dela fica na seção dos modelos', () => {
+    const ioio = { ...KIT, por_modelo: true, estoque_total: 0, reservado: 30, disponivel: -30 }
+    expect(renderToStaticMarkup(<Estoque itens={[ioio]} podeRepor podeAjustar />)).not.toContain('Faltam')
   })
 })

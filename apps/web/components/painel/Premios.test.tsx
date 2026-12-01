@@ -31,6 +31,7 @@ const base = {
   estado: 'disponivel',
   valor_mercado: 89.9,
   por_modelo: false,
+  nome_no_estoque: null,
 } as const
 
 const ITENS: SaidaEstoqueListar = [
