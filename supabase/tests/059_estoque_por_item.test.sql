@@ -6,7 +6,7 @@
 -- prefixo `S28` dos nomes só existe aqui).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(22);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('00000059-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -100,7 +100,10 @@ select ok((select f ? 'nome_no_estoque' and f -> 'nome_no_estoque' = 'null'::jso
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 2. O ritmo das concessões
 -- ---------------------------------------------------------------------------------------------------------------------
-select has_index('public', 'redemptions', 'redemptions_created_idx', 'a janela de 14 dias tem índice');
+select has_index('public', 'redemptions', 'redemptions_created_at_idx',
+                 'a janela de 14 dias usa o índice de created_at (o da migração resumo)');
+select hasnt_index('public', 'redemptions', 'redemptions_created_idx',
+                   'sem o índice repetido que a estoque_por_item criou (o Performance Advisor acusou)');
 select is((pg_temp.ritmo('l') ->> 'dias')::integer, 14, 'o ritmo é dos últimos 14 dias');
 select ok((pg_temp.ritmo('l') ->> 'desde')::timestamptz = now() - interval '14 days', 'a partir de agora menos 14 dias');
 select is(pg_temp.concedidos('Com'), 2, 'contam só as concessões não canceladas criadas na janela');
