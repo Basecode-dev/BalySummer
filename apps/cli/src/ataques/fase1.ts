@@ -460,6 +460,8 @@ const COLUNAS_INTERNAS = [
   'reward_products?select=estado',
   // S-15: a peça comum da faixa (o fardo) é só interna.
   'reward_products?select=peca_id',
+  // S-28: o nome do item no estoque também.
+  'reward_products?select=nome_no_estoque',
   // S-24: o motivo interno da recusa é só da equipe (fora do GRANT de coluna; o participante vê o genérico).
   'receipts?select=motivo_interno',
 ] as const
@@ -503,6 +505,8 @@ const FUNCOES = [
   'stock_parts',
   'restock_part',
   'adjust_part_stock',
+  // S-28 (o ritmo do estoque por item): só service_role
+  'stock_pace',
   // S-24 (planilha_de_participantes): a planilha, o cupom e a foto sem reserva, a recusa e a reavaliação, só service_role
   'participants_list',
   'participant_for_staff',

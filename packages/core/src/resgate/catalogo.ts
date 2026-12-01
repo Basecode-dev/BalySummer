@@ -41,6 +41,7 @@ import {
   saidaReposicao,
   saidaReposicaoDaPeca,
   saidaReposicaoDoModelo,
+  saidaRitmo,
 } from './esquemas.ts'
 
 /**
@@ -70,11 +71,13 @@ function lista<T>(r: ResultadoSql, esquema: z.ZodType<T>): Resultado<T, CodigoEr
  * Descrição e caminho ausentes (banco ainda sem a migração brindes_especificacao) valem como nulos.
  */
 const respostaEstoqueListar = z.array(
-  saidaEstoqueListar.element.omit({ imagem_url: true, descricao: true }).extend({
+  saidaEstoqueListar.element.omit({ imagem_url: true, descricao: true, nome_no_estoque: true }).extend({
     descricao: z.string().nullish(),
     imagem_path: z.string().max(80).nullish(),
     // S-13: com padrão, para a lista não cair entre o deploy e o `aplicar` da estoque_por_modelo.
     por_modelo: z.boolean().default(false),
+    // S-28: ausente antes do `aplicar` da estoque_por_item.
+    nome_no_estoque: z.string().nullish(),
   }),
 )
 
@@ -91,10 +94,11 @@ export const estoqueListar = servico({
     const lida = lista(await ajuda.sql.chamar('stock_list'), respostaEstoqueListar)
     if (!lida.ok) return lida
     return ok(
-      lida.dados.map(({ imagem_path, descricao, ...premio }) => ({
+      lida.dados.map(({ imagem_path, descricao, nome_no_estoque, ...premio }) => ({
         ...premio,
         descricao: descricao ?? null,
         imagem_url: ajuda.urlDaImagemDoPremio(imagem_path),
+        nome_no_estoque: nome_no_estoque ?? null,
       })),
     )
   },
@@ -281,6 +285,18 @@ export const estoquePecas = servico({
   saida: saidaPecas,
   papeis: QUEM_VE_O_ESTOQUE,
   executar: async (_dados, { sql }) => lista(await sql.chamar('stock_parts'), saidaPecas),
+})
+
+/**
+ * S-28: o ritmo das concessões dos últimos 14 dias, por faixa (`stock_pace`), para o "Dura" da seção Estoque por item.
+ * Os mesmos papéis da leitura do estoque; o banco confere de novo.
+ */
+export const estoqueRitmo = servico({
+  nome: 'estoque.ritmo',
+  entrada: entradaVazia,
+  saida: saidaRitmo,
+  papeis: QUEM_VE_O_ESTOQUE,
+  executar: async (_dados, { sql }) => lista(await sql.chamar('stock_pace'), saidaRitmo),
 })
 
 const ESTOQUE_DA_PECA = ESTOQUE.extend({ id: z.int().positive() })

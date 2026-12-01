@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import { estoquePorItem } from '@baly/core/resgate/estoquePorItem'
 import { Aviso } from '@/components/painel/Aviso'
 import { px } from '@/components/painel/colega'
 import { Estoque } from '@/components/painel/Estoque'
+import { EstoquePorItem } from '@/components/painel/graficos/EstoquePorItem'
 import { ModelosDeIoio } from '@/components/painel/ModelosDeIoio'
-import { lerEstoque, lerEu, lerModelos, lerPecas } from '@/lib/dados/equipe'
+import { lerEstoque, lerEu, lerModelos, lerPecas, lerRitmo } from '@/lib/dados/equipe'
 import { podeAjustar, podeRepor } from '@/lib/equipe/papeis'
 
 export const metadata: Metadata = { title: 'Estoque' }
@@ -12,9 +14,17 @@ export const metadata: Metadata = { title: 'Estoque' }
  * T1, T2, G8, portada 1:1 do `admin-estoque.html` do colega: o estoque dos prêmios, inclusive os inativos (auditor,
  * logística e gestão). Os botões seguem o papel do `equipe.eu`; quem barra é o serviço. S-15: o fardo, peça comum às
  * faixas de 45, 75 e 200, numa linha própria no topo da tabela (antes do `aplicar` da fardo_comum, só um aviso).
+ * S-28: embaixo de tudo, a seção "Estoque por item" (para apresentar), com as mesmas leituras e o ritmo das
+ * concessões; sem o ritmo (antes do `aplicar` da estoque_por_item), o "Dura" fica com traço.
  */
 export default async function PaginaDoEstoque() {
-  const [eu, estoque, modelos, pecas] = await Promise.all([lerEu(), lerEstoque(), lerModelos(), lerPecas()])
+  const [eu, estoque, modelos, pecas, ritmo] = await Promise.all([
+    lerEu(),
+    lerEstoque(),
+    lerModelos(),
+    lerPecas(),
+    lerRitmo(),
+  ])
   const papeis = eu.ok ? eu.dados.papeis : []
   return (
     <>
@@ -51,6 +61,17 @@ export default async function PaginaDoEstoque() {
         modelos de ioiô: logística, auditor e gestão. O fardo de Baly Limão tem estoque próprio, comum às faixas que o
         levam: cada brinde dessas faixas reserva 1 fardo, e os números da faixa são os da outra peça.
       </p>
+      {estoque.ok ? (
+        <EstoquePorItem
+          dados={estoquePorItem({
+            faixas: estoque.dados,
+            pecas: pecas.ok ? pecas.dados : [],
+            modelos: modelos.ok ? modelos.dados : null,
+            ritmo: ritmo.ok ? ritmo.dados : null,
+          })}
+          atualizadoEm={new Date().toISOString()}
+        />
+      ) : null}
     </>
   )
 }

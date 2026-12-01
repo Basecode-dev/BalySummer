@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { CSSProperties, SubmitEvent } from 'react'
 import type { SaidaEstoqueListar, SaidaPecas } from '@baly/core/resgate/esquemas'
 import { MOTIVOS_DO_AJUSTE, REPOSICAO_MAXIMA } from '@baly/core/resgate/esquemas'
+import { nomePelaRegra } from '@baly/core/resgate/estoquePorItem'
 import { ajustarEstoque, ajustarPeca, reporEstoque, reporPeca } from '@/lib/acoes/gestao'
 import { imagemDaFaixa } from '@/lib/cartela/recompensas'
 import { numero } from '@/lib/equipe/datas'
@@ -27,6 +28,9 @@ import type { FalhaDaAcao } from './useAcao'
  * S-15 (P-338): as peças comuns a várias faixas (o fardo de Baly Limão das faixas de 45, 75 e 200) aparecem no topo,
  * cada uma numa linha própria, com os mesmos números e botões; a faixa que leva a peça diz isso, e os números dela
  * são da outra peça (Energito, Cooler, caixa do kit).
+ *
+ * S-28 (P-372): a faixa com estoque próprio que fica negativa ganha o mesmo aviso "Faltam N" do fardo, com o nome do
+ * item no estoque (o da faixa por modelo, o ioiô, fica na seção dos modelos).
  */
 type Item = SaidaEstoqueListar[number]
 type Peca = SaidaPecas[number]
@@ -126,6 +130,14 @@ export function Estoque({ itens, pecas = [], podeRepor, podeAjustar }: PropsEsto
         .map((p) => (
           <Aviso key={p.id} tipo="alerta">
             Faltam {numero(-p.disponivel)} de {p.nome} para os brindes já concedidos. Reponha no Estoque.
+          </Aviso>
+        ))}
+      {itens
+        .filter((i) => !i.por_modelo && i.disponivel < 0)
+        .map((i) => (
+          <Aviso key={`faixa-${String(i.premio_id)}`} tipo="alerta">
+            Faltam {numero(-i.disponivel)} de {i.nome_no_estoque ?? nomePelaRegra(i.nome)} (faixa de{' '}
+            {numero(i.faixa_pontos)} pontos) para os brindes já concedidos. Reponha no Estoque.
           </Aviso>
         ))}
       <div className={px('cartao tabela-cartao')}>

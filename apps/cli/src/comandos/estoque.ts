@@ -8,10 +8,14 @@
  * modelos`, `modelo-criar --nome`, `modelo-remover --id`, `modelo-repor --id --quantidade [--idem]` e `modelo-ajustar
  * --id --total [--motivo]` (os modelos de ioiô, estoque comum às faixas de ioiô). S-15: `estoque pecas`, `peca-repor
  * --id --quantidade [--idem]` e `peca-ajustar --id --total [--motivo]` (o fardo, comum às faixas de 45, 75 e 200).
+ * S-28: `estoque por-item` (cada item físico uma vez, com o farol e quanto dura no ritmo de 14 dias).
  */
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
+import { ok } from '@baly/core/nucleo'
 import { estoque } from '@baly/core/resgate'
+import { estoquePorItem, ROTULO_DO_FAROL, textoDasFaixas, textoDoDura } from '@baly/core/resgate/estoquePorItem'
+import type { ItemDoEstoque } from '@baly/core/resgate/estoquePorItem'
 import type { Comando } from '../comando.ts'
 import { ambienteDaEquipe, sessaoDaPersona } from './adminCli.ts'
 import { imprimirResultado, OPCOES_COMUNS } from './contaCli.ts'
@@ -272,6 +276,59 @@ const pecaAjustar: Comando = {
   },
 }
 
+// ── S-28: o estoque por item, para apresentar ───────────────────────────────────────────────────────────────────
+
+function linhaDoItem(i: ItemDoEstoque): string {
+  const livre = i.livre < 0 ? `faltam ${String(-i.livre)}` : `livre ${String(i.livre)} (${String(i.pct_livre ?? 0)}%)`
+  return (
+    `${i.nome}${i.inativa ? ' (faixa inativa)' : ''} · ${textoDasFaixas(i.faixas) || 'nenhuma faixa'} · ` +
+    `comprado ${String(i.comprado)} · prometido ${String(i.prometido)} · entregue ${String(i.entregue)} · ${livre} · ` +
+    `${ROTULO_DO_FAROL[i.farol]} · dura ${textoDoDura(i.dura)}`
+  )
+}
+
+const porItem: Comando = {
+  uso: 'estoque por-item',
+  resumo:
+    'Cada item físico uma vez (S-28): comprado, prometido, entregue, livre, farol e quanto dura no ritmo de 14 dias',
+  async executar({ args }) {
+    const { values } = parseArgs({ args: [...args], options: OPCOES_COMUNS })
+    const amb = ambienteDaEquipe()
+    const { token, ctx } = sessaoDaPersona(amb, values.sessao)
+    const chamada = { entrada: {}, token, ctx }
+    const [faixas, pecas, modelos, ritmo] = await Promise.all([
+      estoque.listar(amb.deps, chamada),
+      estoque.pecas(amb.deps, chamada),
+      estoque.modelos(amb.deps, chamada),
+      estoque.ritmo(amb.deps, chamada),
+    ])
+    // Como na tela: as faixas são obrigatórias; sem as peças, os modelos ou o ritmo (o banco antes das migrações),
+    // a junção segue sem eles.
+    const r = faixas.ok
+      ? ok(
+          estoquePorItem({
+            faixas: faixas.dados,
+            pecas: pecas.ok ? pecas.dados : [],
+            modelos: modelos.ok ? modelos.dados : null,
+            ritmo: ritmo.ok ? ritmo.dados : null,
+          }),
+        )
+      : faixas
+    return imprimirResultado(r, values.json, (d) => {
+      const cabeca =
+        d.ritmo === null
+          ? 'Estoque por item (sem o ritmo: o banco ainda não tem a estoque_por_item)'
+          : `Estoque por item (ritmo dos últimos ${String(d.ritmo.dias)} dias)`
+      const nomes = (chaves: readonly string[]) =>
+        chaves.map((c) => d.itens.find((i) => i.chave === c)?.nome ?? c).join(', ') || 'nenhum item'
+      const quadros = (['vermelho', 'amarelo', 'verde'] as const)
+        .map((cor) => `${ROTULO_DO_FAROL[cor]}: ${nomes(d.quadros[cor])}`)
+        .join(' · ')
+      return [cabeca, ...d.itens.map(linhaDoItem), quadros].join('\n')
+    })
+  },
+}
+
 export const comandosDoEstoque = {
   listar,
   repor,
@@ -284,4 +341,5 @@ export const comandosDoEstoque = {
   pecas,
   pecaRepor,
   pecaAjustar,
+  porItem,
 }

@@ -281,6 +281,8 @@ select results_eq(
             ('staff_totp_check',             'service_role'),
             ('stock_list',                   'service_role'),
             ('stock_models',                 'service_role'),
+            -- S-28 (estoque_por_item): só service_role
+            ('stock_pace',                   'service_role'),
             ('stock_parts',                  'service_role'),
             ('storage_cleanup_candidates',   'service_role'),
             ('storage_cleanup_done',         'service_role'),

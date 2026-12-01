@@ -32,7 +32,8 @@
     "./painel": "./src/painel/index.ts",
     "./painel/esquemas": "./src/painel/esquemas.ts",
     "./resgate": "./src/resgate/index.ts",
-    "./resgate/esquemas": "./src/resgate/esquemas.ts"
+    "./resgate/esquemas": "./src/resgate/esquemas.ts",
+    "./resgate/estoquePorItem": "./src/resgate/estoquePorItem.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.117.2",

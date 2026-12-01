@@ -38,6 +38,28 @@ const PRAZO = '2026-11-25T13:20:00.000Z'
  * aprovação concede o brinde da faixa já `solicitado` (liberado sozinho, com o prazo); depois, a conferência, a
  * logística, o reenvio e o envio de novo, como o banco faria. O estado do brinde muda a cada passo.
  */
+const ESTOQUE_POR_ITEM = {
+  itens: [
+    {
+      chave: 'faixa:77',
+      tipo: 'faixa',
+      nome: 'Prêmio',
+      faixas: [4],
+      inativa: false,
+      comprado: 1,
+      prometido: 1,
+      entregue: 0,
+      livre: 0,
+      pct_livre: 0,
+      farol: 'vermelho',
+      concedidos_no_periodo: 1,
+      dura: { tipo: 'ja_falta' },
+    },
+  ],
+  quadros: { vermelho: ['faixa:77'], amarelo: [], verde: [] },
+  ritmo: { dias: 14, desde: '2026-10-11T13:20:00.000Z' },
+}
+
 function padrao(): Record<string, Resposta> {
   let chave = ''
   let cpf = '***.***.***-**'
@@ -145,6 +167,8 @@ function padrao(): Record<string, Resposta> {
         arquivo: 'brindes-a-enviar-2026-10-25-1020.csv',
         colunas: [...COLUNAS_DA_PLANILHA],
       }),
+    // S-28: o prêmio de teste (77) com 1 unidade e o brinde desta execução.
+    'estoque por-item': () => okJson(ESTOQUE_POR_ITEM),
     'logistica reenviar': () => {
       mudar('separado')
       rastreio = null
@@ -208,6 +232,7 @@ const SEQUENCIA = [
   'admin mfa',
   'admin entrar',
   'logistica planilha',
+  'estoque por-item',
   'logistica envio',
   'logistica avancar-envio',
   'logistica avancar-envio',
@@ -557,6 +582,26 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
       ...dublesDoMotor(cli.chamadas),
     })
     expect(semRastreioNovo.passos[indice('historico resgates', 3)]?.evidencia).toBe('o histórico não traz o rastreio')
+  })
+
+  test('S-28: o prêmio de teste fora do estoque por item, com estoque livre ou sem contar no ritmo reprova o passo', async () => {
+    const item = ESTOQUE_POR_ITEM.itens[0]
+    for (const errado of [
+      { ...ESTOQUE_POR_ITEM, itens: [] },
+      {
+        ...ESTOQUE_POR_ITEM,
+        itens: [{ ...item, prometido: 0, livre: 1, farol: 'verde', dura: { tipo: 'sem_saida' } }],
+      },
+      { ...ESTOQUE_POR_ITEM, itens: [{ ...item, concedidos_no_periodo: 0 }] },
+    ]) {
+      const { resultado } = await rodar({ 'estoque por-item': () => okJson(errado) })
+      expect(resultado.passos.find((p) => p.comando === 'estoque por-item')?.estado).toBe('falhou')
+    }
+    // Sem o ritmo (o banco antes do `aplicar`), o passo passa e diz isso.
+    const { resultado } = await rodar({ 'estoque por-item': () => okJson({ ...ESTOQUE_POR_ITEM, ritmo: null }) })
+    const passo = resultado.passos.find((p) => p.comando === 'estoque por-item')
+    expect(passo?.estado).toBe('ok')
+    expect(passo?.evidencia).toContain('sem o ritmo')
   })
 
   test('S-19: a planilha sem o brinde conferido, sem as colunas do contrato ou com CPF reprova o passo', async () => {

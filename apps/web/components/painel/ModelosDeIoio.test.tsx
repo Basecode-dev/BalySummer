@@ -61,6 +61,7 @@ const ITEM = {
   valor_mercado: 5,
   teve_resgate: true,
   por_modelo: true,
+  nome_no_estoque: null,
 } satisfies SaidaEstoqueListar[number]
 
 describe('Estoque: a faixa por modelo (S-13)', () => {

@@ -504,9 +504,25 @@ export const saidaEstoqueListar = z.array(
     teve_resgate: z.boolean(),
     /** S-13: faixa com estoque por modelo (os ioiôs): os números próprios não valem; o estoque é o dos modelos. */
     por_modelo: z.boolean(),
+    /**
+     * S-28: o nome do item que a faixa tem em estoque ("Minicooler" na faixa "1 FD Baly + Cooler"); nulo = o nome sai
+     * do da faixa (`nomePelaRegra`).
+     */
+    nome_no_estoque: z.string().nullable(),
   }),
 )
 export type SaidaEstoqueListar = z.output<typeof saidaEstoqueListar>
+
+/**
+ * S-28: o ritmo das concessões (`stock_pace`): as não canceladas de cada faixa nos últimos `dias` (14), a partir de
+ * `desde`; só as faixas com pelo menos uma.
+ */
+export const saidaRitmo = z.object({
+  dias: z.int().positive(),
+  desde: z.string(),
+  faixas: z.array(z.object({ premio_id: id, concedidos: z.int().positive() })),
+})
+export type SaidaRitmo = z.output<typeof saidaRitmo>
 
 /**
  * P-130: chave de idempotência das ações da equipe que somam ou criam (repor, criar prêmio). A tela gera ao abrir a

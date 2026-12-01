@@ -44,7 +44,50 @@ const ITEM_DO_ESTOQUE = {
   imagem_url: `${PROJETO}/storage/v1/object/public/premios/${FOTO}`,
   // S-13: o banco sem a coluna (antes do `aplicar`) vale como faixa comum.
   por_modelo: false,
+  // S-28: o banco sem a coluna (antes do `aplicar`) vale como sem nome no estoque.
+  nome_no_estoque: null,
 }
+
+// ── S-28: estoque por item ──────────────────────────────────────────────────────────────────────────────────────
+
+const RITMO = {
+  dias: 14,
+  desde: '2026-11-17T15:00:00.000+00:00',
+  faixas: [
+    { premio_id: 2, concedidos: 20 },
+    { premio_id: 4, concedidos: 10 },
+  ],
+}
+
+describe('estoque por item (S-28)', () => {
+  test('listar devolve o nome do item no estoque', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_list', () => ({ data: [{ ...ITEM_DO_BANCO, nome_no_estoque: 'Minicooler' }], error: null }))
+    expect(await chamar(estoque.listar, amb, amb.logistica.token, {})).toEqual({
+      ok: true,
+      dados: [{ ...ITEM_DO_ESTOQUE, nome_no_estoque: 'Minicooler' }],
+    })
+  })
+
+  test('ritmo: logística, auditor e gestão; leitura não', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_pace', () => ({ data: RITMO, error: null }))
+    for (const conta of [amb.logistica, amb.auditor, amb.gestao]) {
+      expect(await chamar(estoque.ritmo, amb, conta.token, {})).toEqual({ ok: true, dados: RITMO })
+    }
+    expect(amb.chamadasDe('stock_pace')).toHaveLength(3)
+    expect(await chamar(estoque.ritmo, amb, amb.leitura.token, {})).toEqual({ ok: false, erro: 'sem_permissao' })
+  })
+
+  test('ritmo: resposta fora do formato → erro_interno', async () => {
+    const amb = montarResgate()
+    amb.responder('stock_pace', () => ({
+      data: { ...RITMO, faixas: [{ premio_id: 2, concedidos: -1 }] },
+      error: null,
+    }))
+    expect(await chamar(estoque.ritmo, amb, amb.logistica.token, {})).toEqual({ ok: false, erro: 'erro_interno' })
+  })
+})
 
 // ── S-13: estoque por modelo de ioiô ────────────────────────────────────────────────────────────────────────────
 

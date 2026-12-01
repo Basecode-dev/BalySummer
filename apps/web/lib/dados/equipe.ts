@@ -72,6 +72,8 @@ export const lerEstoque = cache(async () => exigirSessao(await (await equipe()).
 export const lerModelos = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.modelos, {}), 'equipe'))
 /** S-15: as peças comuns às faixas (o fardo das faixas de 45, 75 e 200). */
 export const lerPecas = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.pecas, {}), 'equipe'))
+/** S-28: o ritmo das concessões dos últimos 14 dias, por faixa (o "Dura" do Estoque por item). */
+export const lerRitmo = cache(async () => exigirSessao(await (await equipe()).chamar(estoque.ritmo, {}), 'equipe'))
 
 export interface FiltroDaLogistica {
   readonly status?: StatusDoResgate
