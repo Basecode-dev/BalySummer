@@ -244,6 +244,11 @@
   align-items: flex-start;
   gap: 12px 16px;
 }
+.topo-do-estoque > div {
+  flex: 1 1 420px;
+  min-width: 0;
+  max-width: 860px;
+}
 .quadros {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -297,11 +302,15 @@
 }
 .item-do-estoque {
   display: grid;
-  grid-template-columns: minmax(150px, 240px) minmax(0, 1fr) auto;
+  /* A coluna do farol tem largura fixa: as barras terminam todas no mesmo ponto. */
+  grid-template-columns: minmax(150px, 240px) minmax(0, 1fr) 118px;
   align-items: center;
   gap: 8px 18px;
   padding: 12px 0;
   border-top: 1px solid var(--linha);
+}
+.item-do-estoque > :last-child {
+  justify-self: end;
 }
 .item-do-estoque small {
   display: block;
@@ -310,7 +319,7 @@
 }
 @media (max-width: 720px) {
   .item-do-estoque {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 118px;
   }
   .item-do-estoque > :nth-child(2) {
     grid-column: 1 / -1;
@@ -349,5 +358,10 @@
   }
   .sem-impressao {
     display: none !important;
+  }
+  /* Um item ou uma linha da tabela não se parte entre duas folhas. */
+  .copia li,
+  .copia tr {
+    break-inside: avoid;
   }
 }
