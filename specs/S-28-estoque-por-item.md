@@ -75,7 +75,9 @@ tela só dizia "Esgotado".
     últimos 14 dias, por faixa;
   - leitura para logística, auditor e gestão;
   - `security definer`, com `search_path = ''`, só `service_role`, e a sessão e o papel conferidos no banco.
-- **Índice em `redemptions (created_at)`:** a janela de 14 dias não varre a tabela inteira.
+- **Índice em `redemptions (created_at)`:** a janela de 14 dias não varre a tabela inteira. Já existia (o
+  `redemptions_created_at_idx`, da migração `resumo`); o repetido que a `estoque_por_item` criou sai na
+  `estoque_indice_repetido` (o Performance Advisor acusou em 01/12).
 
 Não há função de escrita nova. A seção não guarda nem mostra dado pessoal: só contagens.
 
