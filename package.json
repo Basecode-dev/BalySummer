@@ -18,12 +18,12 @@
     "test": "vitest run && pnpm --filter @baly/web test"
   },
   "devDependencies": {
-    "@types/node": "24.19.1",
-    "eslint": "10.12.0",
-    "prettier": "3.9.9",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
     "supabase": "2.119.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.71.1",
-    "vitest": "5.0.3"
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
   }
 }
