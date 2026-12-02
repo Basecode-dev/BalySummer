@@ -12,7 +12,9 @@ import { enviarCupomAcao } from '@/lib/acoes/cupom'
 import { itensDoEnvio, limitarQuantidade, somarItens } from '@/lib/cupom/catalogo'
 import type { Produto, Quantidades } from '@/lib/cupom/catalogo'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
-import { mensagem } from '@/lib/mensagens'
+import { proximaTentativa, semQueda } from '@/lib/cupom/semQueda'
+import type { Tentativa } from '@/lib/cupom/semQueda'
+import { mensagem, rotulosDoParticipante } from '@/lib/mensagens'
 import { estadoDaRecusa, PassoChave } from './PassoChave.tsx'
 import type { EstadoDaChave, PeriodoDasCompras } from './PassoChave.tsx'
 import { PassoFoto, textoDaFoto } from './PassoFoto.tsx'
@@ -21,8 +23,9 @@ import { nomeDoProduto, PassoItens } from './PassoItens.tsx'
 
 /**
  * O cupom em 4 passos do `app-cupom.html` do colega (K1 a K14): cupom → foto → produtos → revisão → "Seus N pontos
- * estão em análise". Recebe do servidor o catálogo e as regras já lidas. O `idem` nasce ao abrir o assistente e é
- * reaproveitado se o envio for repetido depois de uma falha; "Cadastrar outro cupom" zera tudo, com um `idem` novo.
+ * estão em análise". Recebe do servidor o catálogo e as regras já lidas. O `idem` acompanha o conteúdo do envio
+ * (`proximaTentativa`, S-29): o mesmo conteúdo enviado de novo depois de uma falha leva o mesmo `idem`; chave, foto ou
+ * itens mudados levam um novo. "Cadastrar outro cupom" zera tudo.
  * Recusa do envio: chave → volta ao passo 1 com o estado do mockup; foto → passo 2; o resto fica na revisão, nos
  * avisos do mockup (muitos envios, já utilizado, produto fora da lista, conta suspensa, serviço pausado).
  */
@@ -81,7 +84,7 @@ export function AssistenteCupom({
 }) {
   const router = useRouter()
   const { mostrar } = useToast()
-  const [idem, setIdem] = useState(novoIdem)
+  const tentativa = useRef<Tentativa | null>(null)
   const [passo, setPasso] = useState(1)
   const [nota, setNota] = useState<SaidaChecarChave | null>(null)
   const [estadoDaChave, setEstadoDaChave] = useState<EstadoDaChave | null>(null)
@@ -128,7 +131,7 @@ export function AssistenteCupom({
   }
 
   function recomecar(): void {
-    setIdem(novoIdem())
+    tentativa.current = null
     setNota(null)
     setEstadoDaChave(null)
     setFoto(null)
@@ -149,6 +152,13 @@ export function AssistenteCupom({
     iniciar(async () => {
       const processada = await atual.processamento
       if (!processada.ok) {
+        // S-29 (P-344): o processamento não respondeu; o passo 2 pede a foto de novo.
+        if (processada.erro === 'sem_resposta') {
+          setFoto(null)
+          setErroDaFoto(rotulosDoParticipante.foto_nao_conferida)
+          setPasso(2)
+          return
+        }
         if (ehErroDeSessao(processada.erro)) {
           sessaoEncerrada()
           return
@@ -158,10 +168,19 @@ export function AssistenteCupom({
         setPasso(2)
         return
       }
-      const resposta = await enviarCupomAcao({ chave: nota.chave, fotos: [atual.foto_id], itens, idem })
+      const entrada = { chave: nota.chave, fotos: [atual.foto_id], itens }
+      tentativa.current = proximaTentativa(tentativa.current, JSON.stringify(entrada), novoIdem)
+      const { idem } = tentativa.current
+      const resposta = await semQueda(() => enviarCupomAcao({ ...entrada, idem }))
       if (resposta.ok) {
         setEnviado(resposta.dados)
         setPasso(5)
+        return
+      }
+      // S-29 (P-344): o envio não respondeu. Tudo fica preenchido, e o 2º toque com o mesmo conteúdo leva o mesmo `idem`:
+      // se o 1º chegou a gravar, o banco devolve o mesmo cupom (sem duplicar e sem "Documento já utilizado").
+      if (resposta.erro === 'sem_resposta') {
+        setAviso({ texto: rotulosDoParticipante.envio_nao_confirmado, alerta: true })
         return
       }
       if (ehErroDeSessao(resposta.erro)) {

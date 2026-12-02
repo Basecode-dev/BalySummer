@@ -11,6 +11,8 @@ import { formatarBytes, limiteDeBytes } from '@/lib/cupom/compressao'
 import { enviarFoto } from '@/lib/cupom/enviarFoto'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
 import { prepararFoto } from '@/lib/cupom/prepararFoto'
+import { semQueda } from '@/lib/cupom/semQueda'
+import type { SemResposta } from '@/lib/cupom/semQueda'
 import { mensagem, rotulosDoParticipante as r } from '@/lib/mensagens'
 
 /**
@@ -22,7 +24,8 @@ import { mensagem, rotulosDoParticipante as r } from '@/lib/mensagens'
  * aparecem com os textos do mockup (foto grande, corrompida, tipo inválido, envio expirado, muitos envios).
  */
 
-export type ResultadoDoProcessar = Awaited<ReturnType<typeof processarFotoAcao>>
+/** `sem_resposta`: o processamento falhou inteiro (rede, tempo esgotado) e não se sabe se a foto ficou pronta (S-29). */
+export type ResultadoDoProcessar = Awaited<ReturnType<typeof processarFotoAcao>> | SemResposta
 
 export interface FotoEnviada {
   readonly foto_id: string
@@ -106,6 +109,13 @@ export function PassoFoto({
         setRecebida(true)
         return
       }
+      // S-29 (P-344): antes, a falha inteira não avisava aqui (ficava "Conferindo a foto…" e o "Continuar" seguia) e
+      // só estourava no "Enviar", na página de erro. Agora o passo 2 pede a foto de novo na hora.
+      if (resultado.erro === 'sem_resposta') {
+        setErro(r.foto_nao_conferida)
+        aoDescartar()
+        return
+      }
       if (ehErroDeSessao(resultado.erro)) {
         aoSessaoEncerrada()
         return
@@ -160,7 +170,7 @@ export function PassoFoto({
         previa: URL.createObjectURL(preparada.blob),
         antes: preparada.bytesOriginal,
         depois: preparada.blob.size,
-        processamento: processarFotoAcao(url.dados.foto_id),
+        processamento: semQueda(() => processarFotoAcao(url.dados.foto_id)),
       })
     } catch {
       setErro(r.foto_falha_envio)

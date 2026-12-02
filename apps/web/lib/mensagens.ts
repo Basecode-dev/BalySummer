@@ -517,6 +517,10 @@ export const rotulosDoParticipante = {
   foto_recebida: 'Foto recebida',
   foto_conferindo: 'Conferindo a foto…',
   foto_falha_envio: 'Não conseguimos enviar a foto. Confira sua conexão e tente de novo.',
+  // S-29 (P-344): a chamada ao servidor falhou inteira (rede, tempo esgotado). Textos aprovados pelo responsável (02/12).
+  foto_nao_conferida: 'Não conseguimos conferir a foto. Envie de novo.',
+  envio_nao_confirmado:
+    'Não conseguimos confirmar o envio. Confira a conexão e toque em Enviar de novo; o cupom não será duplicado.',
   itens_titulo: 'Quais produtos Baly estão na nota?',
   itens_dica: 'Informe a quantidade de cada produto. Outros produtos da nota não pontuam.',
   itens_busca: 'Buscar produto',

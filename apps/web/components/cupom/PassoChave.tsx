@@ -8,11 +8,15 @@ import { Icone } from '@/components/app/Icone'
 import { checarChaveAcao } from '@/lib/acoes/cupom'
 import { chaveDoTextoColado, formatarChave, prevalidarChave, TAMANHO_DA_CHAVE } from '@/lib/cupom/chave'
 import { ehErroDeSessao } from '@/lib/cupom/erros'
+import { semQueda } from '@/lib/cupom/semQueda'
 import { mensagem } from '@/lib/mensagens'
 import { chaveDoCodigoDeBarras, chaveDoQr } from '@/lib/qr/chaveLida'
 import { criarDetectorDeChave, iphoneInstalado, lerDaImagem } from '@/lib/qr/leitor'
 import type { Detector } from '@/lib/qr/leitor'
 import { LeitorCamera } from './LeitorCamera.tsx'
+
+/** S-29: a pausa antes de a câmera aceitar de novo o mesmo QR, depois de uma conferência sem resposta. */
+const PAUSA_DEPOIS_DE_SEM_RESPOSTA_MS = 3000
 
 /**
  * Passo 1 do `app-cupom.html` do colega (K1 a K5): o leitor (câmera ao vivo, que lê o QR da NFC-e e o código de
@@ -139,11 +143,21 @@ export function PassoChave({
   function conferir(chave: string): void {
     setEstado(null)
     iniciar(async () => {
-      const resposta = await checarChaveAcao(chave)
+      const resposta = await semQueda(() => checarChaveAcao(chave))
       janela.current?.close()
       if (resposta.ok) {
         setDigitada('')
         aoEncontrar(resposta.dados)
+        return
+      }
+      // S-29 (P-344): a conferência não respondeu (só leitura); a pessoa confere de novo. Depois de uma pausa, a câmera
+      // volta a aceitar o mesmo QR (sem isso, ignoraria a leitura repetida; sem a pausa, consultaria em ciclo enquanto
+      // o QR fica na frente dela).
+      if (resposta.erro === 'sem_resposta') {
+        setEstado({ tipo: 'outro', mensagem: mensagem('tente_novamente') })
+        setTimeout(() => {
+          ultimoLido.current = null
+        }, PAUSA_DEPOIS_DE_SEM_RESPOSTA_MS)
         return
       }
       if (ehErroDeSessao(resposta.erro)) {
