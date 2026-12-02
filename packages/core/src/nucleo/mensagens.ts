@@ -35,6 +35,8 @@ export const mensagens = {
   celular_invalido: 'Celular inválido.',
   senha_fraca: 'Use 8+ caracteres com letras e números.',
   senha_fraca_equipe: 'Na equipe, use 12+ caracteres com letras e números.',
+  // S-29 (P-374), texto aprovado pelo responsável em 02/12.
+  senha_vazada: 'Essa senha aparece em vazamentos de outros sites. Escolha outra.',
   aceite_obrigatorio: 'Aceite o regulamento e a política de privacidade para continuar.',
   cpf_impedido: 'Este CPF não pode participar da campanha, conforme o regulamento.',
   codigo_incompleto: 'Digite os 10 números do código.',

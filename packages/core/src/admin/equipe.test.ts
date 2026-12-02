@@ -441,6 +441,34 @@ describe('admin ativar (Q4): código + senha, sem Turnstile', () => {
     expect((await ativar(CODIGO_CONVITE)).ok).toBe(true)
   })
 
+  const senhaRecusada = (reasons: string[]) => ({
+    name: 'AuthWeakPasswordError',
+    status: 422,
+    code: 'weak_password',
+    message: 'senha fraca',
+    reasons,
+  })
+
+  test('S-29: senha vazada (HIBP) → senha_vazada', async () => {
+    await convidar()
+    eq.controle.erroNoUpdateDoAuth = senhaRecusada(['pwned'])
+    expect(await ativar(CODIGO_CONVITE)).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { senha: 'senha_vazada' },
+    })
+  })
+
+  test('S-29: outro motivo do Auth (tamanho) → senha_fraca, como antes', async () => {
+    await convidar()
+    eq.controle.erroNoUpdateDoAuth = senhaRecusada(['length'])
+    expect(await ativar(CODIGO_CONVITE)).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { senha: 'senha_fraca' },
+    })
+  })
+
   test('código errado → codigo_incorreto; convite vencido (24 h) → convite_invalido', async () => {
     await convidar()
     expect(await ativar('0000000000')).toEqual({ ok: false, erro: 'codigo_incorreto' })

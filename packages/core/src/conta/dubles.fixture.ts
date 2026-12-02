@@ -99,6 +99,13 @@ interface ErroFalso {
   status: number
   code: string
   message: string
+  /** Só no `weak_password` (`AuthWeakPasswordError`): `length`, `characters` ou `pwned` (HIBP). */
+  reasons?: string[]
+}
+
+/** O erro do Auth para a senha recusada (S-29): `pwned` = senha vazada (HIBP). */
+export function erroDeSenhaDoAuth(reasons: string[]): ErroFalso {
+  return { name: 'AuthWeakPasswordError', status: 422, code: 'weak_password', message: 'senha fraca', reasons }
 }
 
 /** Um pedido LGPD do participante (S-01; S-10: liberação, download e resposta). */
@@ -153,6 +160,11 @@ export function montarAmbiente() {
   const termosPendentes = new Set<string>()
   /** e-mail + tipo → código válido (o que o e-mail levaria). */
   const codigos = new Map<string, string>()
+  /** S-29: o próximo `signUp` ou `updateUserById` do Auth responde este erro (uma vez). */
+  const controle: { erroNoSignUp: ErroFalso | null; erroNoUpdate: ErroFalso | null } = {
+    erroNoSignUp: null,
+    erroNoUpdate: null,
+  }
   const chamadasSql: { funcao: string; args: Readonly<Record<string, unknown>> }[] = []
 
   const porId = (id: string) => [...usuarios.values()].find((u) => u.id === id)
@@ -226,6 +238,9 @@ export function montarAmbiente() {
       if (!sessaoValida(a.p_user_id, a.p_session_id)) return excecao('not_authenticated', '28000')
       const p = pendenteDe(String(a.p_user_id))
       if (p === undefined) return recusa('sem_pendente')
+      // Como a função do banco (conta_v2): e-mail ainda não confirmado no Auth, depois o pendente vencido.
+      if (porId(String(a.p_user_id))?.confirmado !== true) return recusa('email_nao_confirmado')
+      if (p.expira <= Date.now()) return recusa('cadastro_expirado')
       return resp({ ok: true, dados_enc: p.dados_enc, cpf_hash: p.cpf_hash })
     },
     create_profile: (a) => {
@@ -473,6 +488,11 @@ export function montarAmbiente() {
 
   const auth = {
     signUp: vi.fn(({ email, password }: { email: string; password: string }) => {
+      const erro = controle.erroNoSignUp
+      if (erro !== null) {
+        controle.erroNoSignUp = null
+        return Promise.resolve({ data: { user: null, session: null }, error: erro })
+      }
       const existente = usuarios.get(email)
       if (existente?.confirmado === true) {
         // Confirmação ligada: o Auth não revela que o e-mail existe (usuário fictício, sem identidades).
@@ -540,6 +560,11 @@ export function montarAmbiente() {
         return Promise.resolve({ data: null, error: null })
       }),
       updateUserById: vi.fn((id: string, { password }: { password: string }) => {
+        const erro = controle.erroNoUpdate
+        if (erro !== null) {
+          controle.erroNoUpdate = null
+          return Promise.resolve({ data: { user: null }, error: erro })
+        }
         const u = porId(id)
         if (u !== undefined) u.senha = password
         // Como o Auth hospedado (experimento de 08/11): trocar a senha pela API de administração encerra todas as
@@ -642,6 +667,7 @@ export function montarAmbiente() {
     papeis,
     termosPendentes,
     codigos,
+    controle,
     chamadasSql,
     avisar,
     /** Chamadas a funções SQL (sem as de leitura de sessão), na ordem. */

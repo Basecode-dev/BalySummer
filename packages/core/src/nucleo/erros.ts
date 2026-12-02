@@ -28,6 +28,8 @@ export type CodigoCampoCadastro =
   | 'celular_invalido'
   | 'senha_fraca'
   | 'senha_fraca_equipe'
+  // S-29 (P-374): o Auth recusou a senha por aparecer em vazamentos (HIBP).
+  | 'senha_vazada'
   | 'aceite_obrigatorio'
 
 export type CodigoCodigoEmail = 'codigo_incompleto' | 'codigo_incorreto' | 'codigo_expirado' | 'codigo_invalidado'

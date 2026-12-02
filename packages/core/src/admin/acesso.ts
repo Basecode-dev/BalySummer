@@ -4,6 +4,7 @@ import { emailCanonico } from '../conta/email.ts'
 import {
   bater,
   classificarErroDoAuth,
+  codigoDaSenhaRecusada,
   comTempoMinimo,
   detalheDoAuth,
   emIso,
@@ -200,7 +201,7 @@ export const ativar = servicoPublico({
     if (error !== null) {
       await sessao.encerrar('local')
       if (classificarErroDoAuth(error) === 'senha_fraca') {
-        return falha('entrada_invalida', { campos: { senha: 'senha_fraca' } })
+        return falha('entrada_invalida', { campos: { senha: codigoDaSenhaRecusada(error) } })
       }
       ajuda.registrar(detalheDoAuth('updateUserById', error))
       return falha('erro_interno')

@@ -109,6 +109,8 @@ interface ErroFalso {
   status: number
   code: string
   message: string
+  /** Só no `weak_password` (`AuthWeakPasswordError`): `length`, `characters` ou `pwned` (HIBP). */
+  reasons?: string[]
 }
 
 /** Um pedido LGPD no "banco" (S-10): `titular` é o dono; o resto, as colunas da `lgpd_requests`. */
