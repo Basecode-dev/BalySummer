@@ -1,10 +1,13 @@
+import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { primeiroNome } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
 import { faixaDoIp } from '../nucleo/ip.ts'
 import { servico, servicoPublico } from '../nucleo/servico.ts'
-import type { AjudaPublica } from '../nucleo/servico.ts'
+import type { AjudaComSessao, AjudaPublica } from '../nucleo/servico.ts'
+import { concluirPendente } from './cadastro.ts'
+import type { Conclusao } from './cadastro.ts'
 import { emailCanonico } from './email.ts'
 import {
   entradaEntrar,
@@ -18,6 +21,7 @@ import {
 } from './esquemas.ts'
 import {
   classificarErroDoAuth,
+  codigoDaSenhaRecusada,
   comTempoMinimo,
   contarEnvio,
   contarTentativaDeCodigo,
@@ -32,7 +36,8 @@ import {
 
 /**
  * Entrar, recuperar a senha e sair (S-01; CONTRATO-TELAS E1 a E4). Mesma resposta e tempo para senha errada, e-mail
- * inexistente, e-mail não confirmado e conta sem perfil (inclusive a da equipe).
+ * inexistente, e-mail não confirmado e conta sem perfil (inclusive a da equipe). Desde a S-29, a conta confirmada no
+ * Auth e sem perfil, com o cadastro pendente válido, conclui o cadastro no login (só depois da senha certa).
  */
 
 /** 50 falhas de login na hora para um e-mail, somando todas as faixas de IP, avisam o titular (força bruta distribuída). */
@@ -97,7 +102,7 @@ export const entrar = servicoPublico({
   nome: 'conta.entrar',
   entrada: entradaEntrar,
   saida: saidaContaConfirmada,
-  erros: ['credenciais_invalidas', 'acesso_bloqueado'],
+  erros: ['credenciais_invalidas', 'acesso_bloqueado', 'cadastro_nao_concluido'],
   turnstile: 'entrar',
   semSessao: ['login_check_srv', 'login_fail_srv', 'login_alerta_srv', 'rate_hit_srv'],
   executar: (dados, ajuda) =>
@@ -122,10 +127,28 @@ export const entrar = servicoPublico({
       if (!comSessao.ok) return encerrarSemVerificar(ajuda, data.session.access_token)
       const sessao = comSessao.dados
       const resumo = await sessao.sql.chamar('account_summary')
-      if (!resumo.ok) {
+      if (!resumo.ok && resumo.erro !== 'sem_permissao') {
         await sessao.encerrar('local')
-        // Sem perfil (inclusive a conta da equipe): a mesma resposta de senha errada.
-        return resumo.erro === 'sem_permissao' ? falha('credenciais_invalidas') : resumo
+        return resumo
+      }
+      if (!resumo.ok) {
+        // S-29 (P-374): senha certa e sem perfil. O Auth confirmou o e-mail (o "Esqueci a senha" antes do código, ou
+        // uma falha entre o `verifyOtp` e o `create_profile`) e o perfil não nasceu: o login conclui o cadastro pelo
+        // mesmo caminho da confirmação do código. Antes, a pessoa ficava sem saída até o job apagar a conta.
+        let conclusao: Conclusao
+        try {
+          conclusao = await concluirPendente(sessao, 'conta.entrar')
+        } catch (erro) {
+          // Pendente que não decifra ou resposta fora do formato: a sessão que o login abriu não fica para trás.
+          await sessao.encerrar('local')
+          throw erro
+        }
+        if (conclusao.ok) {
+          return ok({ primeiro_nome: conclusao.primeiro_nome, sessao: sessaoDoAuth(data.session) })
+        }
+        if (!conclusao.encerrada) await sessao.encerrar('local')
+        // Sem cadastro a concluir (inclusive a conta da equipe e o pendente vencido): a mesma resposta de senha errada.
+        return conclusao.semCadastro ? falha('credenciais_invalidas') : conclusao.falha
       }
       // Marco Civil: sem o registro de acesso, não há entrada.
       if (!(await sessao.registrarAcesso('conta.entrar'))) {
@@ -210,9 +233,10 @@ export const redefinirSenha = servicoPublico({
 
     const { error } = await sessao.auth().admin.updateUserById(sessao.sessao.user_id, { password: dados.senha })
     if (error !== null) {
+      await descartarSenhaDoPendente(sessao)
       await sessao.encerrar('global')
       if (classificarErroDoAuth(error) === 'senha_fraca') {
-        return falha('entrada_invalida', { campos: { senha: 'senha_fraca' } })
+        return falha('entrada_invalida', { campos: { senha: codigoDaSenhaRecusada(error) } })
       }
       ajuda.registrar(detalheDoAuth('updateUserById', error))
       return falha('erro_interno')
@@ -236,6 +260,21 @@ export const redefinirSenha = servicoPublico({
     return ok({})
   },
 })
+
+/**
+ * S-29: o código da recuperação confirma o e-mail no Auth. Se a troca da senha falha depois dele (senha vazada, Auth
+ * fora) numa conta com o cadastro pendente, a senha que fica é a do formulário do cadastro, que pode ser de outra pessoa
+ * (quem se cadastrou antes com este e-mail); e, com o e-mail confirmado, o login concluiria esse cadastro com ela. Uma
+ * senha aleatória toma o lugar: o dono da caixa pede outro código (este já foi usado) e escolhe a dele. Conta sem
+ * pendente (participante com perfil, equipe) fica como antes, com a senha antiga.
+ */
+async function descartarSenhaDoPendente(sessao: AjudaComSessao): Promise<void> {
+  const pendente = await sessao.sql.chamar('signup_pending_get')
+  if (!pendente.ok) return
+  const aleatoria = `${randomBytes(32).toString('base64url')}Aa1`
+  const { error } = await sessao.auth().admin.updateUserById(sessao.sessao.user_id, { password: aleatoria })
+  if (error !== null) sessao.registrar(detalheDoAuth('updateUserById (senha do pendente)', error))
+}
 
 /** `conta sair` (E4): encerra todas as sessões da conta no Auth (o token antigo passa a ser recusado no banco). */
 export const sair = servico({

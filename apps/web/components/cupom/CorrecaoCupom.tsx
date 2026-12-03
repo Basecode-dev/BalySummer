@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import type { CSSProperties } from 'react'
 import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
@@ -11,6 +11,9 @@ import { corrigirCupomAcao } from '@/lib/acoes/cupom'
 import { itensDoEnvio, limitarQuantidade, somarItens } from '@/lib/cupom/catalogo'
 import type { Produto, Quantidades } from '@/lib/cupom/catalogo'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
+import { proximaTentativa, semQueda } from '@/lib/cupom/semQueda'
+import type { Tentativa } from '@/lib/cupom/semQueda'
+import { rotulosDoParticipante } from '@/lib/mensagens'
 import { PassoFoto, textoDaFoto } from './PassoFoto.tsx'
 import type { FotoEnviada } from './PassoFoto.tsx'
 import { PassoItens } from './PassoItens.tsx'
@@ -18,8 +21,9 @@ import { PassoItens } from './PassoItens.tsx'
 /**
  * S-14 (25/11): a correção do cupom que a equipe devolveu. Os produtos começam com as quantidades enviadas e podem ser
  * mudados para mais ou para menos (o servidor recalcula os pontos pelo catálogo e o auditor confere de novo); a foto
- * nova é opcional (sem ela, fica a do envio). A chave (a nota) não muda. O `idem` é desta correção e se repete se a
- * pessoa tentar de novo depois de uma falha. Sucesso → toast e histórico.
+ * nova é opcional (sem ela, fica a do envio). A chave (a nota) não muda. O `idem` acompanha o conteúdo da correção
+ * (`proximaTentativa`, S-29): repetido com os mesmos itens e foto depois de uma falha, novo se a pessoa mudou algo.
+ * Sucesso → toast e histórico.
  */
 
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
@@ -43,7 +47,7 @@ export function CorrecaoCupom({
 }) {
   const router = useRouter()
   const { mostrar } = useToast()
-  const [idem] = useState(() => crypto.randomUUID())
+  const tentativa = useRef<Tentativa | null>(null)
   const [qtds, setQtds] = useState<Quantidades>(iniciais)
   const [foto, setFoto] = useState<FotoEnviada | null>(null)
   const [erroDaFoto, setErroDaFoto] = useState<string | null>(null)
@@ -81,7 +85,11 @@ export function CorrecaoCupom({
       if (atual !== null) {
         const processada = await atual.processamento
         if (!processada.ok) {
-          if (ehErroDeSessao(processada.erro)) sessaoEncerrada()
+          // S-29 (P-344): o processamento não respondeu; a foto é pedida de novo.
+          if (processada.erro === 'sem_resposta') {
+            setFoto(null)
+            setErroDaFoto(rotulosDoParticipante.foto_nao_conferida)
+          } else if (ehErroDeSessao(processada.erro)) sessaoEncerrada()
           else {
             setFoto(null)
             setErroDaFoto(textoDaFoto(processada.erro, processada.mensagem))
@@ -90,10 +98,18 @@ export function CorrecaoCupom({
         }
         fotos = [atual.foto_id]
       }
-      const resposta = await corrigirCupomAcao({ protocolo, itens, fotos, idem })
+      tentativa.current = proximaTentativa(tentativa.current, JSON.stringify([itens, fotos]), () => crypto.randomUUID())
+      const { idem } = tentativa.current
+      const resposta = await semQueda(() => corrigirCupomAcao({ protocolo, itens, fotos, idem }))
       if (resposta.ok) {
         mostrar(`Correção enviada. Seus ${String(resposta.dados.pontos)} pontos voltaram para análise.`)
         router.push('/app/historico')
+        return
+      }
+      // S-29 (P-344): a correção não respondeu; o 2º toque com o mesmo conteúdo leva o mesmo `idem` (o banco não corrige
+      // duas vezes).
+      if (resposta.erro === 'sem_resposta') {
+        setErro(rotulosDoParticipante.envio_nao_confirmado)
         return
       }
       if (ehErroDeSessao(resposta.erro)) {

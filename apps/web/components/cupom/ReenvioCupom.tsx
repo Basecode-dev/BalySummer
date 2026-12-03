@@ -2,22 +2,25 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import type { CSSProperties } from 'react'
 import { cx } from '@/components/app/colega'
 import { Icone } from '@/components/app/Icone'
 import { useToast } from '@/components/app/Toast'
 import { reenviarCupomAcao } from '@/lib/acoes/cupom'
 import { ehErroDeSessao, passoDoErro } from '@/lib/cupom/erros'
-import { mensagem } from '@/lib/mensagens'
+import { proximaTentativa, semQueda } from '@/lib/cupom/semQueda'
+import type { Tentativa } from '@/lib/cupom/semQueda'
+import { mensagem, rotulosDoParticipante } from '@/lib/mensagens'
 import { PassoFoto, textoDaFoto } from './PassoFoto.tsx'
 import type { FotoEnviada } from './PassoFoto.tsx'
 import { gruposPorPontos, nomeDoProduto, pontosPorUnidade, rotuloDoGrupo } from './PassoItens.tsx'
 
 /**
  * O complemento do `app-cupom-reenviar.html` do colega (K6): só uma foto nova; a chave, os itens e os pontos do
- * primeiro envio ficam congelados (vêm do `cupom ver`, só para mostrar, agrupados pelos pontos do catálogo). O `idem` é
- * deste reenvio e se repete se a pessoa tentar de novo depois de uma falha. Sucesso → toast e histórico.
+ * primeiro envio ficam congelados (vêm do `cupom ver`, só para mostrar, agrupados pelos pontos do catálogo). O `idem`
+ * acompanha a foto do reenvio (`proximaTentativa`, S-29): repetido com a mesma foto depois de uma falha, novo com outra.
+ * Sucesso → toast e histórico.
  */
 
 export interface ItemDoPrimeiroEnvio {
@@ -52,7 +55,7 @@ export function ReenvioCupom({
 }) {
   const router = useRouter()
   const { mostrar } = useToast()
-  const [idem] = useState(() => crypto.randomUUID())
+  const tentativa = useRef<Tentativa | null>(null)
   const [foto, setFoto] = useState<FotoEnviada | null>(null)
   const [erroDaFoto, setErroDaFoto] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -81,17 +84,29 @@ export function ReenvioCupom({
     iniciar(async () => {
       const processada = await atual.processamento
       if (!processada.ok) {
-        if (ehErroDeSessao(processada.erro)) sessaoEncerrada()
+        // S-29 (P-344): o processamento não respondeu; a foto é pedida de novo.
+        if (processada.erro === 'sem_resposta') {
+          setFoto(null)
+          setErroDaFoto(rotulosDoParticipante.foto_nao_conferida)
+        } else if (ehErroDeSessao(processada.erro)) sessaoEncerrada()
         else {
           setFoto(null)
           setErroDaFoto(textoDaFoto(processada.erro, processada.mensagem))
         }
         return
       }
-      const resposta = await reenviarCupomAcao({ protocolo, fotos: [atual.foto_id], idem })
+      tentativa.current = proximaTentativa(tentativa.current, atual.foto_id, () => crypto.randomUUID())
+      const { idem } = tentativa.current
+      const resposta = await semQueda(() => reenviarCupomAcao({ protocolo, fotos: [atual.foto_id], idem }))
       if (resposta.ok) {
         mostrar(`Foto enviada. Seus ${String(resposta.dados.pontos)} pontos voltaram para análise.`)
         router.push('/app/historico')
+        return
+      }
+      // S-29 (P-344): o reenvio não respondeu; o 2º toque com a mesma foto leva o mesmo `idem` (o banco não reenvia duas
+      // vezes).
+      if (resposta.erro === 'sem_resposta') {
+        setErro(rotulosDoParticipante.envio_nao_confirmado)
         return
       }
       if (ehErroDeSessao(resposta.erro)) {

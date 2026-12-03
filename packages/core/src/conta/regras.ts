@@ -125,6 +125,8 @@ export interface ErroDoAuth {
   readonly name?: string | undefined
   readonly status?: number | undefined
   readonly code?: string | undefined
+  /** Só no `weak_password` (`AuthWeakPasswordError` do supabase-js): `length`, `characters` ou `pwned`. */
+  readonly reasons?: readonly string[] | undefined
 }
 
 export type TipoDeErroDoAuth =
@@ -139,6 +141,15 @@ export function classificarErroDoAuth(erro: ErroDoAuth): TipoDeErroDoAuth {
   if (codigo === 'weak_password' || codigo === 'same_password') return 'senha_fraca'
   if (codigo === 'email_address_invalid' || codigo === 'validation_failed') return 'email_invalido'
   return 'outro'
+}
+
+/**
+ * S-29 (P-374): o código do campo para a senha que o Auth recusou. `pwned` é a senha que aparece em vazamentos (HIBP,
+ * ligado na produção); a tela dizia "Use 8+ caracteres…" logo abaixo do medidor que tinha aprovado a senha, e a pessoa
+ * repetia a mesma até o "Muitas tentativas". Os outros motivos continuam `senha_fraca`.
+ */
+export function codigoDaSenhaRecusada(erro: ErroDoAuth): 'senha_vazada' | 'senha_fraca' {
+  return erro.code === 'weak_password' && (erro.reasons ?? []).includes('pwned') ? 'senha_vazada' : 'senha_fraca'
 }
 
 /** Registro sem dado pessoal: o status e o código do Auth, nunca a mensagem. */

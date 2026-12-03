@@ -13,7 +13,7 @@ import { ehCodigoErro, mensagem, mensagens } from './mensagens.ts'
  * versão. A S-12 (regulamento vs3, 17/11) tirou os dois da confirmação do resgate (`resgate_ja_confirmado` e
  * `resgate_indisponivel`), que saiu. A S-13 (estoque por modelo de ioiô, 23/11) acrescentou os 7 dos modelos, e a S-14 (devolver para correção, 25/11)
  * `correcao_nao_permitida` e `devolucao_nao_permitida`, e a S-24 (planilha de participantes, 28/11) os 4 da pessoa e da
- * reavaliação pela gestão.
+ * reavaliação pela gestão. A S-29 (02/12) acrescentou `senha_vazada`.
  */
 const DO_CONTRATO = [
   // comuns
@@ -37,6 +37,8 @@ const DO_CONTRATO = [
   'celular_invalido',
   'senha_fraca',
   'senha_fraca_equipe',
+  // S-29 (P-374): a senha que o Auth recusa por aparecer em vazamentos (HIBP)
+  'senha_vazada',
   'aceite_obrigatorio',
   'cpf_impedido',
   'codigo_incompleto',
@@ -209,9 +211,9 @@ const QUE_SAIRAM = [
 ]
 
 describe('códigos de erro e mensagens', () => {
-  test('são exatamente os 155 códigos do contrato, cada um com texto', () => {
-    expect(DO_CONTRATO).toHaveLength(155)
-    expect(new Set(DO_CONTRATO).size).toBe(155)
+  test('são exatamente os 156 códigos do contrato, cada um com texto', () => {
+    expect(DO_CONTRATO).toHaveLength(156)
+    expect(new Set(DO_CONTRATO).size).toBe(156)
     expect(Object.keys(mensagens).sort()).toEqual([...DO_CONTRATO].sort())
     for (const codigo of DO_CONTRATO) expect(mensagens[codigo].trim()).not.toBe('')
   })
@@ -228,6 +230,8 @@ describe('códigos de erro e mensagens', () => {
   test('textos do contrato, palavra por palavra, nos casos mais usados', () => {
     expect(mensagens.captcha_invalido).toBe('Aguarde a verificação anti-robô.')
     expect(mensagens.conta_restrita).toBe('Não foi possível concluir. Fale com o suporte.')
+    // S-29: texto aprovado pelo responsável em 02/12.
+    expect(mensagens.senha_vazada).toBe('Essa senha aparece em vazamentos de outros sites. Escolha outra.')
     expect(mensagens.cpf_impedido).toBe('Este CPF não pode participar da campanha, conforme o regulamento.')
     expect(mensagens.cpf_impedido).not.toMatch(/funcion/i)
     expect(mensagens.chave_uf).toBe(mensagens.chave_tpemis)

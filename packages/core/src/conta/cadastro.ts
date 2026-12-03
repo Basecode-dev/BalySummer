@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { mascararEmail, primeiroNome } from '../cripto/mascaras.ts'
 import { criarHashesDoContexto } from '../nucleo/contadores.ts'
 import { falha, ok } from '../nucleo/erros.ts'
-import type { CodigoErro, Resultado } from '../nucleo/erros.ts'
+import type { CodigoErro, Falha, Resultado } from '../nucleo/erros.ts'
 import { faixaDoIp } from '../nucleo/ip.ts'
 import { servico, servicoPublico } from '../nucleo/servico.ts'
 import type { AjudaComSessao, AjudaPublica } from '../nucleo/servico.ts'
@@ -20,6 +20,7 @@ import {
 import type { EntradaCriar, SessaoDoAuth } from './esquemas.ts'
 import {
   classificarErroDoAuth,
+  codigoDaSenhaRecusada,
   comTempoMinimo,
   contarEnvio,
   contarEnvioDoCadastro,
@@ -126,7 +127,7 @@ async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCada
     if (tipo === 'pausado') return falha('servico_pausado')
     if (tipo === 'limite') return falha('limite_excedido')
     if (tipo === 'email_invalido') return falha('entrada_invalida', { campos: { email: 'email_invalido' } })
-    if (tipo === 'senha_fraca') return falha('entrada_invalida', { campos: { senha: 'senha_fraca' } })
+    if (tipo === 'senha_fraca') return falha('entrada_invalida', { campos: { senha: codigoDaSenhaRecusada(error) } })
     return falha('erro_interno')
   }
   const usuario = data.user
@@ -190,16 +191,41 @@ export const criar = servicoPublico({
 
 // ── Confirmação: o perfil nasce aqui ──────────────────────────────────────────────────────────────────────────
 
+/** Como terminou a conclusão do cadastro numa sessão nova (a da confirmação do código ou a do login). */
+export type Conclusao =
+  | { readonly ok: true; readonly primeiro_nome: string }
+  | {
+      readonly ok: false
+      readonly falha: Falha<CodigoErro>
+      /**
+       * Não há cadastro de participante a concluir: sem pendente, pendente vencido, e-mail ainda não confirmado no
+       * Auth ou conta da equipe. No login, a resposta é a de senha errada, como antes da S-29.
+       */
+      readonly semCadastro: boolean
+      /** A sessão nova já foi encerrada aqui (ou o usuário do Auth, apagado): quem chamou não encerra de novo. */
+      readonly encerrada: boolean
+    }
+
+const naoConcluiu = (falhaDoCadastro: Falha<CodigoErro>, semCadastro: boolean, encerrada: boolean): Conclusao => ({
+  ok: false,
+  falha: falhaDoCadastro,
+  semCadastro,
+  encerrada,
+})
+
 /**
- * Com a sessão nova (e-mail já confirmado no Auth): lê o pendente, decifra, cria o perfil e registra o acesso.
- * Serve ao `conta confirmar` e ao atalho de desenvolvimento (`apps/cli/src/dev/`), pelo `concluirCadastro`.
+ * Com a sessão nova (e-mail já confirmado no Auth): lê o pendente, decifra, cria o perfil e registra o acesso com a
+ * `rota` de quem chamou. Serve ao `conta confirmar` e ao atalho de desenvolvimento (`concluirCadastro`), pela
+ * `concluirNaSessao`, e ao `conta entrar` (S-29, P-374): a conta confirmada no Auth e sem perfil (o "Esqueci a senha"
+ * antes do código, ou uma falha entre o `verifyOtp` e o `create_profile`) conclui o cadastro no login.
  */
-async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ primeiro_nome: string }, CodigoErro>> {
+export async function concluirPendente(ajuda: AjudaComSessao, rota: string): Promise<Conclusao> {
   const uid = ajuda.sessao.user_id
   const lido = await ajuda.sql.chamar('signup_pending_get')
   if (!lido.ok) {
-    if (lido.motivo === 'sem_pendente' || lido.motivo === 'cadastro_expirado') await ajuda.encerrar('local')
-    return lido
+    const vencido = lido.motivo === 'sem_pendente' || lido.motivo === 'cadastro_expirado'
+    if (vencido) await ajuda.encerrar('local')
+    return naoConcluiu(lido, vencido || lido.motivo === 'email_nao_confirmado', vencido)
   }
   const pendente = z.object({ dados_enc: z.string(), cpf_hash: z.string() }).parse(lido.dados)
   const cripto = ajuda.cripto()
@@ -207,7 +233,7 @@ async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ prim
   const cpfHash = cripto.hmacCpf(dados.cpf)
   if (cpfHash !== pendente.cpf_hash) {
     ajuda.registrar('cpf_divergente')
-    return falha('erro_interno')
+    return naoConcluiu(falha('erro_interno'), false, false)
   }
   const uf = dados.celular === undefined ? null : ufDoCelular(dados.celular)
   const telefoneEnc =
@@ -238,26 +264,32 @@ async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ prim
       case 'inelegivel': {
         const { error } = await ajuda.auth().admin.deleteUser(uid)
         if (error !== null) ajuda.registrar(detalheDoAuth('deleteUser', error))
-        return falha('cadastro_nao_concluido')
+        return naoConcluiu(falha('cadastro_nao_concluido'), false, error === null)
       }
       // Conta da equipe: nunca apagar; só encerrar esta sessão.
       case 'conta_equipe':
         await ajuda.encerrar('local')
-        return falha('cadastro_nao_concluido')
+        return naoConcluiu(falha('cadastro_nao_concluido'), true, true)
       case 'sem_pendente':
       case 'cadastro_expirado':
         await ajuda.encerrar('local')
-        return criado
+        return naoConcluiu(criado, true, true)
       default:
-        return criado
+        return naoConcluiu(criado, false, false)
     }
   }
   // Marco Civil: a confirmação já entra na conta. Sem o registro, a pessoa entra de novo (o perfil fica).
-  if (!(await ajuda.registrarAcesso('conta.confirmar'))) {
+  if (!(await ajuda.registrarAcesso(rota))) {
     await ajuda.encerrar('local')
-    return falha('tente_novamente')
+    return naoConcluiu(falha('tente_novamente'), false, true)
   }
-  return ok({ primeiro_nome: primeiroNome(dados.nome) })
+  return { ok: true, primeiro_nome: primeiroNome(dados.nome) }
+}
+
+/** O `conta confirmar` e o atalho do dev: a conclusão no formato do serviço, com as mesmas respostas de antes. */
+async function concluirNaSessao(ajuda: AjudaComSessao): Promise<Resultado<{ primeiro_nome: string }, CodigoErro>> {
+  const conclusao = await concluirPendente(ajuda, 'conta.confirmar')
+  return conclusao.ok ? ok({ primeiro_nome: conclusao.primeiro_nome }) : conclusao.falha
 }
 
 /** Para o atalho de desenvolvimento: conclui o cadastro de quem já confirmou o e-mail no Auth (sessão nova). */

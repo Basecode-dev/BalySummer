@@ -7,8 +7,10 @@ import {
   CPF_IMPEDIDO,
   CPF_LIVRE,
   entradaCriar,
+  erroDeSenhaDoAuth,
   montarAmbiente,
   semEsperar,
+  SENHA,
   TURNSTILE,
 } from './dubles.fixture.ts'
 import type { Ambiente } from './dubles.fixture.ts'
@@ -194,6 +196,37 @@ describe('S01-02 e S01-V2: o cadastro não revela nada (mesma resposta e ≥ 1,0
     amb.auth.signUp.mockClear()
     expect((await criar()).ok).toBe(true)
     expect(amb.auth.signUp).not.toHaveBeenCalled()
+  })
+})
+
+describe('S-29: o formulário refeito com o cadastro pendente não reenvia o código nem troca a senha', () => {
+  // O item 2 da S-29 saiu na revisão: com o reenvio, o formulário da própria vítima mandaria o código do cadastro
+  // plantado antes por outra pessoa com o e-mail dela (e a senha dessa outra pessoa). Fica o comportamento de antes:
+  // o "Reenviar código" da tela do código continua sendo o caminho (P-380).
+  test('depois de 60 s, com outra senha: sem signUp, sem resend, a senha e os envios do pendente não mudam', async () => {
+    await tokenDe()
+    vi.setSystemTime(new Date('2026-10-25T10:02:05-03:00'))
+    amb.auth.resend.mockClear()
+    amb.auth.signUp.mockClear()
+    const r = await criar({ senha: 'outraSenha789' })
+    expect(r.ok).toBe(true)
+    expect(amb.auth.signUp).not.toHaveBeenCalled()
+    expect(amb.auth.resend).not.toHaveBeenCalled()
+    expect(amb.pendentes[0]?.envios).toBe(1)
+    expect(amb.usuarios.get('ana@teste.local')?.senha).toBe(SENHA)
+  })
+})
+
+describe('S-29 (P-374): senha vazada no cadastro', () => {
+  test('o Auth recusa com o motivo pwned → senha_vazada; nada fica pendente', async () => {
+    amb.controle.erroNoSignUp = erroDeSenhaDoAuth(['pwned'])
+    expect(await criar()).toEqual({ ok: false, erro: 'entrada_invalida', campos: { senha: 'senha_vazada' } })
+    expect(amb.pendentes).toHaveLength(0)
+  })
+
+  test('outro motivo do Auth (formato) → senha_fraca, como antes', async () => {
+    amb.controle.erroNoSignUp = erroDeSenhaDoAuth(['characters'])
+    expect(await criar()).toEqual({ ok: false, erro: 'entrada_invalida', campos: { senha: 'senha_fraca' } })
   })
 })
 

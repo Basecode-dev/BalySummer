@@ -3,7 +3,9 @@ import {
   CODIGO_CERTO,
   CODIGO_ERRADO,
   contexto,
+  CPF_LIVRE,
   entradaCriar,
+  erroDeSenhaDoAuth,
   montarAmbiente,
   semEsperar,
   SENHA,
@@ -164,6 +166,178 @@ describe('conta entrar (E1)', () => {
   })
 })
 
+describe('S-29 (P-374): conta confirmada no Auth e sem perfil entra e conclui o cadastro', () => {
+  /** Cadastro pendente (o código ainda não foi digitado), feito há 1 h. */
+  async function pendente(email = 'ana@teste.local', cpf = CPF_LIVRE) {
+    vi.setSystemTime(new Date('2026-10-25T09:00:05-03:00'))
+    const r = await semEsperar(conta.criar(amb.deps, { entrada: entradaCriar({ email, cpf }), ctx: CTX }))
+    if (!r.ok) throw new Error(r.erro)
+    vi.setSystemTime(new Date('2026-10-25T10:00:05-03:00'))
+    return r.dados.token_cadastro
+  }
+  /** O estado sem saída, sem dizer como nasceu: o Auth confirmou o e-mail e o perfil não existe. */
+  function prender(email = 'ana@teste.local') {
+    const u = amb.usuarios.get(email)
+    if (u === undefined) throw new Error('usuário ausente')
+    u.confirmado = true
+    return u.id
+  }
+  const recuperar = (email: string) =>
+    semEsperar(conta.recuperar(amb.deps, { entrada: { email, turnstile: TURNSTILE }, ctx: CTX }))
+  const redefinir = (email: string, senha: string) =>
+    semEsperar(conta.redefinirSenha(amb.deps, { entrada: { email, codigo: CODIGO_CERTO, senha }, ctx: CTX }))
+
+  test('"Esqueci a senha" antes do código confirma o e-mail; entrar com a senha nova cria o perfil e entra', async () => {
+    await pendente()
+    await recuperar('ana@teste.local')
+    expect(await redefinir('ana@teste.local', 'novaSenha456')).toEqual({ ok: true, dados: {} })
+    expect(amb.perfis.size).toBe(0)
+    amb.deps.registrarAcesso.mockClear()
+
+    const r = await entrar('ana@teste.local', 'novaSenha456')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.dados.primeiro_nome).toBe('Ana')
+    expect(r.dados.sessao.access_token).toMatch(/^acesso-/)
+    expect(amb.perfis.size).toBe(1)
+    expect(amb.pendentes).toHaveLength(0)
+    // Um registro só (Marco Civil), com a rota do login.
+    expect(amb.deps.registrarAcesso).toHaveBeenCalledTimes(1)
+    expect(amb.deps.registrarAcesso).toHaveBeenLastCalledWith(expect.anything(), CTX, 'conta.entrar')
+    // A sessão devolvida continua viva: o resumo responde.
+    expect((await conta.resumo(amb.deps, { entrada: {}, token: r.dados.sessao.access_token, ctx: CTX })).ok).toBe(true)
+  })
+
+  test('falha entre o verifyOtp e o create_profile (trava de 2 s): entrar com a senha do cadastro conclui', async () => {
+    const token = await pendente()
+    const original = amb.deps.sql.rpc.getMockImplementation()
+    if (original === undefined) throw new Error('rpc sem implementação')
+    let travou = false
+    amb.deps.sql.rpc.mockImplementation((funcao, args) => {
+      if (funcao === 'create_profile' && !travou) {
+        travou = true
+        return Promise.resolve({ data: null, error: { code: '55P03', message: 'lock timeout' } })
+      }
+      return original(funcao, args)
+    })
+    const confirmado = await semEsperar(
+      conta.confirmar(amb.deps, { entrada: { token_cadastro: token, codigo: CODIGO_CERTO }, ctx: CTX }),
+    )
+    expect(confirmado).toEqual({ ok: false, erro: 'tente_novamente' })
+    expect(amb.usuarios.get('ana@teste.local')?.confirmado).toBe(true)
+    expect(amb.perfis.size).toBe(0)
+
+    const r = await entrar('ana@teste.local', SENHA)
+    expect(r.ok).toBe(true)
+    expect(amb.perfis.size).toBe(1)
+  })
+
+  test('senha errada na conta presa: credenciais_invalidas, sem tocar no pendente nem no perfil', async () => {
+    await pendente()
+    prender()
+    amb.chamadasSql.length = 0
+    expect(await entrar('ana@teste.local', 'errada123')).toEqual({ ok: false, erro: 'credenciais_invalidas' })
+    expect(amb.funcoesChamadas()).not.toContain('signup_pending_get')
+    expect(amb.funcoesChamadas()).not.toContain('create_profile')
+    expect(amb.perfis.size).toBe(0)
+  })
+
+  test('pendente vencido (24 h): credenciais_invalidas, sessão encerrada e ninguém apagado (quem apaga é o job)', async () => {
+    await pendente()
+    prender()
+    vi.setSystemTime(new Date('2026-10-26T09:30:05-03:00'))
+    expect(await entrar('ana@teste.local', SENHA)).toEqual({ ok: false, erro: 'credenciais_invalidas' })
+    expect(amb.auth.admin.signOut).toHaveBeenLastCalledWith(expect.stringMatching(/^acesso-/), 'local')
+    expect(amb.auth.admin.deleteUser).not.toHaveBeenCalled()
+    expect(amb.usuarios.has('ana@teste.local')).toBe(true)
+    expect(amb.perfis.size).toBe(0)
+  })
+
+  test('conta da equipe com pendente: credenciais_invalidas, como hoje; nada é apagado nem vira participante', async () => {
+    await pendente()
+    amb.papeis.add(prender())
+    expect(await entrar('ana@teste.local', SENHA)).toEqual({ ok: false, erro: 'credenciais_invalidas' })
+    expect(amb.auth.admin.signOut).toHaveBeenLastCalledWith(expect.stringMatching(/^acesso-/), 'local')
+    expect(amb.auth.admin.deleteUser).not.toHaveBeenCalled()
+    expect(amb.perfis.size).toBe(0)
+  })
+
+  test('CPF confirmado por outra pessoa enquanto estava presa: cadastro_nao_concluido e o usuário sai do Auth', async () => {
+    await pendente()
+    const uid = prender()
+    const outra = await semEsperar(
+      conta.criar(amb.deps, { entrada: entradaCriar({ email: 'bia@teste.local' }), ctx: CTX }),
+    )
+    if (!outra.ok) throw new Error(outra.erro)
+    const confirmada = await semEsperar(
+      conta.confirmar(amb.deps, {
+        entrada: { token_cadastro: outra.dados.token_cadastro, codigo: CODIGO_CERTO },
+        ctx: CTX,
+      }),
+    )
+    expect(confirmada.ok).toBe(true)
+
+    expect(await entrar('ana@teste.local', SENHA)).toEqual({ ok: false, erro: 'cadastro_nao_concluido' })
+    expect(amb.auth.admin.deleteUser).toHaveBeenLastCalledWith(uid)
+    expect(amb.usuarios.has('ana@teste.local')).toBe(false)
+    expect(amb.perfis.size).toBe(1)
+  })
+
+  test('cadastro antecipado + recuperação recusada (senha vazada): a senha de quem fez o cadastro deixa de valer', async () => {
+    // Outra pessoa fez o cadastro com o e-mail da Ana e a senha dela (SENHA). A Ana usa o "Esqueci a senha": o código
+    // confirma o e-mail no Auth, mas a senha nova é recusada. Sem a correção, o login com SENHA concluiria o cadastro.
+    await pendente()
+    await recuperar('ana@teste.local')
+    amb.controle.erroNoUpdate = erroDeSenhaDoAuth(['pwned'])
+    expect(await redefinir('ana@teste.local', 'Password123')).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { senha: 'senha_vazada' },
+    })
+    expect(amb.usuarios.get('ana@teste.local')?.confirmado).toBe(true)
+    expect(amb.usuarios.get('ana@teste.local')?.senha).not.toBe(SENHA)
+    expect(await entrar('ana@teste.local', SENHA)).toEqual({ ok: false, erro: 'credenciais_invalidas' })
+    expect(amb.perfis.size).toBe(0)
+
+    // A dona da caixa pede outro código e escolhe uma senha aceita: entra e conclui.
+    vi.setSystemTime(new Date('2026-10-25T10:05:05-03:00'))
+    await recuperar('ana@teste.local')
+    expect(await redefinir('ana@teste.local', 'novaSenha456')).toEqual({ ok: true, dados: {} })
+    expect((await entrar('ana@teste.local', 'novaSenha456')).ok).toBe(true)
+    expect(amb.perfis.size).toBe(1)
+  })
+
+  test('exceção no meio da conclusão (pendente que não decifra): erro_interno e a sessão do login encerrada', async () => {
+    await pendente()
+    prender()
+    const original = amb.deps.sql.rpc.getMockImplementation()
+    if (original === undefined) throw new Error('rpc sem implementação')
+    amb.deps.sql.rpc.mockImplementation((funcao, args) =>
+      funcao === 'signup_pending_get'
+        ? Promise.resolve({ data: { ok: true, dados_enc: 'v1:AAAA:AAAA:AAAA', cpf_hash: 'f'.repeat(64) }, error: null })
+        : original(funcao, args),
+    )
+    amb.auth.admin.signOut.mockClear()
+    expect(await entrar('ana@teste.local', SENHA)).toEqual({ ok: false, erro: 'erro_interno' })
+    expect(amb.auth.admin.signOut).toHaveBeenCalledWith(expect.stringMatching(/^acesso-/), 'local')
+    expect(amb.perfis.size).toBe(0)
+  })
+
+  test('quem não sabe a senha não vê diferença: conta presa e conta inexistente respondem igual e no mesmo tempo', async () => {
+    await pendente()
+    prender()
+    for (const email of ['ana@teste.local', 'ninguem@teste.local']) {
+      let pronto = false
+      const p = conta.entrar(amb.deps, { entrada: { email, senha: 'errada123', turnstile: TURNSTILE }, ctx: CTX })
+      void p.then(() => (pronto = true))
+      await vi.advanceTimersByTimeAsync(999)
+      expect(pronto).toBe(false)
+      await vi.runAllTimersAsync()
+      expect(await p).toEqual({ ok: false, erro: 'credenciais_invalidas' })
+    }
+  })
+})
+
 describe('conta recuperar e redefinir-senha (E2, E3)', () => {
   const recuperar = (email: string, turnstile: string | null = TURNSTILE) =>
     semEsperar(
@@ -235,6 +409,26 @@ describe('conta recuperar e redefinir-senha (E2, E3)', () => {
     amb.papeis.add(amb.usuarios.get('bia@teste.local')?.id ?? '')
     await recuperar('bia@teste.local')
     expect(await redefinir('bia@teste.local', CODIGO_CERTO, 'novaSenha4567')).toEqual({ ok: true, dados: {} })
+  })
+
+  test('S-29: senha vazada (HIBP) → senha_vazada; outro motivo do Auth → senha_fraca; a senha antiga fica', async () => {
+    await contaPronta()
+    await recuperar('ana@teste.local')
+    amb.controle.erroNoUpdate = erroDeSenhaDoAuth(['pwned'])
+    expect(await redefinir('ana@teste.local', CODIGO_CERTO)).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { senha: 'senha_vazada' },
+    })
+    vi.setSystemTime(new Date('2026-10-25T10:05:05-03:00'))
+    await recuperar('ana@teste.local')
+    amb.controle.erroNoUpdate = erroDeSenhaDoAuth(['characters'])
+    expect(await redefinir('ana@teste.local', CODIGO_CERTO)).toEqual({
+      ok: false,
+      erro: 'entrada_invalida',
+      campos: { senha: 'senha_fraca' },
+    })
+    expect(amb.usuarios.get('ana@teste.local')?.senha).toBe(SENHA)
   })
 
   test('senha nova fraca → senha_fraca, sem chamar o Auth', async () => {
