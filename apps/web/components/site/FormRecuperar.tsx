@@ -13,7 +13,9 @@ import { validarCodigo, validarEmail, validarSenha } from '@/lib/validacao/cadas
 import { deixarAviso } from './avisos.ts'
 import { CampoDoSite } from './CampoDoSite.tsx'
 import { CampoSenha } from './CampoSenha.tsx'
-import { errosNaTela } from './respostas.ts'
+import { errosNaTela, esperaNaTela } from './respostas.ts'
+import type { EsperaNaTela } from './respostas.ts'
+import { TextoComEspera } from './TextoComEspera.tsx'
 import { useSegundosAte } from './useContagem.ts'
 import { ax } from './estilos.ts'
 
@@ -41,6 +43,9 @@ export function FormRecuperar() {
   const [alerta, setAlerta] = useState<string | null>(null)
   const [reenviarEm, setReenviarEm] = useState<number | null>(null)
   const segundos = useSegundosAte(reenviarEm)
+  // S-30 (P-382): o limite dos códigos vai ao aviso, com quanto falta, e segura o botão.
+  const [espera, setEspera] = useState<EsperaNaTela | null>(null)
+  const segundosDaEspera = useSegundosAte(espera?.ate ?? null)
 
   useEffect(() => {
     if (pedido === null) return
@@ -48,14 +53,21 @@ export function FormRecuperar() {
     if (pedido.ok) {
       setReenviarEm(instanteDe(pedido.dados.reenviar_em))
       setAlerta(null)
+      setEspera(null)
       setErros({})
       setEtapa('codigo')
       return
     }
-    if (pedido.aguarde_s !== undefined) setReenviarEm(Date.now() + pedido.aguarde_s * 1000)
+    const limite = esperaNaTela(pedido)
+    setEspera(limite)
+    if (limite === null && pedido.aguarde_s !== undefined) setReenviarEm(Date.now() + pedido.aguarde_s * 1000)
     const naTela = errosNaTela(pedido, ['email'])
     setErros(naTela.campos)
-    setAlerta(pedido.erro === 'entrada_invalida' && naTela.alerta === pedido.mensagem ? null : naTela.alerta)
+    setAlerta(
+      limite !== null || (pedido.erro === 'entrada_invalida' && naTela.alerta === pedido.mensagem)
+        ? null
+        : naTela.alerta,
+    )
   }, [pedido])
 
   useEffect(() => {
@@ -117,11 +129,15 @@ export function FormRecuperar() {
   }
 
   const aviso =
-    alerta === null ? null : (
+    alerta !== null ? (
       <div className={ax('aviso aviso--erro')} role="alert">
         {alerta}
       </div>
-    )
+    ) : espera !== null && segundosDaEspera > 0 ? (
+      <div className={ax('aviso aviso--erro')} role="alert">
+        <TextoComEspera texto={espera.texto} segundos={segundosDaEspera} />
+      </div>
+    ) : null
 
   return (
     <div className={ax('comEtapas')}>
@@ -157,7 +173,7 @@ export function FormRecuperar() {
           <button
             className={ax('botao botao--laranja botao--grande')}
             type="submit"
-            disabled={pedindo || segundos > 0}
+            disabled={pedindo || segundos > 0 || segundosDaEspera > 0}
             aria-busy={pedindo ? true : undefined}
           >
             {segundos > 0

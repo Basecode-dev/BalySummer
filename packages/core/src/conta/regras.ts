@@ -36,11 +36,14 @@ export async function comTempoMinimo<T>(ms: number, acao: () => Promise<T>): Pro
 
 export const emIso = (ms: number): string => new Date(ms).toISOString()
 
-/** Contadores de e-mails enviados por caixa de e-mail, os mesmos no cadastro, no reenvio e na recuperação. */
+/** Contadores de e-mails por caixa de e-mail: os 60 s valem no cadastro, no reenvio e na recuperação. */
 // Só letras e `_`: é o formato do prefixo que o `rate_hit_srv` aceita.
 export const USO_ENVIO_60S = 'envio_email_intervalo'
 export const USO_ENVIO_HORA = 'envio_email_hora'
 export const USO_ENVIO_DIA = 'envio_email_dia'
+/** S-30: o "Crie sua conta" tem contadores próprios, com os mesmos tetos, e não gasta os do reenvio e da recuperação. */
+export const USO_CADASTRO_HORA = 'cadastro_email_hora'
+export const USO_CADASTRO_DIA = 'cadastro_email_dia'
 
 type ChamadorDeContador = ChamadorSemSessao<'rate_hit_srv'>
 
@@ -58,6 +61,55 @@ export async function bater(
   })
   if (!r.ok) return r
   return typeof r.dados === 'boolean' ? ok(r.dados) : falha('erro_interno')
+}
+
+/**
+ * Hora e dia em sequência, por caixa de e-mail, como no reenvio: o dia só conta se a hora passar, e insistir na hora
+ * bloqueada não gasta o dia. A recusa (`recusa`) traz a espera até a janela virar; `aoRecusar` recebe o uso.
+ */
+async function contarHoraEDia(
+  sql: ChamadorDeContador,
+  sinais: Sinais,
+  canonico: string,
+  usos: readonly [hora: string, dia: string],
+  recusa: 'limite_reenvios' | 'limite_excedido',
+  aoRecusar?: (uso: string) => void,
+): Promise<Resultado<null, CodigoErro>> {
+  for (const [uso, limite, janela_s] of [
+    [usos[0], ENVIOS_POR_HORA, 3600],
+    [usos[1], ENVIOS_POR_DIA, 86_400],
+  ] as const) {
+    const r = await bater(sql, sinais.chave(uso, canonico), limite, janela_s)
+    if (!r.ok) return r
+    if (!r.dados) {
+      aoRecusar?.(uso)
+      return falha(recusa, { aguarde_s: segundosAteVirar(janela_s) })
+    }
+  }
+  return ok(null)
+}
+
+/**
+ * "Crie sua conta" (S-30): 3 por hora e 5 por dia por caixa de e-mail, nos contadores próprios do formulário, tocados
+ * do mesmo jeito em qualquer estado da conta (sem enumeração). Recusa → `limite_excedido` com a espera, e uma linha no
+ * registro com o uso, sem dado pessoal (P-388: a recusa no hook `limite` não deixava rastro).
+ */
+export function contarFormulario(
+  sql: ChamadorDeContador,
+  sinais: Sinais,
+  email: string,
+  registrar: (detalhe: string) => void,
+): Promise<Resultado<null, CodigoErro>> {
+  return contarHoraEDia(
+    sql,
+    sinais,
+    emailCanonico(email),
+    [USO_CADASTRO_HORA, USO_CADASTRO_DIA],
+    'limite_excedido',
+    (uso) => {
+      registrar(`limite: ${uso}`)
+    },
+  )
 }
 
 /** Só conta o envio de 60 s (o `conta criar` envia o 1º código e não pode responder diferente). */
@@ -79,15 +131,7 @@ export async function contarEnvio(
   const intervalo = await bater(sql, sinais.chave(USO_ENVIO_60S, canonico), 1, INTERVALO_DE_REENVIO_S)
   if (!intervalo.ok) return intervalo
   if (!intervalo.dados) return falha('aguarde_reenvio', { aguarde_s: segundosAteVirar(INTERVALO_DE_REENVIO_S) })
-  for (const [uso, limite, janela_s] of [
-    [USO_ENVIO_HORA, ENVIOS_POR_HORA, 3600],
-    [USO_ENVIO_DIA, ENVIOS_POR_DIA, 86_400],
-  ] as const) {
-    const r = await bater(sql, sinais.chave(uso, canonico), limite, janela_s)
-    if (!r.ok) return r
-    if (!r.dados) return falha('limite_reenvios', { aguarde_s: segundosAteVirar(janela_s) })
-  }
-  return ok(null)
+  return contarHoraEDia(sql, sinais, canonico, [USO_ENVIO_HORA, USO_ENVIO_DIA], 'limite_reenvios')
 }
 
 /** Tentativas de um código: o 6º acerto do contador (5 erros) invalida o código sem chamar o Auth (S01-07). */

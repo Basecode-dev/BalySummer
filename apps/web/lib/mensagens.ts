@@ -389,6 +389,9 @@ export const rotulosDoSite = {
   ja_tenho_codigo: 'Já tenho um código',
   senha_obrigatoria: 'Digite a sua senha.',
   aguarde_o_bloqueio: 'Tente de novo em {tempo}.',
+  /** S-30 (P-382, 03/12): o começo do aviso dos limites por e-mail; a tela completa com "Tente de novo em h:mm:ss." */
+  muitas_tentativas: 'Muitas tentativas.',
+  muitos_codigos: 'Você pediu muitos códigos.',
   enviando: 'Enviando…',
   mostrar_senha: 'Mostrar',
   ocultar_senha: 'Ocultar',

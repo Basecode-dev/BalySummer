@@ -14,7 +14,10 @@ import { CAMPOS_DO_CADASTRO, IDADE_MINIMA, validarCadastro, validarCampoDoCadast
 import type { CampoDoCadastro, ValoresDoCadastro } from '@/lib/validacao/cadastro'
 import { CampoDoSite } from './CampoDoSite.tsx'
 import { CampoSenha } from './CampoSenha.tsx'
-import { errosNaTela } from './respostas.ts'
+import { errosNaTela, esperaNaTela } from './respostas.ts'
+import type { EsperaNaTela } from './respostas.ts'
+import { TextoComEspera } from './TextoComEspera.tsx'
+import { useSegundosAte } from './useContagem.ts'
 import { ax } from './estilos.ts'
 
 /**
@@ -51,6 +54,9 @@ export function FormCadastro() {
   const [marketing, setMarketing] = useState(false)
   const [erros, setErros] = useState<Erros>({})
   const [alerta, setAlerta] = useState<string | null>(null)
+  // S-30 (P-382): "Muitas tentativas." com quanto falta; o aviso some quando a espera acaba.
+  const [espera, setEspera] = useState<EsperaNaTela | null>(null)
+  const segundosDaEspera = useSegundosAte(espera?.ate ?? null)
   const [tentativa, setTentativa] = useState(0)
 
   // Resposta do servidor: o token do Turnstile é de uso único (reinicia sempre); `ok` segue para o código.
@@ -65,9 +71,15 @@ export function FormCadastro() {
       return
     }
     const naTela = errosNaTela(estado, CAMPOS_DO_CADASTRO)
+    const limite = esperaNaTela(estado)
     setErros(naTela.campos)
+    setEspera(limite)
     // Como no mockup: com erro por campo, só os campos; o resto (CPF impedido, muitas tentativas…), no aviso.
-    setAlerta(estado.erro === 'entrada_invalida' && naTela.alerta === estado.mensagem ? null : naTela.alerta)
+    setAlerta(
+      limite !== null || (estado.erro === 'entrada_invalida' && naTela.alerta === estado.mensagem)
+        ? null
+        : naTela.alerta,
+    )
     setTentativa((t) => t + 1)
   }, [estado, router])
 
@@ -108,7 +120,11 @@ export function FormCadastro() {
 
   return (
     <>
-      {alerta === null ? null : (
+      {espera !== null && segundosDaEspera > 0 ? (
+        <div className={ax('aviso aviso--erro')} role="alert">
+          <TextoComEspera texto={espera.texto} segundos={segundosDaEspera} />
+        </div>
+      ) : alerta === null ? null : (
         <div className={ax('aviso aviso--erro')} role="alert">
           {alerta}
         </div>

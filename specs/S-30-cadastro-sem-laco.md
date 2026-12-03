@@ -22,7 +22,10 @@ manda o `resend` de verdade. Ele segue aberto (P-385 g; registro de entrega do G
 **Revisão (03/12):** três desenhos comparados e duas revisões independentes. A opção (iii) da P-380 (o formulário
 reenvia quando a senha digitada é a do pendente) saiu desta spec: ver o item 6.
 
-## Decisões propostas (aguardam o responsável; nada começa sem elas)
+## Decisões (03/12: o responsável aprovou tudo, com as recomendações)
+
+Aprovados: o contador próprio, a contagem em sequência, o rodapé com os dois links, a espera no formato do login (com
+as horas), o texto do núcleo sem o "em 1 hora" e a orientação ao SAC. A P-380 fica para depois.
 
 1. **Contador próprio do formulário (muda a S01-06).** O "Crie sua conta" passa a contar em `cadastro_email_hora` (3 por
    hora) e `cadastro_email_dia` (5 por dia), por e-mail canônico, iguais em qualquer estado da conta (e-mail novo,

@@ -1,4 +1,5 @@
 import type { CodigoErro } from '@baly/core/erros'
+import { rotulosDoSite } from '@/lib/mensagens'
 
 /**
  * Onde cada erro do serviço aparece na tela (guia do front §6.1 e §8.2): o de um campo, embaixo do campo; o resto,
@@ -10,6 +11,28 @@ export interface FalhaNaTela {
   readonly mensagem: string
   readonly campos?: Readonly<Record<string, { readonly erro: CodigoErro; readonly mensagem: string }>>
   readonly aguarde_s?: number
+}
+
+/** S-30 (P-382): o limite por e-mail e o instante em que libera, para a tela contar como no bloqueio do login. */
+export interface EsperaNaTela {
+  readonly texto: string
+  readonly ate: number
+}
+
+const TEXTO_DA_ESPERA: Partial<Record<CodigoErro, string>> = {
+  limite_excedido: rotulosDoSite.muitas_tentativas,
+  limite_reenvios: rotulosDoSite.muitos_codigos,
+}
+
+/**
+ * Os limites que dizem quanto falta ("Muitas tentativas." e "Você pediu muitos códigos.", com "Tente de novo em
+ * h:mm:ss."). `null` com outro erro ou sem o `aguarde_s`: a tela fica com o texto do serviço. O intervalo de 60 s
+ * (`aguarde_reenvio`) continua no botão, e o bloqueio do login tem a contagem própria.
+ */
+export function esperaNaTela(falha: FalhaNaTela, agora: number = Date.now()): EsperaNaTela | null {
+  const texto = TEXTO_DA_ESPERA[falha.erro]
+  if (texto === undefined || falha.aguarde_s === undefined || falha.aguarde_s <= 0) return null
+  return { texto, ate: agora + falha.aguarde_s * 1000 }
 }
 
 export interface ErrosNaTela {

@@ -13,7 +13,9 @@ import { mensagem, preencher, rotulosDoSite } from '@/lib/mensagens'
 import { entrarNaArea } from '@/lib/navegacao/area'
 import { validarCodigo } from '@/lib/validacao/cadastro'
 import { CampoDoSite } from './CampoDoSite.tsx'
-import { errosNaTela } from './respostas.ts'
+import { errosNaTela, esperaNaTela } from './respostas.ts'
+import type { EsperaNaTela } from './respostas.ts'
+import { TextoComEspera } from './TextoComEspera.tsx'
 import { useSegundosAte } from './useContagem.ts'
 import { ax } from './estilos.ts'
 
@@ -39,6 +41,9 @@ export function FormVerificar() {
   const [erroDoCodigo, setErroDoCodigo] = useState<string | null>(null)
   const [alerta, setAlerta] = useState<{ texto: string; expirado: boolean } | null>(null)
   const segundos = useSegundosAte(reenviarEm)
+  // S-30 (P-382): o limite dos reenvios vai ao aviso, com quanto falta, e segura o botão (não mais "Reenviar em 43000s").
+  const [espera, setEspera] = useState<EsperaNaTela | null>(null)
+  const segundosDaEspera = useSegundosAte(espera?.ate ?? null)
 
   // O e-mail mascarado e o prazo vêm do cadastro pela passagem em memória; recarregou, fica o texto genérico.
   useEffect(() => {
@@ -65,6 +70,13 @@ export function FormVerificar() {
     turnstile.current?.reiniciar()
     if (reenvio.ok) {
       setReenviarEm(instanteDe(reenvio.dados.reenviar_em))
+      setAlerta(null)
+      setEspera(null)
+      return
+    }
+    const limite = esperaNaTela(reenvio)
+    setEspera(limite)
+    if (limite !== null) {
       setAlerta(null)
       return
     }
@@ -103,7 +115,7 @@ export function FormVerificar() {
     })
   }
 
-  const podeReenviar = segundos === 0 && !reenviando
+  const podeReenviar = segundos === 0 && segundosDaEspera === 0 && !reenviando
 
   return (
     <>
@@ -135,7 +147,13 @@ export function FormVerificar() {
             {rotulosDoSite.codigo_reenviado}
           </div>
         ) : null}
-        {alerta === null ? null : (
+        {alerta === null ? (
+          espera !== null && segundosDaEspera > 0 ? (
+            <div className={ax('aviso aviso--erro')} role="alert">
+              <TextoComEspera texto={espera.texto} segundos={segundosDaEspera} />
+            </div>
+          ) : null
+        ) : (
           <div className={ax('aviso aviso--erro')} role="alert">
             <span>
               {alerta.texto}
@@ -167,6 +185,10 @@ export function FormVerificar() {
         </div>
       </form>
       <p className={ax('formulario__rodape')}>60 segundos entre reenvios, até 3 por hora.</p>
+      {/* S-30 (03/12): a saída aparece sempre, sem depender do estado da conta (P-385 l). */}
+      <p className={ax('formulario__rodape')}>
+        Já tem conta? <Link href="/entrar">Entrar</Link> · <Link href="/recuperar-senha">Esqueci a senha</Link>
+      </p>
     </>
   )
 }
