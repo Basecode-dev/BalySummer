@@ -55,6 +55,14 @@ export function recusaDoPedido(falha: FalhaNaTela, agora: number = Date.now()): 
  * O botão que pede um código: a contagem dos 60 s no rótulo (`contagem`; `null` = o rótulo de sempre) e a trava, também
  * enquanto corre a espera do limite. Durante o limite, o rótulo fica o de sempre, sem o "Reenviar em 43000s".
  */
+/**
+ * "Esqueci a senha": a espera e os 60 s são da caixa de e-mail do pedido (o servidor conta por e-mail). Com outro e-mail
+ * no campo, a tela não trava nem mostra a espera, nem quando a resposta chega depois da troca. `null` = nenhum pedido.
+ */
+export function doMesmoEmail(emailDoPedido: string | null, emailNoCampo: string): boolean {
+  return emailDoPedido === null || emailDoPedido.trim().toLowerCase() === emailNoCampo.trim().toLowerCase()
+}
+
 export function botaoDoPedido(
   segundos: number,
   segundosDaEspera: number,

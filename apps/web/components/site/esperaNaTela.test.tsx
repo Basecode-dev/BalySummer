@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, test, vi } from 'vitest'
 import { rotulosDoSite } from '@/lib/mensagens'
-import { botaoDoPedido, esperaNaTela, recusaDoPedido } from './respostas.ts'
+import { botaoDoPedido, doMesmoEmail, esperaNaTela, recusaDoPedido } from './respostas.ts'
 import { TextoComEspera } from './TextoComEspera.tsx'
 
 /**
@@ -23,6 +23,9 @@ const { FormVerificar } = await import('./FormVerificar.tsx')
 // O leitor de tela ouve a espera uma vez (o `role="alert"` anunciaria cada segundo, por horas); quem vê, a contagem.
 const comEspera = (texto: string, tempo: string) =>
   `<span>${texto} Tente de novo em <b aria-hidden="true">${tempo}</b><span class="sr-only">${tempo}</span>.</span>`
+// A espera como a tela a monta: os segundos do relógio e o instante em que libera.
+const avisoCom = (texto: string, segundos: number) =>
+  renderToStaticMarkup(<TextoComEspera texto={texto} segundos={segundos} ate={Date.now() + segundos * 1000} />)
 
 describe('a espera do limite', () => {
   test('limite do formulário e dos códigos: o texto curto e o instante em que libera', () => {
@@ -45,23 +48,27 @@ describe('a espera do limite', () => {
   })
 
   test('o texto no formato do bloqueio do login, com as horas, num span (o aviso é flexível)', () => {
-    expect(renderToStaticMarkup(<TextoComEspera texto="Muitas tentativas." segundos={3600} />)).toBe(
-      comEspera('Muitas tentativas.', '1:00:00'),
+    expect(avisoCom('Muitas tentativas.', 3600)).toBe(comEspera('Muitas tentativas.', '1:00:00'))
+    expect(avisoCom('Você pediu muitos códigos.', 43_000)).toBe(comEspera('Você pediu muitos códigos.', '11:56:40'))
+    expect(avisoCom('Muitas tentativas.', 872)).toBe(comEspera('Muitas tentativas.', '14:32'))
+  })
+
+  test('o leitor de tela ouve a espera de verdade, mesmo com o 1º quadro contando do relógio velho', () => {
+    // No dev, a resposta chegou 3 min depois de a tela abrir: o 1º quadro trazia 49:07 e a espera era 45:52.
+    const html = renderToStaticMarkup(
+      <TextoComEspera
+        texto="Você pediu muitos códigos."
+        segundos={49 * 60 + 7}
+        ate={Date.now() + (45 * 60 + 52) * 1000}
+      />,
     )
-    expect(renderToStaticMarkup(<TextoComEspera texto="Você pediu muitos códigos." segundos={43_000} />)).toBe(
-      comEspera('Você pediu muitos códigos.', '11:56:40'),
-    )
-    expect(renderToStaticMarkup(<TextoComEspera texto="Muitas tentativas." segundos={872} />)).toBe(
-      comEspera('Muitas tentativas.', '14:32'),
-    )
+    expect(html).toContain('<b aria-hidden="true">49:07</b><span class="sr-only">45:52</span>')
   })
 
   test('aceite web 2: "Crie sua conta" com limite_excedido e 3600 → "Muitas tentativas. Tente de novo em 1:00:00."', () => {
     const espera = esperaNaTela({ erro: 'limite_excedido', mensagem: 'x', aguarde_s: 3600 }, 0)
     expect(espera).not.toBeNull()
-    expect(renderToStaticMarkup(<TextoComEspera texto={espera?.texto ?? ''} segundos={3600} />)).toBe(
-      comEspera('Muitas tentativas.', '1:00:00'),
-    )
+    expect(avisoCom(espera?.texto ?? '', 3600)).toBe(comEspera('Muitas tentativas.', '1:00:00'))
   })
 
   test.each([
@@ -83,9 +90,7 @@ describe('o pedido de código (tela do código e "Esqueci a senha")', () => {
     const botao = botaoDoPedido(0, 43_000, false)
     expect(botao).toEqual({ contagem: null, desabilitado: true })
     expect(rotulosDoSite.reenviar_codigo).toBe('Reenviar código')
-    expect(renderToStaticMarkup(<TextoComEspera texto={recusa.espera?.texto ?? ''} segundos={43_000} />)).toBe(
-      comEspera('Você pediu muitos códigos.', '11:56:40'),
-    )
+    expect(avisoCom(recusa.espera?.texto ?? '', 43_000)).toBe(comEspera('Você pediu muitos códigos.', '11:56:40'))
   })
 
   test('os 60 s continuam no botão ("Reenviar em 54s"); sem a espera, fica o texto do serviço', () => {
@@ -105,15 +110,20 @@ describe('o pedido de código (tela do código e "Esqueci a senha")', () => {
 
   test.each(['FormVerificar', 'FormRecuperar'])('%s decide o botão por botaoDoPedido', (tela) => {
     const fonte = readFileSync(join(import.meta.dirname, `${tela}.tsx`), 'utf8')
-    expect(fonte).toContain('botaoDoPedido(segundos, segundosDaEspera,')
+    expect(fonte).toContain('botaoDoPedido(')
     expect(fonte).toContain('disabled={botao.desabilitado}')
   })
 
-  test('"Esqueci a senha": trocar o e-mail tira a espera (o limite é por caixa de e-mail)', () => {
+  test('"Esqueci a senha": a espera e os 60 s são do e-mail do pedido (o servidor conta por caixa de e-mail)', () => {
+    expect(doMesmoEmail(null, 'a@teste.local')).toBe(true)
+    expect(doMesmoEmail('a@teste.local', 'a@teste.local')).toBe(true)
+    expect(doMesmoEmail('A@Teste.local ', ' a@teste.local')).toBe(true)
+    // Corrigiu o e-mail (até com a resposta do pedido antigo chegando depois): nada trava nem aparece.
+    expect(doMesmoEmail('a@teste.local', 'b@teste.local')).toBe(false)
     const fonte = readFileSync(join(import.meta.dirname, 'FormRecuperar.tsx'), 'utf8')
-    expect(fonte).toMatch(
-      /setEmail\(e\.target\.value\)\s+if \(erros\.email !== undefined\) setErros\(\{\}\)[\s\S]{0,200}?setEspera\(null\)/,
-    )
+    expect(fonte).toContain('setEmailDoPedido(email)')
+    expect(fonte).toContain('botaoDoPedido(mesmoEmail ? segundos : 0, mesmoEmail ? segundosDaEspera : 0, pedindo)')
+    expect(fonte).toContain('espera !== null && mesmoEmail && segundosDaEspera > 0')
   })
 })
 

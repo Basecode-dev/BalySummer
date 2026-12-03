@@ -111,7 +111,8 @@ as horas), o texto do núcleo sem o "em 1 hora" e a orientação ao SAC. A P-380
   de novo na mesma hora (por exemplo, depois de recarregar a página) vê a espera até a hora cheia. Na hora seguinte, a
   tela volta a dizer até a meia-noite. O bloqueio real não muda, e nada fica travado além da meia-noite.
 - **O leitor de tela ouve a espera uma vez.** O aviso fica num `role="alert"`, e a contagem que se vê fica fora da
-  árvore de acessibilidade: senão, cada segundo seria anunciado, por horas.
+  árvore de acessibilidade: senão, cada segundo seria anunciado, por horas. O leitor ouve a espera medida pelo instante
+  em que libera, quando o aviso aparece; quem volta ao aviso depois ouve esse mesmo tempo (P-390 e).
 
 ## Onde muda (sem migração)
 

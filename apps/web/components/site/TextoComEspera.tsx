@@ -8,10 +8,19 @@ import { relogio } from './relogio.ts'
  *
  * Leitor de tela: o aviso fica num `role="alert"`, que anuncia de novo a cada mudança, e a espera pode durar horas. A
  * contagem que se vê sai da árvore de acessibilidade (`aria-hidden`), e o leitor ouve uma vez a espera de quando o aviso
- * apareceu. A tela remonta o texto a cada espera nova (`key`).
+ * apareceu, medida pelo instante `ate`. Não vale o 1º `segundos`: no 1º quadro depois da resposta, o `useSegundosAte`
+ * ainda conta do relógio velho (de quando a tela abriu). A tela remonta o texto a cada espera nova (`key`).
  */
-export function TextoComEspera({ texto, segundos }: { readonly texto: string; readonly segundos: number }) {
-  const [anunciada] = useState(() => relogio(segundos))
+export function TextoComEspera({
+  texto,
+  segundos,
+  ate,
+}: {
+  readonly texto: string
+  readonly segundos: number
+  readonly ate: number
+}) {
+  const [anunciada] = useState(() => relogio((ate - Date.now()) / 1000))
   return (
     <span>
       {texto} Tente de novo em <b aria-hidden="true">{relogio(segundos)}</b>

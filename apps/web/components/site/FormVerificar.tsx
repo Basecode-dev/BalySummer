@@ -147,7 +147,7 @@ export function FormVerificar() {
         {alerta === null ? (
           espera !== null && segundosDaEspera > 0 ? (
             <div className={ax('aviso aviso--erro')} role="alert">
-              <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} />
+              <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} ate={espera.ate} />
             </div>
           ) : null
         ) : (

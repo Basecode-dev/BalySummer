@@ -13,7 +13,7 @@ import { validarCodigo, validarEmail, validarSenha } from '@/lib/validacao/cadas
 import { deixarAviso } from './avisos.ts'
 import { CampoDoSite } from './CampoDoSite.tsx'
 import { CampoSenha } from './CampoSenha.tsx'
-import { botaoDoPedido, errosNaTela, recusaDoPedido } from './respostas.ts'
+import { botaoDoPedido, doMesmoEmail, errosNaTela, recusaDoPedido } from './respostas.ts'
 import type { EsperaNaTela } from './respostas.ts'
 import { TextoComEspera } from './TextoComEspera.tsx'
 import { useSegundosAte } from './useContagem.ts'
@@ -46,6 +46,10 @@ export function FormRecuperar() {
   // S-30 (P-382): o limite dos códigos vai ao aviso, com quanto falta, e segura o botão.
   const [espera, setEspera] = useState<EsperaNaTela | null>(null)
   const segundosDaEspera = useSegundosAte(espera?.ate ?? null)
+  // A espera e os 60 s são da caixa de e-mail do pedido: com outro e-mail no campo, nada trava (o servidor conta por
+  // e-mail), nem quando a resposta chega depois da troca.
+  const [emailDoPedido, setEmailDoPedido] = useState<string | null>(null)
+  const mesmoEmail = doMesmoEmail(emailDoPedido, email)
 
   useEffect(() => {
     if (pedido === null) return
@@ -93,6 +97,7 @@ export function FormRecuperar() {
       return
     }
     setAlerta(null)
+    setEmailDoPedido(email)
     const dados = new FormData(evento.currentTarget)
     startTransition(() => {
       pedir(dados)
@@ -128,15 +133,15 @@ export function FormRecuperar() {
     setAlerta(null)
   }
 
-  const botao = botaoDoPedido(segundos, segundosDaEspera, pedindo)
+  const botao = botaoDoPedido(mesmoEmail ? segundos : 0, mesmoEmail ? segundosDaEspera : 0, pedindo)
   const aviso =
     alerta !== null ? (
       <div className={ax('aviso aviso--erro')} role="alert">
         {alerta}
       </div>
-    ) : espera !== null && segundosDaEspera > 0 ? (
+    ) : espera !== null && mesmoEmail && segundosDaEspera > 0 ? (
       <div className={ax('aviso aviso--erro')} role="alert">
-        <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} />
+        <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} ate={espera.ate} />
       </div>
     ) : null
 
@@ -164,8 +169,6 @@ export function FormRecuperar() {
             onChange={(e) => {
               setEmail(e.target.value)
               if (erros.email !== undefined) setErros({})
-              // O limite é por caixa de e-mail: outro e-mail não herda a espera nem o botão travado.
-              if (espera !== null) setEspera(null)
             }}
             erro={erros.email}
             maxLength={254}
