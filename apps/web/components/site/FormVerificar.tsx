@@ -13,7 +13,7 @@ import { mensagem, preencher, rotulosDoSite } from '@/lib/mensagens'
 import { entrarNaArea } from '@/lib/navegacao/area'
 import { validarCodigo } from '@/lib/validacao/cadastro'
 import { CampoDoSite } from './CampoDoSite.tsx'
-import { errosNaTela, esperaNaTela } from './respostas.ts'
+import { botaoDoPedido, errosNaTela, recusaDoPedido } from './respostas.ts'
 import type { EsperaNaTela } from './respostas.ts'
 import { TextoComEspera } from './TextoComEspera.tsx'
 import { useSegundosAte } from './useContagem.ts'
@@ -74,14 +74,11 @@ export function FormVerificar() {
       setEspera(null)
       return
     }
-    const limite = esperaNaTela(reenvio)
-    setEspera(limite)
-    if (limite !== null) {
-      setAlerta(null)
-      return
-    }
-    if (reenvio.aguarde_s !== undefined) setReenviarEm(Date.now() + reenvio.aguarde_s * 1000)
-    if (reenvio.erro !== 'aguarde_reenvio') {
+    const recusa = recusaDoPedido(reenvio)
+    setEspera(recusa.espera)
+    if (recusa.reenviarEm !== null) setReenviarEm(recusa.reenviarEm)
+    if (recusa.espera !== null) setAlerta(null)
+    else if (reenvio.erro !== 'aguarde_reenvio') {
       setAlerta({ texto: reenvio.mensagem, expirado: reenvio.erro === 'cadastro_expirado' })
     }
   }, [reenvio])
@@ -115,7 +112,7 @@ export function FormVerificar() {
     })
   }
 
-  const podeReenviar = segundos === 0 && segundosDaEspera === 0 && !reenviando
+  const botao = botaoDoPedido(segundos, segundosDaEspera, reenviando)
 
   return (
     <>
@@ -150,7 +147,7 @@ export function FormVerificar() {
         {alerta === null ? (
           espera !== null && segundosDaEspera > 0 ? (
             <div className={ax('aviso aviso--erro')} role="alert">
-              <TextoComEspera texto={espera.texto} segundos={segundosDaEspera} />
+              <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} />
             </div>
           ) : null
         ) : (
@@ -177,8 +174,10 @@ export function FormVerificar() {
       </form>
       <form className={ax('reenviar')} onSubmit={aoReenviar} noValidate>
         <span>Não recebeu?</span>
-        <button className={ax('botao-texto')} type="submit" disabled={!podeReenviar}>
-          {segundos > 0 ? preencher(rotulosDoSite.reenviar_em, { s: segundos }) : rotulosDoSite.reenviar_codigo}
+        <button className={ax('botao-texto')} type="submit" disabled={botao.desabilitado}>
+          {botao.contagem !== null
+            ? preencher(rotulosDoSite.reenviar_em, { s: botao.contagem })
+            : rotulosDoSite.reenviar_codigo}
         </button>
         <div className={ax('turnstile')}>
           <Turnstile acao="reenviar_codigo" ref={turnstile} />

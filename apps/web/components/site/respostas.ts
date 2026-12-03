@@ -35,6 +35,34 @@ export function esperaNaTela(falha: FalhaNaTela, agora: number = Date.now()): Es
   return { texto, ate: agora + falha.aguarde_s * 1000 }
 }
 
+/**
+ * S-30: a recusa de um pedido de código (tela do código e "Esqueci a senha"). O limite (`limite_reenvios` com a espera)
+ * vai ao aviso e não mexe na contagem do botão; o intervalo de 60 s (`aguarde_reenvio`) continua no botão ("Reenviar
+ * em 54s"). `reenviarEm` `null` = a contagem do botão fica como está.
+ */
+export interface RecusaDoPedido {
+  readonly espera: EsperaNaTela | null
+  readonly reenviarEm: number | null
+}
+
+export function recusaDoPedido(falha: FalhaNaTela, agora: number = Date.now()): RecusaDoPedido {
+  const espera = esperaNaTela(falha, agora)
+  const reenviarEm = espera === null && falha.aguarde_s !== undefined ? agora + falha.aguarde_s * 1000 : null
+  return { espera, reenviarEm }
+}
+
+/**
+ * O botão que pede um código: a contagem dos 60 s no rótulo (`contagem`; `null` = o rótulo de sempre) e a trava, também
+ * enquanto corre a espera do limite. Durante o limite, o rótulo fica o de sempre, sem o "Reenviar em 43000s".
+ */
+export function botaoDoPedido(
+  segundos: number,
+  segundosDaEspera: number,
+  ocupado: boolean,
+): { readonly contagem: number | null; readonly desabilitado: boolean } {
+  return { contagem: segundos > 0 ? segundos : null, desabilitado: ocupado || segundos > 0 || segundosDaEspera > 0 }
+}
+
 export interface ErrosNaTela {
   /** Texto por nome de campo (só os que existem na tela). */
   readonly campos: Readonly<Record<string, string>>

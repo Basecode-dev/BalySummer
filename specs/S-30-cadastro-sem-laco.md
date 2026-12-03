@@ -37,9 +37,13 @@ as horas), o texto do núcleo sem o "em 1 hora" e a orientação ao SAC. A P-380
    - Sem enumeração: o formulário toca os mesmos contadores em todos os estados, e nenhum outro serviço os lê.
    - **Relaxamento declarado**, por caixa de e-mail. Por hora, de 3 para 4 e-mails (o 1º código e 3 reenvios). Por dia,
      de 5 para 6 no caso comum, porque refazer o formulário com o pendente não envia nada. No pior caso, 6 por hora e
-     10 por dia: nos ramos raros em que cada formulário faz um `signUp` novo (usuário do Auth apagado logo depois,
+     10 por dia: quando cada formulário faz um `signUp` novo (usuário do Auth apagado logo depois,
      `cadastro.ts:161-170`; pendente vencido com o usuário ainda lá, P-385 h). Pesa pouco na cota do Gmail (cerca de
      2 mil por dia; P-214).
+   - **Revisão de 03/12:** o pior caso também se alcança de propósito, com variações do mesmo e-mail (`+sufixo`; pontos
+     no Gmail). Os contadores usam o e-mail canônico, e o pendente e o Auth usam o e-mail digitado, então cada variação
+     cria um usuário e manda um código para a mesma caixa. O teto continua o aprovado: 6 por hora e 10 por dia por caixa
+     canônica (3 + 3 e 5 + 5).
    - Recomendação: aprovar. Alternativa: manter o contador dividido (o laço continua).
 2. **Contagem em sequência no formulário.** A hora primeiro; o dia só conta se a hora passar, como já faz o reenvio
    (`regras.ts:82-89`). Os tetos não mudam. A recusa é `limite_excedido` com `aguarde_s` (até a hora cheia ou até a
@@ -70,7 +74,8 @@ as horas), o texto do núcleo sem o "em 1 hora" e a orientação ao SAC. A P-380
    toque em Reenviar código, no mesmo navegador em que preencheu o cadastro. Não refaça o formulário: ele não manda
    outro código, e valem os dados do 1º. Se nada chegar em 5 minutos, ou se não lembra a senha: Esqueci a senha e
    depois Entrar. Se já confirmou o e-mail: Entrar. No Muitas tentativas, a tela diz quanto falta." As orientações (b) a
-   (e) da P-388 continuam.
+   (e) da P-388 continuam. Para o SAC (revisão de 03/12): se, depois da espera, a tela voltar a recusar com mais
+   tempo, é o limite do dia, que libera à meia-noite de Brasília.
 6. **P-380, cadastro antecipado: fica para depois (decisão do responsável, regra 16).** A 1ª versão desta spec trazia a
    opção (iii) e, com ela, o "Entrar antes de confirmar". As revisões a derrubaram como estava:
    - oráculo de senha pelos efeitos: só a senha certa soma os `envios` do pendente, e isso troca a chave das tentativas
@@ -98,6 +103,15 @@ as horas), o texto do núcleo sem o "em 1 hora" e a orientação ao SAC. A P-380
   senha vazada gasta só o contador do formulário.
 - P-385 c, e, f, g, h, i e k; o oráculo antigo da senha vazada com pendente (P-383 f); `semQueda` nas telas da conta
   (P-381); a espera no `limite_excedido` do login.
+
+## Limites conhecidos (revisão de 03/12, P-390)
+
+- **A espera da hora com o dia já estourado.** Na contagem em sequência, a recusa da hora não lê o dia (o `rate_hit_srv`
+  só soma, e ler o dia sem gastar pede uma função nova da frente B). Quem já recebeu a espera até a meia-noite e tenta
+  de novo na mesma hora (por exemplo, depois de recarregar a página) vê a espera até a hora cheia. Na hora seguinte, a
+  tela volta a dizer até a meia-noite. O bloqueio real não muda, e nada fica travado além da meia-noite.
+- **O leitor de tela ouve a espera uma vez.** O aviso fica num `role="alert"`, e a contagem que se vê fica fora da
+  árvore de acessibilidade: senão, cada segundo seria anunciado, por horas.
 
 ## Onde muda (sem migração)
 

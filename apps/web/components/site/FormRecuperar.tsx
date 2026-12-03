@@ -13,7 +13,7 @@ import { validarCodigo, validarEmail, validarSenha } from '@/lib/validacao/cadas
 import { deixarAviso } from './avisos.ts'
 import { CampoDoSite } from './CampoDoSite.tsx'
 import { CampoSenha } from './CampoSenha.tsx'
-import { errosNaTela, esperaNaTela } from './respostas.ts'
+import { botaoDoPedido, errosNaTela, recusaDoPedido } from './respostas.ts'
 import type { EsperaNaTela } from './respostas.ts'
 import { TextoComEspera } from './TextoComEspera.tsx'
 import { useSegundosAte } from './useContagem.ts'
@@ -58,13 +58,13 @@ export function FormRecuperar() {
       setEtapa('codigo')
       return
     }
-    const limite = esperaNaTela(pedido)
-    setEspera(limite)
-    if (limite === null && pedido.aguarde_s !== undefined) setReenviarEm(Date.now() + pedido.aguarde_s * 1000)
+    const recusa = recusaDoPedido(pedido)
+    setEspera(recusa.espera)
+    if (recusa.reenviarEm !== null) setReenviarEm(recusa.reenviarEm)
     const naTela = errosNaTela(pedido, ['email'])
     setErros(naTela.campos)
     setAlerta(
-      limite !== null || (pedido.erro === 'entrada_invalida' && naTela.alerta === pedido.mensagem)
+      recusa.espera !== null || (pedido.erro === 'entrada_invalida' && naTela.alerta === pedido.mensagem)
         ? null
         : naTela.alerta,
     )
@@ -128,6 +128,7 @@ export function FormRecuperar() {
     setAlerta(null)
   }
 
+  const botao = botaoDoPedido(segundos, segundosDaEspera, pedindo)
   const aviso =
     alerta !== null ? (
       <div className={ax('aviso aviso--erro')} role="alert">
@@ -135,7 +136,7 @@ export function FormRecuperar() {
       </div>
     ) : espera !== null && segundosDaEspera > 0 ? (
       <div className={ax('aviso aviso--erro')} role="alert">
-        <TextoComEspera texto={espera.texto} segundos={segundosDaEspera} />
+        <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} />
       </div>
     ) : null
 
@@ -163,6 +164,8 @@ export function FormRecuperar() {
             onChange={(e) => {
               setEmail(e.target.value)
               if (erros.email !== undefined) setErros({})
+              // O limite é por caixa de e-mail: outro e-mail não herda a espera nem o botão travado.
+              if (espera !== null) setEspera(null)
             }}
             erro={erros.email}
             maxLength={254}
@@ -173,11 +176,11 @@ export function FormRecuperar() {
           <button
             className={ax('botao botao--laranja botao--grande')}
             type="submit"
-            disabled={pedindo || segundos > 0 || segundosDaEspera > 0}
+            disabled={botao.desabilitado}
             aria-busy={pedindo ? true : undefined}
           >
-            {segundos > 0
-              ? preencher(rotulosDoSite.reenviar_em, { s: segundos })
+            {botao.contagem !== null
+              ? preencher(rotulosDoSite.reenviar_em, { s: botao.contagem })
               : pedindo
                 ? rotulosDoSite.enviando
                 : 'Enviar código'}

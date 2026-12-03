@@ -122,7 +122,7 @@ export function FormCadastro() {
     <>
       {espera !== null && segundosDaEspera > 0 ? (
         <div className={ax('aviso aviso--erro')} role="alert">
-          <TextoComEspera texto={espera.texto} segundos={segundosDaEspera} />
+          <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} />
         </div>
       ) : alerta === null ? null : (
         <div className={ax('aviso aviso--erro')} role="alert">
