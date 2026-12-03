@@ -217,6 +217,93 @@ describe('S-29: o formulário refeito com o cadastro pendente não reenvia o có
   })
 })
 
+describe('S-30 (P-385 l): o formulário conta à parte, em sequência, e não trava a saída', () => {
+  const resultado = (r: Awaited<ReturnType<typeof criar>>) => (r.ok ? 'ok' : r.erro)
+  const reenviar = (entrada: Record<string, unknown>) =>
+    semEsperar(conta.reenviarCodigo(amb.deps, { entrada: { turnstile: TURNSTILE, ...entrada }, ctx: CTX }))
+  const recuperar = (email: string) =>
+    semEsperar(conta.recuperar(amb.deps, { entrada: { email, turnstile: TURNSTILE }, ctx: CTX }))
+  // Cada chamada avança o relógio falso em 1 s (o tempo mínimo): a recusa conferida volta ao horário redondo.
+  const ATE_A_HORA_CHEIA = 3595 // às 10:00:05
+  const ATE_A_MEIA_NOITE = 46_795 // às 11:00:05 (12:59:55)
+  const as = (hora: string) => {
+    vi.setSystemTime(new Date(`2026-10-25T${hora}-03:00`))
+  }
+
+  test('laço: 4 formulários na hora → o 4º espera a hora cheia; o reenvio e a recuperação continuam livres', async () => {
+    const token = await tokenDe()
+    for (let i = 0; i < 2; i++) expect(resultado(await criar({ senha: 'outraSenha789' }))).toBe('ok')
+    as('10:00:05')
+    expect(await criar({ senha: 'outraSenha789' })).toEqual({
+      ok: false,
+      erro: 'limite_excedido',
+      aguarde_s: ATE_A_HORA_CHEIA,
+    })
+    vi.setSystemTime(new Date('2026-10-25T10:01:05-03:00'))
+    expect((await reenviar({ token_cadastro: token })).ok).toBe(true)
+    vi.setSystemTime(new Date('2026-10-25T10:02:05-03:00'))
+    expect((await recuperar('ana@teste.local')).ok).toBe(true)
+  })
+
+  test('sequência: insistir na hora bloqueada não gasta o dia; na hora seguinte, 2 passam e o 3º espera 00:00', async () => {
+    for (let i = 0; i < 3; i++) expect(resultado(await criar())).toBe('ok')
+    for (let i = 0; i < 11; i++) expect(resultado(await criar())).toBe('limite_excedido')
+    vi.setSystemTime(new Date('2026-10-25T11:00:05-03:00'))
+    for (let i = 0; i < 2; i++) expect(resultado(await criar())).toBe('ok')
+    as('11:00:05')
+    expect(await criar()).toEqual({ ok: false, erro: 'limite_excedido', aguarde_s: ATE_A_MEIA_NOITE })
+  })
+
+  test('senha vazada (P-385 d): 3× senha_vazada, a 4ª limite_excedido, e a recuperação continua livre', async () => {
+    for (let i = 0; i < 3; i++) {
+      // O dublê devolve o erro uma vez por chamada.
+      amb.controle.erroNoSignUp = erroDeSenhaDoAuth(['pwned'])
+      expect(await criar()).toEqual({ ok: false, erro: 'entrada_invalida', campos: { senha: 'senha_vazada' } })
+    }
+    as('10:00:05')
+    expect(await criar()).toEqual({ ok: false, erro: 'limite_excedido', aguarde_s: ATE_A_HORA_CHEIA })
+    vi.setSystemTime(new Date('2026-10-25T10:01:05-03:00'))
+    expect((await recuperar('ana@teste.local')).ok).toBe(true)
+  })
+
+  test('sem enumeração: os mesmos contadores em qualquer estado da conta, e nunca os do reenvio', async () => {
+    const dona = await tokenDe({ email: 'dona@teste.local' })
+    expect((await confirmar({ token_cadastro: dona, codigo: CODIGO_CERTO })).ok).toBe(true)
+    await tokenDe({ email: 'pendente@teste.local', cpf: '52998224725' })
+    const usosDe = async (extra: Record<string, unknown>) => {
+      vi.setSystemTime(new Date('2026-10-25T11:00:05-03:00'))
+      const antes = amb.chamadasSql.length
+      expect((await criar(extra)).ok).toBe(true)
+      return amb.chamadasSql
+        .slice(antes)
+        .filter((c) => c.funcao === 'rate_hit_srv')
+        .map((c) => String(c.args.p_chave).split(':')[0])
+        .sort()
+    }
+    const usos = [
+      await usosDe({ email: 'novo@teste.local', cpf: '52998224725' }),
+      await usosDe({ email: 'dona@teste.local', cpf: '52998224725' }),
+      await usosDe({ email: 'pendente@teste.local', cpf: '52998224725' }),
+    ]
+    for (const u of usos) {
+      expect(u).toEqual(['cadastro_email_dia', 'cadastro_email_hora', 'cadastro_ip', 'envio_email_intervalo'])
+    }
+  })
+
+  test('a recusa do formulário deixa uma linha no registro, sem e-mail, CPF nem id', async () => {
+    for (let i = 0; i < 3; i++) await criar()
+    amb.deps.falhou.mockClear()
+    expect(resultado(await criar())).toBe('limite_excedido')
+    expect(amb.deps.falhou).toHaveBeenCalledWith(
+      expect.objectContaining({ servico: 'conta.criar', detalhe: 'limite: cadastro_email_hora' }),
+    )
+    const linhas = JSON.stringify(amb.deps.falhou.mock.calls)
+    expect(linhas).not.toContain('ana')
+    expect(linhas).not.toContain(CPF_LIVRE)
+    expect(linhas).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/)
+  })
+})
+
 describe('S-29 (P-374): senha vazada no cadastro', () => {
   test('o Auth recusa com o motivo pwned → senha_vazada; nada fica pendente', async () => {
     amb.controle.erroNoSignUp = erroDeSenhaDoAuth(['pwned'])
@@ -380,11 +467,12 @@ describe('conta reenviar-codigo (V2): limites por e-mail, sem revelar se há cad
   const reenviar = (entrada: Record<string, unknown>) =>
     semEsperar(conta.reenviarCodigo(amb.deps, { entrada: { turnstile: TURNSTILE, ...entrada }, ctx: CTX }))
 
-  test('S01-06: o 2º em < 60 s → aguarde_reenvio; o 4º na hora → limite_reenvios; e-mail sem cadastro, idem', async () => {
+  // S-30 (decisão de 03/12): o 1º código, do formulário, conta à parte; os tetos do reenvio não mudam (60 s, 3/h, 5/dia).
+  test('S01-06: o 2º em < 60 s → aguarde_reenvio; o 4º reenvio na hora → limite_reenvios; e-mail sem cadastro, idem', async () => {
     const sequencia = async (entrada: Record<string, unknown>) => {
       const respostas = []
       respostas.push(await reenviar(entrada))
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         vi.setSystemTime(Date.now() + 60_000)
         respostas.push(await reenviar(entrada))
       }
@@ -395,18 +483,24 @@ describe('conta reenviar-codigo (V2): limites por e-mail, sem revelar se há cad
     const tokenDaDona = await tokenDe({ email: 'dona@teste.local', cpf: '52998224725' })
     expect((await confirmar({ token_cadastro: tokenDaDona, codigo: CODIGO_CERTO })).ok).toBe(true)
 
-    // Com cadastro pendente: o `conta criar` conta como o 1º envio.
+    // Com cadastro pendente: o `conta criar` conta para os 60 s, mas não para os 3 reenvios por hora (S-30).
     vi.setSystemTime(new Date('2026-10-25T10:00:05-03:00'))
     const token = await tokenDe()
     amb.auth.resend.mockClear()
-    expect(await sequencia({ token_cadastro: token })).toEqual(['aguarde_reenvio', 'ok', 'ok', 'limite_reenvios'])
-    expect(amb.auth.resend).toHaveBeenCalledTimes(2)
+    expect(await sequencia({ token_cadastro: token })).toEqual(['aguarde_reenvio', 'ok', 'ok', 'ok', 'limite_reenvios'])
+    expect(amb.auth.resend).toHaveBeenCalledTimes(3)
 
     // Sem cadastro pendente (conta já confirmada): mesmas respostas, e nenhum e-mail sai.
     vi.setSystemTime(new Date('2026-10-25T12:00:05-03:00'))
     expect((await criar({ email: 'dona@teste.local', cpf: '52998224725' })).ok).toBe(true)
     amb.auth.resend.mockClear()
-    expect(await sequencia({ email: 'dona@teste.local' })).toEqual(['aguarde_reenvio', 'ok', 'ok', 'limite_reenvios'])
+    expect(await sequencia({ email: 'dona@teste.local' })).toEqual([
+      'aguarde_reenvio',
+      'ok',
+      'ok',
+      'ok',
+      'limite_reenvios',
+    ])
     expect(amb.auth.resend).not.toHaveBeenCalled()
   })
 

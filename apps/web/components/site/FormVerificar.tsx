@@ -13,7 +13,9 @@ import { mensagem, preencher, rotulosDoSite } from '@/lib/mensagens'
 import { entrarNaArea } from '@/lib/navegacao/area'
 import { validarCodigo } from '@/lib/validacao/cadastro'
 import { CampoDoSite } from './CampoDoSite.tsx'
-import { errosNaTela } from './respostas.ts'
+import { botaoDoPedido, errosNaTela, recusaDoPedido } from './respostas.ts'
+import type { EsperaNaTela } from './respostas.ts'
+import { TextoComEspera } from './TextoComEspera.tsx'
 import { useSegundosAte } from './useContagem.ts'
 import { ax } from './estilos.ts'
 
@@ -39,6 +41,9 @@ export function FormVerificar() {
   const [erroDoCodigo, setErroDoCodigo] = useState<string | null>(null)
   const [alerta, setAlerta] = useState<{ texto: string; expirado: boolean } | null>(null)
   const segundos = useSegundosAte(reenviarEm)
+  // S-30 (P-382): o limite dos reenvios vai ao aviso, com quanto falta, e segura o botão (não mais "Reenviar em 43000s").
+  const [espera, setEspera] = useState<EsperaNaTela | null>(null)
+  const segundosDaEspera = useSegundosAte(espera?.ate ?? null)
 
   // O e-mail mascarado e o prazo vêm do cadastro pela passagem em memória; recarregou, fica o texto genérico.
   useEffect(() => {
@@ -66,10 +71,14 @@ export function FormVerificar() {
     if (reenvio.ok) {
       setReenviarEm(instanteDe(reenvio.dados.reenviar_em))
       setAlerta(null)
+      setEspera(null)
       return
     }
-    if (reenvio.aguarde_s !== undefined) setReenviarEm(Date.now() + reenvio.aguarde_s * 1000)
-    if (reenvio.erro !== 'aguarde_reenvio') {
+    const recusa = recusaDoPedido(reenvio)
+    setEspera(recusa.espera)
+    if (recusa.reenviarEm !== null) setReenviarEm(recusa.reenviarEm)
+    if (recusa.espera !== null) setAlerta(null)
+    else if (reenvio.erro !== 'aguarde_reenvio') {
       setAlerta({ texto: reenvio.mensagem, expirado: reenvio.erro === 'cadastro_expirado' })
     }
   }, [reenvio])
@@ -103,7 +112,7 @@ export function FormVerificar() {
     })
   }
 
-  const podeReenviar = segundos === 0 && !reenviando
+  const botao = botaoDoPedido(segundos, segundosDaEspera, reenviando)
 
   return (
     <>
@@ -135,7 +144,13 @@ export function FormVerificar() {
             {rotulosDoSite.codigo_reenviado}
           </div>
         ) : null}
-        {alerta === null ? null : (
+        {alerta === null ? (
+          espera !== null && segundosDaEspera > 0 ? (
+            <div className={ax('aviso aviso--erro')} role="alert">
+              <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} ate={espera.ate} />
+            </div>
+          ) : null
+        ) : (
           <div className={ax('aviso aviso--erro')} role="alert">
             <span>
               {alerta.texto}
@@ -159,14 +174,20 @@ export function FormVerificar() {
       </form>
       <form className={ax('reenviar')} onSubmit={aoReenviar} noValidate>
         <span>Não recebeu?</span>
-        <button className={ax('botao-texto')} type="submit" disabled={!podeReenviar}>
-          {segundos > 0 ? preencher(rotulosDoSite.reenviar_em, { s: segundos }) : rotulosDoSite.reenviar_codigo}
+        <button className={ax('botao-texto')} type="submit" disabled={botao.desabilitado}>
+          {botao.contagem !== null
+            ? preencher(rotulosDoSite.reenviar_em, { s: botao.contagem })
+            : rotulosDoSite.reenviar_codigo}
         </button>
         <div className={ax('turnstile')}>
           <Turnstile acao="reenviar_codigo" ref={turnstile} />
         </div>
       </form>
       <p className={ax('formulario__rodape')}>60 segundos entre reenvios, até 3 por hora.</p>
+      {/* S-30 (03/12): a saída aparece sempre, sem depender do estado da conta (P-385 l). */}
+      <p className={ax('formulario__rodape')}>
+        Já tem conta? <Link href="/entrar">Entrar</Link> · <Link href="/recuperar-senha">Esqueci a senha</Link>
+      </p>
     </>
   )
 }

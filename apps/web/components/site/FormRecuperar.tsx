@@ -13,7 +13,9 @@ import { validarCodigo, validarEmail, validarSenha } from '@/lib/validacao/cadas
 import { deixarAviso } from './avisos.ts'
 import { CampoDoSite } from './CampoDoSite.tsx'
 import { CampoSenha } from './CampoSenha.tsx'
-import { errosNaTela } from './respostas.ts'
+import { botaoDoPedido, doMesmoEmail, errosNaTela, recusaDoPedido } from './respostas.ts'
+import type { EsperaNaTela } from './respostas.ts'
+import { TextoComEspera } from './TextoComEspera.tsx'
 import { useSegundosAte } from './useContagem.ts'
 import { ax } from './estilos.ts'
 
@@ -41,6 +43,13 @@ export function FormRecuperar() {
   const [alerta, setAlerta] = useState<string | null>(null)
   const [reenviarEm, setReenviarEm] = useState<number | null>(null)
   const segundos = useSegundosAte(reenviarEm)
+  // S-30 (P-382): o limite dos códigos vai ao aviso, com quanto falta, e segura o botão.
+  const [espera, setEspera] = useState<EsperaNaTela | null>(null)
+  const segundosDaEspera = useSegundosAte(espera?.ate ?? null)
+  // A espera e os 60 s são da caixa de e-mail do pedido: com outro e-mail no campo, nada trava (o servidor conta por
+  // e-mail), nem quando a resposta chega depois da troca.
+  const [emailDoPedido, setEmailDoPedido] = useState<string | null>(null)
+  const mesmoEmail = doMesmoEmail(emailDoPedido, email)
 
   useEffect(() => {
     if (pedido === null) return
@@ -48,14 +57,21 @@ export function FormRecuperar() {
     if (pedido.ok) {
       setReenviarEm(instanteDe(pedido.dados.reenviar_em))
       setAlerta(null)
+      setEspera(null)
       setErros({})
       setEtapa('codigo')
       return
     }
-    if (pedido.aguarde_s !== undefined) setReenviarEm(Date.now() + pedido.aguarde_s * 1000)
+    const recusa = recusaDoPedido(pedido)
+    setEspera(recusa.espera)
+    if (recusa.reenviarEm !== null) setReenviarEm(recusa.reenviarEm)
     const naTela = errosNaTela(pedido, ['email'])
     setErros(naTela.campos)
-    setAlerta(pedido.erro === 'entrada_invalida' && naTela.alerta === pedido.mensagem ? null : naTela.alerta)
+    setAlerta(
+      recusa.espera !== null || (pedido.erro === 'entrada_invalida' && naTela.alerta === pedido.mensagem)
+        ? null
+        : naTela.alerta,
+    )
   }, [pedido])
 
   useEffect(() => {
@@ -81,6 +97,7 @@ export function FormRecuperar() {
       return
     }
     setAlerta(null)
+    setEmailDoPedido(email)
     const dados = new FormData(evento.currentTarget)
     startTransition(() => {
       pedir(dados)
@@ -116,12 +133,17 @@ export function FormRecuperar() {
     setAlerta(null)
   }
 
+  const botao = botaoDoPedido(mesmoEmail ? segundos : 0, mesmoEmail ? segundosDaEspera : 0, pedindo)
   const aviso =
-    alerta === null ? null : (
+    alerta !== null ? (
       <div className={ax('aviso aviso--erro')} role="alert">
         {alerta}
       </div>
-    )
+    ) : espera !== null && mesmoEmail && segundosDaEspera > 0 ? (
+      <div className={ax('aviso aviso--erro')} role="alert">
+        <TextoComEspera key={espera.ate} texto={espera.texto} segundos={segundosDaEspera} ate={espera.ate} />
+      </div>
+    ) : null
 
   return (
     <div className={ax('comEtapas')}>
@@ -157,11 +179,11 @@ export function FormRecuperar() {
           <button
             className={ax('botao botao--laranja botao--grande')}
             type="submit"
-            disabled={pedindo || segundos > 0}
+            disabled={botao.desabilitado}
             aria-busy={pedindo ? true : undefined}
           >
-            {segundos > 0
-              ? preencher(rotulosDoSite.reenviar_em, { s: segundos })
+            {botao.contagem !== null
+              ? preencher(rotulosDoSite.reenviar_em, { s: botao.contagem })
               : pedindo
                 ? rotulosDoSite.enviando
                 : 'Enviar código'}

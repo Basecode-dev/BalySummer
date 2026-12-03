@@ -85,4 +85,12 @@ describe('contagem do bloqueio como no mockup', () => {
     expect(relogio(5)).toBe('0:05')
     expect(relogio(-3)).toBe('0:00')
   })
+
+  test('S-30 (P-382): com 1 hora ou mais, h:mm:ss (a espera do limite do dia), ainda arredondando para cima', () => {
+    expect(relogio(3600)).toBe('1:00:00')
+    expect(relogio(3599.2)).toBe('1:00:00')
+    expect(relogio(43_000)).toBe('11:56:40')
+    expect(relogio(50_399)).toBe('13:59:59')
+    expect(relogio(3599)).toBe('59:59')
+  })
 })

@@ -46,7 +46,8 @@ export const mensagens = {
   cadastro_expirado: 'Seu cadastro expirou. Comece de novo.',
   cadastro_nao_concluido: 'Não foi possível concluir o cadastro com esses dados. Fale com o suporte.',
   aguarde_reenvio: 'Reenviar em {s}s',
-  limite_reenvios: 'Você pediu muitos códigos. Tente de novo em 1 hora.',
+  // S-30: sem o "em 1 hora" (falso no limite do dia); a tela mostra quanto falta pelo `aguarde_s`.
+  limite_reenvios: 'Você pediu muitos códigos. Tente de novo mais tarde.',
   credenciais_invalidas: 'E-mail ou senha incorretos.',
   acesso_bloqueado: 'Após 5 tentativas erradas, o acesso fica bloqueado por 15 minutos.',
   conta_restrita: 'Não foi possível concluir. Fale com o suporte.',

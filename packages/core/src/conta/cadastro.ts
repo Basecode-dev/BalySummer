@@ -6,7 +6,6 @@ import type { CodigoErro, Falha, Resultado } from '../nucleo/erros.ts'
 import { faixaDoIp } from '../nucleo/ip.ts'
 import { servico, servicoPublico } from '../nucleo/servico.ts'
 import type { AjudaComSessao, AjudaPublica } from '../nucleo/servico.ts'
-import { emailCanonico } from './email.ts'
 import {
   entradaConfirmar,
   entradaCriar,
@@ -24,17 +23,14 @@ import {
   comTempoMinimo,
   contarEnvio,
   contarEnvioDoCadastro,
+  contarFormulario,
   contarTentativaDeCodigo,
   detalheDoAuth,
   emIso,
   encerrarSemVerificar,
-  ENVIOS_POR_DIA,
-  ENVIOS_POR_HORA,
   INTERVALO_DE_REENVIO_S,
   sessaoDoAuth,
   TEMPO_MINIMO_MS,
-  USO_ENVIO_DIA,
-  USO_ENVIO_HORA,
   VALIDADE_DO_CADASTRO_MS,
   VALIDADE_DO_CODIGO_S,
 } from './regras.ts'
@@ -102,13 +98,19 @@ async function apagarUsuarioNovo(
 async function criarConta(dados: EntradaCriar, ajuda: AjudaPublica<FuncoesDoCadastro>) {
   const cripto = ajuda.cripto()
   const sinais = ajuda.sinais()
+  // S-30: antes de tudo e em qualquer estado da conta, nos contadores próprios do formulário (o reenvio e a
+  // recuperação ficam livres, mesmo com o formulário refeito).
+  const formulario = await contarFormulario(ajuda.sql, sinais, dados.email, (detalhe) => {
+    ajuda.registrar(detalhe)
+  })
+  if (!formulario.ok) return formulario
   const cpfHash = cripto.hmacCpf(dados.cpf)
   const impedido = await ajuda.sql.chamar('cpf_impedido_srv', { p_cpf_hash: cpfHash })
   if (!impedido.ok) return impedido
   // R3: o funcionário da Baly é recusado já aqui, antes do Auth, sem gravar nada (a única resposta diferente).
   if (impedido.dados === true) return falha('cpf_impedido')
 
-  // O 1º código sai agora: conta para o intervalo do reenvio (o limite por hora e por dia já passou no `limite`).
+  // O 1º código sai agora: conta para o intervalo do reenvio (a hora e o dia do formulário já foram contados acima).
   const contado = await contarEnvioDoCadastro(ajuda.sql, sinais, dados.email)
   if (!contado.ok) return contado
 
@@ -179,13 +181,9 @@ export const criar = servicoPublico({
   erros: ['cpf_impedido'],
   turnstile: 'cadastro',
   semSessao: ['cpf_impedido_srv', 'signup_pending_status', 'signup_pending_save', 'rate_hit_srv'],
-  // 120/min por faixa de IP (08/11, decisão do responsável; eram 30: no 4G a operadora divide o IP, CGNAT); 3/h e 5/dia
-  // por caixa de e-mail, os mesmos contadores do reenvio.
-  limite: (dados, { ctx }) => [
-    { uso: 'cadastro_ip', valor: faixaDoIp(ctx.ip), maximo: 120, janela_s: 60 },
-    { uso: USO_ENVIO_HORA, valor: emailCanonico(dados.email), maximo: ENVIOS_POR_HORA, janela_s: 3600 },
-    { uso: USO_ENVIO_DIA, valor: emailCanonico(dados.email), maximo: ENVIOS_POR_DIA, janela_s: 86_400 },
-  ],
+  // 120/min por faixa de IP (08/11, decisão do responsável; eram 30: no 4G a operadora divide o IP, CGNAT). Os 3/h e
+  // 5/dia por caixa de e-mail são do próprio formulário, contados em sequência no `criarConta` (S-30).
+  limite: (_dados, { ctx }) => [{ uso: 'cadastro_ip', valor: faixaDoIp(ctx.ip), maximo: 120, janela_s: 60 }],
   executar: (dados, ajuda) => comTempoMinimo(TEMPO_MINIMO_MS, () => criarConta(dados, ajuda)),
 })
 
