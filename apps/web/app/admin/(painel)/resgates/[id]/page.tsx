@@ -162,6 +162,8 @@ export default async function DetalheDaEntrega({
             <dl className={px('dados')}>
               <dt>Nome</dt>
               <dd>{d.destinatario}</dd>
+              <dt>CPF</dt>
+              <dd className={px('mono')}>{d.cpf}</dd>
               <dt>Endereço</dt>
               <dd>
                 {e === null

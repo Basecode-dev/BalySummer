@@ -321,8 +321,8 @@ function passoConferir(a: Ator): DefinicaoDoPasso {
 }
 
 /**
- * S-19: a planilha da logística traz o brinde conferido (pelo menos uma linha) e as colunas do contrato, sem CPF. A
- * CLI só mostra quantas linhas e as colunas; a varredura de saída do roteiro confere que o endereço e o celular
+ * S-19: a planilha da logística traz o brinde conferido (pelo menos uma linha) e as colunas do contrato (com o CPF
+ * desde 04/12, P-393, para a NF-e do envio). A CLI só mostra quantas linhas e as colunas; a varredura de saída do roteiro confere que o endereço e o celular
  * sintéticos não aparecem.
  */
 function passoPlanilha(l: Ator): DefinicaoDoPasso {
@@ -335,10 +335,9 @@ function passoPlanilha(l: Ator): DefinicaoDoPasso {
         if (JSON.stringify(colunas) !== JSON.stringify(COLUNAS_DA_PLANILHA)) {
           return falhou('a planilha não veio com as colunas do contrato')
         }
-        if (colunas.some((c) => typeof c === 'string' && /cpf/i.test(c))) return falhou('a planilha trouxe o CPF')
         const linhas = typeof d.linhas === 'number' ? d.linhas : 0
         return linhas >= 1
-          ? certo(`planilha com ${String(linhas)} brinde(s) a enviar, ${String(colunas.length)} colunas, sem CPF`)
+          ? certo(`planilha com ${String(linhas)} brinde(s) a enviar, ${String(colunas.length)} colunas`)
           : falhou('a planilha não trouxe o brinde conferido')
       }),
   }

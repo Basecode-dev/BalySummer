@@ -59,6 +59,7 @@ const RESGATE = {
   pontos: 30,
   premio: { nome: '01 ioiô BALY', modelo: 'Ioiô Baly' },
   destinatario: 'Ana Sintética',
+  cpf: '529.982.247-25',
   endereco: null,
   celular: null,
   enderecos_outras_contas: 0,

@@ -604,7 +604,7 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     expect(passo?.evidencia).toContain('sem o ritmo')
   })
 
-  test('S-19: a planilha sem o brinde conferido, sem as colunas do contrato ou com CPF reprova o passo', async () => {
+  test('S-19: a planilha sem o brinde conferido, sem as colunas do contrato ou com uma coluna a mais reprova o passo', async () => {
     for (const planilha of [
       okJson({ linhas: 0, cortado: false, arquivo: 'x.csv', colunas: [...COLUNAS_DA_PLANILHA] }),
       okJson({ linhas: 1, cortado: false, arquivo: 'x.csv', colunas: [...COLUNAS_DA_PLANILHA, 'CPF'] }),

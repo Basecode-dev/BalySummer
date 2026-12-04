@@ -107,7 +107,7 @@ describe('conferencia listar: auditor, gestão e logística; do mais antigo; nom
 })
 
 describe('conferencia ver: o pedido, decifrado só aqui', () => {
-  test('nome completo, CPF mascarado, e-mail, celular, endereço com a referência; nada cifrado sai', async () => {
+  test('nome completo, CPF completo (para a NF-e do envio, 04/12), e-mail, celular, endereço com a referência; nada cifrado sai', async () => {
     const amb = montarResgate()
     amb.responder('redemption_review_detail', () => ({
       data: pedido(amb, {
@@ -119,7 +119,7 @@ describe('conferencia ver: o pedido, decifrado só aqui', () => {
     if (!r.ok) throw new Error(r.erro)
     expect(r.dados.participante).toEqual({
       nome: 'Juliana Pereira Souza',
-      cpf: '***.982.247-**',
+      cpf: '529.982.247-25',
       email: 'juliana@teste.local',
       celular: '(11) 98765-4321',
       situacao: 'ativo',
@@ -129,7 +129,7 @@ describe('conferencia ver: o pedido, decifrado só aqui', () => {
     })
     expect(r.dados.endereco).toMatchObject({ logradouro: 'Avenida Paulista', referencia: 'Portão azul' })
     expect(r.dados.dados_atualizados_em).toBeNull()
-    expect(JSON.stringify(r)).not.toMatch(/_enc|98765432|9b1e8c52|52998224725/)
+    expect(JSON.stringify(r)).not.toMatch(/_enc|98765432|9b1e8c52/)
     expect(amb.acessos).toEqual(['conferencia.ver'])
   })
 

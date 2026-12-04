@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { cursorDoId } from '../conta/avisos.ts'
 import { decifrarCelular } from '../cripto/celular.ts'
-import { cpfMascaradoDaCifra } from '../cripto/cpfDaEquipe.ts'
+import { cpfCompletoDaCifra } from '../cripto/cpfDaEquipe.ts'
 import { nomeAbreviado } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import { servico } from '../nucleo/servico.ts'
@@ -141,7 +141,7 @@ export const verPessoa = servico({
       id: d.id,
       participante: {
         nome: p.nome,
-        cpf: cpfMascaradoDaCifra(ajuda, p.id, p.cpf_enc),
+        cpf: cpfCompletoDaCifra(ajuda, p.id, p.cpf_enc),
         email: p.email,
         celular,
         situacao: p.situacao,

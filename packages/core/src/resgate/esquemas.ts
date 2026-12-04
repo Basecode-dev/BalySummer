@@ -195,6 +195,8 @@ export const saidaLogisticaVer = z.object({
   premio: z.object({ nome: z.string(), modelo: z.string() }),
   /** **L**: nome completo, só para a logística. */
   destinatario: z.string(),
+  /** **L** (P-393, 04/12): o CPF inteiro, `000.000.000-00`, para a NF-e do envio; oculto se a cifra não abre. */
+  cpf: z.string(),
   /** **L**: decifrado só aqui; nulo se a cifra não abre (resgate antigo) ou o brinde ainda espera o endereço. */
   endereco: enderecoDecifrado.nullable(),
   /** Quantas outras contas já pediram resgate para o mesmo endereço (CEP, número e complemento). */

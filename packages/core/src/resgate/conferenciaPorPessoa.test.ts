@@ -133,7 +133,7 @@ describe('conferencia verPessoa: o grupo, decifrado só aqui', () => {
     if (!r.ok) throw new Error(r.erro)
     expect(r.dados.participante).toEqual({
       nome: 'Juliana Pereira Souza',
-      cpf: '***.982.247-**',
+      cpf: '529.982.247-25',
       email: 'juliana@teste.local',
       celular: '(11) 98765-4321',
       situacao: 'ativo',
@@ -144,7 +144,7 @@ describe('conferencia verPessoa: o grupo, decifrado só aqui', () => {
     expect(r.dados.endereco).toMatchObject({ logradouro: 'Avenida Paulista', referencia: 'Portão azul' })
     expect(r.dados.brindes.map((b) => b.id)).toEqual([41, 57, 63])
     expect(r.dados.outros_brindes).toHaveLength(1)
-    expect(JSON.stringify(r)).not.toMatch(/_enc|98765432|9b1e8c52|52998224725/)
+    expect(JSON.stringify(r)).not.toMatch(/_enc|98765432|9b1e8c52/)
     expect(amb.chamadasDe('redemption_review_person')[0]?.args).toMatchObject({ p_id: 57 })
     expect(amb.acessos).toEqual(['conferencia.verPessoa'])
   })

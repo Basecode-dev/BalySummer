@@ -32,7 +32,12 @@ function linha(amb: Amb, extra: Record<string, unknown> = {}) {
     confirmado_em: '2026-11-20T13:05:00+00:00',
     prazo_postagem_ate: '2026-12-20T13:05:00+00:00',
     atrasado: false,
-    participante: { id: DONO, nome: 'Juliana Pereira Souza', email: 'juliana@teste.local' },
+    participante: {
+      id: DONO,
+      nome: 'Juliana Pereira Souza',
+      email: 'juliana@teste.local',
+      cpf_enc: amb.cripto.cifrar('52998224725', `profiles.cpf_enc:${DONO}`),
+    },
     telefone_enc: amb.cripto.cifrar('11987654321', aadDoCelular(DONO)),
     endereco_enc: cifrarEndereco(amb.cripto, DONO, esquemaEndereco.parse({ ...ENDERECO, referencia: 'Portão azul' })),
     ...extra,
@@ -92,6 +97,8 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
       '20/12/2026 10:05',
       'Não',
       'Juliana Pereira Souza',
+      // P-393: o CPF inteiro, para a NF-e do envio.
+      '529.982.247-25',
       'juliana@teste.local',
       '(11) 98765-4321',
       // Guardado só com dígitos; com o hífen, o Excel não corta o zero da frente.
@@ -116,6 +123,8 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
       '24/11/2026 23:00',
       'Sim',
       'Rafael Lima',
+      // Sem a cifra do CPF (anonimizado): vazio, sem registro.
+      '',
       '',
       '',
       '',
@@ -152,7 +161,7 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
     responder(amb, [linha(amb, { participante: { id: DONO, nome: '=cmd|calc', email: '@x' } })])
     const r = await chamar(amb, amb.logistica.token)
     if (!r.ok) throw new Error(r.erro)
-    expect(r.dados.csv).toContain('"\'=cmd|calc";"\'@x"')
+    expect(r.dados.csv).toContain('"\'=cmd|calc";"";"\'@x"')
   })
 
   test('cifra que não abre (de outra conta): campos vazios, registrada sem o dado, sem derrubar a planilha', async () => {
@@ -161,12 +170,20 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
       linha(amb, {
         telefone_enc: amb.cripto.cifrar('11987654321', aadDoCelular(OUTRO)),
         endereco_enc: cifrarEndereco(amb.cripto, OUTRO, esquemaEndereco.parse(ENDERECO)),
+        participante: {
+          id: DONO,
+          nome: 'Juliana Pereira Souza',
+          email: null,
+          cpf_enc: amb.cripto.cifrar('52998224725', `profiles.cpf_enc:${OUTRO}`),
+        },
       }),
     ])
     const r = await chamar(amb, amb.logistica.token)
     if (!r.ok) throw new Error(r.erro)
     const [, primeira] = celulas(r.dados.csv)
-    expect(primeira?.slice(12)).toEqual(['', '', '', '', '', '', '', '', ''])
+    expect(primeira?.slice(11)).toEqual(['', '', '', '', '', '', '', '', '', '', ''])
+    expect(amb.registros).toContainEqual(expect.objectContaining({ detalhe: 'cpf_enc_nao_abre' }))
+    expect(JSON.stringify(amb.registros)).not.toMatch(/982|52998224725/)
     expect(amb.registros).toContainEqual(expect.objectContaining({ detalhe: 'endereco_nao_decifrado' }))
     expect(amb.registros).toContainEqual(expect.objectContaining({ detalhe: 'telefone_enc_nao_abre' }))
     expect(JSON.stringify(amb.registros)).not.toContain('98765')

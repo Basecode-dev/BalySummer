@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { cursorDoId } from '../conta/avisos.ts'
 import { decifrarCelular } from '../cripto/celular.ts'
-import { cpfMascaradoDaCifra } from '../cripto/cpfDaEquipe.ts'
+import { cpfCompletoDaCifra } from '../cripto/cpfDaEquipe.ts'
 import { nomeAbreviado } from '../cripto/mascaras.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import type { SobrescritaSql } from '../nucleo/mapaSql.ts'
@@ -121,7 +121,7 @@ const DETALHE = z.object({
 
 /**
  * O pedido (quem confere, só em conferência): o nome completo e o que o participante informou (endereço com a
- * referência, celular), decifrados só aqui; o CPF mascarado; o e-mail, para falar com ele. Cifra que não abre → nulo,
+ * referência, celular), decifrados só aqui; o CPF completo (NF-e do envio, 04/12); o e-mail, para falar com ele. Cifra que não abre → nulo,
  * registrado. Conta própria ou ligada → `conflito_interesse` (o banco avisa a gestão).
  */
 export const ver = servico({
@@ -157,7 +157,7 @@ export const ver = servico({
       atrasado: d.atrasado,
       participante: {
         nome: p.nome,
-        cpf: cpfMascaradoDaCifra(ajuda, p.id, p.cpf_enc),
+        cpf: cpfCompletoDaCifra(ajuda, p.id, p.cpf_enc),
         email: p.email,
         celular,
         situacao: p.situacao,

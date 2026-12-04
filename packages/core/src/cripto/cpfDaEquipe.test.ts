@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { envDeTeste } from '../config/env.fixture.ts'
-import { CPF_OCULTO, cpfMascaradoDaCifra } from './cpfDaEquipe.ts'
+import { CPF_OCULTO, cpfCompletoDaCifra, cpfMascaradoDaCifra } from './cpfDaEquipe.ts'
 import { criarCripto } from './index.ts'
 
 /**
@@ -48,5 +48,23 @@ describe('CPF mascarado para a equipe (a partir da cifra da linha)', () => {
     expect(saida).not.toContain(CPF)
     expect(saida).not.toContain('529.982.247-25')
     expect(saida.replace(/\D/g, '')).toHaveLength(6)
+  })
+})
+
+describe('CPF completo, só na conferência do resgate (NF-e do envio, 04/12)', () => {
+  test('decifra com o AAD da linha e formata: 529.982.247-25', () => {
+    const { ajuda: a, registrar } = ajuda()
+    expect(cpfCompletoDaCifra(a, DONO, cripto.cifrar(CPF, `profiles.cpf_enc:${DONO}`))).toBe('529.982.247-25')
+    expect(registrar).not.toHaveBeenCalled()
+  })
+
+  test('sem cifra → oculto; cifra de outra linha, corrompida ou com CPF inválido → oculta e registrada, sem o CPF', () => {
+    const { ajuda: a, registrar } = ajuda()
+    expect(cpfCompletoDaCifra(a, DONO, null)).toBe(CPF_OCULTO)
+    expect(cpfCompletoDaCifra(a, DONO, cripto.cifrar(CPF, `profiles.cpf_enc:${OUTRO}`))).toBe(CPF_OCULTO)
+    expect(cpfCompletoDaCifra(a, DONO, 'v1:lixo:lixo:lixo')).toBe(CPF_OCULTO)
+    expect(cpfCompletoDaCifra(a, DONO, cripto.cifrar('123', `profiles.cpf_enc:${DONO}`))).toBe(CPF_OCULTO)
+    expect(registrar.mock.calls).toEqual([['cpf_enc_nao_abre'], ['cpf_enc_nao_abre'], ['cpf_enc_nao_abre']])
+    expect(JSON.stringify(registrar.mock.calls)).not.toContain(CPF)
   })
 })
