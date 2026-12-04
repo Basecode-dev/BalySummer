@@ -23,7 +23,7 @@
  *   endereço completos: a CLI **nunca** mostra as linhas (nem no `--json`), só quantas são e as colunas.
  */
 import { parseArgs } from 'node:util'
-import { mascararCelular } from '@baly/core/cripto'
+import { mascararCelular, mascararCpf } from '@baly/core/cripto'
 import { logistica, participante } from '@baly/core/resgate'
 import type { SaidaLogisticaVer, SaidaNaoEntregue, SaidaReenviar } from '@baly/core/resgate'
 import type { CodigoErro, Resultado } from '@baly/core/nucleo'
@@ -63,6 +63,8 @@ export function detalheParaImprimir(d: SaidaLogisticaVer) {
     endereco_decifrado: d.endereco !== null,
     // resgate_celular: o celular também não sai inteiro na CLI (a tela da logística mostra).
     celular: d.celular === null ? null : mascararCelular(d.celular),
+    // P-393: a tela da logística mostra o CPF inteiro; a CLI, nunca.
+    cpf: mascararCpf(d.cpf),
   }
 }
 
@@ -122,7 +124,7 @@ const ver: Comando = {
       const e = d.endereco
       return [
         `${d.protocolo} · ${d.status} · ${d.premio.nome} (${d.premio.modelo}) · ${String(d.pontos)} pontos`,
-        `Destinatário: ${d.destinatario}`,
+        `Destinatário: ${d.destinatario} · CPF ${d.cpf}`,
         e === null
           ? d.status === 'aguardando_endereco'
             ? 'Endereço: aguardando o participante cadastrar no perfil'

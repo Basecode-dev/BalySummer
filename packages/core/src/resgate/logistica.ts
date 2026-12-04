@@ -7,6 +7,7 @@ import { ehLinkDeRastreio } from '../nucleo/link.ts'
 import type { CodigoErro } from '../nucleo/erros.ts'
 import type { SobrescritaSql } from '../nucleo/mapaSql.ts'
 import { servico } from '../nucleo/servico.ts'
+import { cpfCompletoDaCifra } from '../cripto/cpfDaEquipe.ts'
 import { decifrarEndereco } from './endereco.ts'
 import {
   entradaAvancar,
@@ -106,7 +107,8 @@ const DETALHE = z.object({
   rastreio: z.string().nullable(),
   ...prazo,
   premio: z.object({ nome: z.string(), modelo: z.string() }),
-  participante: z.object({ id: z.uuid(), nome: z.string() }),
+  // P-393: com padrão, para o detalhe não cair entre o deploy e o `aplicar` da cpf_na_logistica.
+  participante: z.object({ id: z.uuid(), nome: z.string(), cpf_enc: z.string().nullable().default(null) }),
   endereco_enc: z.string().nullable(),
   enderecos_outras_contas: z.int().min(0),
   // resgate_celular (10/11): com padrão, para o detalhe não cair entre o deploy e o `aplicar`.
@@ -151,7 +153,8 @@ const DETALHE = z.object({
  * L2 (só logística): o endereço é decifrado aqui, com a AAD do dono; cada leitura vai para a auditoria e conta no
  * teto de 120 por hora (`address_cap` devolvido → `limite_excedido`). Cifra que não abre → `endereco: null`.
  * resgate_celular (10/11): o celular do pedido (ou o do perfil, no pedido antigo), decifrado e completo; o ponto de
- * referência vem no endereço; os outros brindes da mesma pessoa, para juntar num envio só.
+ * referência vem no endereço; os outros brindes da mesma pessoa, para juntar num envio só. P-393 (04/12): o CPF
+ * inteiro, para a NF-e do envio.
  */
 export const ver = servico({
   nome: 'logistica.ver',
@@ -187,6 +190,7 @@ export const ver = servico({
       pontos: d.pontos,
       premio: d.premio,
       destinatario: d.participante.nome,
+      cpf: cpfCompletoDaCifra(ajuda, d.participante.id, d.participante.cpf_enc),
       endereco,
       enderecos_outras_contas: d.enderecos_outras_contas,
       celular,

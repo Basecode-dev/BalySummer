@@ -18,7 +18,7 @@ const PEDIDO = saidaConferenciaVer.parse({
   atrasado: false,
   participante: {
     nome: 'Ana Sintética',
-    cpf: '***.982.247-**',
+    cpf: '529.982.247-25',
     email: 'ana@teste.local',
     celular: '(11) 90000-0001',
     situacao: 'ativo',
@@ -38,6 +38,13 @@ describe('conferencia ver (texto)', () => {
     expect(texto).not.toContain('ATENÇÃO')
     expect(texto).not.toContain('90000-0001')
     expect(texto).not.toContain('ana@teste.local')
+  })
+
+  test('04/12: o serviço devolve o CPF completo (NF-e do envio), e a CLI continua mascarando (texto e --json)', () => {
+    const imprimivel = pedidoParaImprimir(PEDIDO)
+    expect(imprimivel.participante.cpf).toBe('***.982.247-**')
+    expect(JSON.stringify(imprimivel)).not.toMatch(/529\.982\.247-25|52998224725/)
+    expect(textoDoPedido(imprimivel)).toContain('CPF ***.982.247-**')
   })
 
   test('com troca: o destaque com a hora da última troca', () => {
@@ -84,7 +91,16 @@ describe('S-21: conferencia ver-pessoa (texto) e --ids', () => {
     expect(texto).toContain('ATENÇÃO: dados alterados em 2026-11-13T13:01:00.000Z')
     expect(texto).toContain('conferencia confirmar-todos --ids 41,57')
     const tudo = JSON.stringify(impresso) + texto
-    for (const dado of ['90000-0001', 'ana@teste.local', 'Paulista', '1578', 'Apto 12', 'Portão azul', '01310100']) {
+    for (const dado of [
+      '529.982.247-25',
+      '90000-0001',
+      'ana@teste.local',
+      'Paulista',
+      '1578',
+      'Apto 12',
+      'Portão azul',
+      '01310100',
+    ]) {
       expect(tudo).not.toContain(dado)
     }
   })

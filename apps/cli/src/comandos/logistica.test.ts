@@ -16,6 +16,7 @@ const DETALHE: SaidaLogisticaVer = {
   pontos: 30,
   premio: { nome: 'Garrafa', modelo: 'Inox 500 ml' },
   destinatario: 'Persona Teste Sintetica',
+  cpf: '529.982.247-25',
   endereco: {
     cep: '01310100',
     logradouro: 'Avenida Paulista',
@@ -50,6 +51,12 @@ describe('logistica ver na CLI: o endereço completo nunca sai no terminal (nem 
     expect(impresso).toContain('01310-***')
     expect(impresso).toContain('São Paulo')
     expect(impresso).toContain('"endereco_decifrado":true')
+  })
+
+  test('P-393: a tela mostra o CPF inteiro; a CLI, só o meio (texto e --json)', () => {
+    const impresso = detalheParaImprimir(DETALHE)
+    expect(impresso.cpf).toBe('***.982.247-**')
+    expect(JSON.stringify(impresso)).not.toMatch(/529\.982\.247-25|52998224725/)
   })
 
   test('cifra que não abriu: endereco nulo e a marca falsa', () => {

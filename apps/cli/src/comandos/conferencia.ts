@@ -1,7 +1,8 @@
 /**
  * `pnpm cli conferencia <ação>` (auditoria_resgates, 10/11): a conferência dos pedidos de resgate pelo auditor, com a
  * sessão da equipe (`admin entrar`, pasta `…\equipe\`). Como no `logistica ver`, o endereço, o celular e o e-mail que
- * o `conferencia ver` traz **não** saem inteiros na CLI (nem no `--json`): a tela do auditor é que os mostra.
+ * o `conferencia ver` traz (e o CPF, que a tela mostra inteiro desde 04/12) **não** saem inteiros na CLI (nem no
+ * `--json`): a tela do auditor é que os mostra.
  *
  * - `conferencia listar [--cursor c] [--limite n]` → `{itens[{id, protocolo, participante, situacao, premio, pontos,
  *   confirmado_em, prazo_postagem_ate, atrasado, abertos_da_pessoa}], proximo_cursor}`;
@@ -21,7 +22,7 @@
  * - `conferencia devolver-todos --ids 41,57 --texto "10 a 400"` → `{ids, status:'disponivel'}`.
  */
 import { parseArgs } from 'node:util'
-import { mascararCelular, mascararEmail } from '@baly/core/cripto'
+import { mascararCelular, mascararCpf, mascararEmail } from '@baly/core/cripto'
 import { conferencia } from '@baly/core/resgate'
 import type { SaidaConferenciaVer, SaidaConferenciaVerPessoa } from '@baly/core/resgate'
 import type { Comando } from '../comando.ts'
@@ -39,6 +40,7 @@ export function pedidoParaImprimir(d: SaidaConferenciaVer) {
     ...d,
     participante: {
       ...p,
+      cpf: mascararCpf(p.cpf),
       email: p.email === null ? null : mascararEmail(p.email),
       celular: p.celular === null ? null : mascararCelular(p.celular),
     },
@@ -182,6 +184,7 @@ export function grupoParaImprimir(d: SaidaConferenciaVerPessoa) {
     ...d,
     participante: {
       ...p,
+      cpf: mascararCpf(p.cpf),
       email: p.email === null ? null : mascararEmail(p.email),
       celular: p.celular === null ? null : mascararCelular(p.celular),
     },

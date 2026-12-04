@@ -1,5 +1,6 @@
 -- planilha_logistica (S-19, 26/11/2026): a planilha da logística com os brindes que faltam enviar (endereço
--- conferido e separados), do prazo mais perto ao mais longe, até 5.000, sem CPF; só a logística; 5 por hora; cada
+-- conferido e separados), do prazo mais perto ao mais longe, até 5.000 (com a cifra do CPF desde 04/12, P-393); só a
+-- logística; 5 por hora; cada
 -- exportação com alerta à gestão.
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
@@ -84,21 +85,23 @@ select is(
      from jsonb_object_keys(pg_temp.nossas(current_setting('t.p1')::jsonb) -> 0) as k),
   'atrasado,confirmado_em,endereco_enc,entrega,faixa_pontos,id,modelo,modelo_escolhido,participante,prazo_postagem_ate,'
   'premio,protocolo,status,telefone_enc',
-  'cada linha: as colunas da planilha e as cifras do celular e do endereço; nada de CPF');
+  'cada linha: as colunas da planilha e as cifras do celular e do endereço');
 select is(
   (select string_agg(k, ',' order by k collate "C")
      from jsonb_object_keys(pg_temp.nossas(current_setting('t.p1')::jsonb) #> '{0,participante}') as k),
-  'email,id,nome', 'o participante: id (para decifrar), nome e e-mail');
-select ok(position('cpf' in pg_temp.nossas(current_setting('t.p1')::jsonb)::text) = 0
-          and position('Y3BmLWNpZnJh' in current_setting('t.p1')) = 0,
-  'nenhum CPF na resposta (nem a cifra)');
+  'cpf_enc,email,id,nome', 'o participante: id (para decifrar), nome, e-mail e a cifra do CPF (P-393)');
+select ok((select bool_and(e #>> '{participante,cpf_enc}' = 'v1:aXY=:Y3BmLWNpZnJh:dGFn')
+             from jsonb_array_elements(pg_temp.nossas(current_setting('t.p1')::jsonb)) as t (e))
+          and position('cpf_hash' in current_setting('t.p1')) = 0,
+  'P-393: a cifra do CPF de cada linha, para a NF-e do envio; o HMAC do CPF nunca sai');
 select is(pg_temp.nossas(current_setting('t.p1')::jsonb) -> 1,
   (select jsonb_build_object(
             'id', d.id, 'protocolo', d.protocolo, 'status', 'aprovado', 'premio', 'Planilha Faixa',
             'faixa_pontos', 98201, 'modelo', 'Ioiô da planilha', 'modelo_escolhido', null, 'entrega', 'casa',
             'confirmado_em', d.confirmado_em, 'prazo_postagem_ate', d.prazo_postagem_ate, 'atrasado', false,
             'participante', jsonb_build_object('id', pg_temp.u(11), 'nome', 'Participante Planilha 11',
-                                               'email', 'planilha-11@teste.local'),
+                                               'email', 'planilha-11@teste.local',
+                                               'cpf_enc', 'v1:aXY=:Y3BmLWNpZnJh:dGFn'),
             'telefone_enc', 'v1:aXY=:cGVkaWRv:dGFn', 'endereco_enc', d.endereco_enc)
      from public.redemptions d where d.user_id = pg_temp.u(11)),
   'endereço conferido: todos os campos, com o celular do pedido');

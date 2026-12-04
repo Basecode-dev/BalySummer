@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { entradaVazia } from '../conta/esquemas.ts'
 import { decifrarCelular } from '../cripto/celular.ts'
+import { CPF_OCULTO, cpfCompletoDaCifra } from '../cripto/cpfDaEquipe.ts'
 import { falha, ok } from '../nucleo/erros.ts'
 import { servico } from '../nucleo/servico.ts'
 import { decifrarEndereco } from './endereco.ts'
@@ -13,7 +14,8 @@ import type { SaidaPlanilha } from './esquemas.ts'
  * o limite (5 por hora) e alerta a gestão a cada exportação (`logistics_sheet`, pgTAP 051). Aqui: o celular e o
  * endereço decifrados com a AAD do dono (como no `logistica ver`; cifra que não abre → células vazias, registrada sem
  * o dado) e o CSV para o Excel em português: `;`, UTF-8 com BOM, CRLF, toda célula entre aspas e a que começa com `=`,
- * `+`, `-` ou `@` com um apóstrofo na frente (injeção de fórmula, OWASP). **Sem CPF.** O arquivo não fica guardado em
+ * `+`, `-` ou `@` com um apóstrofo na frente (injeção de fórmula, OWASP). Com o CPF inteiro desde 04/12 (P-393: a
+ * NF-e do envio exige). O arquivo não fica guardado em
  * lugar nenhum: vai direto para o navegador de quem pediu.
  */
 
@@ -29,6 +31,7 @@ export const COLUNAS_DA_PLANILHA = [
   'Prazo de postagem',
   'Atrasado',
   'Nome',
+  'CPF',
   'E-mail',
   'Celular',
   'CEP',
@@ -56,7 +59,13 @@ const LINHA = z.object({
   confirmado_em: z.string().nullable(),
   prazo_postagem_ate: z.string().nullable(),
   atrasado: z.boolean(),
-  participante: z.object({ id: z.uuid(), nome: z.string(), email: z.string().nullable() }),
+  // P-393: com padrão, para a planilha não cair entre o deploy e o `aplicar` da cpf_na_logistica.
+  participante: z.object({
+    id: z.uuid(),
+    nome: z.string(),
+    email: z.string().nullable(),
+    cpf_enc: z.string().nullable().default(null),
+  }),
   telefone_enc: z.string().nullable(),
   endereco_enc: z.string().nullable(),
 })
@@ -135,6 +144,13 @@ export const planilha = servico({
     if (!lido.success) return falha('erro_interno')
     const { itens, cortado, gerado_em } = lido.data
     let enderecosQueNaoAbrem = 0
+    let cpfsQueNaoAbrem = 0
+    // Um registro por planilha (não um por linha): conta e registra no fim.
+    const contar = { cripto: () => ajuda.cripto(), registrar: () => (cpfsQueNaoAbrem += 1) }
+    const cpfDaLinha = (dono: string, cifra: string | null) => {
+      const cpf = cpfCompletoDaCifra(contar, dono, cifra)
+      return cpf === CPF_OCULTO ? '' : cpf
+    }
     const motivosDoCelular = new Set<string>()
 
     const linhas = itens.map((d) => {
@@ -159,6 +175,7 @@ export const planilha = servico({
         dataEHora(d.prazo_postagem_ate),
         d.atrasado ? 'Sim' : 'Não',
         d.participante.nome,
+        cpfDaLinha(dono, d.participante.cpf_enc),
         d.participante.email ?? '',
         celular,
         endereco === null ? '' : cepDaPlanilha(endereco.cep),
@@ -173,6 +190,7 @@ export const planilha = servico({
     })
     // Só o motivo, nunca o dado (nem quantos de quem).
     if (enderecosQueNaoAbrem > 0) ajuda.registrar('endereco_nao_decifrado')
+    if (cpfsQueNaoAbrem > 0) ajuda.registrar('cpf_enc_nao_abre')
     for (const motivo of motivosDoCelular) ajuda.registrar(motivo)
 
     const csv = `﻿${[COLUNAS_DA_PLANILHA, ...linhas].map((l) => l.map(celulaDaPlanilha).join(';')).join('\r\n')}\r\n`
