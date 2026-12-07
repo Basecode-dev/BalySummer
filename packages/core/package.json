@@ -36,8 +36,8 @@
     "./resgate/estoquePorItem": "./src/resgate/estoquePorItem.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.117.2",
-    "nodemailer": "10.2.1",
-    "zod": "4.6.6"
+    "@supabase/supabase-js": "2.120.0",
+    "nodemailer": "10.6.3",
+    "zod": "4.6.7"
   }
 }
