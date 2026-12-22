@@ -13,7 +13,7 @@ import { comoInteiro, opcional, texto } from '@/lib/equipe/formulario'
  * Depois de um passo que deu certo, **só a lista** é revalidada (`/admin/resgates`, tipo página; nunca `'layout'`, que
  * pegaria também `/admin/resgates/[id]`). O Next 16 devolve, na resposta da própria ação, a página de onde ela veio
  * (o detalhe) relida uma vez, sempre que há revalidação: é o único render do detalhe por passo, e cada um chama
- * `logistica ver` (auditado, `endereco_visto`, teto de 120 por hora). Por isso a tela não chama `router.refresh()`.
+ * `logistica ver` (auditado, `endereco_visto`, teto de 600 por hora). Por isso a tela não chama `router.refresh()`.
  */
 
 function releitura(): void {

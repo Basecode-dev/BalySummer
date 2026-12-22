@@ -102,8 +102,8 @@ select hasnt_function('public', 'advance_redemption', array['bigint', 'text'], '
 select hasnt_function('public', 'cancel_redemption', array['bigint', 'text'], 'cancel_redemption antiga não existe');
 select results_eq(
   $$ select chave::text, valor, so_migracao from public.settings where chave in ('resgates_hora', 'logistica_enderecos_hora') order by 1 $$,
-  $$ values ('logistica_enderecos_hora', '120'::jsonb, true), ('resgates_hora', '10'::jsonb, true) $$,
-  'parâmetros: 10 resgates por hora e 120 endereços por hora na logística (só migração)');
+  $$ values ('logistica_enderecos_hora', '600'::jsonb, true), ('resgates_hora', '10'::jsonb, true) $$,
+  'parâmetros: 10 resgates por hora e 600 endereços por hora por pessoa da equipe (só migração)');
 
 -- =====================================================================================================================
 -- Resgate pedido desligado e a concessão por faixa (S-09; regulamento 8.1, 8.2.1 e 8.8)

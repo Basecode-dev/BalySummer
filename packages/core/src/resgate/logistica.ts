@@ -151,7 +151,7 @@ const DETALHE = z.object({
 
 /**
  * L2 (só logística): o endereço é decifrado aqui, com a AAD do dono; cada leitura vai para a auditoria e conta no
- * teto de 120 por hora (`address_cap` devolvido → `limite_excedido`). Cifra que não abre → `endereco: null`.
+ * teto de 600 por hora (`address_cap` devolvido → `limite_excedido`). Cifra que não abre → `endereco: null`.
  * resgate_celular (10/11): o celular do pedido (ou o do perfil, no pedido antigo), decifrado e completo; o ponto de
  * referência vem no endereço; os outros brindes da mesma pessoa, para juntar num envio só. P-393 (04/12): o CPF
  * inteiro, para a NF-e do envio.

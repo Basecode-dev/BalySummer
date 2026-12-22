@@ -130,7 +130,7 @@ describe('logistica listar (L1): logística e gestão; nome abreviado; cursor op
   })
 })
 
-describe('logistica ver (L2): só logística; endereço decifrado só aqui; teto de 120 por hora', () => {
+describe('logistica ver (L2): só logística; endereço decifrado só aqui; teto de 600 por hora', () => {
   test('endereço decifrado com a AAD do dono, destinatário completo, cupons com cursor', async () => {
     const amb = montarResgate()
     amb.responder('redemption_detail_logistics', () => ({ data: detalhe(amb), error: null }))

@@ -23,7 +23,7 @@ const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
 
 /**
  * L2 a L5, portada 1:1 do `admin-resgate.html` do colega: o detalhe para a conferência e o despacho (só logística).
- * **Única tela com endereço**: cada carga vai para a auditoria (`endereco_visto`) e conta no teto de 120 por hora, por
+ * **Única tela com endereço**: cada carga vai para a auditoria (`endereco_visto`) e conta no teto de 600 por hora, por
  * isso nada de recarregar sozinha. Os cupons validados do participante ajudam a conferir; "Carregar mais" segue o
  * cursor deles. 10/11 (pedido da logística): o celular, o ponto de referência, a barra do prazo e os outros brindes
  * da mesma pessoa (para juntar num envio só). S-22 (P-346): com mais de um brinde no envio (os da pessoa para o mesmo
