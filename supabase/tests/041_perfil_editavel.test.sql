@@ -330,7 +330,9 @@ select results_eq(
               where v.schemaname in ('public', 'private') and v.definition ~* 'redemption_events') x
       order by x.nome collate "C" $$,
   $$ values ('private.lgpd_dados_titular'), ('private.resgate_resposta'), ('private.resumo_recalcular_minuto'),
-            ('private.resumo_recalcular_noite'), ('public.historico_resgates'), ('public.redemption_detail_logistics'),
+            ('private.resumo_recalcular_noite'), ('public.historico_resgates'),
+            -- S-32: a planilha lê só o último `enviado` (a data do envio); o `dados_atualizados` não entra.
+            ('public.logistics_sheet'), ('public.redemption_detail_logistics'),
             ('public.redemption_review_detail'),
             -- S-21: o grupo lê a versão de cada brinde (`dados_atualizados` e `solicitado`, como o pedido de um brinde só)
             -- e a confirmação do grupo confere a D30 de cada um (como a `release_redemption`).

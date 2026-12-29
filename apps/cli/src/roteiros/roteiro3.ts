@@ -322,13 +322,14 @@ function passoConferir(a: Ator): DefinicaoDoPasso {
 
 /**
  * S-19: a planilha da logística traz o brinde conferido (pelo menos uma linha) e as colunas do contrato (com o CPF
- * desde 04/12, P-393, para a NF-e do envio). A CLI só mostra quantas linhas e as colunas; a varredura de saída do roteiro confere que o endereço e o celular
- * sintéticos não aparecem.
+ * desde 04/12, P-393, para a NF-e do envio, e o rastreio desde a S-32), com o filtro em "Endereço conferido". A CLI só
+ * mostra quantas linhas e as colunas; a varredura de saída do roteiro confere que o endereço e o celular sintéticos não
+ * aparecem.
  */
 function passoPlanilha(l: Ator): DefinicaoDoPasso {
   return {
     comando: 'logistica planilha',
-    chamada: () => ({ args: json(CONTRATO_DA_CLI_3.comandos.planilha), env: l.env }),
+    chamada: () => ({ args: json([...CONTRATO_DA_CLI_3.comandos.planilha, '--status', 'aprovado']), env: l.env }),
     verificar: (r) =>
       exigirSucesso(r, (d) => {
         const colunas = Array.isArray(d.colunas) ? d.colunas : []
@@ -337,7 +338,7 @@ function passoPlanilha(l: Ator): DefinicaoDoPasso {
         }
         const linhas = typeof d.linhas === 'number' ? d.linhas : 0
         return linhas >= 1
-          ? certo(`planilha com ${String(linhas)} brinde(s) a enviar, ${String(colunas.length)} colunas`)
+          ? certo(`planilha com ${String(linhas)} brinde(s) conferido(s), ${String(colunas.length)} colunas`)
           : falhou('a planilha não trouxe o brinde conferido')
       }),
   }

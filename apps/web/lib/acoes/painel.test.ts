@@ -224,6 +224,18 @@ describe('logística', () => {
     ])
   })
 
+  test('S-32: a planilha leva só a situação do filtro (sem ela, todas; o que não é texto, para o Zod recusar)', async () => {
+    await logisticaAcoes.baixarPlanilha('enviado')
+    await logisticaAcoes.baixarPlanilha(undefined)
+    await logisticaAcoes.baixarPlanilha({ status: 'enviado' })
+    expect(d.chamadas).toEqual([
+      { area: 'equipe', servico: logistica.planilha, entrada: { status: 'enviado' } },
+      { area: 'equipe', servico: logistica.planilha, entrada: {} },
+      { area: 'equipe', servico: logistica.planilha, entrada: { status: { status: 'enviado' } } },
+    ])
+    expect(d.revalidatePath).not.toHaveBeenCalled()
+  })
+
   test('falha: não relê', async () => {
     d.estado.resposta = { ok: false, erro: 'resgate_final', mensagem: 'Concluído' }
     await logisticaAcoes.avancar(5, formulario({}))
