@@ -4,10 +4,10 @@ import { contexto, ENDERECO, montarResgate } from './dubles.fixture.ts'
 import { cifrarEndereco } from './endereco.ts'
 import { esquemaEndereco } from './esquemas.ts'
 import { logistica } from './index.ts'
-import { celulaDaPlanilha, COLUNAS_DA_PLANILHA } from './planilha.ts'
+import { celulaDaPlanilha, celulaDoRastreio, COLUNAS_DA_PLANILHA } from './planilha.ts'
 
 /**
- * S-19 (P-341): a planilha da logística (CSV) com os brindes que faltam enviar. O banco escolhe as linhas, conta o
+ * S-19 (P-341), S-32 (P-397): a planilha da logística (CSV), com a situação do filtro. O banco escolhe as linhas, conta o
  * limite e alerta a gestão (pgTAP 051); o serviço decifra o celular e o endereço com a AAD do dono (como no `logistica
  * ver`) e monta o CSV para o Excel em português: `;`, UTF-8 com BOM, CRLF e célula que começa com `=`, `+`, `-` ou `@`
  * neutralizada (injeção de fórmula).
@@ -40,6 +40,9 @@ function linha(amb: Amb, extra: Record<string, unknown> = {}) {
     },
     telefone_enc: amb.cripto.cifrar('11987654321', aadDoCelular(DONO)),
     endereco_enc: cifrarEndereco(amb.cripto, DONO, esquemaEndereco.parse({ ...ENDERECO, referencia: 'Portão azul' })),
+    rastreio: null,
+    rastreio_url: null,
+    enviada_em: null,
     ...extra,
   }
 }
@@ -60,7 +63,18 @@ function celulas(csv: string): string[][] {
     .map((l) => l.split(';').map((c) => c.replace(/^"|"$/g, '').replace(/""/g, '"')))
 }
 
-describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
+/** Um brinde que já saiu: o banco não manda as cifras (S-32). */
+const ENVIADO = {
+  status: 'enviado',
+  participante: { id: DONO, nome: 'Juliana Pereira Souza', email: 'juliana@teste.local', cpf_enc: null },
+  telefone_enc: null,
+  endereco_enc: null,
+  rastreio: 'AA123456789BR',
+  rastreio_url: 'https://rastreamento.correios.com.br/app/index.php',
+  enviada_em: '2026-12-01T17:30:00+00:00',
+}
+
+describe('logistica planilha (S-19, S-32): os brindes da situação escolhida, em CSV', () => {
   test('CSV para o Excel: BOM, ";", CRLF, o cabeçalho e cada brinde com o celular e o endereço decifrados', async () => {
     const amb = montarResgate()
     responder(amb, [
@@ -80,7 +94,7 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
     ])
     const r = await chamar(amb, amb.logistica.token)
     if (!r.ok) throw new Error(r.erro)
-    expect(r.dados).toMatchObject({ linhas: 2, cortado: false, arquivo: 'brindes-a-enviar-2026-11-26-1530.csv' })
+    expect(r.dados).toMatchObject({ linhas: 2, cortado: false, arquivo: 'entregas-todas-2026-11-26-1530.csv' })
     expect(r.dados.csv.startsWith('﻿"Protocolo";"Situação";')).toBe(true)
     expect(r.dados.csv.endsWith('\r\n')).toBe(true)
     const [cabecalho, primeira, segunda] = celulas(r.dados.csv)
@@ -110,6 +124,10 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
       'São Paulo',
       'SP',
       'Portão azul',
+      // S-32: ainda não saiu.
+      '',
+      '',
+      '',
     ])
     expect(segunda).toEqual([
       'BALY-2026-000124',
@@ -135,12 +153,89 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
       '',
       '',
       '',
+      '',
+      '',
+      '',
     ])
     // Nada interno sai: nem as cifras, nem o id do dono.
     expect(r.dados.csv).not.toContain(DONO)
     expect(r.dados.csv).not.toContain('v1:')
     expect(amb.acessos).toEqual(['logistica.planilha'])
     expect(amb.registros).toEqual([])
+  })
+
+  test('S-32: a situação do filtro vai ao banco (todas = nula) e ao nome do arquivo', async () => {
+    const amb = montarResgate()
+    responder(amb, [])
+    for (const [entrada, status, arquivo] of [
+      [{}, null, 'todas'],
+      [{ status: 'aprovado' }, 'aprovado', 'endereco-conferido'],
+      [{ status: 'separado' }, 'separado', 'separadas'],
+      [{ status: 'enviado' }, 'enviado', 'enviadas'],
+      [{ status: 'entregue' }, 'entregue', 'entregues'],
+      [{ status: 'nao_entregue' }, 'nao_entregue', 'nao-entregues'],
+      [{ status: 'cancelado' }, 'cancelado', 'canceladas'],
+    ] as const) {
+      const r = await chamar(amb, amb.logistica.token, entrada)
+      if (!r.ok) throw new Error(r.erro)
+      expect(amb.chamadasDe('logistics_sheet').at(-1)).toMatchObject({ args: { p_status: status } })
+      expect(r.dados.arquivo).toBe(`entregas-${arquivo}-2026-11-26-1530.csv`)
+    }
+  })
+
+  test('S-32: o enviado traz o código, o link e a data do envio, sem CPF, celular nem endereço', async () => {
+    const amb = montarResgate()
+    responder(amb, [
+      linha(amb, ENVIADO),
+      linha(amb, { ...ENVIADO, status: 'entregue' }),
+      linha(amb, { ...ENVIADO, status: 'nao_entregue' }),
+      linha(amb, { ...ENVIADO, status: 'cancelado', rastreio: null, rastreio_url: null, enviada_em: null }),
+    ])
+    const r = await chamar(amb, amb.logistica.token)
+    if (!r.ok) throw new Error(r.erro)
+    const [cabecalho, ...linhas] = celulas(r.dados.csv)
+    expect(cabecalho?.slice(-3)).toEqual(['Código de rastreio', 'Link de rastreio', 'Enviada em'])
+    expect(linhas.map((l) => l[1])).toEqual(['Enviada', 'Entregue', 'Não entregue', 'Cancelada'])
+    expect(linhas[0]?.slice(10)).toEqual([
+      'Juliana Pereira Souza',
+      '',
+      'juliana@teste.local',
+      ...Array.from({ length: 9 }, () => ''),
+      'AA123456789BR',
+      'https://rastreamento.correios.com.br/app/index.php',
+      '01/12/2026 14:30',
+    ])
+    expect(linhas[3]?.slice(-3)).toEqual(['', '', ''])
+    expect(amb.registros).toEqual([])
+  })
+
+  test('S-32: quem excluiu a conta (nome e e-mail nulos) sai vazio, sem derrubar a planilha', async () => {
+    const amb = montarResgate()
+    responder(amb, [linha(amb, { ...ENVIADO, participante: { id: DONO, nome: null, email: null, cpf_enc: null } })])
+    const r = await chamar(amb, amb.logistica.token)
+    if (!r.ok) throw new Error(r.erro)
+    expect(celulas(r.dados.csv)[1]?.slice(10, 13)).toEqual(['', '', ''])
+  })
+
+  test('S-32: código só com números, longo ou com zero na frente, vai como texto; o resto, como as outras células', () => {
+    expect(celulaDoRastreio('12345678901234')).toBe('"=""12345678901234"""')
+    expect(celulaDoRastreio('0012345')).toBe('"=""0012345"""')
+    expect(celulaDoRastreio('12345678901')).toBe('"12345678901"')
+    expect(celulaDoRastreio('AA123456789BR')).toBe('"AA123456789BR"')
+    // Só dígitos entram na forma de texto: uma fórmula continua neutralizada.
+    expect(celulaDoRastreio('=1+1')).toBe(celulaDaPlanilha('=1+1'))
+    expect(celulaDoRastreio('0"&A1&"')).toBe('"0""&A1&"""')
+    expect(celulaDoRastreio('')).toBe('""')
+  })
+
+  test('S-32: antes do `aplicar` (a função nova não existe) → servico_pausado, registrado', async () => {
+    const amb = montarResgate()
+    amb.responder('logistics_sheet', () => ({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function' },
+    }))
+    expect(await chamar(amb, amb.logistica.token)).toEqual({ ok: false, erro: 'servico_pausado' })
+    expect(amb.registros).toHaveLength(1)
   })
 
   test('injeção de fórmula: célula que começa com =, +, - ou @ ganha um apóstrofo; aspas dobradas; sem quebra de linha', () => {
@@ -181,7 +276,7 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
     const r = await chamar(amb, amb.logistica.token)
     if (!r.ok) throw new Error(r.erro)
     const [, primeira] = celulas(r.dados.csv)
-    expect(primeira?.slice(11)).toEqual(['', '', '', '', '', '', '', '', '', '', ''])
+    expect(primeira?.slice(11)).toEqual(Array.from({ length: 14 }, () => ''))
     expect(amb.registros).toContainEqual(expect.objectContaining({ detalhe: 'cpf_enc_nao_abre' }))
     expect(JSON.stringify(amb.registros)).not.toMatch(/982|52998224725/)
     expect(amb.registros).toContainEqual(expect.objectContaining({ detalhe: 'endereco_nao_decifrado' }))
@@ -220,8 +315,9 @@ describe('logistica planilha (S-19): os brindes a enviar, em CSV', () => {
   })
 
   test.each([
-    ['entrada com campos (nada vem do cliente)', { status: 'enviado' }, null],
-    ['situação que não é da logística', {}, { status: 'enviado' }],
+    ['entrada com campo a mais', { status: 'enviado', user_id: DONO }, null],
+    ['filtro que não é da logística', { status: 'solicitado' }, null],
+    ['situação que não é da logística', {}, { status: 'solicitado' }],
     ['participante sem id', {}, { participante: { nome: 'X', email: null } }],
   ])('%s → recusa sem planilha', async (_caso, entrada, extra) => {
     const amb = montarResgate()

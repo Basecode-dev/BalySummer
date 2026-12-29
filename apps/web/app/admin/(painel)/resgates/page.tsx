@@ -19,8 +19,8 @@ export const metadata: Metadata = { title: 'Entregas' }
  * logística abre o detalhe (leitura auditada, `prefetch={false}`) pelo botão do próximo passo; para a gestão a lista é
  * só leitura. Parâmetros da URL: só status, protocolo e cursor (nada de dado pessoal). 10/11 (pedido da logística):
  * o selo "N brindes" quando a mesma pessoa tem mais de um brinde aberto (para juntar num envio só) e a barra do
- * prazo de 30 dias. S-19 (26/11): "Baixar planilha (CSV)" dos brindes a enviar, só para a logística. S-22 (P-346):
- * **uma linha por envio** (os brindes da mesma pessoa, na mesma situação, para o mesmo endereço e com o mesmo rastreio),
+ * prazo de 30 dias. S-19 (26/11) e S-32 (29/12): "Baixar planilha (CSV)" da situação do filtro, só para a
+ * logística. S-22 (P-346): **uma linha por envio** (os brindes da mesma pessoa, na mesma situação, para o mesmo endereço e com o mesmo rastreio),
  * com os protocolos, as recompensas e o prazo que vence primeiro; o botão abre o detalhe, com o quadro "Neste envio".
  */
 export default async function Entregas({
@@ -44,8 +44,8 @@ export default async function Entregas({
           <span className={px('rotulo')}>Logística</span>
           <h1>Entregas das recompensas</h1>
         </div>
-        {/* S-19: a planilha dos brindes a enviar, só para a logística (o serviço confere o papel). */}
-        <div className={px('linha')}>{logistica ? <BaixarPlanilha /> : null}</div>
+        {/* S-19 e S-32: a planilha da situação do filtro, só para a logística (o serviço confere o papel). */}
+        <div className={px('linha')}>{logistica ? <BaixarPlanilha status={filtro.status} /> : null}</div>
       </div>
       <FiltrosDaLogistica status={filtro.status} protocolo={filtro.protocolo} />
       {!lista.ok ? (

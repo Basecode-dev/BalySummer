@@ -164,7 +164,7 @@ function padrao(): Record<string, Resposta> {
       okJson({
         linhas: 1,
         cortado: false,
-        arquivo: 'brindes-a-enviar-2026-10-25-1020.csv',
+        arquivo: 'entregas-endereco-conferido-2026-10-25-1020.csv',
         colunas: [...COLUNAS_DA_PLANILHA],
       }),
     // S-28: o prêmio de teste (77) com 1 unidade e o brinde desta execução.
@@ -282,6 +282,8 @@ describe('Roteiro 3 · brinde por faixa, caixa-preta pela própria CLI (plano v3
     expect(valorDe(por('logistica avancar-envio', 1), '--link')).toBeUndefined()
     expect(valorDe(por('logistica reenviar'), '--id')).toBe('9')
     expect(por('logistica reenviar')?.args).toContain('--confirmar')
+    // S-32: a planilha com o filtro na situação do brinde, para o passo provar que ele veio.
+    expect(por('logistica planilha')?.args).toEqual(expect.arrayContaining(['--status', 'aprovado']))
     expect(valorDe(por('logistica avancar', 1), '--rastreio')).toBe(rastreioDoReenvioDoRoteiro3(resultado.execucao))
     expect(rastreioDoReenvioDoRoteiro3(resultado.execucao)).not.toBe(rastreioDoRoteiro3(resultado.execucao))
     expect(valorDe(por('premios desativar'), '--id')).toBe('77')

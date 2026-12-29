@@ -67,7 +67,7 @@ export const logistica = {
   naoEntregue,
   reenviar,
   corrigirRastreio,
-  // S-19: a planilha dos brindes a enviar (CSV)
+  // S-19 e S-32: a planilha das entregas, com a situação do filtro (CSV)
   planilha,
 } as const
 

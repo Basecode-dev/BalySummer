@@ -1,5 +1,8 @@
 # S-19 · Planilha da logística (P-341, lista de demandas da Baly, 26/11/2026)
 
+> **Mudou em 29/12/2026 (S-32, `specs/S-32-planilha-com-filtro.md`):** a planilha segue o filtro da tela e traz o
+> rastreio. As decisões 1 e 2 abaixo ficam como registro; o CPF entrou em 04/12 (P-393).
+
 **Problema:** a logística vê os brindes no painel (Entregas) um a um. Para separar e postar fora do sistema (etiquetas,
 transportadora), ela não tem como tirar a lista. **Pedido:** "Opção de Exportar Planilha para a Logística".
 

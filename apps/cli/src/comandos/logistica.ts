@@ -19,8 +19,9 @@
  *   tentativas, sem reenvio, 9.11) e `logistica reenviar --id n --confirmar` → `{id, protocolo, status:'separado'}`
  *   (extraviado ou avariado, 9.9: volta para a separação sem rastreio; o `avancar --rastreio` envia de novo);
  * - `participante sinalizar --protocolo C-n|BALY-2026-n --motivo "10 a 200"` → `{situacao}`;
- * - S-19: `logistica planilha` → `{linhas, cortado, arquivo, colunas}`. A planilha tem nome, e-mail, celular e
- *   endereço completos: a CLI **nunca** mostra as linhas (nem no `--json`), só quantas são e as colunas.
+ * - S-19 e S-32: `logistica planilha [--status <s>]` → `{linhas, cortado, arquivo, colunas}`. A planilha tem nome,
+ *   e-mail, CPF, celular e endereço completos: a CLI **nunca** mostra as linhas (nem no `--json`), só quantas são e as
+ *   colunas.
  */
 import { parseArgs } from 'node:util'
 import { mascararCelular, mascararCpf } from '@baly/core/cripto'
@@ -304,13 +305,13 @@ interface ResumoDaPlanilha {
 }
 
 const planilha: Comando = {
-  uso: 'logistica planilha',
-  resumo: 'Planilha dos brindes a enviar (S-19; só logística, 5 por hora): quantas linhas e as colunas, nunca os dados',
+  uso: 'logistica planilha [--status <s>]',
+  resumo: 'Planilha das entregas (S-19, S-32; só logística, 5 por hora): quantas linhas e as colunas, nunca os dados',
   async executar({ args }) {
-    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS } })
+    const { values } = parseArgs({ args: [...args], options: { ...OPCOES_COMUNS, status: { type: 'string' } } })
     const amb = ambienteDaEquipe()
     const { token, ctx } = sessaoDaPersona(amb, values.sessao)
-    const r = await logistica.planilha(amb.deps, { entrada: {}, token, ctx })
+    const r = await logistica.planilha(amb.deps, { entrada: semIndefinidos({ status: values.status }), token, ctx })
     // Só o cabeçalho do CSV sai daqui (as linhas têm dado pessoal).
     const resumo: Resultado<ResumoDaPlanilha, CodigoErro> = r.ok
       ? {
@@ -329,8 +330,8 @@ const planilha: Comando = {
       resumo,
       values.json,
       (d) =>
-        `Planilha: ${String(d.linhas)} ${d.linhas === 1 ? 'brinde' : 'brindes'} a enviar` +
-        `${d.cortado ? ' (só os 5.000 de prazo mais perto)' : ''} · ${d.arquivo} · ${String(d.colunas.length)} colunas.`,
+        `Planilha: ${String(d.linhas)} ${d.linhas === 1 ? 'brinde' : 'brindes'}` +
+        `${d.cortado ? ' (cortada em 5.000)' : ''} · ${d.arquivo} · ${String(d.colunas.length)} colunas.`,
     )
   },
 }

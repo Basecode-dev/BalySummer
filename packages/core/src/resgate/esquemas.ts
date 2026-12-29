@@ -852,6 +852,9 @@ export type SaidaProcessarImagem = z.output<typeof saidaProcessarImagem>
 export const saidaRemoverImagem = z.object({ id, removida: z.boolean() })
 export type SaidaRemoverImagem = z.output<typeof saidaRemoverImagem>
 
+/** S-32 (P-397): a situação do filtro da tela; sem ela, todas as da logística. */
+export const entradaPlanilha = z.strictObject({ status: z.enum(STATUS_DA_LOGISTICA).optional() })
+
 /** S-19 (P-341): a planilha da logística, pronta para baixar (o CSV, quantas linhas, se cortou e o nome do arquivo). */
 export const saidaPlanilha = z.object({
   csv: z.string(),
