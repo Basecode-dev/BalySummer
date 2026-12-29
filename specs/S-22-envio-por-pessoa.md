@@ -1,5 +1,7 @@
 # S-22 · Um envio só por pessoa em Entregas (P-346, segunda parte; pedido da Baly, 26/11/2026)
 
+> **Mudou na [S-31](S-31-envio-parcial.md) (29/12/2026):** O envio deixou de esperar todos: quem envia escolhe os brindes da caixa.
+
 **Problema:** em Entregas, cada brinde é uma linha e um pedido, com o próprio código de rastreio. Quem ganhou três
 faixas aparece três vezes, e a logística separa, envia (três códigos) e marca como entregue um a um. A Baly: "se a
 pessoa já resgatou mais de um prêmio, tem que aparecer no mesmo pra enviar, pra logística já enviar todos de uma vez";

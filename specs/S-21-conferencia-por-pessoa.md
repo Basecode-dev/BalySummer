@@ -1,5 +1,7 @@
 # S-21 · Auditar resgates por pessoa (P-346, primeira parte; pedido da Baly, 26/11/2026)
 
+> **Mudou na [S-31](S-31-envio-parcial.md) (29/12/2026):** Confirmar deixou de valer sempre para o grupo inteiro: quem confere escolhe os brindes.
+
 **Problema:** em "Auditar resgates", cada brinde é uma linha e um pedido. Quem ganhou três faixas aparece três vezes
 (com o selo "3 brindes"), e cada brinde é aberto, conferido e confirmado à parte. A Baly: "já bota no auditar tmb, pra
 aparecer tudo de uma pessoa só" ("aí a pessoa teria que achar").

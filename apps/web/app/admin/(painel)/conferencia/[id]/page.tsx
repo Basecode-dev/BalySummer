@@ -102,7 +102,7 @@ export default async function ConferirPedido({ params }: { readonly params: Prom
           {varios ? (
             <p className={px('peq suave')}>
               {d.brindes.length} brindes da mesma pessoa para o mesmo endereço: confira e confirme juntos, para a
-              logística enviar tudo de uma vez.
+              logística enviar tudo de uma vez, ou marque só os que vão agora.
             </p>
           ) : null}
           {d.brindes.map((b) => (

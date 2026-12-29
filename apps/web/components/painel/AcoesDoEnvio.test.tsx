@@ -32,7 +32,7 @@ vi.mock('next/navigation', () => ({
   },
 }))
 
-const { passoDoEnvio } = await import('./AcoesDoEnvio.tsx')
+const { marcadosDoEnvio, passoDoEnvio, rotuloDoPasso } = await import('./AcoesDoEnvio.tsx')
 const { default: Entregas } = await import('../../app/admin/(painel)/resgates/page.tsx')
 const { default: DetalheDaEntrega } = await import('../../app/admin/(painel)/resgates/[id]/page.tsx')
 
@@ -140,6 +140,46 @@ describe('o passo do envio', () => {
     // Só ioiôs, sem estoque: nada a fazer pelo envio.
     expect(passoDoEnvio([b(1, 'aprovado', true), b(2, 'aprovado', true)], false)).toBeNull()
   })
+
+  test('S-31: só os marcados andam; os outros ficam para outro envio', () => {
+    const grupo = [b(1, 'aprovado'), b(2, 'aprovado'), b(3, 'aprovado')]
+    expect(passoDoEnvio(marcadosDoEnvio(grupo, new Set([3])), true)).toEqual({
+      para: 'separado',
+      ids: [1, 2],
+      ficam: 0,
+    })
+    // Separados os marcados, o envio sai só com eles, sem esperar o aprovado desmarcado.
+    const depois = [b(1, 'separado'), b(2, 'separado'), b(3, 'aprovado')]
+    expect(passoDoEnvio(marcadosDoEnvio(depois, new Set([3])), true)).toEqual({
+      para: 'enviado',
+      ids: [1, 2],
+      ficam: 0,
+    })
+    expect(passoDoEnvio(marcadosDoEnvio(depois, new Set()), true)).toEqual({ para: 'separado', ids: [3], ficam: 0 })
+    // Nenhum marcado: nenhum passo.
+    expect(passoDoEnvio(marcadosDoEnvio(grupo, new Set([1, 2, 3])), true)).toBeNull()
+  })
+
+  test('S-31: o pacote enviado é um só: a entrega vale para todos, sem escolha', () => {
+    const enviados = [b(1, 'enviado'), b(2, 'enviado')]
+    expect(marcadosDoEnvio(enviados, new Set([2]))).toEqual(enviados)
+  })
+
+  test('S-31: o botão diz quantos vão', () => {
+    const passo = (para: 'separado' | 'enviado' | 'entregue', n: number) => ({
+      para,
+      ids: Array.from({ length: n }, (_, i) => i + 1),
+      ficam: 0,
+    })
+    expect(rotuloDoPasso(passo('separado', 8), 8, 8)).toBe('Marcar os 8 como separados')
+    expect(rotuloDoPasso(passo('separado', 1), 8, 8)).toBe('Marcar o que falta como separado')
+    expect(rotuloDoPasso(passo('separado', 3), 3, 8)).toBe('Marcar 3 de 8 como separados')
+    expect(rotuloDoPasso(passo('separado', 1), 1, 8)).toBe('Marcar 1 de 8 como separado')
+    expect(rotuloDoPasso(passo('enviado', 8), 8, 8)).toBe('Marcar os 8 como enviados')
+    expect(rotuloDoPasso(passo('enviado', 3), 3, 8)).toBe('Marcar 3 de 8 como enviados')
+    expect(rotuloDoPasso(passo('enviado', 1), 1, 8)).toBe('Marcar 1 de 8 como enviado')
+    expect(rotuloDoPasso(passo('entregue', 3), 3, 3)).toBe('Marcar os 3 como entregues')
+  })
 })
 
 describe('S-22: Entregas por envio', () => {
@@ -189,6 +229,9 @@ describe('S-22: Entregas por envio', () => {
     expect(html).toContain('name="modelo-57"')
     expect(html).not.toContain('name="modelo-63"')
     expect(html).toContain('Marcar os 3 como separados')
+    // S-31: uma caixa por brinde, todas marcadas.
+    expect(html.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(3)
+    expect(html).toContain('Desmarque o que não vai nesta caixa')
     // As Ações do brinde sem o passo de um brinde só (cancelar fica).
     expect(html).not.toContain('Marcar como separada')
     expect(html).toContain('use os botões de &quot;Neste envio&quot;')
@@ -215,7 +258,15 @@ describe('S-22: Entregas por envio', () => {
       brinde(63, 'separado', false, 75),
     ])
     expect(html).toContain('Marcar os 2 como separados')
-    expect(html).toContain('o envio sai quando todos estiverem separados')
+    expect(html).toContain('o envio sai quando todos os marcados estiverem separados')
+    expect(html).toContain('Para enviar só os já separados, desmarque os outros.')
+  })
+
+  test('S-31: enviados num pacote só: sem caixas, e a entrega vale para todos', async () => {
+    const html = await detalhe([brinde(41, 'enviado', true, 30), brinde(63, 'enviado', false, 75)])
+    expect(html).not.toContain('type="checkbox"')
+    expect(html).not.toContain('Desmarque o que não vai nesta caixa')
+    expect(html).toContain('Marcar os 2 como entregues')
   })
 
   test('revisão de 26/11: sem estoque de ioiô, os outros separam e o ioiô fica para outro envio', async () => {

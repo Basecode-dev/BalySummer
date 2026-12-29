@@ -5,7 +5,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(51);
+select plan(56);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('53000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -216,6 +216,43 @@ update public.profiles set status = 'sinalizado' where id = pg_temp.u(6);
 select throws_ok($$ select public.release_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('m', 'n')) $$,
   '42501', 'account_flagged', 'conta sinalizada: o grupo não vai para a logística');
 select is(pg_temp.status('m') || pg_temp.status('n'), 'solicitadosolicitado', 'e nada mudou');
+
+-- S-31 (P-396): confirmar só parte do grupo. P7 tem q, r e t no mesmo endereço: q vai, r e t ficam em conferência.
+insert into auth.users (id, email, email_confirmed_at) values (pg_temp.u(7), 'conferencia-pessoa-7@teste.local', now());
+insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem)
+values (pg_temp.u(7), 'Pessoa 7 Confere', pg_temp.h('cpf-p7'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste');
+insert into s values ('p7', pg_temp.u(7), tests.sessao(pg_temp.u(7)));
+insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, reservado, ativo)
+select 'Faixa Pessoa ' || x.nome, 98860 + x.n, 'Modelo ' || x.nome, 10, 10, 1, false
+  from unnest(array['q', 'r', 't']) with ordinality as x (nome, n);
+insert into b
+select x.nome, private.conceder_brinde(pg_temp.u(7), w.id, w.nome, w.faixa_pontos, pg_temp.u(7))
+  from unnest(array['q', 'r', 't']) as x (nome)
+  join public.reward_products w on w.nome = 'Faixa Pessoa ' || x.nome and w.created_at = now()
+ order by x.nome;
+select public.set_profile_address(pg_temp.uid('p7'), pg_temp.sid('p7'), pg_temp.cifra('end-7'), pg_temp.h('end-7'));
+select public.set_profile_data(pg_temp.uid('p7'), pg_temp.sid('p7'), 'Pessoa 7 Confere', '1990-01-15', pg_temp.cifra('cel-7'), 'SP');
+select public.redemption_review_person(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('q'));
+create temp table prazo_antes on commit drop as
+  select id, prazo_postagem_ate from public.redemptions where id = any (pg_temp.ids('r', 't'));
+select is(public.release_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('q')) ->> 'status',
+  'aprovado', 'S-31: confirma um dos três do grupo');
+select is(pg_temp.status('q') || ',' || pg_temp.status('r') || ',' || pg_temp.status('t'), 'aprovado,solicitado,solicitado',
+  'S-31: os outros dois continuam em conferência');
+select results_eq(
+  $$ select d.id, d.prazo_postagem_ate, d.prazo_postagem_ate is not null
+       from public.redemptions d where d.id = any (pg_temp.ids('r', 't')) order by d.id $$,
+  $$ select p.id, p.prazo_postagem_ate, true from prazo_antes p order by p.id $$,
+  'S-31: com o próprio prazo');
+select results_eq(
+  $$ select titulo, texto from public.notifications where user_id = pg_temp.u(7) and tipo = 'resgate_aprovado' and created_at = now() $$,
+  $$ values ('Seu brinde foi conferido'::text, (select protocolo from public.redemptions where id = pg_temp.b('q'))) $$,
+  'S-31: o aviso fala só do confirmado');
+select results_eq(
+  $$ select (x ->> 'id')::bigint
+       from jsonb_array_elements(public.redemption_review_person(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('r')) -> 'brindes') as x $$,
+  $$ values (pg_temp.b('r')), (pg_temp.b('t')) $$,
+  'S-31: o grupo que sobrou abre com os dois');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Devolver o grupo

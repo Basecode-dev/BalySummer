@@ -6,7 +6,7 @@
 -- Os testes rodam no banco do projeto, que já tem dados: cada conferência olha só o que este arquivo criou.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(54);
 
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
   select ('54000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid;
@@ -283,6 +283,59 @@ select throws_ok($$ select pg_temp.avancar(pg_temp.ids('f', 'g'), 'entregue') $$
 update public.profiles set status = 'sinalizado' where id = pg_temp.u(2);
 select throws_ok($$ select pg_temp.avancar(pg_temp.ids('e'), 'entregue') $$,
   '42501', 'account_flagged', 'conta sinalizada: o envio não avança');
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- S-31 (P-396): só parte do envio. P4 tem m (ioiô), n e o aprovados no mesmo endereço: m e n vão na caixa; o fica
+-- para outro envio.
+-- ---------------------------------------------------------------------------------------------------------------------
+insert into auth.users (id, email, email_confirmed_at) values (pg_temp.u(4), 'envio-pessoa-4@teste.local', now());
+insert into public.profiles (id, nome, cpf_hash, cpf_enc, nascimento, status, origem)
+values (pg_temp.u(4), 'Pessoa 4 Envio', pg_temp.h('cpf-p4'), 'v1:aXY=:Y2lmcmE=:dGFn', '1990-01-15', 'ativo', 'teste');
+insert into s values ('p4', pg_temp.u(4), tests.sessao(pg_temp.u(4)));
+insert into public.reward_products (nome, faixa_pontos, modelo, valor_mercado, estoque_total, reservado, ativo, por_modelo)
+select 'Faixa Envio ' || x.nome, 98950 + x.n, 'Modelo ' || x.nome, 10, 10, 1, false, x.nome = 'm'
+  from unnest(array['m', 'n', 'o']) with ordinality as x (nome, n);
+insert into b
+select x.nome, private.conceder_brinde(pg_temp.u(4), w.id, w.nome, w.faixa_pontos, pg_temp.u(4))
+  from unnest(array['m', 'n', 'o']) as x (nome)
+  join public.reward_products w on w.nome = 'Faixa Envio ' || x.nome and w.created_at = now()
+ order by x.nome;
+select public.set_profile_address(pg_temp.uid('p4'), pg_temp.sid('p4'), pg_temp.cifra('end-4'), pg_temp.h('end-4'));
+select public.set_profile_data(pg_temp.uid('p4'), pg_temp.sid('p4'), 'Pessoa 4 Envio', '1990-01-15', pg_temp.cifra('cel-4'), 'SP');
+select public.redemption_review_person(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('m'));
+select public.release_redemptions(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.ids('m', 'n', 'o'));
+select is(pg_temp.avancar(pg_temp.ids('m', 'n'), 'separado',
+                          p_modelos => jsonb_build_object(pg_temp.b('m')::text, pg_temp.m('Azul'))) ->> 'status',
+  'separado', 'S-31: separa dois dos três');
+select is(pg_temp.status('m', 'n', 'o'), 'separado,separado,aprovado', 'S-31: o terceiro continua aprovado');
+select is(pg_temp.avancar(pg_temp.ids('m', 'n'), 'enviado', 'DD444444444BR',
+                          'https://rastreamento.correios.com.br/app/index.php') ->> 'status',
+  'enviado', 'S-31: envia os dois separados, sem esperar o terceiro');
+select results_eq(
+  $$ select d.status, d.rastreio, d.prazo_postagem_ate is not null from public.redemptions d where d.id = pg_temp.b('o') $$,
+  $$ values ('aprovado'::text, null::text, true) $$,
+  'S-31: o terceiro sem rastreio, com o próprio prazo');
+select results_eq(
+  $$ select titulo from public.notifications
+      where user_id = pg_temp.u(4) and tipo = 'resgate_enviado' and created_at = now() order by id $$,
+  $$ values ('Seus 2 brindes foram enviados'::text) $$,
+  'S-31: o aviso fala só dos dois enviados');
+select results_eq(
+  $$ select e.dados ->> 'protocolo', jsonb_array_length(e.dados -> 'junto')
+       from private.email_saida e where e.user_id = pg_temp.u(4) and e.modelo = 'brinde_enviado' $$,
+  $$ values ((select protocolo from public.redemptions where id = pg_temp.b('m')), 1) $$,
+  'S-31: e o e-mail também');
+select results_eq(
+  $$ select (x ->> 'id')::bigint
+       from jsonb_array_elements(public.shipment_for_logistics(pg_temp.uid('l'), pg_temp.sid('l'), pg_temp.b('o')) -> 'brindes') as x $$,
+  $$ values (pg_temp.b('o')) $$,
+  'S-31: o terceiro abre num envio só dele');
+select pg_temp.avancar(pg_temp.ids('o'), 'separado');
+select pg_temp.avancar(pg_temp.ids('o'), 'enviado', 'EE555555555BR', 'https://rastreamento.correios.com.br/app/index.php');
+select results_eq(
+  $$ select d.status, d.rastreio from public.redemptions d where d.id = any (pg_temp.ids('m', 'n', 'o')) order by d.id $$,
+  $$ values ('enviado'::text, 'DD444444444BR'::text), ('enviado', 'DD444444444BR'), ('enviado', 'EE555555555BR') $$,
+  'S-31: e sai depois, com o próprio código');
 
 select * from finish();
 rollback;

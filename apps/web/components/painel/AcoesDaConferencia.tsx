@@ -17,6 +17,8 @@ import type { FalhaDaAcao } from './useAcao'
  * e o celular, e S-12, regulamento vs3: ele corrige no Perfil e o brinde volta sozinho para a conferência, sem
  * confirmar nada) e **Cancelar** (definitivo, com motivo). S-21 (P-346): confirmar e devolver valem para o grupo (os
  * brindes da pessoa em conferência no mesmo endereço), de uma vez; cancelar é de um brinde, escolhido na janela.
+ * S-31 (P-396): com mais de um brinde, quem confere escolhe os que vão agora (todos marcados ao abrir); o desmarcado
+ * continua em conferência, com o próprio prazo. Devolver segue valendo para todos: o endereço é o mesmo.
  * Depois de decidir, volta para a fila: o que sobrar da pessoa continua lá.
  */
 const g = (valor: string): CSSProperties => ({ '--g': valor }) as CSSProperties
@@ -30,6 +32,14 @@ export interface BrindeDaDecisao {
   readonly rotulo: string
 }
 
+/** O texto do botão: quantos dos pedidos vão agora para a logística. */
+export function rotuloDaConfirmacao(marcados: number, total: number): string {
+  if (total === 1) return 'Confirmar e enviar à logística'
+  if (marcados === 0) return 'Marque ao menos um pedido'
+  if (marcados === total) return `Confirmar os ${String(total)} e enviar à logística`
+  return `Confirmar ${String(marcados)} de ${String(total)} e enviar à logística`
+}
+
 export function AcoesDaConferencia({ brindes }: { readonly brindes: readonly BrindeDaDecisao[] }) {
   const router = useRouter()
   const avisar = useAvisos()
@@ -37,11 +47,13 @@ export function AcoesDaConferencia({ brindes }: { readonly brindes: readonly Bri
   const [janela, setJanela] = useState<Janela>(null)
   const [enviando, setEnviando] = useState(false)
   const [falha, setFalha] = useState<FalhaDaAcao | null>(null)
+  const [desmarcados, setDesmarcados] = useState<ReadonlySet<number>>(new Set())
   const erroTexto = erroDoCampo(falha, 'texto')
   const erroMotivo = erroDoCampo(falha, 'motivo')
   const ids = brindes.map((b) => b.id)
   const varios = brindes.length > 1
   const n = String(brindes.length)
+  const marcados = brindes.filter((b) => !desmarcados.has(b.id))
   const nomeDoGrupo = varios ? `${n} pedidos` : (brindes[0]?.protocolo ?? 'Pedido')
 
   function concluir(texto: string) {
@@ -49,19 +61,32 @@ export function AcoesDaConferencia({ brindes }: { readonly brindes: readonly Bri
     router.replace('/admin/conferencia')
   }
 
+  function marcar(id: number, vai: boolean) {
+    setDesmarcados((antes) => {
+      const depois = new Set(antes)
+      if (vai) depois.delete(id)
+      else depois.add(id)
+      return depois
+    })
+  }
+
   async function confirmar() {
+    if (marcados.length === 0) return
     setEnviando(true)
     setFalha(null)
-    const r = await executar(() => confirmarGrupo(ids))
+    const r = await executar(() => confirmarGrupo(marcados.map((b) => b.id)))
     setEnviando(false)
     if (!r.ok) {
       setFalha(r)
       return
     }
+    const foram =
+      marcados.length > 1
+        ? `${String(marcados.length)} pedidos confirmados: foram para a logística.`
+        : `${marcados[0]?.protocolo ?? 'Pedido'} confirmado: foi para a logística.`
+    const ficam = brindes.length - marcados.length
     concluir(
-      varios
-        ? `${nomeDoGrupo} confirmados: foram para a logística.`
-        : `${nomeDoGrupo} confirmado: foi para a logística.`,
+      ficam === 0 ? foram : `${foram} ${ficam === 1 ? '1 continua' : `${String(ficam)} continuam`} em conferência.`,
     )
   }
 
@@ -93,13 +118,41 @@ export function AcoesDaConferencia({ brindes }: { readonly brindes: readonly Bri
       <h2>Decisão</h2>
       <p className={px('peq suave')}>
         {varios
-          ? `Confira o nome, o endereço, o celular e os pontos. Está tudo certo? Confirme e os ${n} pedidos vão juntos para a logística.`
+          ? 'Confira o nome, o endereço, o celular e os pontos. Está tudo certo? Confirme e os pedidos marcados vão juntos para a logística. O que você desmarcar continua em conferência, com o próprio prazo.'
           : 'Confira o nome, o endereço, o celular e os pontos. Está tudo certo? Confirme e o pedido vai para a logística.'}
       </p>
+      {varios ? (
+        <div className={px('lista')} role="group" aria-label="Pedidos que vão agora para a logística">
+          {brindes.map((b) => (
+            <label key={b.id} className={px('item')}>
+              <span className={px('marcar')}>
+                <input
+                  type="checkbox"
+                  checked={!desmarcados.has(b.id)}
+                  disabled={enviando}
+                  onChange={(e) => {
+                    marcar(b.id, e.target.checked)
+                  }}
+                />
+              </span>
+              <span>
+                <b>{b.rotulo}</b>
+                <br />
+                <span className={px('mini suave mono')}>{b.protocolo}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      ) : null}
       {falha === null || janela !== null ? null : <Aviso tipo="erro">{falha.mensagem}</Aviso>}
       <div className={px('linha')} style={g('8px')}>
-        <button className={px('botao')} type="button" disabled={enviando} onClick={() => void confirmar()}>
-          {varios ? `Confirmar os ${n} e enviar à logística` : 'Confirmar e enviar à logística'}
+        <button
+          className={px('botao')}
+          type="button"
+          disabled={enviando || marcados.length === 0}
+          onClick={() => void confirmar()}
+        >
+          {rotuloDaConfirmacao(marcados.length, brindes.length)}
         </button>
         <button
           className={px('botao botao--contorno')}

@@ -26,6 +26,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 const { default: ConferirPedido } = await import('../../app/admin/(painel)/conferencia/[id]/page.tsx')
+const { rotuloDaConfirmacao } = await import('./AcoesDaConferencia.tsx')
 const { default: Conferencia } = await import('../../app/admin/(painel)/conferencia/page.tsx')
 
 const BRINDE = {
@@ -154,6 +155,9 @@ describe('S-21: Auditar resgates por pessoa', () => {
       expect(html).toContain(faixa)
     expect(html).toContain('Confirmar os 3 e enviar à logística')
     expect(html).toContain('Devolver os 3 para correção')
+    // S-31: uma caixa por brinde, todas marcadas; o que ficar desmarcado continua em conferência.
+    expect(html.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(3)
+    expect(html).toContain('continua em conferência, com o próprio prazo')
     expect(html).toContain('Cancelar um pedido')
     expect(html).toContain('Os pontos do participante estão abaixo da faixa deste brinde.')
     expect(html).toContain('O participante alterou o endereço ou o celular destes pedidos em 14/11')
@@ -164,5 +168,14 @@ describe('S-21: Auditar resgates por pessoa', () => {
     expect(html).toContain('Confirmar e enviar à logística')
     expect(html).toContain('Devolver para correção')
     expect(html).not.toContain('Cancelar um pedido')
+    expect(html).not.toContain('type="checkbox"')
+  })
+
+  test('S-31: o botão diz quantos vão para a logística', () => {
+    expect(rotuloDaConfirmacao(1, 1)).toBe('Confirmar e enviar à logística')
+    expect(rotuloDaConfirmacao(8, 8)).toBe('Confirmar os 8 e enviar à logística')
+    expect(rotuloDaConfirmacao(3, 8)).toBe('Confirmar 3 de 8 e enviar à logística')
+    expect(rotuloDaConfirmacao(1, 8)).toBe('Confirmar 1 de 8 e enviar à logística')
+    expect(rotuloDaConfirmacao(0, 8)).toBe('Marque ao menos um pedido')
   })
 })
